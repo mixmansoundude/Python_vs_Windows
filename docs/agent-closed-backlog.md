@@ -5074,6 +5074,18 @@ updated `self.exe.smokerun.exedata.xfail` scenarios both pass for real.
 
 ## Known Findings (diagnosed, no action warranted)
 
+- **The `requires-python = ">=X.Y"` line in a PEP 723 header is uv's own, and the bootstrapper never reads it (2026-12-04, maintainer
+  question from a `real` run log in which `runtime.txt` pinned a version and the written header said `>=`).** `uv add --script <file> -p <python>`
+  writes `requires-python = ">=<minor of the -p interpreter>"` once, when it creates the header, and never touches it again
+  (`docs/plan-pep723-writeback.md`, Pass 1 and the reconfirmation near its end). `tools/pep723_writeback.py` passes the environment's own
+  interpreter as `-p`, so a folder pinned to 3.12 gets `>=3.12`; checked again on uv 0.11.32 with a 3.13 interpreter (`>=3.13`). The bootstrapper's
+  own version choice comes from `runtime.txt` and then `pyproject.toml` only (REQ-004.1 to .4, `tools/detect_python.py` has no PEP 723 reader), so
+  the header's line cannot change what a later run sets up, and it cannot break when a newer Python appears because a lower bound has no ceiling.
+  It matters only to someone who runs the script by hand with `uv run`, who then gets the newest Python at or above that minor and not the pinned
+  one. **Decision: leave it.** An exact or capped value (`==3.12.*`, `<3.13`) would be a line the bootstrapper writes and a user must later
+  edit, and a cap is the form that does break on a new release. Revisit only if a field report shows `uv run` picking a Python that a
+  program cannot use.
+
 - **Backlog item numbering: renumber-on-collision convention dropped, 2026-07-31 owner decision.**
   A prior pass found that Active Backlog items 9 and 11 (filed 2026-07-29) each collided with an
   older, already-closed item of the same number, and -- following a convention this file used to
