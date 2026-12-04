@@ -1094,17 +1094,17 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   stopped silent run by a marker the smoke runner writes, not by exit code -1 alone, because a failed launch
 >   or a program that exits with -1 on its own also leaves -1.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
->   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where a silent program is stopped about 30
->   seconds after the EXE started, and a program that prints a prompt and waits is answered after 46 seconds and ends by
->   itself with exit code 0 and no TIMED OUT line; `self.runtime.scan.skipped` and `.fastpath`
+>   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where the EXE the runner started for a silent
+>   program is force-stopped about 30 seconds after it started, and a program that prints a prompt and waits is answered
+>   after 46 seconds and ends by itself with exit code 0 and no TIMED OUT line; `self.runtime.scan.skipped` and `.fastpath`
 >   (`tests/selfapps_runtime_modnotfound.ps1`, real lane) for REQ-018.13, where only the package nobody installed is
 >   reported, a standard library module and a module next to the script are not, and the cached-EXE fast path reports
 >   nothing; `self.runtime.install.submodules` (`tests/selfapps_runtime_install.ps1`, real lane) for REQ-018.19, where the
 >   rebuilt EXE loads a submodule that only `--collect-submodules` brings in and a control build with `--hidden-import`
 >   alone does not; and for REQ-018.30 the three exact lines of the window question, judged in
 >   `self.lastchance.window_yes` (`tests/selfapps_lastchance.ps1`, uv lane). The first pair measures the process the runner
->   started: a onefile EXE is two processes, and whether the program below the bootloader outlives the stop is recorded
->   and not judged (backlog Item 110).
+>   started, which is the bootloader: a onefile EXE is two processes, so those rows do not show when the program below
+>   the bootloader stops, and whether it outlives the stop is recorded and not judged (backlog Item 110).
 >
 > - REQ-018.32: a package such as PyMuPDF fails to import on a machine without the Visual C++ runtime, and the
 >   error alone does not say why. The warning is printed next to the offers that follow a failed run (the EXE
