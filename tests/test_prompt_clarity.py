@@ -1,0 +1,683 @@
+"""Tests for the three prompt wordings of the field feedback of 2026-12-03 (README REQ-018.8, REQ-018.23 and REQ-007.9).
+
+A user who runs the bootstrapper reads three texts that did not say enough:
+  * the post-execution checkpoint offered a second run through the interpreter with its reason ("as an extra diagnostic check") at the
+    end of the sentence, so a user who read only the line above the question did not know why a second run is offered at all;
+  * the last-chance offer said "[W] It actually worked. Nothing needs to change." and "[N] Neither. Keep this build.", which read as two
+    different things although the batch file treats both the same (apart from one note in the setup log), and it did not say that only
+    the Miniconda choice can change what later runs do;
+  * the general hint after a failed EXE run said that the EXE "differs from the Python runtime" and named a possible packaging issue,
+    which a user took for a fault of the bootstrapper or of their program, although an EXE and the interpreter often behave differently.
+Each text is now judged on the console and in the setup log of a real run: self.checkpoint.reason (tests/selfapps_postexec_checkpoint.ps1),
+self.lastchance.choices (tests/selfapps_lastchance.ps1) and self.hint.runtime_mismatch (tests/selfapps_hint_norerun.ps1). The judge of each
+row is a function that takes plain text and returns the list of what is wrong, exact on purpose: the wording and the shall are looked at
+together, like the window question of tests/test_window_confirm.py.
+
+This file holds what keeps those rows honest, so that a judge that quietly stopped judging does not pass every run:
+  * JudgesExpectThePinnedLines: the lines each judge compares the text with are the lines this file pins;
+  * the judges, run alone and in strict mode through a real pwsh on synthetic consoles: a good console passes (in both line endings, with
+    trailing blanks and with other text around the lines) and each wrong one is named (a missing line, a repeated line, a changed letter
+    case, a longer line, another order, the old wording);
+  * the same cases run against mutated copies of the scripts: a judge that ignores case, matches only a part of a line, accepts a repeated
+    line, forgets the order or forgets a line must make the matching case pass, and a test says so;
+  * each row is pinned as text: the literal id and req tag, the verdict that judges the console of its own run, the pass line and the exit
+    codes, with a mutation case for each pin.
+ASCII only.
+"""
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from judge_support import PWSH, case, mutate, norm, run_cases  # noqa: E402
+
+REPO = Path(__file__).resolve().parent.parent
+CHECKPOINT = REPO / "tests" / "selfapps_postexec_checkpoint.ps1"
+LASTCHANCE = REPO / "tests" / "selfapps_lastchance.ps1"
+HINT = REPO / "tests" / "selfapps_hint_norerun.ps1"
+
+# --- the post-execution checkpoint (README REQ-018.8) -----------------------------------------------------------------------------
+CKPT_HEADING = "*** Verification finished -- see the Run Status above. ***"
+CKPT_REASON = "*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***"
+CKPT_RISK = ("*** A second run repeats whatever your program does, such as changing files or sending messages, "
+             "so say no if running it twice could cause harm. ***")
+CKPT_LINES = [CKPT_HEADING, CKPT_REASON, CKPT_RISK]
+CKPT_OLD_REASON = "*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***"
+CKPT_JUDGES = ["Get-CheckpointReasonProblems"]
+CKPT_TAG = "REQ-018.8"
+
+# --- the last-chance offer (README REQ-018.23) --------------------------------------------------------------------------------------
+LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
+LC_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
+LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
+LC_C_LATER = "***       If it works there, later runs in this folder start with Miniconda. ***"
+LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
+LC_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
+LC_LINES = [LC_LEAD, LC_W, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
+LC_OLD_W = "***   [W] It actually worked. Nothing needs to change. ***"
+LC_OLD_N = "***   [N] Neither. Keep this build. This is the default. ***"
+LC_JUDGES = ["Get-LastChanceChoiceProblems"]
+LC_TAG = "REQ-018.23"
+
+# --- the general hint after a failed EXE run (README REQ-007.9) -----------------------------------------------------------------------
+HINT_TAG = "[HINT][RUNTIME_MISMATCH]"
+HINT_LINES = [
+    "A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.",
+    "Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.",
+]
+HINT_OLD = ("Standalone EXE behavior differs from the Python runtime (possible PyInstaller packaging issue in the EXE, "
+            "or a dependency problem in the environment)")
+HINT_JUDGES = ["Get-RuntimeMismatchHintProblems", "Get-RuntimeMismatchProblems"]
+HINT_REQ = "REQ-007.9"
+
+
+# --- helpers ---------------------------------------------------------------------------------------------------------------------------
+
+def want_lines(script_text, fn):
+    """The strings of the $want array of the judge function `fn` in a script, in order ([] when the function or the array is missing)."""
+    m = re.search(r"function %s \{.*?\$want = @\((.*?)\n    \)\n" % re.escape(fn), norm(script_text), re.S)
+    return re.findall(r"'([^']*)'", m.group(1)) if m else []
+
+
+def console(lines, eol="\r\n", before="[STATUS] Run Status: SUCCESS (Exit Code: 0)", after="  Your answer, Y or N [N]: "):
+    """A console as the redirected log of a run shows it: some text, a blank line, the lines of the offer, the question, a last line end."""
+    return eol.join([before, ""] + list(lines) + [after]) + eol
+
+
+def block_cases(fn, lines):
+    """The cases of a judge that wants `lines` once each, in order, directly one after the other (the checkpoint and the last-chance offer)."""
+    c = [
+        case("good", fn, ConsoleText=console(lines)),
+        case("good_lf_only", fn, ConsoleText=console(lines, eol="\n", before="x")),
+        case("good_trailing_blanks", fn, ConsoleText=console([ln + " " * (i + 1) for i, ln in enumerate(lines)])),
+        case("good_other_text_around", fn,
+             ConsoleText=console(lines, before="[INFO] one\r\n*** another echo line ***", after="*** one more ***")),
+        case("empty", fn, ConsoleText=""),
+        case("swapped_first_two", fn, ConsoleText=console([lines[1], lines[0]] + lines[2:])),
+        case("line_inserted_between", fn, ConsoleText=console(lines[:2] + ["*** an extra line ***"] + lines[2:])),
+    ]
+    for i, ln in enumerate(lines):
+        c.append(case("missing_%d" % i, fn, ConsoleText=console(lines[:i] + lines[i + 1:])))
+        c.append(case("twice_after_%d" % i, fn, ConsoleText=console(lines + [ln])))
+        c.append(case("upper_%d" % i, fn, ConsoleText=console(lines[:i] + [ln.upper()] + lines[i + 1:])))
+        c.append(case("longer_%d" % i, fn, ConsoleText=console(lines[:i] + ["[INFO] " + ln] + lines[i + 1:])))
+    return c
+
+
+def checkpoint_cases():
+    c = block_cases("Get-CheckpointReasonProblems", CKPT_LINES)
+    c.append(case("old_wording", "Get-CheckpointReasonProblems", ConsoleText=console([CKPT_HEADING, CKPT_OLD_REASON, CKPT_RISK])))
+    return c
+
+
+def lastchance_cases():
+    c = block_cases("Get-LastChanceChoiceProblems", LC_LINES)
+    c.append(case("old_wording", "Get-LastChanceChoiceProblems",
+                  ConsoleText=console([LC_LEAD, LC_OLD_W, LC_C, LC_C_RISK, LC_OLD_N])))
+    return c
+
+
+def tagged(line, stamp="Thu 12/03/2026 10:11:12.13 "):
+    """A hint line as :log prints it: a date and time, the tag, a space, the text."""
+    return stamp + HINT_TAG + " " + line
+
+
+def hint_text(lines, eol="\r\n"):
+    """A console or setup log with the hint lines between other lines (another hint does not count)."""
+    return eol.join(["[INFO] Entry smoke exit=1"] + list(lines) + ["[HINT][HIDDEN_IMPORT] something else"]) + eol
+
+
+def hint_cases():
+    f = "Get-RuntimeMismatchHintProblems"
+    w = "Get-RuntimeMismatchProblems"
+    src = "plain console"
+    good = [tagged(HINT_LINES[0]), tagged(HINT_LINES[1])]
+    run_good = {"Finished": True, "Setup": hint_text(good), "Console": hint_text(good)}
+    run_old = {"Finished": True, "Setup": hint_text([tagged(HINT_OLD)]), "Console": hint_text([tagged(HINT_OLD)])}
+    failed = {"failedRun": True}
+    return [
+        case("hint_good", f, Text=hint_text(good), Source=src),
+        case("hint_good_lf_only", f, Text=hint_text(good, eol="\n"), Source=src),
+        case("hint_good_trailing_blanks", f, Text=hint_text([g + "   " for g in good]), Source=src),
+        case("hint_good_tag_at_line_start", f, Text=hint_text([HINT_TAG + " " + ln for ln in HINT_LINES]), Source=src),
+        case("hint_empty", f, Text="", Source=src),
+        case("hint_old_wording", f, Text=hint_text([tagged(HINT_OLD)]), Source=src),
+        case("hint_three_lines", f, Text=hint_text(good + [tagged(HINT_LINES[1])]), Source=src),
+        case("hint_first_changed", f, Text=hint_text([tagged(HINT_LINES[0].replace("often", "sometimes")), good[1]]), Source=src),
+        case("hint_second_changed", f, Text=hint_text([good[0], tagged(HINT_LINES[1].replace("data file", "data folder"))]), Source=src),
+        case("hint_swapped", f, Text=hint_text([good[1], good[0]]), Source=src),
+        case("hint_lowercase", f, Text=hint_text([tagged(HINT_LINES[0].lower()), good[1]]), Source=src),
+        case("hint_tag_lowercase", f, Text=hint_text([g.replace(HINT_TAG, HINT_TAG.lower()) for g in good]), Source=src),
+        case("hint_missing_first", f, Text=hint_text([good[1]]), Source=src),
+        case("hint_extra_text_after_tag_line", f, Text=hint_text([good[0] + " more", good[1]]), Source=src),
+        case("wrap_good", w, Scenario="plain", Run=run_good, Counts=failed),
+        case("wrap_not_finished", w, Scenario="plain", Run=dict(run_good, Finished=False), Counts=failed),
+        case("wrap_no_failed_run", w, Scenario="plain", Run=run_good, Counts={"failedRun": False}),
+        case("wrap_setup_old", w, Scenario="plain", Run=dict(run_good, Setup=run_old["Setup"]), Counts=failed),
+        case("wrap_console_old", w, Scenario="plain", Run=dict(run_good, Console=run_old["Console"]), Counts=failed),
+        case("wrap_both_old", w, Scenario="plain", Run=run_old, Counts=failed),
+    ]
+
+
+def run_mutated(script, judges, cases, old, new, names):
+    """Run the named cases against a copy of the script in which `old` (which must occur exactly once) is replaced by `new`."""
+    text = mutate(norm(Path(script).read_text(encoding="utf-8")), old, new)
+    with tempfile.TemporaryDirectory() as d:
+        mutated = Path(d) / "mutated.ps1"
+        mutated.write_text(text, encoding="utf-8")
+        wanted = [c for c in cases if c["name"] in names]
+        return run_cases(mutated, judges, wanted, d)
+
+
+# --- the rows, read as text ----------------------------------------------------------------------------------------------------------
+
+def checkpoint_row_problems(text):
+    """The row self.checkpoint.reason names its shall, judges the console of each run it reads and fails the script when it is red."""
+    t = norm(text)
+    found = []
+    m = re.search(r"id\s*=\s*'self\.checkpoint\.reason'\s*\n\s*req\s*=\s*'([^']*)'", t)
+    if not m:
+        found.append("the row self.checkpoint.reason with a literal req tag is missing")
+    elif m.group(1) != CKPT_TAG:
+        found.append("self.checkpoint.reason must carry the literal req tag %r, found %r" % (CKPT_TAG, m.group(1)))
+    accepted = "$accReason = @(Get-CheckpointReasonProblems -ConsoleText $accText)"
+    declined = "$decReason = @(Get-CheckpointReasonProblems -ConsoleText $decText)"
+    if t.count(accepted) != 1:
+        found.append("the verdict must judge the console of the accepted run: " + accepted)
+    if t.count(declined) != 1:
+        found.append("the verdict must judge the console of the declined run: " + declined)
+    pass_line = next((ln for ln in t.split("\n") if ln.strip().startswith("$reasonPass = ")), "")
+    for need in ("($accReason.Count -eq 0)", "($decReason.Count -eq 0)"):
+        if need not in pass_line:
+            found.append("$reasonPass must require " + need)
+    if "pass    = $reasonPass" not in t:
+        found.append("the row must take its pass value from $reasonPass")
+    exit_line = next((ln for ln in t.split("\n") if ln.startswith("if (-not ($acceptPass")), "")
+    if exit_line != "if (-not ($acceptPass -and $declinePass -and $riskPass -and $reasonPass)) { exit 1 }":
+        found.append("the script must exit 1 when any of its four verdicts is false, found %r" % exit_line)
+    if not t.rstrip().endswith("{ exit 1 }\nexit 0"):
+        found.append("the script must end with its own exit 1 and exit 0")
+    ids_line = next((ln for ln in t.split("\n") if ln.startswith("$ndjsonIds = ")), "")
+    if "'self.checkpoint.reason'" not in ids_line:
+        found.append("$ndjsonIds must list self.checkpoint.reason (the rows of a skipped run are written from it)")
+    return found
+
+
+def lastchance_row_problems(text):
+    """The row self.lastchance.choices names its shall, judges the console of the worked and errline runs and fails the script when red."""
+    t = norm(text)
+    found = []
+    m = re.search(r"id\s*=\s*'self\.lastchance\.choices'\s*\n\s*req\s*=\s*'([^']*)'", t)
+    if not m:
+        found.append("the row self.lastchance.choices with a literal req tag is missing")
+    elif m.group(1) != LC_TAG:
+        found.append("self.lastchance.choices must carry the literal req tag %r, found %r" % (LC_TAG, m.group(1)))
+    worked = "$wChoices = @(Get-LastChanceChoiceProblems -ConsoleText $w.Console)"
+    errline = "$eChoices = @(Get-LastChanceChoiceProblems -ConsoleText $e.Console)"
+    if t.count(worked) != 1:
+        found.append("the verdict must judge the console of the worked run: " + worked)
+    if t.count(errline) != 1:
+        found.append("the verdict must judge the console of the errline run: " + errline)
+    pass_line = next((ln for ln in t.split("\n") if ln.strip().startswith("$chPass = ")), "")
+    for need in ("($wChoices.Count -eq 0)", "($eChoices.Count -eq 0)"):
+        if need not in pass_line:
+            found.append("$chPass must require " + need)
+    if t.count("if (-not $chPass) { $allPass = $false }") != 1:
+        found.append("a red choices row must set $allPass to false, which is the exit code of the script")
+    if "pass    = $chPass" not in t:
+        found.append("the row must take its pass value from $chPass")
+    if not t.rstrip().endswith("if (-not $allPass) { exit 1 }\nexit 0"):
+        found.append("the script must end with its own exit 1 and exit 0")
+    return found
+
+
+def hint_row_problems(text):
+    """The row self.hint.runtime_mismatch names its shall, judges the plain run and fails the script when it is red."""
+    t = norm(text)
+    found = []
+    m = re.search(r"id = 'self\.hint\.runtime_mismatch'; req = '([^']*)'", t)
+    if not m:
+        found.append("the row self.hint.runtime_mismatch with a literal req tag is missing")
+    elif m.group(1) != HINT_REQ:
+        found.append("self.hint.runtime_mismatch must carry the literal req tag %r, found %r" % (HINT_REQ, m.group(1)))
+    call = "$mismatchProblems = @(Get-RuntimeMismatchProblems -Scenario 'plain' -Run $plain -Counts $plainCounts)"
+    if t.count(call) != 1:
+        found.append("the verdict must judge the plain run: " + call)
+    if t.count("if ($mismatchProblems.Count -gt 0) { $allPass = $false }") != 1:
+        found.append("a red row must set $allPass to false, which is the exit code of the script")
+    if "pass = [bool]($mismatchProblems.Count -eq 0)" not in t:
+        found.append("the row must be green exactly when the judge found nothing")
+    ids_line = next((ln for ln in t.split("\n") if ln.startswith("$allIds = ")), "")
+    if "'self.hint.runtime_mismatch'" not in ids_line:
+        found.append("$allIds must list self.hint.runtime_mismatch (the rows of a skipped run are written from it)")
+    if "'self.hint.runtime_mismatch' = '%s'" % HINT_REQ not in t:
+        found.append("$reqOf must give the skipped row the tag %s" % HINT_REQ)
+    if not t.rstrip().endswith("if (-not $allPass) { exit 1 }\nexit 0"):
+        found.append("the script must end with its own exit 1 and exit 0")
+    return found
+
+
+# --- the tests -----------------------------------------------------------------------------------------------------------------------
+
+class JudgesExpectThePinnedLines(unittest.TestCase):
+    """The lines a judge compares the text with are the lines this file pins (the batch file's lines are pinned by the same constants)."""
+
+    def test_the_checkpoint_judge(self):
+        self.assertEqual(want_lines(CHECKPOINT.read_text(encoding="utf-8"), "Get-CheckpointReasonProblems"), CKPT_LINES)
+
+    def test_the_last_chance_judge(self):
+        self.assertEqual(want_lines(LASTCHANCE.read_text(encoding="utf-8"), "Get-LastChanceChoiceProblems"), LC_LINES)
+
+    def test_the_hint_judge(self):
+        self.assertEqual(want_lines(HINT.read_text(encoding="utf-8"), "Get-RuntimeMismatchHintProblems"), HINT_LINES)
+
+    def test_the_helper_that_reads_the_lines_says_nothing_for_a_missing_function(self):
+        self.assertEqual(want_lines("function Other {\n    $want = @(\n        'x'\n    )\n}\n", "Get-CheckpointReasonProblems"), [])
+
+    def test_the_reason_leads_its_own_line_and_the_old_wording_is_not_a_pinned_line(self):
+        self.assertTrue(CKPT_REASON.startswith("*** As an extra diagnostic check"))
+        self.assertNotIn(CKPT_OLD_REASON, CKPT_LINES)
+        self.assertNotIn(LC_OLD_W, LC_LINES)
+        self.assertNotIn(LC_OLD_N, LC_LINES)
+        self.assertNotIn(HINT_OLD, HINT_LINES)
+
+    def test_the_wordings_say_what_the_field_feedback_asked_for(self):
+        # W and N: both say plainly that nothing is changed; the line of C says what a pass under Miniconda changes in later runs
+        self.assertIn("Nothing is changed", LC_W)
+        self.assertIn("Nothing is changed", LC_N)
+        self.assertIn("later runs", LC_C_LATER)
+        self.assertIn("Miniconda", LC_C_LATER)
+        # the hint: an EXE and the interpreter often differ, so the failure alone blames neither the bootstrapper nor the program
+        self.assertIn("often behave differently", HINT_LINES[0])
+        self.assertIn("bootstrapper", HINT_LINES[0])
+        self.assertIn("your program", HINT_LINES[0])
+
+    def test_no_pinned_line_holds_a_character_that_cmd_exe_or_log_would_treat_as_syntax(self):
+        # the lines are echoed unquoted by echo and :log, so none may hold one of these (the batch file's own rule)
+        for line in CKPT_LINES + LC_LINES + HINT_LINES:
+            line.encode("ascii")
+            for ch in '%^&<>|!"':
+                self.assertNotIn(ch, line, line)
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class CheckpointJudgeOnSyntheticConsoles(unittest.TestCase):
+    """The judge of self.checkpoint.reason, alone and in strict mode: a good console passes and each wrong one is named."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            cls.r = run_cases(CHECKPOINT, CKPT_JUDGES, checkpoint_cases(), d)
+
+    lines = CKPT_LINES
+
+    def only(self, name, *needles):
+        found = self.r[name]
+        self.assertEqual(len(found), 1, (name, found))
+        for needle in needles:
+            self.assertIn(needle, found[0], (name, found))
+
+    def test_a_console_with_the_lines_in_order_is_clean_in_both_line_endings_with_trailing_blanks_and_other_text(self):
+        for name in ("good", "good_lf_only", "good_trailing_blanks", "good_other_text_around"):
+            self.assertEqual(self.r[name], [], name)
+
+    def test_an_empty_console_names_every_line(self):
+        self.assertEqual(len(self.r["empty"]), len(self.lines), self.r["empty"])
+        for line in self.lines:
+            self.assertTrue(any(line in f and "0 time(s)" in f for f in self.r["empty"]), (line, self.r["empty"]))
+
+    def test_a_missing_line_is_one_problem_that_names_its_text(self):
+        for i, line in enumerate(self.lines):
+            self.only("missing_%d" % i, line, "0 time(s)")
+
+    def test_a_line_printed_twice_is_one_problem_that_names_its_text(self):
+        for i, line in enumerate(self.lines):
+            self.only("twice_after_%d" % i, line, "2 time(s)")
+
+    def test_a_changed_letter_case_and_a_longer_line_are_each_a_missing_line(self):
+        for i, line in enumerate(self.lines):
+            self.only("upper_%d" % i, line, "0 time(s)")
+            self.only("longer_%d" % i, line, "0 time(s)")
+
+    def test_two_lines_in_the_wrong_order_are_named_by_their_places(self):
+        self.assertEqual(len(self.r["swapped_first_two"]), 2, self.r["swapped_first_two"])
+        for found in self.r["swapped_first_two"]:
+            self.assertIn("not directly one after the other", found)
+
+    def test_a_line_between_the_lines_is_named_by_the_places_of_its_neighbours(self):
+        # console lines: 1 status, 2 blank, 3 heading, 4 reason, 5 the extra line, 6 risk
+        self.only("line_inserted_between", "not directly one after the other", "line 6 does not follow line 4")
+
+    def test_the_old_wording_of_the_reason_is_one_problem_that_names_the_new_line(self):
+        self.only("old_wording", CKPT_REASON, "0 time(s)")
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
+    """The judge of self.lastchance.choices (the same shape: six lines, once each, in order, directly one after the other)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            cls.r = run_cases(LASTCHANCE, LC_JUDGES, lastchance_cases(), d)
+
+    lines = LC_LINES
+
+    def test_a_line_between_the_lines_is_named_by_the_places_of_its_neighbours(self):
+        # console lines: 1 status, 2 blank, 3 lead, 4 [W], 5 the extra line, 6 [C] ...
+        self.only("line_inserted_between", "not directly one after the other", "line 6 does not follow line 4")
+
+    def test_the_old_wording_of_the_reason_is_one_problem_that_names_the_new_line(self):
+        pass  # the checkpoint's old reason does not exist here; the old wording of this offer is the next test
+
+    def test_the_old_wording_of_w_and_n_and_the_missing_later_runs_line_are_each_named(self):
+        found = self.r["old_wording"]
+        self.assertEqual(len(found), 3, found)
+        for line in (LC_W, LC_C_LATER, LC_N):
+            self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class HintJudgeOnSyntheticText(unittest.TestCase):
+    """The judges of self.hint.runtime_mismatch: the two tagged lines of one text, and the run (setup log and console) around them."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            cls.r = run_cases(HINT, HINT_JUDGES, hint_cases(), d)
+
+    def only(self, name, *needles):
+        found = self.r[name]
+        self.assertEqual(len(found), 1, (name, found))
+        for needle in needles:
+            self.assertIn(needle, found[0], (name, found))
+
+    def test_two_tagged_lines_are_clean_in_both_line_endings_with_trailing_blanks_and_with_or_without_a_time_stamp(self):
+        for name in ("hint_good", "hint_good_lf_only", "hint_good_trailing_blanks", "hint_good_tag_at_line_start"):
+            self.assertEqual(self.r[name], [], name)
+
+    def test_no_tagged_line_is_a_count_problem_that_names_the_source(self):
+        self.only("hint_empty", "plain console", "0 line(s) tagged [HINT][RUNTIME_MISMATCH]", "expected 2")
+
+    def test_the_old_single_line_is_a_count_problem(self):
+        self.only("hint_old_wording", "1 line(s)", "expected 2")
+        self.only("hint_missing_first", "1 line(s)", "expected 2")
+
+    def test_a_third_tagged_line_is_a_count_problem(self):
+        self.only("hint_three_lines", "3 line(s)", "expected 2")
+
+    def test_a_tag_in_another_letter_case_is_no_tag(self):
+        self.only("hint_tag_lowercase", "0 line(s)", "expected 2")
+
+    def test_a_changed_line_is_named_by_its_number_with_both_texts(self):
+        self.only("hint_first_changed", "hint line 1", "sometimes", "often")
+        self.only("hint_second_changed", "hint line 2", "data folder", "data file")
+
+    def test_a_changed_letter_case_and_text_after_the_line_are_a_changed_line(self):
+        self.only("hint_lowercase", "hint line 1")
+        self.only("hint_extra_text_after_tag_line", "hint line 1", "more")
+
+    def test_the_two_lines_in_the_wrong_order_are_two_changed_lines(self):
+        found = self.r["hint_swapped"]
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("hint line 1", found[0])
+        self.assertIn("hint line 2", found[1])
+
+    def test_a_run_with_the_hint_in_its_setup_log_and_its_console_is_clean(self):
+        self.assertEqual(self.r["wrap_good"], [])
+
+    def test_a_run_that_did_not_finish_says_so_and_nothing_else(self):
+        self.only("wrap_not_finished", "plain: the bootstrap did not finish within the time limit")
+
+    def test_a_run_whose_exe_check_did_not_fail_says_so_and_nothing_else(self):
+        self.only("wrap_no_failed_run", "plain: the EXE verification run did not fail, so no hint is expected")
+
+    def test_the_old_wording_in_one_of_the_two_texts_names_that_text(self):
+        self.only("wrap_setup_old", "plain setup log:", "1 line(s)")
+        self.only("wrap_console_old", "plain console:", "1 line(s)")
+
+    def test_the_old_wording_in_both_texts_is_one_problem_for_each(self):
+        found = self.r["wrap_both_old"]
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(found[0].startswith("plain setup log:"), found)
+        self.assertTrue(found[1].startswith("plain console:"), found)
+
+
+class RowsArePinned(unittest.TestCase):
+    def test_the_real_scripts_are_in_order(self):
+        self.assertEqual(checkpoint_row_problems(CHECKPOINT.read_text(encoding="utf-8")), [])
+        self.assertEqual(lastchance_row_problems(LASTCHANCE.read_text(encoding="utf-8")), [])
+        self.assertEqual(hint_row_problems(HINT.read_text(encoding="utf-8")), [])
+
+    # --- self.checkpoint.reason ---
+    def cp(self):
+        return norm(CHECKPOINT.read_text(encoding="utf-8"))
+
+    def test_a_checkpoint_row_that_stops_naming_the_shall_is_reported(self):
+        bad = mutate(self.cp(), "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018.8'", "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018'")
+        self.assertTrue(any("must carry the literal req tag" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_row_that_is_missing_is_reported(self):
+        bad = mutate(self.cp(), "id      = 'self.checkpoint.reason'", "id      = $reasonId")
+        self.assertTrue(any("is missing" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_verdict_that_judges_another_runs_console_is_reported(self):
+        bad = mutate(self.cp(), "$accReason = @(Get-CheckpointReasonProblems -ConsoleText $accText)",
+                     "$accReason = @(Get-CheckpointReasonProblems -ConsoleText $decText)")
+        self.assertTrue(any("console of the accepted run" in f for f in checkpoint_row_problems(bad)))
+        bad = mutate(self.cp(), "$decReason = @(Get-CheckpointReasonProblems -ConsoleText $decText)",
+                     "$decReason = @(Get-CheckpointReasonProblems -ConsoleText $accText)")
+        self.assertTrue(any("console of the declined run" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_pass_line_that_ignores_a_run_is_reported(self):
+        bad = mutate(self.cp(), " -and ($decReason.Count -eq 0)\n", "\n")
+        self.assertTrue(any("must require ($decReason.Count -eq 0)" in f for f in checkpoint_row_problems(bad)))
+        bad = mutate(self.cp(), "$reasonPass = ($accReason.Count -eq 0) -and", "$reasonPass = $true -and")
+        self.assertTrue(any("must require ($accReason.Count -eq 0)" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_row_that_ignores_its_verdict_is_reported(self):
+        bad = mutate(self.cp(), "    pass    = $reasonPass\n", "    pass    = $true\n")
+        self.assertTrue(any("pass value from $reasonPass" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_script_that_does_not_fail_on_a_red_reason_is_reported(self):
+        bad = mutate(self.cp(), " -and $riskPass -and $reasonPass)) { exit 1 }", " -and $riskPass)) { exit 1 }")
+        self.assertTrue(any("must exit 1" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_script_without_its_own_exit_codes_is_reported(self):
+        bad = mutate(self.cp(), "{ exit 1 }\nexit 0\n", "{ exit 1 }\n")
+        self.assertTrue(any("own exit 1 and exit 0" in f for f in checkpoint_row_problems(bad)))
+
+    def test_a_checkpoint_skip_list_that_forgets_the_row_is_reported(self):
+        bad = mutate(self.cp(), ", 'self.checkpoint.reason')\n", ")\n")
+        self.assertTrue(any("$ndjsonIds must list" in f for f in checkpoint_row_problems(bad)))
+
+    # --- self.lastchance.choices ---
+    def lc(self):
+        return norm(LASTCHANCE.read_text(encoding="utf-8"))
+
+    def test_a_last_chance_row_that_stops_naming_the_shall_is_reported(self):
+        bad = mutate(self.lc(), "id      = 'self.lastchance.choices'\n        req     = 'REQ-018.23'",
+                     "id      = 'self.lastchance.choices'\n        req     = 'REQ-018'")
+        self.assertTrue(any("must carry the literal req tag" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_row_that_is_missing_is_reported(self):
+        bad = mutate(self.lc(), "id      = 'self.lastchance.choices'", "id      = $choicesId")
+        self.assertTrue(any("is missing" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_verdict_that_judges_another_runs_console_is_reported(self):
+        bad = mutate(self.lc(), "$wChoices = @(Get-LastChanceChoiceProblems -ConsoleText $w.Console)",
+                     "$wChoices = @(Get-LastChanceChoiceProblems -ConsoleText $e.Console)")
+        self.assertTrue(any("console of the worked run" in f for f in lastchance_row_problems(bad)))
+        bad = mutate(self.lc(), "$eChoices = @(Get-LastChanceChoiceProblems -ConsoleText $e.Console)",
+                     "$eChoices = @(Get-LastChanceChoiceProblems -ConsoleText $w.Console)")
+        self.assertTrue(any("console of the errline run" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_pass_line_that_ignores_a_run_is_reported(self):
+        bad = mutate(self.lc(), " -and ($eChoices.Count -eq 0)\n", "\n")
+        self.assertTrue(any("must require ($eChoices.Count -eq 0)" in f for f in lastchance_row_problems(bad)))
+        bad = mutate(self.lc(), "$chPass = ($wChoices.Count -eq 0) -and", "$chPass = $true -and")
+        self.assertTrue(any("must require ($wChoices.Count -eq 0)" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_row_that_ignores_its_verdict_is_reported(self):
+        bad = mutate(self.lc(), "        pass    = $chPass\n", "        pass    = $true\n")
+        self.assertTrue(any("pass value from $chPass" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_script_that_does_not_fail_on_a_red_choices_row_is_reported(self):
+        bad = mutate(self.lc(), "    if (-not $chPass) { $allPass = $false }\n", "")
+        self.assertTrue(any("must set $allPass to false" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_script_without_its_own_exit_codes_is_reported(self):
+        bad = mutate(self.lc(), "if (-not $allPass) { exit 1 }\nexit 0\n", "if (-not $allPass) { exit 1 }\n")
+        self.assertTrue(any("own exit 1 and exit 0" in f for f in lastchance_row_problems(bad)))
+
+    # --- self.hint.runtime_mismatch ---
+    def hn(self):
+        return norm(HINT.read_text(encoding="utf-8"))
+
+    def test_a_hint_row_that_stops_naming_the_shall_is_reported(self):
+        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'", "id = 'self.hint.runtime_mismatch'; req = 'REQ-007'")
+        self.assertTrue(any("must carry the literal req tag" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_row_that_is_missing_is_reported(self):
+        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'", "id = $mismatchId; req = 'REQ-007.9'")
+        self.assertTrue(any("is missing" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_verdict_that_judges_another_run_is_reported(self):
+        bad = mutate(self.hn(), "-Scenario 'plain' -Run $plain -Counts $plainCounts)", "-Scenario 'plain' -Run $rep -Counts $repCounts)")
+        self.assertTrue(any("must judge the plain run" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_row_that_ignores_its_verdict_is_reported(self):
+        bad = mutate(self.hn(), "pass = [bool]($mismatchProblems.Count -eq 0)", "pass = $true")
+        self.assertTrue(any("green exactly when the judge found nothing" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_script_that_does_not_fail_on_a_red_row_is_reported(self):
+        bad = mutate(self.hn(), "if ($mismatchProblems.Count -gt 0) { $allPass = $false }\n", "")
+        self.assertTrue(any("must set $allPass to false" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_skip_list_that_forgets_the_row_or_its_tag_is_reported(self):
+        bad = mutate(self.hn(), "'self.hint.datafile.capture', 'self.hint.runtime_mismatch', 'self.launch.count.repaired_run'",
+                     "'self.hint.datafile.capture', 'self.launch.count.repaired_run'")
+        self.assertTrue(any("$allIds must list" in f for f in hint_row_problems(bad)))
+        bad = mutate(self.hn(), "; 'self.hint.runtime_mismatch' = 'REQ-007.9'\n", "\n")
+        self.assertTrue(any("$reqOf must give" in f for f in hint_row_problems(bad)))
+
+    def test_a_hint_script_without_its_own_exit_codes_is_reported(self):
+        bad = mutate(self.hn(), "if (-not $allPass) { exit 1 }\nexit 0\n", "if (-not $allPass) { exit 1 }\n")
+        self.assertTrue(any("own exit 1 and exit 0" in f for f in hint_row_problems(bad)))
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class BlockJudgeCanFail(unittest.TestCase):
+    """A judge that quietly stops judging would pass every run, so the cases run against mutated copies of the script.
+
+    The two block judges (the checkpoint's and the last-chance offer's) have the same body; each class below runs the same mutations
+    against its own script."""
+
+    script = CHECKPOINT
+    judges = CKPT_JUDGES
+    lines = CKPT_LINES
+
+    def cases(self):
+        return checkpoint_cases()
+
+    def go(self, old, new, names):
+        return run_mutated(self.script, self.judges, self.cases(), old, new, names)
+
+    def test_a_judge_that_ignores_case_is_caught(self):
+        got = self.go("$consoleLines[$i] -ceq $line", "$consoleLines[$i] -eq $line", ["upper_0"])
+        self.assertEqual(got["upper_0"], [])
+
+    def test_a_judge_that_matches_a_part_of_a_line_is_caught(self):
+        got = self.go("$consoleLines[$i] -ceq $line", "$consoleLines[$i].Contains($line)", ["longer_0"])
+        self.assertEqual(got["longer_0"], [])
+
+    def test_a_judge_that_accepts_a_repeated_line_is_caught(self):
+        got = self.go("if ($hits.Count -ne 1) {", "if ($hits.Count -lt 1) {", ["twice_after_0"])
+        self.assertEqual(got["twice_after_0"], [])
+
+    def test_a_judge_that_forgets_the_order_is_caught(self):
+        got = self.go("if ($positions[$k] -ne ($positions[$k - 1] + 1)) {", "if ($false) {",
+                      ["swapped_first_two", "line_inserted_between"])
+        self.assertEqual(got["swapped_first_two"], [])
+        self.assertEqual(got["line_inserted_between"], [])
+
+    def test_a_judge_that_forgets_a_line_no_longer_names_it(self):
+        got = self.go("        '%s',\n" % self.lines[1], "", ["missing_1"])
+        # the judge may still say something about the lines it has left, but it must not name the line it forgot
+        self.assertFalse(any(self.lines[1] in f for f in got["missing_1"]), got)
+        self.assertEqual(got["missing_1"], [])
+
+    def test_a_judge_that_forgets_the_last_line_no_longer_names_it(self):
+        last = self.lines[-1]
+        # the comma that ends the line before it goes too, or the array would end in a comma and not parse
+        got = self.go(",\n        '%s'\n    )\n" % last, "\n    )\n", ["missing_%d" % (len(self.lines) - 1)])
+        self.assertEqual(got["missing_%d" % (len(self.lines) - 1)], [])
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class LastChanceBlockJudgeCanFail(BlockJudgeCanFail):
+    script = LASTCHANCE
+    judges = LC_JUDGES
+    lines = LC_LINES
+
+    def cases(self):
+        return lastchance_cases()
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class HintJudgeCanFail(unittest.TestCase):
+    def go(self, old, new, names):
+        return run_mutated(HINT, HINT_JUDGES, hint_cases(), old, new, names)
+
+    def test_a_judge_that_ignores_case_is_caught(self):
+        got = self.go("$got[$i] -cne $want[$i]", "$got[$i] -ne $want[$i]", ["hint_lowercase"])
+        self.assertEqual(got["hint_lowercase"], [])
+
+    def test_a_judge_that_accepts_a_third_line_is_caught(self):
+        got = self.go("if ($got.Count -ne $want.Count) {", "if ($got.Count -lt $want.Count) {", ["hint_three_lines"])
+        self.assertEqual(got["hint_three_lines"], [])
+
+    def test_a_judge_that_stops_trimming_the_text_after_the_tag_fails_a_good_text(self):
+        # the line :log prints is the tag, a space and the text: without Trim() every good line would read with a leading space
+        got = self.go("$line.Substring($at + $tag.Length).Trim()", "$line.Substring($at + $tag.Length)", ["hint_good"])
+        self.assertEqual(len(got["hint_good"]), 2, got)
+
+    def test_a_judge_that_ignores_the_case_of_the_tag_is_caught(self):
+        got = self.go("[System.StringComparison]::Ordinal)", "[System.StringComparison]::OrdinalIgnoreCase)", ["hint_tag_lowercase"])
+        self.assertEqual(got["hint_tag_lowercase"], [])
+
+    def test_a_judge_that_forgets_its_first_line_no_longer_names_it(self):
+        got = self.go("        '%s',\n" % HINT_LINES[0], "", ["hint_missing_first"])
+        self.assertEqual(got["hint_missing_first"], [])
+
+    def test_a_run_judge_that_ignores_an_unfinished_run_is_caught(self):
+        old = ("function Get-RuntimeMismatchProblems {\n    param([string]$Scenario, $Run, $Counts)\n"
+               "    $out = New-Object System.Collections.ArrayList\n    if (-not $Run.Finished) {")
+        new = old.replace("if (-not $Run.Finished) {", "if ($false) {")
+        got = self.go(old, new, ["wrap_not_finished"])
+        # without the check the unfinished run is judged by its text, which is good, so nothing is reported
+        self.assertEqual(got["wrap_not_finished"], [])
+
+    def test_a_run_judge_that_ignores_a_run_that_did_not_fail_is_caught(self):
+        old = ('    if (-not $Counts.failedRun) { [void]$out.Add("${Scenario}: the EXE verification run did not fail, '
+               'so no hint is expected"); return $out.ToArray() }\n')
+        got = self.go(old, "", ["wrap_no_failed_run"])
+        self.assertEqual(got["wrap_no_failed_run"], [])
+
+    def test_a_run_judge_that_reads_only_the_console_is_caught(self):
+        old = ('    foreach ($p in @(Get-RuntimeMismatchHintProblems -Text $Run.Setup -Source "${Scenario} setup log")) '
+               '{ [void]$out.Add($p) }\n')
+        got = self.go(old, "", ["wrap_setup_old"])
+        self.assertEqual(got["wrap_setup_old"], [])
+
+    def test_a_run_judge_that_reads_only_the_setup_log_is_caught(self):
+        old = ('    foreach ($p in @(Get-RuntimeMismatchHintProblems -Text $Run.Console -Source "${Scenario} console")) '
+               '{ [void]$out.Add($p) }\n')
+        got = self.go(old, "", ["wrap_console_old"])
+        self.assertEqual(got["wrap_console_old"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

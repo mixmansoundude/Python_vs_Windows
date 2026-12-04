@@ -20,6 +20,10 @@
 #   self.lastchance.risk          README REQ-018.25 (REQ-018.2 stays untraced, see UNTRACED_SHALLS): read from the console text of the worked and errline
 #                                 runs, the [C] choice says the program runs once more AND that running it twice could
 #                                 cause harm (the text between [C] and [N]); no extra bootstrap
+#   self.lastchance.choices       README REQ-018.23: read from the same two consoles, the six lines of the choice (what may have
+#                                 happened, then what each of W, C and N does and changes now and in later runs) each appear
+#                                 exactly once, in that order, directly one after the other; W and N are worded as what they are,
+#                                 two answers that change nothing but a note of the answer in the setup log; no extra bootstrap
 #   self.lastchance.checkpoint_ok the accepted post-execution checkpoint ran the program through the interpreter
 #                                 and it exited 0 (an EXE packaging problem, not the environment): no prompt
 #   self.lastchance.exit0         a run that exits 0 never gets the prompt and no row is written
@@ -123,6 +127,46 @@ function Get-WindowQuestionProblems {
     if ($problems.Count -eq 0) {
         if (-not (($positions[0] -lt $positions[1]) -and ($positions[1] -lt $positions[2]))) {
             [void]$problems.Add('the three lines of the question are not in the order statement, reminder, question')
+        }
+    }
+    return $problems.ToArray()
+}
+
+# The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, C
+# and N does and what it changes now and in later runs. W and N are worded as what they are: both keep the build and change
+# nothing, the setup log only notes the answer. Only C can change anything, and only a pass under Miniconda makes later runs
+# start with Miniconda. Each line must be a line of its own, exactly once, in this order and directly one after the other, so a
+# reworded or dropped line, or a choice that moved, turns the row red (tests/test_prompt_clarity.py compares these lines with the
+# echo lines of :last_chance_offer and runs this function on synthetic consoles).
+function Get-LastChanceChoiceProblems {
+    param([string]$ConsoleText)
+    $want = @(
+        '*** It may still have worked, or it may need a different Python provider. ***',
+        '***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***',
+        '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
+        '***       If it works there, later runs in this folder start with Miniconda. ***',
+        '***       Do not choose it if running it twice could cause harm. ***',
+        '***   [N] Neither. Nothing is changed, same as W. This is the default. ***'
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $consoleLines = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
+    $positions = New-Object System.Collections.ArrayList
+    foreach ($line in $want) {
+        $hits = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $consoleLines.Count; $i++) {
+            if ($consoleLines[$i] -ceq $line) { [void]$hits.Add($i) }
+        }
+        if ($hits.Count -ne 1) {
+            [void]$problems.Add("the console holds the line `"$line`" $($hits.Count) time(s), expected 1")
+        } else {
+            [void]$positions.Add([int]$hits[0])
+        }
+    }
+    if ($positions.Count -eq $want.Count) {
+        for ($k = 1; $k -lt $positions.Count; $k++) {
+            if ($positions[$k] -ne ($positions[$k - 1] + 1)) {
+                [void]$problems.Add("the lines of the choice are not directly one after the other: line $($positions[$k] + 1) does not follow line $($positions[$k - 1] + 1)")
+            }
         }
     }
     return $problems.ToArray()
@@ -420,6 +464,25 @@ if ($runReal) {
             workedNamesRisk    = $wNamesRisk
             errlineNamesRisk   = $eNamesRisk
             choiceText         = $rShown
+        }
+    })
+
+    # ---- choices (README REQ-018.23): each of W, C and N says what it does and what it changes ----
+    # A field note: W (it actually worked) and N (neither) did not say how they differ. Apart from one setup-log line they do not,
+    # and the six lines now say exactly that, and that only C can change a later run. Read from the console of the worked and
+    # errline runs above (the same prompt in both), so no extra bootstrap.
+    $wChoices = @(Get-LastChanceChoiceProblems -ConsoleText $w.Console)
+    $eChoices = @(Get-LastChanceChoiceProblems -ConsoleText $e.Console)
+    $chPass = ($wChoices.Count -eq 0) -and ($eChoices.Count -eq 0)
+    if (-not $chPass) { $allPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.lastchance.choices'
+        req     = 'REQ-018.23'
+        pass    = $chPass
+        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there, makes later runs start with Miniconda'
+        details = [ordered]@{
+            workedProblems  = $wChoices
+            errlineProblems = $eChoices
         }
     })
 

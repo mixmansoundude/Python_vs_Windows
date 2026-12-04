@@ -29,7 +29,10 @@
 #   plain     the program opens a data file that does not exist (exit 1). Nothing can be repaired; before Item 97 the repair
 #             loop made its one diagnostic run and ended, now a non-interactive run declines the question and the program is
 #             started once. Rows: self.launch.count.failed_run (starts accounted for), self.hint.datafile.capture (the
-#             data-file hint still names the missing file, so the hint is read from real captured text).
+#             data-file hint still names the missing file, so the hint is read from real captured text) and
+#             self.hint.runtime_mismatch (README REQ-007.9: the general hint that follows a failed EXE run is exactly two
+#             lines, the first saying that a standalone EXE and the interpreter often behave differently, so the failure
+#             alone points at neither the bootstrapper nor the program, the second naming the common causes).
 #   repaired  the program imports an installed package by a computed name (the same shape as selfapps_hidden_import.ps1), so
 #             the first run fails with ModuleNotFoundError, the loop adds --hidden-import and rebuilds, and the rebuilt EXE
 #             then fails on the same missing data file. Rows: self.launch.count.repaired_run (starts accounted for),
@@ -42,7 +45,7 @@
 # the requirement-trace tests scan text, not PowerShell). The skip loop below uses a map on purpose; the real emissions are literal.
 #
 # Lane: real and conda-full (uv and conda providers), gating from its first run (AGENTS.md "New tests gate immediately").
-# Emits: self.launch.count.failed_run, self.hint.datafile.capture, self.launch.count.repaired_run, self.hint.final_failure
+# Emits: self.launch.count.failed_run, self.hint.datafile.capture, self.hint.runtime_mismatch, self.launch.count.repaired_run, self.hint.final_failure
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -61,9 +64,9 @@ function Write-NdjsonRow {
     Add-Content -LiteralPath $ciNd -Value $json -Encoding Ascii
 }
 
-$allIds = @('self.launch.count.failed_run', 'self.hint.datafile.capture', 'self.launch.count.repaired_run', 'self.hint.final_failure')
+$allIds = @('self.launch.count.failed_run', 'self.hint.datafile.capture', 'self.hint.runtime_mismatch', 'self.launch.count.repaired_run', 'self.hint.final_failure')
 $reqOf = @{
-    'self.launch.count.failed_run' = 'REQ-018'; 'self.hint.datafile.capture' = 'REQ-007'
+    'self.launch.count.failed_run' = 'REQ-018'; 'self.hint.datafile.capture' = 'REQ-007'; 'self.hint.runtime_mismatch' = 'REQ-007.9'
     'self.launch.count.repaired_run' = 'REQ-018'; 'self.hint.final_failure' = 'REQ-007'
 }
 function Write-AllRows {
@@ -136,6 +139,49 @@ function Get-HintProblems {
     if ($Scenario -eq 'repaired' -and -not $Counts.repairColorama) { [void]$out.Add("${Scenario}: the repair loop never added --hidden-import=colorama, so the hint cannot describe a repaired EXE") }
     if (-not $Counts.dataFileHint) { [void]$out.Add("${Scenario}: the data-file hint naming hint_missing_data.json is not in the setup log") }
     if ($RequireNoImportHint -and $Counts.importHint) { [void]$out.Add("${Scenario}: the log still says a hidden import is likely missing, for a module the repair had already added") }
+    return $out.ToArray()
+}
+
+# The general hint that follows a failed EXE run (README REQ-007.9), as the user reads it: exactly two lines tagged
+# [HINT][RUNTIME_MISMATCH]. The first says that a standalone EXE and the Python interpreter often behave differently, so the failure
+# alone does not mean a problem with the bootstrapper or with the program (a user who read "Standalone EXE behavior differs from the
+# Python runtime" took it for a fault of one of them); the second names the common causes. The text is exact on purpose, like the
+# questions of the offers: the wording and the shall are looked at together (tests/test_prompt_clarity.py compares these lines
+# with the two call :log lines of :hint_packaging and runs this function on synthetic text).
+function Get-RuntimeMismatchHintProblems {
+    param([string]$Text, [string]$Source)
+    $tag = '[HINT][RUNTIME_MISMATCH]'
+    $want = @(
+        'A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.',
+        'Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.'
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $got = New-Object System.Collections.ArrayList
+    foreach ($line in ($Text -split "`r?`n")) {
+        $at = $line.IndexOf($tag, [System.StringComparison]::Ordinal)
+        if ($at -ge 0) { [void]$got.Add($line.Substring($at + $tag.Length).Trim()) }
+    }
+    if ($got.Count -ne $want.Count) {
+        [void]$problems.Add("${Source}: the hint is $($got.Count) line(s) tagged $tag, expected $($want.Count)")
+    } else {
+        for ($i = 0; $i -lt $want.Count; $i++) {
+            if ($got[$i] -cne $want[$i]) {
+                [void]$problems.Add("${Source}: hint line $($i + 1) reads `"$($got[$i])`", expected `"$($want[$i])`"")
+            }
+        }
+    }
+    return $problems.ToArray()
+}
+
+# What is wrong with the general hint of one run: the run must have failed (the hint follows every failed EXE run), and both the
+# setup log and the console must carry exactly the two lines.
+function Get-RuntimeMismatchProblems {
+    param([string]$Scenario, $Run, $Counts)
+    $out = New-Object System.Collections.ArrayList
+    if (-not $Run.Finished) { [void]$out.Add("${Scenario}: the bootstrap did not finish within the time limit"); return $out.ToArray() }
+    if (-not $Counts.failedRun) { [void]$out.Add("${Scenario}: the EXE verification run did not fail, so no hint is expected"); return $out.ToArray() }
+    foreach ($p in @(Get-RuntimeMismatchHintProblems -Text $Run.Setup -Source "${Scenario} setup log")) { [void]$out.Add($p) }
+    foreach ($p in @(Get-RuntimeMismatchHintProblems -Text $Run.Console -Source "${Scenario} console")) { [void]$out.Add($p) }
     return $out.ToArray()
 }
 
@@ -302,6 +348,14 @@ Write-NdjsonRow ([ordered]@{
     id = 'self.hint.datafile.capture'; req = 'REQ-007'; pass = [bool]($hintProblems.Count -eq 0)
     desc = 'REQ-007: the data-file hint after a failed EXE run still names the missing file, read from the output the failed run printed'
     details = (Get-Details -Run $plain -Counts $plainCounts -Accounting $plainAcc -Problems $hintProblems)
+})
+# The general hint (README REQ-007.9) follows every failed EXE run, the data-file one included, so the plain run shows it.
+$mismatchProblems = @(Get-RuntimeMismatchProblems -Scenario 'plain' -Run $plain -Counts $plainCounts)
+if ($mismatchProblems.Count -gt 0) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'; pass = [bool]($mismatchProblems.Count -eq 0)
+    desc = 'REQ-007.9: the general hint after a failed EXE run says that a standalone EXE and the interpreter often behave differently, so the failure alone does not blame the bootstrapper or the program, and names the common causes, in the setup log and on the console'
+    details = (Get-Details -Run $plain -Counts $plainCounts -Accounting $plainAcc -Problems $mismatchProblems)
 })
 
 # ---------------------------------------------------------------- repaired: a hidden-import repair, then a second failure
