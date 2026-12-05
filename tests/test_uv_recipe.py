@@ -443,6 +443,53 @@ class DocRuntimeParseLine(unittest.TestCase):
 
 
 @unittest.skipUnless(js.PWSH, "pwsh is not installed")
+class BadRuntimeBuildExistsLine(unittest.TestCase):
+    """The caller of `Get-BadRuntimeProblems` decides what counts as a build left behind (CodeRabbit, PR 553, second round): the first version looked at the
+    EXE and `build` and not at `dist` itself, so a recipe that made an empty `dist` before it rejected `latest` passed the row although the judge's contract
+    forbids `dist`. The line is run as written, on real folders, the way `Invoke-RecipeRun` leaves them."""
+
+    OLD_LINE = "$buildExists = ($run.ExeExists -or (Test-Path -LiteralPath (Join-Path $dir 'build')))"
+
+    @staticmethod
+    def real_line():
+        found = re.findall(r"^\$buildExists = .*$", script_text(), re.M)
+        return found
+
+    def evaluate(self, line, make, exe_exists=False):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "badruntime"
+            folder.mkdir()
+            for name in make:
+                if name.endswith("/"):
+                    (folder / name.rstrip("/")).mkdir()
+                else:
+                    (folder / name).write_text("x", encoding="ascii")
+            driver = Path(d) / "t.ps1"
+            driver.write_text("$dir = '%s'\n$run = @{ ExeExists = $%s }\n%s\n[Console]::Out.Write($buildExists)\n" % (folder, str(exe_exists).lower(), line), encoding="ascii")
+            proc = subprocess.run([js.PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver)], capture_output=True, text=True, timeout=120)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            return proc.stdout.strip()
+
+    def test_the_script_has_exactly_one_such_line(self):
+        self.assertEqual(len(self.real_line()), 1, self.real_line())
+
+    def test_the_first_version_of_the_line_misses_an_empty_dist_so_the_case_can_fail(self):
+        self.assertEqual(self.evaluate(self.OLD_LINE, ["dist/"]), "False")
+        self.assertEqual(self.evaluate(self.OLD_LINE, ["build/"]), "True")
+
+    def test_an_empty_dist_is_a_build_left_behind(self):
+        self.assertEqual(self.evaluate(self.real_line()[0], ["dist/"]), "True")
+
+    def test_each_other_trace_is_one_too(self):
+        line = self.real_line()[0]
+        self.assertEqual(self.evaluate(line, ["build/"]), "True")
+        self.assertEqual(self.evaluate(line, [], exe_exists=True), "True")
+
+    def test_a_folder_with_only_the_users_files_is_not(self):
+        self.assertEqual(self.evaluate(self.real_line()[0], ["solve_my_probs.py", "requirements.txt", "runtime.txt", "~recipe.ps1"]), "False")
+
+
+@unittest.skipUnless(js.PWSH, "pwsh is not installed")
 class ResetFolderBehavior(unittest.TestCase):
     """`Reset-Folder` makes the run's folder empty or says why it could not (CodeRabbit, PR 553; the same function and the same cases as
     tests/selfapps_sysbuild_accept.ps1 had after PR 537). The first version removed `~selftest_uvrecipe` with SilentlyContinue and made it with
