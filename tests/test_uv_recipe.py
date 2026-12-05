@@ -176,6 +176,80 @@ class StaticPins(unittest.TestCase):
         self.assertEqual(len([ln for ln in doc_recipe("runtime") if ln.strip() and not ln.strip().startswith("#")]), 5)
 
 
+LIMITS_HEADING = "## Known limits compared with the bootstrapper"
+GOOD_LIMITS = (
+    LIMITS_HEADING + "\n\n"
+    "- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, there is no other way to get one;\n"
+    "- a failed command does not stop the recipe: Windows PowerShell 5.1 goes on to the next line after a `uv` or `pyinstaller.exe` command exits with an\n"
+    "  error, so read the first red message and treat the build as done only when `dist\\solve_my_probs.exe` exists;\n"
+    "- no retries.\n\n## Next section\n"
+)
+OLD_LIMITS = (
+    LIMITS_HEADING + "\n\n"
+    "- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, the recipe stops;\n"
+    "- no retries.\n\n## Next section\n"
+)
+
+
+def failed_command_limit_problems(doc):
+    """What the limits section of the doc must say about a failed native command (CodeRabbit, PR 553, second round): Windows PowerShell 5.1 goes on to the
+    next line after `uv` or `pyinstaller.exe` exits with an error, so the doc may not claim the recipe stops, and must say how to tell a build that worked."""
+    m = re.search(r"(?ms)^" + re.escape(LIMITS_HEADING) + r"[ \t]*\r?\n(.*?)(?=^## |\Z)", doc)
+    if not m:
+        return ["the doc has no section '%s'" % LIMITS_HEADING]
+    text = " ".join(m.group(1).split())
+    problems = []
+    if "cannot fetch a Python, the recipe stops" in text:
+        problems.append("the fallback bullet says the recipe stops when uv cannot fetch a Python, but Windows PowerShell 5.1 goes on to the next line after a failed uv command")
+    if "Windows PowerShell 5.1" not in text or "does not stop" not in text:
+        problems.append("the limits do not say that a failed uv or pyinstaller command does not stop the recipe under Windows PowerShell 5.1")
+    if "dist\\solve_my_probs.exe" not in text:
+        problems.append("the limits do not name dist\\solve_my_probs.exe as the sign that the build worked")
+    return problems
+
+
+class DocSaysAFailedCommandDoesNotStop(unittest.TestCase):
+    """A native command that exits with an error does not end a Windows PowerShell 5.1 script (the old `runtime` recipe went on and failed three commands
+    later, run 47507579979), and guarding each line would double the five lines the maintainer asked for, so the doc says so instead of claiming it stops."""
+
+    def test_the_real_doc_says_it(self):
+        self.assertEqual(failed_command_limit_problems(DOC.read_text(encoding="ascii")), [])
+
+    def test_the_old_wording_is_refused_with_all_three_problems(self):
+        problems = failed_command_limit_problems(OLD_LIMITS)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("the recipe stops when uv cannot fetch a Python", problems[0])
+        self.assertIn("does not stop the recipe under Windows PowerShell 5.1", problems[1])
+        self.assertIn("as the sign that the build worked", problems[2])
+
+    def test_the_new_wording_passes(self):
+        self.assertEqual(failed_command_limit_problems(GOOD_LIMITS), [])
+
+    def test_each_phrase_is_needed(self):
+        for old, expect in [
+            ("Windows PowerShell 5.1", "Windows PowerShell 5.1"),
+            ("does not stop", "does not stop"),
+            ("dist\\solve_my_probs.exe", "as the sign that the build worked"),
+        ]:
+            self.assertEqual(GOOD_LIMITS.count(old), 1, old)
+            problems = failed_command_limit_problems(GOOD_LIMITS.replace(old, "x"))
+            self.assertEqual(len(problems), 1, (old, problems))
+            self.assertIn(expect, problems[0])
+
+    def test_the_stop_claim_in_the_good_wording_is_refused(self):
+        bad = GOOD_LIMITS.replace("there is no other way to get one", "the recipe stops")
+        problems = failed_command_limit_problems(bad)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the recipe stops when uv cannot fetch a Python", problems[0])
+
+    def test_a_doc_with_no_limits_section_is_refused(self):
+        self.assertEqual(failed_command_limit_problems("# Title\n\n## Other\n\ntext\n"), ["the doc has no section '%s'" % LIMITS_HEADING])
+
+    def test_a_stop_claim_after_the_section_ends_is_not_read(self):
+        doc = GOOD_LIMITS + "\nuv cannot fetch a Python, the recipe stops\n"
+        self.assertEqual(failed_command_limit_problems(doc), [])
+
+
 @unittest.skipUnless(js.PWSH, "pwsh is not installed")
 class Judges(unittest.TestCase):
     """The script's judging functions, run alone and in strict mode on synthetic runs; each case is red for its own reason."""
