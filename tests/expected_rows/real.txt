@@ -5,6 +5,7 @@
 # Item 128's self.netres.uv.partial and self.netres.uv.survivor: true in 44892903706 (lane 3's green run, head 78f485c); the first run of the PR that listed them is the second observation
 # Item 97 follow-up (a)'s self.repair.noread.plain and self.repair.noread.starts: true in 44917930968 and 44944966964 (the second is the green run of PR 542's head 6adf808)
 # Item 129's self.repair.args: true in 46038129945 (PR 545's green run, head 10312c5) and 46053712137 (main push run, head 831e9ff)
+# Item 124's self.runtime.scan.skipped, .fastpath, self.runtime.install.submodules, self.nivisa.scan.skips and .lookalike (self.runtime.scan.skipped was red once, run 45973055196, and green in every run since) (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
 diag.conda.available
 diag.conda.available.gate
 pyproject.dep.detect
@@ -212,6 +213,8 @@ self.netres.uv.partial
 self.netres.uv.survivor
 self.netres.uv.unpackfail
 self.nivisa.pyvisa.installed
+self.nivisa.scan.lookalike
+self.nivisa.scan.skips
 self.nivisa.subfolder.accepted
 self.nivisa.subfolder.declined
 self.nivisa.subfolder.timeout
@@ -284,9 +287,12 @@ self.runtime.install.decline
 self.runtime.install.pep723
 self.runtime.install.pyproject
 self.runtime.install.risk
+self.runtime.install.submodules
 self.runtime.install.wording
 self.runtime.modnotfound
 self.runtime.modnotfound.pyproject
+self.runtime.scan.fastpath
+self.runtime.scan.skipped
 self.runtime.writeback
 self.size.tripwire
 self.skiphooks.entry_only
