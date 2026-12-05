@@ -1013,8 +1013,8 @@ neighbours on the same screen, the failed-run hint and the checkpoint's second l
   what the provider memory of Item 66 needs, so no later run changes. The maintainer's guess, that W saves settings for the next
   run, is a design this plan never had (point 9 above says only a pass by a cascade-reached provider is recorded). The six lines
   now say what each answer does and what it leaves unchanged: W "Nothing is changed. The setup log only notes your answer.", C
-  that it downloads Miniconda if needed, runs the program once more and starts later runs in the folder with Miniconda if it works
-  there, N "Nothing is changed, same as W." Whether W should remember a confirmed failure is a real design choice and is asked in
+  that it downloads Miniconda if needed, runs the program once more and, if it works there and the run had no other error, makes a
+  later run that sets up the environment again start with Miniconda, N "Nothing is changed, same as W." Whether W should remember a confirmed failure is a real design choice and is asked in
   `docs/open-questions.md`; the built default is to keep both choices and say what they do, which is reversible.
 - **The hint says the difference is normal, and still names no cause.** The two `[HINT][RUNTIME_MISMATCH]` lines say an EXE and the
   interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the program,

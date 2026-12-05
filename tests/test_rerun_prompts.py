@@ -174,7 +174,7 @@ set "HP_RTI_CHOICE="
 echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***
 echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-echo ***       If it works there, later runs in this folder start with Miniconda. ***
+echo ***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
 echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
 set "HP_LC_CHOICE="

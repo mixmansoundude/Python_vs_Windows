@@ -3930,7 +3930,7 @@ of the program's error output in the middle of it:
 *** It may still have worked, or it may need a different Python provider. ***
 ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-***       If it works there, later runs in this folder start with Miniconda. ***
+***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
 ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
   Your choice, W or C or N [N]: _
@@ -3950,8 +3950,9 @@ it waits for an answer, and only the first letter of the answer is read.
 - `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
   that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
-  new build passes, later runs in this folder start with Miniconda (the memory is described below); if it
-  fails there too, the offer is not shown a second time.
+  new build passes and the run had no other error, a later run in this folder that sets up the environment
+  again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
+  a second time.
 - `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
 
 **Answer W** (source excerpt, the typed answer is `[Extrapolated Branch]`):
@@ -3987,8 +3988,9 @@ at once. When Miniconda cannot be installed, the run says so and keeps the build
 [WARN] REQ-009: cascade to conda unavailable (Miniconda not installed); keeping current build.
 ```
 
-An automated run (a CI run, or a run started with no console input) has nobody to answer. It still prints the
-checkpoint lines and the whole offer, and then resolves the offer to neither without waiting:
+An automated run has nobody to answer. README defines it as a run with `NOINPUT`, `HP_NONINTERACTIVE` or
+`HP_CI_LANE` set, and every CI run sets the last one. It still prints the checkpoint lines and the whole
+offer, and then resolves the offer to neither without waiting:
 
 **The end of the offer in an automated run** (source excerpt):
 
@@ -3997,6 +3999,10 @@ checkpoint lines and the whole offer, and then resolves the offer to neither wit
 ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
 [INFO] Last chance: automated run, no question asked; keeping this build.
 ```
+
+A run started by hand with its console input closed is not an automated run, because none of those three
+words is set: it prints the prompt, waits for an answer, reads none and takes the empty answer as `N`, which
+is the `[INFO] Last chance: neither; keeping this build.` line shown above.
 
 **When the offer is not shown.** A run that exits 0 asks nothing and leaves no line. A failed run that the
 offer cannot help prints one line and asks nothing. The reason is one of `provider` (the run is not on the uv
@@ -4012,10 +4018,14 @@ environment); README REQ-018.26.
 [INFO] Last chance: not offered (checkpoint_ok).
 ```
 
-**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, a small file named
-`~provider.state.json` is written in the program's folder and the run says so near its end (README
-REQ-009.9). The next run in this folder starts with Miniconda and says so at its beginning (README
-REQ-009.10), with the way back in both lines: delete that file.
+**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, and the run has had no
+other error, a small file named `~provider.state.json` is written in the program's folder and the run says
+so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
+with Miniconda and says so at its beginning (README REQ-009.10 and REQ-009.11), with the way back in both
+lines: delete that file. A run that only reuses a still fresh cached EXE sets nothing up, so it neither
+reads the file nor prints either line. The file is written only while the state of the run is still `ok`,
+so a run in which an earlier step already recorded an error, for example a build that failed under uv
+before the offer, leaves it unwritten even when the build under Miniconda passes.
 
 **After a pass under Miniconda** (source excerpt):
 
@@ -4069,8 +4079,8 @@ one question (README REQ-018.28, REQ-018.30 and REQ-018.31); a program that ende
 ```
 
 Only an explicit yes counts (README REQ-018.29). A yes keeps the build and counts as a pass for the memory
-above, so later runs in this folder start with Miniconda. Anything else, a bare Enter included, keeps the
-build, records nothing and is the default:
+above, so a later run in this folder that sets up the environment again starts with Miniconda. Anything
+else, a bare Enter included, keeps the build, records nothing and is the default:
 
 **Answer Y** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 

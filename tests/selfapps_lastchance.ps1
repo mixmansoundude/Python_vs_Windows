@@ -134,17 +134,18 @@ function Get-WindowQuestionProblems {
 
 # The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, C
 # and N does and what it changes now and in later runs. W and N are worded as what they are: both keep the build and change
-# nothing, the setup log only notes the answer. Only C can change anything, and only a pass under Miniconda makes later runs
-# start with Miniconda. Each line must be a line of its own, exactly once, in this order and directly one after the other, so a
-# reworded or dropped line, or a choice that moved, turns the row red (tests/test_prompt_clarity.py compares these lines with the
-# echo lines of :last_chance_offer and runs this function on synthetic consoles).
+# nothing, the setup log only notes the answer. Only C can change anything, and only a pass under Miniconda in a run with no
+# other error makes a later run that sets up the environment again start with Miniconda (a still fresh cached EXE is reused
+# without reading the memory). Each line must be a line of its own, exactly once, in this order and directly one after the
+# other, so a reworded or dropped line, or a choice that moved, turns the row red (tests/test_prompt_clarity.py compares
+# these lines with the echo lines of :last_chance_offer and runs this function on synthetic consoles).
 function Get-LastChanceChoiceProblems {
     param([string]$ConsoleText)
     $want = @(
         '*** It may still have worked, or it may need a different Python provider. ***',
         '***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***',
         '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
-        '***       If it works there, later runs in this folder start with Miniconda. ***',
+        '***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***',
         '***       Do not choose it if running it twice could cause harm. ***',
         '***   [N] Neither. Nothing is changed, same as W. This is the default. ***'
     )
@@ -479,7 +480,7 @@ if ($runReal) {
         id      = 'self.lastchance.choices'
         req     = 'REQ-018.23'
         pass    = $chPass
-        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there, makes later runs start with Miniconda'
+        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there and this run had no other error, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{
             workedProblems  = $wChoices
             errlineProblems = $eChoices

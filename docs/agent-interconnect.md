@@ -2103,11 +2103,17 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
   automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
   reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
+  The `[C]` continuation promises only what the batch does: `If it works there and this run had no other error, later runs that set
+  up the environment again start with Miniconda`. `had no other error` is the state-ok guard of `:provider_memory_write` and `set up
+  the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
+  a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
+  `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
+  the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
 - **`W` and `N` are one outcome for a person, and the offer says so.** `W` logs `Last chance: you said it worked; keeping this
   build. Pass type: user_confirmed.` and sets `HP_LC_STATE` and `HP_LC_PASS`, which only the NDJSON row reads; it never sets
   `HP_PM_PASS`, so it writes no `~provider.state.json` and changes no later run. `N`, a bare Enter or any other answer logs
   `Last chance: neither; keeping this build.` Only `C` changes anything (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
-  a pass there is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
+  a pass there in a run whose state is still `ok` is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
   (W and N log and nothing else, only C approves the cascade, only a pass under Miniconda gives `HP_PM_PASS` a value), so a
   change that makes `W` remember something (a record file, a rule for the next run) turns it red until `LC_W` and `LC_N`,
   README REQ-018.23, the demo doc and the open question in `docs/open-questions.md` about what `W` should do change together.
@@ -2351,6 +2357,15 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).
 - **Known limits**: a memory-start run whose conda step fails follows the existing conda-failure chain (embed, venv,
   system), uv is not retried; the file is per program folder; nothing remembers `embed`/`venv`/`system`.
+- **Known limit: a state that is already `error` blocks the write (found by CodeRabbit on PR #552, wording only so far).**
+  `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and only ever moves to another value afterwards.
+  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
+  that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
+  `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
+  Miniconda is verified. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
+  `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
+  own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
+  `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
 - Rows: `tests/selfapps_provider_memory.ps1` (`self.provider.*`; `unset`, `invalid`, `miniconda_gone`, `unreadable`,
   `fastpath` gate on `real`; `forced`, `remember`, `forced_stop` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and

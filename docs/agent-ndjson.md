@@ -2420,7 +2420,7 @@ file named after the operators); `self.lastchance.risk` (README REQ-018.25 and t
 cause harm`, so the user is told before choosing; no extra bootstrap); `self.lastchance.choices` (README REQ-018.23: read from the same two consoles, the six
 lines of the choice each appear exactly once, in order and directly one after the other: what may have happened, `[W]` and `[N]` worded as two answers that
 change nothing but a note of the answer in the setup log, and `[C]` saying that Miniconda is downloaded if needed, the program runs once more, and a pass
-there makes later runs in this folder start with Miniconda; no extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
+there in a run with no other error makes a later run that sets up the environment again start with Miniconda; no extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
 at the real `set /p` means `neither`, and `HP_TEST_FORCE_EMIT_FAIL=HP_LAST_ERROR_LINE` only drops the last-line part:
 row `hasLine` false); `self.lastchance.checkpoint_ok` (the accepted checkpoint ran the interpreter and it exited 0:
 no prompt, row state `not_offered`, reason `checkpoint_ok`); `self.lastchance.exit0` (no prompt, no row).

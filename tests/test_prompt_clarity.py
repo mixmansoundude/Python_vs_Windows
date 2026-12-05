@@ -56,7 +56,7 @@ CKPT_TAG = "REQ-018.8"
 LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
 LC_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
 LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
-LC_C_LATER = "***       If it works there, later runs in this folder start with Miniconda. ***"
+LC_C_LATER = "***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***"
 LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
 LC_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
 LC_LINES = [LC_LEAD, LC_W, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
@@ -177,6 +177,17 @@ def run_mutated(script, judges, cases, old, new, names):
 
 # --- the rows, read as text ----------------------------------------------------------------------------------------------------------
 
+def pass_conjunction_problem(pass_line, name, operands):
+    """The verdict line of a row must be exactly `name = (a) -and (b)`.
+
+    Looking only for each operand in the line is not enough: `(a) -or (b)` holds both operands and passes a run in which one of the
+    two consoles is wrong (CodeRabbit, PR #552). Returns the sentence, or None when the line is the conjunction."""
+    wanted = "%s = %s" % (name, " -and ".join(operands))
+    if pass_line.strip() != wanted:
+        return "%s must be exactly %r, found %r" % (name, wanted, pass_line.strip())
+    return None
+
+
 def checkpoint_row_problems(text):
     """The row self.checkpoint.reason names its shall, judges the console of each run it reads and fails the script when it is red."""
     t = norm(text)
@@ -193,9 +204,13 @@ def checkpoint_row_problems(text):
     if t.count(declined) != 1:
         found.append("the verdict must judge the console of the declined run: " + declined)
     pass_line = next((ln for ln in t.split("\n") if ln.strip().startswith("$reasonPass = ")), "")
-    for need in ("($accReason.Count -eq 0)", "($decReason.Count -eq 0)"):
+    operands = ("($accReason.Count -eq 0)", "($decReason.Count -eq 0)")
+    for need in operands:
         if need not in pass_line:
             found.append("$reasonPass must require " + need)
+    problem = pass_conjunction_problem(pass_line, "$reasonPass", operands)
+    if problem:
+        found.append(problem)
     if "pass    = $reasonPass" not in t:
         found.append("the row must take its pass value from $reasonPass")
     exit_line = next((ln for ln in t.split("\n") if ln.startswith("if (-not ($acceptPass")), "")
@@ -225,9 +240,13 @@ def lastchance_row_problems(text):
     if t.count(errline) != 1:
         found.append("the verdict must judge the console of the errline run: " + errline)
     pass_line = next((ln for ln in t.split("\n") if ln.strip().startswith("$chPass = ")), "")
-    for need in ("($wChoices.Count -eq 0)", "($eChoices.Count -eq 0)"):
+    operands = ("($wChoices.Count -eq 0)", "($eChoices.Count -eq 0)")
+    for need in operands:
         if need not in pass_line:
             found.append("$chPass must require " + need)
+    problem = pass_conjunction_problem(pass_line, "$chPass", operands)
+    if problem:
+        found.append(problem)
     if t.count("if (-not $chPass) { $allPass = $false }") != 1:
         found.append("a red choices row must set $allPass to false, which is the exit code of the script")
     if "pass    = $chPass" not in t:
@@ -288,11 +307,14 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
         self.assertNotIn(HINT_OLD, HINT_LINES)
 
     def test_the_wordings_say_what_the_field_feedback_asked_for(self):
-        # W and N: both say plainly that nothing is changed; the line of C says what a pass under Miniconda changes in later runs
+        # W and N: both say plainly that nothing is changed; the line of C says what a pass under Miniconda changes in later runs,
+        # and the two conditions the batch file has (a run with no other error, and a run that sets up the environment again)
         self.assertIn("Nothing is changed", LC_W)
         self.assertIn("Nothing is changed", LC_N)
         self.assertIn("later runs", LC_C_LATER)
         self.assertIn("Miniconda", LC_C_LATER)
+        self.assertIn("no other error", LC_C_LATER)
+        self.assertIn("set up the environment again", LC_C_LATER)
         # the hint: an EXE and the interpreter often differ, so the failure alone blames neither the bootstrapper nor the program
         self.assertIn("often behave differently", HINT_LINES[0])
         self.assertIn("bootstrapper", HINT_LINES[0])
@@ -481,6 +503,18 @@ class RowsArePinned(unittest.TestCase):
         bad = mutate(self.cp(), "$reasonPass = ($accReason.Count -eq 0) -and", "$reasonPass = $true -and")
         self.assertTrue(any("must require ($accReason.Count -eq 0)" in f for f in checkpoint_row_problems(bad)))
 
+    def test_a_checkpoint_pass_line_that_needs_only_one_run_is_reported(self):
+        # both operands are still in the line, so the check above has nothing to say; only the exact-line check catches an -or
+        good = "$reasonPass = ($accReason.Count -eq 0) -and ($decReason.Count -eq 0)"
+        bad = mutate(self.cp(), good, "$reasonPass = ($accReason.Count -eq 0) -or ($decReason.Count -eq 0)")
+        found = checkpoint_row_problems(bad)
+        self.assertTrue(any("$reasonPass must be exactly" in f for f in found), found)
+        self.assertFalse(any("must require" in f for f in found), found)
+        bad = mutate(self.cp(), good, good + " -or $true")
+        found = checkpoint_row_problems(bad)
+        self.assertTrue(any("$reasonPass must be exactly" in f for f in found), found)
+        self.assertFalse(any("must require" in f for f in found), found)
+
     def test_a_checkpoint_row_that_ignores_its_verdict_is_reported(self):
         bad = mutate(self.cp(), "    pass    = $reasonPass\n", "    pass    = $true\n")
         self.assertTrue(any("pass value from $reasonPass" in f for f in checkpoint_row_problems(bad)))
@@ -523,6 +557,18 @@ class RowsArePinned(unittest.TestCase):
         self.assertTrue(any("must require ($eChoices.Count -eq 0)" in f for f in lastchance_row_problems(bad)))
         bad = mutate(self.lc(), "$chPass = ($wChoices.Count -eq 0) -and", "$chPass = $true -and")
         self.assertTrue(any("must require ($wChoices.Count -eq 0)" in f for f in lastchance_row_problems(bad)))
+
+    def test_a_last_chance_pass_line_that_needs_only_one_run_is_reported(self):
+        # both operands are still in the line, so the check above has nothing to say; only the exact-line check catches an -or
+        good = "$chPass = ($wChoices.Count -eq 0) -and ($eChoices.Count -eq 0)"
+        bad = mutate(self.lc(), good, "$chPass = ($wChoices.Count -eq 0) -or ($eChoices.Count -eq 0)")
+        found = lastchance_row_problems(bad)
+        self.assertTrue(any("$chPass must be exactly" in f for f in found), found)
+        self.assertFalse(any("must require" in f for f in found), found)
+        bad = mutate(self.lc(), good, good + " -or $true")
+        found = lastchance_row_problems(bad)
+        self.assertTrue(any("$chPass must be exactly" in f for f in found), found)
+        self.assertFalse(any("must require" in f for f in found), found)
 
     def test_a_last_chance_row_that_ignores_its_verdict_is_reported(self):
         bad = mutate(self.lc(), "        pass    = $chPass\n", "        pass    = $true\n")
@@ -768,12 +814,45 @@ def lastchance_batch_problems(text):
     return found
 
 
+# the three lines of the uv acquisition that decide whether uv is used at all, in the order they must stand (CLAUDE.md Item 66)
+PM_DISPATCH = ("if defined HP_PVW_PROVIDER_CONDA goto :uv_skip_pvw_provider",
+               "if defined HP_PM_START_CONDA goto :uv_skip_provider_memory",
+               "if not defined PVW_UV_EXE goto :pvw_uv_exe_skip")
+
+
+def provider_memory_dispatch_problems(body):
+    """What the memory file decides: the run that reads a record naming conda must not acquire uv.
+
+    `HP_PM_START_CONDA` is set by the read at the start; the line that tests it stands once, after the test of a forced conda and
+    before the test of a PVW_UV_EXE override (which would bring uv back), and the label it goes to leaves HP_UV_EXE empty and
+    skips the acquisition. A read whose answer nothing tests keeps the file looking right while a later run still downloads uv
+    (CodeRabbit, PR #552). A cached EXE that is reused never reaches this code and is not part of the check."""
+    found = []
+    for ln in PM_DISPATCH:
+        if body.count(ln) != 1:
+            found.append("the uv acquisition must hold exactly one line: " + ln)
+    if body.count("call :provider_memory_read") != 1:
+        found.append("the memory file must be read exactly once (call :provider_memory_read)")
+    if found:
+        return found
+    at = [body.index(ln) for ln in PM_DISPATCH]
+    if at != sorted(at):
+        found.append("the tests that skip uv must stand in this order: a forced conda, a remembered conda, then the PVW_UV_EXE override")
+    if body.index("call :provider_memory_read") > at[1]:
+        found.append("the memory file must be read before the line that tests HP_PM_START_CONDA")
+    skip = section(body, ":uv_skip_provider_memory")
+    if 'set "HP_UV_EXE="' not in skip or "goto :uv_acquire_done" not in skip:
+        found.append(":uv_skip_provider_memory must leave HP_UV_EXE empty and go to :uv_acquire_done")
+    return found
+
+
 def lastchance_claim_problems(text):
     """What the six lines promise is what the batch file does.
 
     W and N: the answer is logged and the offer ends, nothing that a later run reads is set. C: sets the approval the main line acts
     on, and the cascade downloads Miniconda only when it is not there. Later runs start with Miniconda only through the memory file,
-    which is written only under a pass (a verification run that exited 0, or a confirmed window) on conda after uv was tried."""
+    which is written only under a pass (a verification run that exited 0, or a confirmed window) on conda after uv was tried, in a
+    run whose state is still ok, and which only a run that sets up the environment again reads (the cached-EXE path returns first)."""
     body = bat_body(text)
     worked = section(body, ":lc_worked")
     resolve = span(body, ":lc_gate_resolve", ":lc_worked")
@@ -811,6 +890,7 @@ def lastchance_claim_problems(text):
         found.append(":provider_memory_write must write the record for conda into ~provider.state.json")
     if body.count("call :provider_memory_read") != 1 or 'set "HP_PM_START_CONDA=1"' not in section(body, ":provider_memory_read"):
         found.append("the memory file must be read once at the start and make the run start with conda (HP_PM_START_CONDA)")
+    found.extend(provider_memory_dispatch_problems(body))
     return found
 
 
@@ -973,6 +1053,47 @@ class BatchSideWording(unittest.TestCase):
     def test_a_memory_that_is_never_read_is_reported(self):
         bad = mutate(self.text, "call :provider_memory_read\n", "")
         self.assertTrue(any("must be read once at the start" in f for f in lastchance_claim_problems(bad)))
+
+    # --- what a remembered conda decides: the run must not acquire uv ---
+    MEMORY_TEST = "if defined HP_PM_START_CONDA goto :uv_skip_provider_memory\n"
+    FORCED_TEST = "if defined HP_PVW_PROVIDER_CONDA goto :uv_skip_pvw_provider\n"
+    OVERRIDE_TEST = "if not defined PVW_UV_EXE goto :pvw_uv_exe_skip\n"
+
+    def test_a_skip_line_of_the_uv_acquisition_that_is_missing_is_reported(self):
+        # the read still runs and the label is still there, but nothing tests what the read found (or the other two tests are gone)
+        for line in PM_DISPATCH:
+            found = lastchance_claim_problems(mutate(self.text, line + "\n", ""))
+            self.assertTrue(any("must hold exactly one line: " + line in f for f in found), (line, found))
+
+    def test_a_skip_line_that_stands_twice_is_reported(self):
+        found = lastchance_claim_problems(mutate(self.text, self.MEMORY_TEST, self.MEMORY_TEST + self.MEMORY_TEST))
+        self.assertTrue(any("must hold exactly one line: " + PM_DISPATCH[1] in f for f in found), found)
+
+    def test_a_remembered_conda_tested_after_the_override_is_reported(self):
+        # a PVW_UV_EXE override would bring uv back for a run that remembered conda
+        bad = mutate(mutate(self.text, self.MEMORY_TEST, ""), self.OVERRIDE_TEST, self.OVERRIDE_TEST + self.MEMORY_TEST)
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("must stand in this order" in f for f in found), found)
+
+    def test_a_remembered_conda_tested_before_a_forced_conda_is_reported(self):
+        bad = mutate(self.text, self.FORCED_TEST + self.MEMORY_TEST, self.MEMORY_TEST + self.FORCED_TEST)
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("must stand in this order" in f for f in found), found)
+
+    def test_a_memory_that_is_read_after_it_is_tested_is_reported(self):
+        bad = mutate(mutate(self.text, "call :provider_memory_read\n", ""), self.MEMORY_TEST, self.MEMORY_TEST + "call :provider_memory_read\n")
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("must be read before the line that tests HP_PM_START_CONDA" in f for f in found), found)
+        self.assertFalse(any("must stand in this order" in f for f in found), found)
+
+    def test_a_skip_label_that_still_acquires_uv_is_reported(self):
+        bad = mutate(self.text, ':uv_skip_provider_memory\nset "HP_UV_EXE="\n', ":uv_skip_provider_memory\n")
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any(":uv_skip_provider_memory must leave HP_UV_EXE empty" in f for f in found), found)
+        bad = mutate(self.text, 'call :log "[INFO] uv: skipped (provider memory: conda)."\ngoto :uv_acquire_done\n',
+                     'call :log "[INFO] uv: skipped (provider memory: conda)."\ngoto :pvw_uv_exe_skip\n')
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any(":uv_skip_provider_memory must leave HP_UV_EXE empty" in f for f in found), found)
 
     # --- the general hint ---
     def hint_call(self, i):
