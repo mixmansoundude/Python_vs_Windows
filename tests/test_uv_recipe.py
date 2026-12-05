@@ -240,6 +240,52 @@ class Judges(unittest.TestCase):
 
 
 @unittest.skipUnless(js.PWSH, "pwsh is not installed")
+class FixtureBuilder(unittest.TestCase):
+    """`New-RecipeFixture` writes the user's files: only the ones the scenario asks for. The first Windows run (47451642704) showed a
+    requirements.txt in the header, pin and short folders: an unbound [string[]] parameter is $null and `@($null).Count` is 1, so the
+    builder wrote an empty requirements.txt for every scenario that gave none, which made every header-only scenario look like it had one."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="uvrecipe_fx_")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def build(self, name, script=SCRIPT, **args):
+        folder = Path(self.tmp) / name
+        js.run_cases(script, ["New-RecipeFixture"], [js.case(name, "New-RecipeFixture", Dir=str(folder), **args)], self.tmp)
+        return folder
+
+    def test_a_header_only_scenario_writes_the_program_and_nothing_else(self):
+        folder = self.build("header_only", Requires=">=3.12,<3.14", Deps=["openpyxl~=3.1.2", "pyserial~=3.4"], Modules=["openpyxl", "serial"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["solve_my_probs.py"])
+        text = (folder / "solve_my_probs.py").read_bytes().decode("ascii")
+        self.assertTrue(text.startswith("# /// script\r\n# requires-python = \">=3.12,<3.14\"\r\n# dependencies = [\r\n#     \"openpyxl~=3.1.2\",\r\n"), text[:120])
+        self.assertLess(text.index("RAN.sentinel"), text.index("import openpyxl"), "the sentinel is written before anything else can fail")
+
+    def test_the_files_a_scenario_asks_for_are_written(self):
+        folder = self.build("full", Requires=">=3.13", Deps=["openpyxl"], Modules=["openpyxl", "serial"], ReqLines=["openpyxl~=3.1.2", "pyserial~=3.4"], RuntimeText="python-3.12.4")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["requirements.txt", "runtime.txt", "solve_my_probs.py"])
+        self.assertEqual((folder / "requirements.txt").read_bytes(), b"openpyxl~=3.1.2\r\npyserial~=3.4\r\n")
+        self.assertEqual((folder / "runtime.txt").read_bytes(), b"python-3.12.4\r\n")
+
+    def test_a_script_with_no_header_has_none(self):
+        folder = self.build("noheader", Requires="", Deps=[], Modules=["openpyxl"], ReqLines=["openpyxl~=3.1.2"])
+        text = (folder / "solve_my_probs.py").read_bytes().decode("ascii")
+        self.assertNotIn("# ///", text)
+        self.assertTrue((folder / "requirements.txt").exists())
+
+    def test_the_old_null_count_would_write_a_stray_requirements_txt(self):
+        old = "if ($ReqLines -and @($ReqLines).Count -gt 0) {"
+        mutated = Path(self.tmp) / "mutated_fixture.ps1"
+        mutated.write_text(js.mutate(script_text(), old, "if (@($ReqLines).Count -gt 0) {"), encoding="ascii")
+        folder = self.build("stray", script=mutated, Requires=">=3.12,<3.14", Deps=["openpyxl~=3.1.2"], Modules=["openpyxl"])
+        self.assertTrue((folder / "requirements.txt").exists(), "the first version of the builder wrote it, which is what the Windows run showed")
+
+
+@unittest.skipUnless(js.PWSH, "pwsh is not installed")
 class MutatedScripts(unittest.TestCase):
     """A copy of the script with one comparison broken must change the verdict of the run built for it (each rule can fail)."""
 

@@ -214,7 +214,7 @@ function New-RecipeFixture {
     $pkgs = @($Modules | ForEach-Object { if ($_ -eq 'serial') { '"pyserial=" + serial.__version__' } else { '"' + $_ + '=" + ' + $_ + '.__version__' } })
     [void]$lines.Add('print(json.dumps({"minor": "%d.%d" % sys.version_info[:2], "py": sys.version.split()[0], "frozen": bool(getattr(sys, "frozen", False)), "pkgs": [' + ($pkgs -join ', ') + ']}))')
     [System.IO.File]::WriteAllText((Join-Path $Dir 'solve_my_probs.py'), (($lines -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
-    if (@($ReqLines).Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Dir 'requirements.txt'), ((@($ReqLines) -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII) }
+    if ($ReqLines -and @($ReqLines).Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Dir 'requirements.txt'), ((@($ReqLines) -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII) }
     if ($RuntimeText) { [System.IO.File]::WriteAllText((Join-Path $Dir 'runtime.txt'), ($RuntimeText + "`r`n"), [System.Text.Encoding]::ASCII) }
 }
 
