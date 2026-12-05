@@ -157,7 +157,7 @@ class RealBatch(unittest.TestCase):
 GOOD = """\
 echo.
 echo *** Verification finished -- see the Run Status above. ***
-echo *** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+echo *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 echo *** That runs your program a second time, so say no if running it twice could cause harm. ***
 set "HP_CHECKPOINT_RAW="
 echo *** The check run of your program failed, exit code %HP_EXE_EXIT%. ***
@@ -172,10 +172,11 @@ echo *** It rebuilds the EXE if there is one, and runs your program one more tim
 echo *** Saying yes also allows that extra run, so say no if running it twice could cause harm. ***
 set "HP_RTI_CHOICE="
 echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***
-echo ***   [W] It actually worked. Nothing needs to change. ***
+echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
+echo ***       If it works there, later runs in this folder start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
-echo ***   [N] Neither. Keep this build. This is the default. ***
+echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
 set "HP_LC_CHOICE="
 echo *** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
 echo *** File: "%HP_ENTRY%" ***
@@ -203,8 +204,8 @@ class EachRuleCanFail(unittest.TestCase):
 
     def test_a_marker_outside_the_c_choice_does_not_count_for_it(self):
         bad = GOOD.replace("echo ***       Do not choose it if running it twice could cause harm. ***\n", "") \
-                  .replace("echo ***   [N] Neither. Keep this build. This is the default. ***",
-                           "echo ***   [N] Neither. Keep this build. This is the default. ***\n"
+                  .replace("echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***",
+                           "echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***\n"
                            "echo *** Only say yes if running it twice could cause harm. Not that. ***")
         bad = bad.replace("Only say yes if running it twice could cause harm. Not that.",
                           "Say no if running it twice could cause harm.")

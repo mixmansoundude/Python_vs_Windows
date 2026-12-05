@@ -1004,3 +1004,27 @@ conda-tier fixtures that exit 0, exit non-zero, exit by themselves with `-1`, an
 (`HP_TEST_FORCE_EMIT_FAIL=HP_EXE_SMOKERUN`, the existing hook that simulates a failed write of one
 payload), each asserting the question is absent. The red run shows which of the `-1` fixtures really
 produce `HP_EXE_EXIT=-1` on Windows before the marker exists, so the old gate is proven wrong first.
+
+**Follow-up, field feedback of 2026-12-03: three prompts that still did not say enough (README REQ-018.8, REQ-018.23, REQ-007.9).**
+A maintainer read of a run from that day said the offer did not explain what `[W]` does that `[N]` does not, and named two
+neighbours on the same screen, the failed-run hint and the checkpoint's second line. What was found and what changed:
+- **W and N are one outcome for a person, and the first wording hid it.** The code never stored anything for W: it logs
+  `Pass type: user_confirmed` and sets `HP_LC_STATE` and `HP_LC_PASS` for the NDJSON row, and it does not set `HP_PM_PASS`, which is
+  what the provider memory of Item 66 needs, so no later run changes. The maintainer's guess, that W saves settings for the next
+  run, is a design this plan never had (point 9 above says only a pass by a cascade-reached provider is recorded). The six lines
+  now say what each answer does and what it leaves unchanged: W "Nothing is changed. The setup log only notes your answer.", C
+  that it downloads Miniconda if needed, runs the program once more and starts later runs in the folder with Miniconda if it works
+  there, N "Nothing is changed, same as W." Whether W should remember a confirmed failure is a real design choice and is asked in
+  `docs/open-questions.md`; the built default is to keep both choices and say what they do, which is reversible.
+- **The hint says the difference is normal, and still names no cause.** The two `[HINT][RUNTIME_MISMATCH]` lines say an EXE and the
+  interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the program,
+  then name the usual causes. Point 6 above holds: the line must not tell the user the environment is fine while the offer that
+  follows suggests changing it, and the new text claims nothing about this run.
+- **The reason leads the checkpoint's second line**, because a person reads the line above the question and not the one above that:
+  `As an extra diagnostic check, you can run your program again now via the interpreter. (Optional)`, with the risk sentence unchanged.
+- **How it is held.** `tests/test_prompt_clarity.py` pins all three wordings line for line and the claims they make against the
+  batch file (W and N only log, only C approves the cascade, only a pass under Miniconda gives the provider memory a pass); the
+  rows are `self.checkpoint.reason`, `self.lastchance.choices` and `self.hint.runtime_mismatch`, each judging the console of a real
+  run, and the demo doc's Scenario 45 (new) and Scenarios 5, 31, 32, 33, 34 and 35 show the lines. Left as they are: the line
+  `[INFO] Last chance: the last line of the error output follows.` is printed after the error line it announces, and the checkpoint's
+  own prompt line has no forced-interactive hook, so no CI console shows it.

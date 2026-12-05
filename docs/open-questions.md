@@ -30,3 +30,17 @@ chat one at a time; the later ones wait their turn.
 Each question names the backlog item it blocks and the default an implementing agent should use
 
 Q1-Q11 are decided or retired. No field-report question is open.
+
+## From the field feedback of 2026-12-03 (the last-chance offer, README REQ-018.23)
+
+1. **What should `[W]` (it actually worked) do in the last-chance offer?** After a failed run under uv the
+   offer lists W, C and N. The maintainer read W as "worked, so it saves some settings for the next run". Today
+   it saves nothing: W logs one line and sets a value that only the NDJSON row reads, so for a person W and N
+   are the same outcome, and the offer now says so in its own lines (the demo doc's Scenario 45 shows them).
+   Options: (A) keep both choices and say so, as built; (B) make W remember a confirmed failure for the program
+   folder (a record file next to `~provider.state.json`, a new shall, and a decision for the next run: skip the
+   offer, or say once that the failure was confirmed harmless), which is where the field idea leads; (C) drop W
+   and offer only C and N, with README REQ-018.23 changed. Default: A, which is built and reversible. B needs
+   a decision about what a later run does with the memory, because a run that never asks again also hides a
+   real regression. Blocks nothing; the pinned lines of the offer are in `tests/test_prompt_clarity.py`, and a
+   change of the answer is a change to them, to README REQ-018.23 and to the demo doc together.

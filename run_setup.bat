@@ -3873,7 +3873,7 @@ rem learned.md "Accepted gap"), would hang on set /p with no console input avail
 set "HP_CHECKPOINT_SITE=%~1"
 echo.
 echo *** Verification finished -- see the Run Status above. ***
-echo *** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+echo *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 echo *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
 set "HP_CHECKPOINT_RAW="
 if defined HP_TEST_CHECKPOINT_ANSWER (
@@ -5980,7 +5980,8 @@ call :log "[HINT][HIDDEN_IMPORT] Hidden import likely missing: %HP_HINT_MOD%"
 call :log "[HINT][HIDDEN_IMPORT] If your program needs %HP_HINT_MOD%, add it to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes."
 if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='HIDDEN_IMPORT';module=$env:HP_HINT_MOD}|ConvertTo-Json -Compress)"
 :hint_packaging
-call :log "[HINT][RUNTIME_MISMATCH] Standalone EXE behavior differs from the Python runtime (possible PyInstaller packaging issue in the EXE, or a dependency problem in the environment)"
+call :log "[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program."
+call :log "[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment."
 if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='RUNTIME_MISMATCH'}|ConvertTo-Json -Compress)"
 if exist "%HP_HINT_FILE%" del "%HP_HINT_FILE%" >nul 2>&1
 set "HP_HINT_FILE="
@@ -6236,7 +6237,9 @@ exit /b 0
 :last_chance_offer
 rem CLAUDE.md Item 82 slice 1 (README REQ-018 and REQ-009, decided 2026-10-11, option A): after a fresh build whose
 rem verification run ended with a real non-zero exit under uv, ask ONE untimed question. W means it actually worked
-rem and keeps the build, recording pass type user_confirmed for Item 66. C approves the same provider cascade the
+rem and keeps the build; it changes nothing but one setup log line and the NDJSON row, because this offer is made
+rem under uv and the provider memory of Item 66 is written only for a pass under conda. The question says so, and
+rem tests/test_prompt_clarity.py pins that W and N record nothing. C approves the same provider cascade the
 rem early prompt offers, uv to conda only, by setting HP_CASCADE_APPROVED, which the main line reads right after
 rem :run_entry_smoke returns, so the cascade code itself is untouched. N, an empty answer and every automated run
 rem keep the build. Inputs: HP_LC_EXIT and HP_LC_SITE from the verification run, HP_LC_CKPT_RC from the checkpoint.
@@ -6265,10 +6268,11 @@ if defined HP_LC_HAVE_LINE type "~last_error_line.txt"
 if defined HP_LC_HAVE_LINE call :log "[INFO] Last chance: the last line of the error output follows."
 if defined HP_LC_HAVE_LINE type "~last_error_line.txt" >> "%LOG%"
 echo *** It may still have worked, or it may need a different Python provider. ***
-echo ***   [W] It actually worked. Nothing needs to change. ***
+echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
+echo ***       If it works there, later runs in this folder start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
-echo ***   [N] Neither. Keep this build. This is the default. ***
+echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
 set "HP_LC_CHOICE="
 if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override
 if defined HP_TEST_FORCE_INTERACTIVE_LASTCHANCE goto :lc_gate_interactive

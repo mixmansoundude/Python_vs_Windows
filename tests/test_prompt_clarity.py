@@ -21,7 +21,11 @@ This file holds what keeps those rows honest, so that a judge that quietly stopp
   * the same cases run against mutated copies of the scripts: a judge that ignores case, matches only a part of a line, accepts a repeated
     line, forgets the order or forgets a line must make the matching case pass, and a test says so;
   * each row is pinned as text: the literal id and req tag, the verdict that judges the console of its own run, the pass line and the exit
-    codes, with a mutation case for each pin.
+    codes, with a mutation case for each pin;
+  * the batch side (BatchSideWording): each wording stands in run_setup.bat exactly as the judges expect it, in front of the question it
+    belongs to, and what the last-chance lines promise is what the batch file does (W and N only log the answer, only C approves the
+    cascade, only a pass under conda writes the memory file), so the wording cannot become untrue without a red test;
+  * the demo doc (DemoDocShowsTheWording): every line of the three wordings is shown in docs/demo-bootstrapper-output.md.
 ASCII only.
 """
 import re
@@ -31,7 +35,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from judge_support import PWSH, case, mutate, norm, run_cases  # noqa: E402
+from judge_support import PWSH, case, label_section, live_bat, mutate, norm, run_cases  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 CHECKPOINT = REPO / "tests" / "selfapps_postexec_checkpoint.ps1"
@@ -677,6 +681,365 @@ class HintJudgeCanFail(unittest.TestCase):
                '{ [void]$out.Add($p) }\n')
         got = self.go(old, "", ["wrap_console_old"])
         self.assertEqual(got["wrap_console_old"], [])
+
+
+# --- the batch file: where each wording stands, and what the last-chance choices really do -------------------------------------------------
+BATCH = REPO / "run_setup.bat"
+DEMO = REPO / "docs" / "demo-bootstrapper-output.md"
+CKPT_QUESTION = 'set /p "HP_CHECKPOINT_RAW=  Run again via the interpreter now? [Y/N] "'
+LC_QUESTION = 'set /p "HP_LC_RAW=  Your choice, W or C or N [N]: "'
+HINT_OLD_BATCH = "Standalone EXE behavior differs from the Python runtime"
+# the only live lines the W branch and the neither branch of the last-chance offer may hold: they log the answer and end the offer
+LC_QUIET_PREFIXES = ('set "HP_LC_STATE=', 'set "HP_LC_PASS=', 'call :log "[INFO] Last chance:', "call :lc_row", "goto :lc_cleanup")
+LC_DISPATCH = ('if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked', 'if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade')
+PM_GIVES = re.compile(r'set "HP_PM_PASS=[^"]')
+
+
+def bat_body(text):
+    """The stripped live lines of a batch file: no blank lines and no rem or :: comment lines."""
+    return [ln.strip() for ln in live_bat(norm(text).split("\n"))]
+
+
+def section(body, label):
+    """The live lines of one label up to the next label ([] when the label is missing)."""
+    return label_section(body, label) if label in body else []
+
+
+def span(body, start, end):
+    """The live lines between the line `start` and the line `end`, labels in between included ([] unless each occurs once, in order)."""
+    if body.count(start) != 1 or body.count(end) != 1 or body.index(start) > body.index(end):
+        return []
+    return body[body.index(start) + 1:body.index(end)]
+
+
+def runs_of(lines, wanted):
+    """The places (indexes) where the lines `wanted` stand directly one after the other in `lines`."""
+    n = len(wanted)
+    return [i for i in range(len(lines) - n + 1) if lines[i:i + n] == wanted]
+
+
+def checkpoint_batch_problems(text):
+    """The three echo lines of the checkpoint stand once, in order, before the gates, and the question that follows is unchanged."""
+    raw = norm(text)
+    sec = section(bat_body(raw), ":run_postexec_checkpoint")
+    if not sec:
+        return [":run_postexec_checkpoint is missing"]
+    found = []
+    echoes = ["echo " + ln for ln in CKPT_LINES]
+    at = runs_of(sec, echoes)
+    if len(at) != 1:
+        found.append("the three echo lines of the checkpoint must stand once, directly one after the other, in order; "
+                     "found %d place(s)" % len(at))
+    else:
+        gate = "if defined HP_TEST_CHECKPOINT_ANSWER ("
+        if gate not in sec or sec.index(gate) < at[0] + len(echoes):
+            found.append("the three echo lines must come before the gates (the prompt text is echoed unconditionally)")
+    if sec.count(CKPT_QUESTION) != 1:
+        found.append("the question line must stand exactly once: " + CKPT_QUESTION)
+    elif at and sec.index(CKPT_QUESTION) < at[0] + len(echoes):
+        found.append("the question must come after the three echo lines")
+    if CKPT_OLD_REASON in raw:
+        found.append("the old wording of the reason is still in the batch file")
+    return found
+
+
+def lastchance_batch_problems(text):
+    """The six echo lines of the last-chance choices stand once, in order, directly before the gates, and the question is unchanged."""
+    raw = norm(text)
+    offer = span(bat_body(raw), ":last_chance_offer", ":lc_window")
+    if not offer:
+        return [":last_chance_offer and :lc_window must each stand once, in that order"]
+    found = []
+    echoes = ["echo " + ln for ln in LC_LINES]
+    at = runs_of(offer, echoes)
+    if len(at) != 1:
+        found.append("the six echo lines of the last-chance choices must stand once, directly one after the other, in order; "
+                     "found %d place(s)" % len(at))
+    elif offer[at[0] + len(echoes):at[0] + len(echoes) + 1] != ['set "HP_LC_CHOICE="']:
+        found.append('the line right after the six echo lines must be set "HP_LC_CHOICE=" (nothing may sit between the choices '
+                     "and the gates)")
+    if offer.count(LC_QUESTION) != 1:
+        found.append("the question line must stand exactly once: " + LC_QUESTION)
+    elif at and offer.index(LC_QUESTION) < at[0] + len(echoes):
+        found.append("the question must come after the six echo lines")
+    for old in (LC_OLD_W, LC_OLD_N):
+        if old in raw:
+            found.append("an old wording is still in the batch file: " + old)
+    return found
+
+
+def lastchance_claim_problems(text):
+    """What the six lines promise is what the batch file does.
+
+    W and N: the answer is logged and the offer ends, nothing that a later run reads is set. C: sets the approval the main line acts
+    on, and the cascade downloads Miniconda only when it is not there. Later runs start with Miniconda only through the memory file,
+    which is written only under a pass (a verification run that exited 0, or a confirmed window) on conda after uv was tried."""
+    body = bat_body(text)
+    worked = section(body, ":lc_worked")
+    resolve = span(body, ":lc_gate_resolve", ":lc_worked")
+    if not worked or not resolve:
+        return ["the labels :lc_gate_resolve and :lc_worked must each stand once, in that order"]
+    found = []
+    for name, lines in (("W (:lc_worked)", worked), ("N (the lines after :lc_gate_resolve)", resolve)):
+        for ln in lines:
+            if not (ln.startswith(LC_QUIET_PREFIXES) or ln in LC_DISPATCH):
+                found.append("the %s branch may only log the answer, found: %s" % (name, ln))
+    if 'set "HP_CASCADE_APPROVED=1"' not in section(body, ":lc_cascade"):
+        found.append("the C branch (:lc_cascade) must set HP_CASCADE_APPROVED, which the main line reads")
+    if body.count("if defined HP_CASCADE_APPROVED goto :provider_cascade") != 1:
+        found.append("the main line must go to :provider_cascade when HP_CASCADE_APPROVED is set (exactly one such line)")
+    acquire = section(body, ":cascade_acquire_conda")
+    guard, download = "if defined CONDA_BAT goto :eof", "call :download_miniconda_exe"
+    if guard not in acquire or download not in acquire or acquire.index(guard) > acquire.index(download):
+        found.append(":cascade_acquire_conda must leave at once when Miniconda is already there, before it downloads "
+                     "(C downloads it if needed)")
+    gives = [ln for ln in body if PM_GIVES.search(ln)]
+    in_note = [ln for ln in section(body, ":provider_memory_note_pass") if PM_GIVES.search(ln)]
+    in_yes = [ln for ln in section(body, ":lc_window_yes") if PM_GIVES.search(ln)]
+    if len(gives) != 3 or len(in_note) != 2 or len(in_yes) != 1:
+        found.append("HP_PM_PASS may get a value in exactly three places, two in :provider_memory_note_pass (a verification run "
+                     "that exited 0) and one in :lc_window_yes (a confirmed window); found %d in all, %d and %d there"
+                     % (len(gives), len(in_note), len(in_yes)))
+    if body.count("if defined HP_PM_PASS call :provider_memory_write") != 1:
+        found.append("the memory file may be written only when HP_PM_PASS is set (exactly one such call)")
+    write = section(body, ":provider_memory_write")
+    for need in ("if not defined HP_PM_PASS exit /b 0", 'if /i not "%HP_ENV_MODE%"=="conda" exit /b 0',
+                 "if not defined HP_CASCADE_TRIED_UV exit /b 0"):
+        if need not in write:
+            found.append(":provider_memory_write must keep the line: " + need)
+    if not any(ln.startswith('echo {"version":1,"provider":"conda"') and ln.endswith('"~provider.state.json"') for ln in write):
+        found.append(":provider_memory_write must write the record for conda into ~provider.state.json")
+    if body.count("call :provider_memory_read") != 1 or 'set "HP_PM_START_CONDA=1"' not in section(body, ":provider_memory_read"):
+        found.append("the memory file must be read once at the start and make the run start with conda (HP_PM_START_CONDA)")
+    return found
+
+
+def hint_batch_problems(text):
+    """The two lines of the general hint stand once, in order, in front of the JSON line, and no other line carries its tag."""
+    raw = norm(text)
+    body = bat_body(raw)
+    sec = section(body, ":hint_packaging")
+    if not sec:
+        return [":hint_packaging is missing"]
+    found = []
+    calls = ['call :log "%s %s"' % (HINT_TAG, ln) for ln in HINT_LINES]
+    at = runs_of(sec, calls)
+    if len(at) != 1:
+        found.append("the two [HINT][RUNTIME_MISMATCH] log lines must stand once, directly one after the other, in order; "
+                     "found %d place(s)" % len(at))
+    else:
+        nxt = sec[at[0] + len(calls):at[0] + len(calls) + 1]
+        if not (nxt and nxt[0].startswith("if defined HINT_JSON ") and "hint_type='RUNTIME_MISMATCH'" in nxt[0]):
+            found.append("the JSON hint line (hint_type RUNTIME_MISMATCH) must follow the two log lines directly")
+    every = [ln for ln in body if ln.startswith('call :log "%s' % HINT_TAG)]
+    if len(every) != len(HINT_LINES):
+        found.append("the batch file must log exactly %d lines tagged %s, found %d" % (len(HINT_LINES), HINT_TAG, len(every)))
+    if HINT_OLD_BATCH in raw:
+        found.append("the old wording of the hint is still in the batch file")
+    return found
+
+
+class BatchSideWording(unittest.TestCase):
+    """Each wording stands in run_setup.bat as the judges expect it, and what the last-chance lines promise is what the batch does."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = norm(BATCH.read_text(encoding="utf-8"))
+
+    def test_the_real_batch_file_is_in_order(self):
+        self.assertEqual(checkpoint_batch_problems(self.text), [])
+        self.assertEqual(lastchance_batch_problems(self.text), [])
+        self.assertEqual(lastchance_claim_problems(self.text), [])
+        self.assertEqual(hint_batch_problems(self.text), [])
+
+    def test_the_helpers_report_a_missing_label_and_do_not_raise(self):
+        self.assertEqual(section(["a"], ":x"), [])
+        self.assertEqual(span(["a", "b"], "b", "a"), [])
+        self.assertEqual(span(["a", "a", "b"], "a", "b"), [])
+        self.assertEqual(runs_of(["a", "b", "a", "b"], ["a", "b"]), [0, 2])
+        self.assertEqual(checkpoint_batch_problems("@echo off\n"), [":run_postexec_checkpoint is missing"])
+        self.assertEqual(len(lastchance_batch_problems("@echo off\n")), 1)
+        self.assertEqual(len(lastchance_claim_problems("@echo off\n")), 1)
+        self.assertEqual(hint_batch_problems("@echo off\n"), [":hint_packaging is missing"])
+
+    # --- the post-execution checkpoint ---
+    def test_a_checkpoint_line_that_is_missing_is_reported(self):
+        for line in CKPT_LINES:
+            bad = mutate(self.text, "echo " + line + "\n", "")
+            self.assertTrue(any("found 0 place(s)" in f for f in checkpoint_batch_problems(bad)), line)
+
+    def test_checkpoint_lines_in_another_order_are_reported(self):
+        a, b = "echo " + CKPT_HEADING + "\n", "echo " + CKPT_REASON + "\n"
+        bad = mutate(self.text, a + b, b + a)
+        self.assertTrue(any("found 0 place(s)" in f for f in checkpoint_batch_problems(bad)))
+
+    def test_a_line_between_the_checkpoint_lines_is_reported(self):
+        line = "echo " + CKPT_REASON + "\n"
+        bad = mutate(self.text, line, line + "echo *** an extra line ***\n")
+        self.assertTrue(any("found 0 place(s)" in f for f in checkpoint_batch_problems(bad)))
+
+    def test_the_old_checkpoint_reason_is_reported_twice(self):
+        bad = mutate(self.text, "echo " + CKPT_REASON + "\n", "echo " + CKPT_OLD_REASON + "\n")
+        found = checkpoint_batch_problems(bad)
+        self.assertTrue(any("found 0 place(s)" in f for f in found), found)
+        self.assertTrue(any("old wording of the reason" in f for f in found), found)
+
+    def test_checkpoint_lines_that_move_behind_the_gates_are_reported(self):
+        lines = "".join("echo " + ln + "\n" for ln in CKPT_LINES)
+        anchor = 'set "HP_CHECKPOINT_CHOICE=%HP_CHECKPOINT_RAW:~0,1%"\n'
+        bad = mutate(mutate(self.text, lines, ""), anchor, lines + anchor)
+        found = checkpoint_batch_problems(bad)
+        self.assertTrue(any("must come before the gates" in f for f in found), found)
+        self.assertTrue(any("question must come after" in f for f in found), found)
+
+    def test_a_changed_checkpoint_question_is_reported(self):
+        bad = mutate(self.text, CKPT_QUESTION, 'set /p "HP_CHECKPOINT_RAW=  Run again now? [Y/N] "')
+        self.assertTrue(any("question line must stand exactly once" in f for f in checkpoint_batch_problems(bad)))
+
+    # --- the last-chance choices ---
+    def test_a_last_chance_line_that_is_missing_is_reported(self):
+        for line in LC_LINES:
+            bad = mutate(self.text, "echo " + line + "\n", "")
+            self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)), line)
+
+    def test_last_chance_lines_in_another_order_are_reported(self):
+        a, b = "echo " + LC_W + "\n", "echo " + LC_C + "\n"
+        bad = mutate(self.text, a + b, b + a)
+        self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)))
+
+    def test_a_line_between_the_last_chance_lines_is_reported(self):
+        line = "echo " + LC_W + "\n"
+        bad = mutate(self.text, line, line + "echo *** an extra line ***\n")
+        self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)))
+
+    def test_the_old_last_chance_wording_is_reported(self):
+        bad = mutate(mutate(self.text, "echo " + LC_W + "\n", "echo " + LC_OLD_W + "\n"), "echo " + LC_N + "\n", "echo " + LC_OLD_N + "\n")
+        found = lastchance_batch_problems(bad)
+        self.assertTrue(any("an old wording is still in the batch file: " + LC_OLD_W in f for f in found), found)
+        self.assertTrue(any("an old wording is still in the batch file: " + LC_OLD_N in f for f in found), found)
+
+    def test_a_line_between_the_choices_and_the_gates_is_reported(self):
+        old = "echo " + LC_N + '\nset "HP_LC_CHOICE="\n'
+        bad = mutate(self.text, old, "echo " + LC_N + '\necho *** pick one ***\nset "HP_LC_CHOICE="\n')
+        self.assertTrue(any("right after the six echo lines" in f for f in lastchance_batch_problems(bad)))
+
+    def test_a_changed_last_chance_question_is_reported(self):
+        bad = mutate(self.text, LC_QUESTION, 'set /p "HP_LC_RAW=  Pick: "')
+        self.assertTrue(any("question line must stand exactly once" in f for f in lastchance_batch_problems(bad)))
+
+    # --- what the choices really do, so that the lines stay true ---
+    def test_a_w_branch_that_remembers_something_is_reported(self):
+        old = 'set "HP_LC_PASS=user_confirmed"\ncall :log "[INFO] Last chance: you said it worked;'
+        bad = mutate(self.text, old, old.replace("\ncall", '\nset "HP_PM_PASS=user_confirmed"\ncall'))
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("W (:lc_worked)" in f and "HP_PM_PASS" in f for f in found), found)
+        self.assertTrue(any("exactly three places" in f for f in found), found)
+
+    def test_a_neither_branch_that_approves_the_cascade_is_reported(self):
+        bad = mutate(self.text, 'set "HP_LC_STATE=neither"\n', 'set "HP_LC_STATE=neither"\nset "HP_CASCADE_APPROVED=1"\n')
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("N (the lines after :lc_gate_resolve)" in f and "HP_CASCADE_APPROVED" in f for f in found), found)
+
+    def test_a_c_branch_that_no_longer_approves_the_cascade_is_reported(self):
+        bad = mutate(self.text, 'set "HP_LC_STATE=cascade"\nset "HP_CASCADE_APPROVED=1"\n', 'set "HP_LC_STATE=cascade"\n')
+        self.assertTrue(any("must set HP_CASCADE_APPROVED" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_main_line_that_ignores_the_approval_is_reported(self):
+        bad = mutate(self.text, "if defined HP_CASCADE_APPROVED goto :provider_cascade\n", "")
+        self.assertTrue(any("must go to :provider_cascade" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_cascade_that_downloads_without_looking_is_reported(self):
+        bad = mutate(self.text, "call :select_conda_bat\nif defined CONDA_BAT goto :eof\n", "call :select_conda_bat\n")
+        self.assertTrue(any("must leave at once when Miniconda is already there" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_fourth_place_that_gives_the_memory_a_pass_is_reported(self):
+        bad = mutate(self.text, 'set "HP_PM_PASS=exe_ok"\n', 'set "HP_PM_PASS=exe_ok"\nset "HP_PM_PASS=other"\n')
+        self.assertTrue(any("exactly three places" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_memory_write_that_ignores_the_pass_is_reported(self):
+        bad = mutate(self.text, "if defined HP_PM_PASS call :provider_memory_write\n", "call :provider_memory_write\n")
+        self.assertTrue(any("only when HP_PM_PASS is set" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_memory_write_that_stops_asking_for_conda_after_uv_is_reported(self):
+        bad = mutate(self.text, "if not defined HP_CASCADE_TRIED_UV exit /b 0\n", "")
+        self.assertTrue(any("must keep the line: if not defined HP_CASCADE_TRIED_UV" in f for f in lastchance_claim_problems(bad)))
+        bad = mutate(self.text, 'if /i not "%HP_ENV_MODE%"=="conda" exit /b 0\nif not defined HP_CASCADE_TRIED_UV', "if not defined HP_CASCADE_TRIED_UV")
+        self.assertTrue(any("must keep the line: if /i not" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_memory_write_that_writes_nothing_is_reported(self):
+        bad = mutate(self.text, '"provider":"conda","passType"', '"provider":"other","passType"')
+        self.assertTrue(any("must write the record for conda" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_memory_that_is_never_read_is_reported(self):
+        bad = mutate(self.text, "call :provider_memory_read\n", "")
+        self.assertTrue(any("must be read once at the start" in f for f in lastchance_claim_problems(bad)))
+
+    # --- the general hint ---
+    def hint_call(self, i):
+        return 'call :log "%s %s"\n' % (HINT_TAG, HINT_LINES[i])
+
+    def test_a_hint_line_that_is_missing_is_reported(self):
+        for i in range(len(HINT_LINES)):
+            found = hint_batch_problems(mutate(self.text, self.hint_call(i), ""))
+            self.assertTrue(any("found 0 place(s)" in f for f in found), (i, found))
+            self.assertTrue(any("exactly 2 lines" in f for f in found), (i, found))
+
+    def test_a_changed_hint_line_is_reported(self):
+        bad = mutate(self.text, self.hint_call(0), self.hint_call(0).replace("often", "sometimes"))
+        self.assertTrue(any("found 0 place(s)" in f for f in hint_batch_problems(bad)))
+
+    def test_a_third_hint_line_is_reported_wherever_it_stands(self):
+        extra = 'call :log "%s a third line"\n' % HINT_TAG
+        bad = mutate(self.text, self.hint_call(0), self.hint_call(0) + extra)
+        self.assertTrue(any("exactly 2 lines" in f for f in hint_batch_problems(bad)))
+        anchor = 'call :log "[HINT][HIDDEN_IMPORT] Hidden import likely missing: %HP_HINT_MOD%"\n'
+        bad = mutate(self.text, anchor, anchor + extra)
+        found = hint_batch_problems(bad)
+        self.assertTrue(any("exactly 2 lines" in f for f in found), found)
+        self.assertFalse(any("found 0 place(s)" in f for f in found), found)
+
+    def test_the_old_hint_wording_is_reported(self):
+        old = ('call :log "[HINT][RUNTIME_MISMATCH] Standalone EXE behavior differs from the Python runtime '
+               'possible PyInstaller packaging issue in the EXE, or a dependency problem in the environment."\n')
+        bad = mutate(self.text, self.hint_call(0), old)
+        found = hint_batch_problems(bad)
+        self.assertTrue(any("old wording of the hint" in f for f in found), found)
+        self.assertTrue(any("found 0 place(s)" in f for f in found), found)
+
+    def test_a_hint_whose_json_line_is_gone_is_reported(self):
+        json_line = ('if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command '
+                     '"Write-Host ([PSCustomObject]@{hint_type=\'RUNTIME_MISMATCH\'}|ConvertTo-Json -Compress)"\n')
+        bad = mutate(self.text, json_line, "")
+        self.assertTrue(any("JSON hint line" in f for f in hint_batch_problems(bad)))
+
+
+class DemoDocShowsTheWording(unittest.TestCase):
+    """docs/demo-bootstrapper-output.md shows every line of the three wordings, and none of the old last-chance wording."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = norm(DEMO.read_text(encoding="utf-8"))
+
+    NEEDED = [CKPT_REASON, CKPT_RISK] + LC_LINES + HINT_LINES
+
+    @staticmethod
+    def missing(text):
+        return [ln for ln in DemoDocShowsTheWording.NEEDED if ln not in text]
+
+    def test_every_line_of_the_three_wordings_is_shown(self):
+        self.assertEqual(self.missing(self.text), [])
+
+    def test_the_old_last_chance_wording_is_not_shown(self):
+        # the offer had no scenario before the wording changed, so no captured block can hold the old text
+        self.assertNotIn(LC_OLD_W, self.text)
+        self.assertNotIn(LC_OLD_N, self.text)
+
+    def test_the_check_can_fail(self):
+        # a line may stand in several scenarios, so every place that shows it is replaced (mutate() wants exactly one)
+        for line in self.NEEDED:
+            self.assertIn(line, self.text, line)
+            bad = self.text.replace(line, "x")
+            self.assertEqual(self.missing(bad), [line])
 
 
 if __name__ == "__main__":

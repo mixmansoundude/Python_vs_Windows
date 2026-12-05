@@ -235,9 +235,13 @@ class BatchWiring(unittest.TestCase):
         self.assertLess(self.bat.rindex('set "HP_SMOKE_RC="\n', 0, i), i)
 
     def test_the_runtime_mismatch_hint_no_longer_rules_out_the_environment(self):
-        line = next(x for x in self.bat.splitlines() if "[HINT][RUNTIME_MISMATCH]" in x)
-        self.assertNotIn("not your environment", line)
-        self.assertIn("dependency problem in the environment", line)
+        # The hint is two lines since the prompt-clarity fix (tests/test_prompt_clarity.py pins their exact text); this
+        # test keeps the older rule, that the environment is never ruled out, over every line that carries the tag.
+        lines = [x for x in self.bat.splitlines() if "[HINT][RUNTIME_MISMATCH]" in x]
+        self.assertGreaterEqual(len(lines), 1)
+        for line in lines:
+            self.assertNotIn("not your environment", line)
+        self.assertIn("dependency problem in the environment", " ".join(lines))
 
     def test_the_row_carries_the_fields_the_test_reads(self):
         row = self._sub(":lc_row")
