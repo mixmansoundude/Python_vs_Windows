@@ -12,6 +12,7 @@ change the verdict of the run built for it. Synthetic cases prove each rule can 
 """
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,11 +31,13 @@ ROW_IDS = [
     "self.uvrecipe.pin",
     "self.uvrecipe.reqtxt",
     "self.uvrecipe.runtime",
+    "self.uvrecipe.badruntime",
     "self.uvrecipe.short",
 ]
 BUILD_ROWS = ROW_IDS[1:]
 RECIPES = ["header", "reqtxt", "runtime", "short"]
-JUDGES = ["Get-RecipeCode", "Get-ShapeProblems", "Get-BuildProblems", "Get-PinProblems"]
+JUDGES = ["Get-RecipeCode", "Get-ShapeProblems", "Get-BuildProblems", "Get-BadRuntimeProblems", "Get-PinProblems"]
+BAD_RUNTIME_PHRASE = "runtime.txt names no Python version"
 STEP_NAME = "Self-test: the uv + PyInstaller recipes of the lessons doc build an EXE (contract-uv only)"
 
 GOOD_EXE_LINE = '{"minor": "3.13", "py": "3.13.1", "frozen": true, "pkgs": ["openpyxl=3.1.5", "pandas=2.2.3", "pyserial=3.5"]}'
@@ -50,6 +53,20 @@ GOOD_RECIPE = [
 
 def script_text():
     return SCRIPT.read_text(encoding="ascii")
+
+
+def doc_recipe(name):
+    """The lines of the powershell fence after `<!-- recipe: NAME -->`, read the way the script reads them."""
+    text = DOC.read_text(encoding="ascii")
+    m = re.search(r"<!-- recipe: %s -->\s*```powershell\r?\n(.*?)\r?\n```" % re.escape(name), text, re.S)
+    return m.group(1).splitlines() if m else []
+
+
+def good_bad_runtime(**over):
+    args = dict(RecipeRc=1, TimedOut=False, VenvExists=False, BuildExists=False, SentinelExists=False, FilesIntact=True,
+                LogText="At ~recipe.ps1:2 char:1\nruntime.txt names no Python version")
+    args.update(over)
+    return args
 
 
 def good_build(**over):
@@ -87,6 +104,32 @@ class StaticPins(unittest.TestCase):
         found = set(re.findall(r"-Id '(self\.uvrecipe\.[a-z]+)'", text))
         self.assertEqual(found, set(ROW_IDS))
 
+    def test_the_harness_gives_the_recipe_the_exit_code_of_its_last_native_command(self):
+        # powershell.exe -File ends with 0 unless the script exits or throws, so the recipe file the harness writes ends with
+        # `exit $LASTEXITCODE` (the doc's recipes do not carry it)
+        text = js.norm(script_text())
+        self.assertIn("'exit $LASTEXITCODE'", text)
+        self.assertIn("[System.IO.File]::WriteAllText($recipeFile, $recipeText,", text)
+        for name in RECIPES:
+            self.assertNotIn("exit $LASTEXITCODE", "\n".join(doc_recipe(name)), "recipe %s carries the harness's own last line" % name)
+
+    def test_every_build_verdict_gets_the_exit_codes(self):
+        calls = re.findall(r"Get-BuildProblems -RecipeName [^\r\n]*", script_text())
+        self.assertEqual(len(calls), 5, "header, the pin loop, reqtxt, runtime and short each judge a build: %r" % calls)
+        for call in calls:
+            for pattern in (r"-RecipeRc \$\w+\.Rc\b", r"-TimedOut \$\w+\.TimedOut\b", r"-ExeRc \$\w+\.ExeRc\b"):
+                self.assertTrue(re.search(pattern, call), "%s missing in: %s" % (pattern, call[:80]))
+
+    def test_the_run_folder_is_cleared_by_reset_folder_and_a_failure_is_red(self):
+        # CodeRabbit, PR 553: Remove-Item with SilentlyContinue plus New-Item -Force used a folder that could not be emptied
+        text = js.norm(script_text())
+        self.assertIn("$resetProblem = Reset-Folder -Path $root -Create", text)
+        self.assertNotIn("Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue", text)
+        block = text.split("$resetProblem = Reset-Folder -Path $root -Create", 1)[1].split("\n}\n", 1)[0]
+        for rid in BUILD_ROWS:
+            self.assertIn("-Id '%s' -Pass $false" % rid, block, "%s is not red when the folder cannot be cleared" % rid)
+        self.assertIn("exit 1", block)
+
     def test_the_script_ends_with_its_own_exit_codes(self):
         # the pwsh step appends exit $LASTEXITCODE, so a script that just stops hands a native command's last code to the job
         text = js.norm(script_text()).rstrip()
@@ -123,6 +166,14 @@ class StaticPins(unittest.TestCase):
     def test_the_doc_exists_and_is_ascii(self):
         self.assertTrue(DOC.exists(), "docs/lessons-uv-pyinstaller-recipe.md is what the script reads")
         DOC.read_text(encoding="ascii")
+
+    def test_the_runtime_recipe_says_what_it_does_with_a_runtime_txt_that_names_no_version(self):
+        recipe = "\n".join(doc_recipe("runtime"))
+        self.assertIn("throw", recipe)
+        self.assertIn(BAD_RUNTIME_PHRASE, recipe, "the message is what self.uvrecipe.badruntime looks for")
+        doc = DOC.read_text(encoding="ascii")
+        self.assertNotIn("an odd line (`python-3.12.x`) stops the recipe", doc, "python-3.12.x is read as 3.12 now, and a line with no version stops the recipe with a message")
+        self.assertEqual(len([ln for ln in doc_recipe("runtime") if ln.strip() and not ln.strip().startswith("#")]), 5)
 
 
 @unittest.skipUnless(js.PWSH, "pwsh is not installed")
@@ -226,6 +277,43 @@ class Judges(unittest.TestCase):
         # a recipe that built no EXE must not also be told its (absent) EXE printed no JSON
         self.assertEqual(len(out["no_exe"]), 1, out["no_exe"])
 
+    def test_a_recipe_that_stopped_on_a_bad_runtime_txt_has_no_problem(self):
+        out = self.run_judges([js.case("bad", "Get-BadRuntimeProblems", **good_bad_runtime())])
+        self.assertEqual(out["bad"], [])
+
+    def test_each_bad_runtime_rule_has_a_run_that_breaks_only_it(self):
+        cases = {
+            "timed_out": (good_bad_runtime(TimedOut=True, RecipeRc=-1), "did not finish in time"),
+            "exit_zero": (good_bad_runtime(RecipeRc=0), "ended with exit code 0"),
+            "venv_made": (good_bad_runtime(VenvExists=True), "an environment folder (.venv) was made"),
+            "build_made": (good_bad_runtime(BuildExists=True), "an EXE build (dist) was made"),
+            "program_ran": (good_bad_runtime(SentinelExists=True), "the program ran"),
+            "user_file_changed": (good_bad_runtime(FilesIntact=False), "a file of the user's changed"),
+            "silent": (good_bad_runtime(LogText="Cannot convert value latest to type System.Version"), "never says `%s`" % BAD_RUNTIME_PHRASE),
+            # the echo of the old recipe's own source line names the file and must not be taken for the message
+            "echo_of_source_line": (good_bad_runtime(LogText="+ $py = ([version]((Get-Content runtime.txt -Raw) -replace 'x','').Trim()).ToString(2)"), "never says `%s`" % BAD_RUNTIME_PHRASE),
+        }
+        out = self.run_judges([js.case(name, "Get-BadRuntimeProblems", **args) for name, (args, _) in cases.items()])
+        for name, (_, sentence) in cases.items():
+            self.assertTrue(any(sentence in p for p in out[name]), "%s: expected %r in %r" % (name, sentence, out[name]))
+            self.assertEqual(len(out[name]), 1, "%s breaks one rule and should trip one: %r" % (name, out[name]))
+
+    def test_a_failed_or_timed_out_recipe_is_red_even_when_an_exe_exists(self):
+        # CodeRabbit, PR 553: the verdicts read the files a recipe left and never its exit code, so a recipe that built the EXE and
+        # then failed (or hung until the limit) passed
+        cases = {
+            "recipe_failed": (good_build(RecipeRc=1), "the recipe ended with exit code 1"),
+            "recipe_timed_out": (good_build(RecipeRc=-1, TimedOut=True), "did not finish in time"),
+            "exe_failed": (good_build(ExeRc=3), "the EXE exited with code 3"),
+        }
+        out = self.run_judges([js.case(name, "Get-BuildProblems", **args) for name, (args, _) in cases.items()])
+        for name, (_, sentence) in cases.items():
+            self.assertTrue(any(sentence in p for p in out[name]), "%s: expected %r in %r" % (name, sentence, out[name]))
+            self.assertEqual(len(out[name]), 1, "%s breaks one rule and should trip one: %r" % (name, out[name]))
+        # a timed out run reports the time out and not also its (-1) exit code, and no EXE means no EXE exit code to judge
+        quiet = self.run_judges([js.case("no_exe", "Get-BuildProblems", **good_build(ExeExists=False, ExeLine="", ExeRc=-1))])
+        self.assertEqual(len(quiet["no_exe"]), 1, quiet["no_exe"])
+
     def test_each_pin_rule_has_a_run_that_breaks_only_it(self):
         base = dict(MinorFirst="3.12", MinorSecond="3.13", WantFirst="3.12", WantSecond="3.13", SameRecipeText=True)
         cases = {
@@ -237,6 +325,82 @@ class Judges(unittest.TestCase):
         out = self.run_judges([js.case(name, "Get-PinProblems", **args) for name, (args, _) in cases.items()])
         for name, (_, sentence) in cases.items():
             self.assertTrue(any(sentence in p for p in out[name]), "%s: expected %r in %r" % (name, sentence, out[name]))
+
+
+@unittest.skipUnless(js.PWSH, "pwsh is not installed")
+class DocRuntimeParseLine(unittest.TestCase):
+    """The parse line of the runtime recipe is taken out of the doc and run through pwsh on real files, then the next line of the script
+    runs only if the line did not stop it. CodeRabbit (PR 553) showed that the first version, a `[version]` cast, left `$py` empty when
+    runtime.txt held an odd line and went on to `uv venv --python` with nothing, so the recipe failed several commands later and not at
+    the line that was wrong. Windows PowerShell 5.1 treats a failed cast as a statement error only, which pwsh does too."""
+
+    def parse_line(self):
+        lines = [ln for ln in doc_recipe("runtime") if ln.lstrip().startswith("$py") and "runtime.txt" in ln]
+        self.assertEqual(len(lines), 1, "the runtime recipe needs exactly one line that reads runtime.txt into $py: %r" % lines)
+        return lines[0]
+
+    def run_line(self, content):
+        with tempfile.TemporaryDirectory(prefix="uvrecipe_rt_") as d:
+            folder = Path(d)
+            if content is not None:
+                (folder / "runtime.txt").write_bytes(content)
+            script = folder / "t.ps1"
+            script.write_text(self.parse_line() + "\nSet-Content -LiteralPath after.txt -Value ('PY=' + $py)\n", encoding="ascii")
+            proc = subprocess.run([js.PWSH, "-NoProfile", "-NonInteractive", "-File", str(script)], cwd=str(folder),
+                                  capture_output=True, text=True, timeout=120)
+            after = folder / "after.txt"
+            return proc.returncode, (after.read_text().strip() if after.exists() else None), proc.stdout + proc.stderr
+
+    def test_a_version_is_read_as_its_minor(self):
+        for name, content in (("python-3.12.4", b"python-3.12.4\r\n"), ("bare minor", b"3.12\n"), ("patch placeholder", b"python-3.12.x\n"),
+                              ("byte order mark", b"\xef\xbb\xbfpython-3.12.4\r\n"), ("two digit minor", b"python-3.13.1")):
+            with self.subTest(content=name):
+                rc, after, out = self.run_line(content)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(after, "PY=" + re.search(r"\d+\.\d+", content.decode("ascii", "ignore")).group(0), out)
+
+    def test_a_runtime_txt_with_no_version_stops_the_script_with_its_message(self):
+        for name, content in (("a word", b"latest\r\n"), ("empty", b""), ("major only", b"python-3\n"), ("no file", None)):
+            with self.subTest(content=name):
+                rc, after, out = self.run_line(content)
+                self.assertNotEqual(rc, 0, out)
+                self.assertIsNone(after, "the line after the parse line ran: %s" % out)
+                self.assertIn(BAD_RUNTIME_PHRASE, out)
+
+
+@unittest.skipUnless(js.PWSH, "pwsh is not installed")
+class ResetFolderBehavior(unittest.TestCase):
+    """`Reset-Folder` makes the run's folder empty or says why it could not (CodeRabbit, PR 553; the same function and the same cases as
+    tests/selfapps_sysbuild_accept.ps1 had after PR 537). The first version removed `~selftest_uvrecipe` with SilentlyContinue and made it with
+    New-Item -Force, which does not empty a folder, so an old `dist\\solve_my_probs.exe` that could not be removed would have been built on."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.base = Path(tmp.name)
+        (cls.base / "full" / "dist").mkdir(parents=True)
+        (cls.base / "full" / "dist" / "solve_my_probs.exe").write_text("old", encoding="ascii")
+        (cls.base / "a_file").write_text("not a folder", encoding="ascii")
+        cases = [
+            js.case("missing", "Reset-Folder", Path=str(cls.base / "missing"), Create=True),
+            js.case("full", "Reset-Folder", Path=str(cls.base / "full"), Create=True),
+            js.case("under_a_file", "Reset-Folder", Path=str(cls.base / "a_file" / "child"), Create=True),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            cls.r = js.run_cases(SCRIPT, ["Reset-Folder"], cases, d)
+
+    def test_a_missing_folder_is_made_and_a_full_one_is_made_empty(self):
+        self.assertEqual(self.r["missing"], [""])
+        self.assertEqual(self.r["full"], [""])
+        self.assertTrue((self.base / "missing").is_dir())
+        self.assertEqual(list((self.base / "full").iterdir()), [], "the old dist folder is gone")
+
+    def test_a_folder_that_cannot_be_made_is_reported_with_its_path(self):
+        found = self.r["under_a_file"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("could not be made", found[0])
+        self.assertIn("a_file", found[0])
 
 
 @unittest.skipUnless(js.PWSH, "pwsh is not installed")
@@ -332,6 +496,31 @@ class MutatedScripts(unittest.TestCase):
         line = GOOD_EXE_LINE.replace('"3.13"', '"3.11"')
         case = js.case("m", "Get-BuildProblems", **good_build(ExeLine=line))
         self.assertEqual(self.verdict("if (@($WantMinors).Count -gt 0 -and", "if ($false -and", case), [])
+
+    def test_the_recipe_exit_rules_can_fail(self):
+        # each anchor occurs exactly once: the bad runtime judge has a time out line of its own, so the first one names the message
+        for name, args, old, new in (
+            ("timed_out", good_build(RecipeRc=-1, TimedOut=True), 'if ($TimedOut) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish', 'if ($false) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish'),
+            ("recipe_rc", good_build(RecipeRc=1), "elseif ($RecipeRc -ne 0) {", "elseif ($false) {"),
+            ("exe_rc", good_build(ExeRc=3), "if ($ExeExists -and $ExeRc -ne 0) {", "if ($false) {"),
+        ):
+            with self.subTest(rule=name):
+                case = js.case(name, "Get-BuildProblems", **args)
+                self.assertNotEqual(js.run_cases(SCRIPT, JUDGES, [case], self.tmp)[name], [], "the real script must be red for %s" % name)
+                self.assertEqual(self.verdict(old, new, case), [])
+
+    def test_the_bad_runtime_rules_can_fail(self):
+        for name, args, old, new in (
+            ("exit_zero", good_bad_runtime(RecipeRc=0), "elseif ($RecipeRc -eq 0) {", "elseif ($false) {"),
+            ("venv", good_bad_runtime(VenvExists=True), "if ($VenvExists) {", "if ($false) {"),
+            ("build", good_bad_runtime(BuildExists=True), "if ($BuildExists) {", "if ($false) {"),
+            ("sentinel", good_bad_runtime(SentinelExists=True), "if ($SentinelExists) {", "if ($false) {"),
+            ("message", good_bad_runtime(LogText="runtime.txt only"), r"if ($LogText -notmatch 'runtime\.txt names no Python version') {", "if ($false) {"),
+        ):
+            with self.subTest(rule=name):
+                case = js.case(name, "Get-BadRuntimeProblems", **args)
+                self.assertNotEqual(js.run_cases(SCRIPT, JUDGES, [case], self.tmp)[name], [], "the real script must be red for %s" % name)
+                self.assertEqual(self.verdict(old, new, case), [])
 
     def test_the_same_python_rule_can_fail(self):
         case = js.case("same", "Get-PinProblems", MinorFirst="3.13", MinorSecond="3.13", WantFirst="3.13", WantSecond="3.13", SameRecipeText=True)

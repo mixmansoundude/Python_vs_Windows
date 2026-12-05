@@ -27,6 +27,8 @@
 #   self.uvrecipe.runtime  recipe `runtime` (requirements.txt and runtime.txt python-3.12.4, a header that asks for >=3.13 is
 #                          ignored, as README REQ-004.3 has runtime.txt win)
 #   self.uvrecipe.short    recipe `short` (uv run with an ephemeral environment: no .venv folder is left)
+#   self.uvrecipe.badruntime  recipe `runtime` on a runtime.txt that names no Python version: it stops at its parse line with a
+#                          message `runtime.txt names no Python version`, before an environment or an EXE is made (CodeRabbit, PR 553)
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -81,7 +83,10 @@ function Get-BuildProblems {
         [string[]]$ExtraFiles,
         [string]$ExeLine,
         [string[]]$WantMinors,
-        [string[]]$WantPackages
+        [string[]]$WantPackages,
+        [int]$RecipeRc = 0,
+        [bool]$TimedOut = $false,
+        [int]$ExeRc = 0
     )
     $found = New-Object System.Collections.ArrayList
     if (-not $ExeExists) { [void]$found.Add("recipe ${RecipeName}: dist\solve_my_probs.exe was not built") }
@@ -108,6 +113,22 @@ function Get-BuildProblems {
             }
         }
     }
+    return $found
+}
+
+function Get-BadRuntimeProblems {
+    # A runtime.txt that names no Python version has to stop the runtime recipe at its parse line, with a message that names the file,
+    # before an environment, a build or the program exists. Plain values only.
+    param([int]$RecipeRc, [bool]$TimedOut, [bool]$VenvExists, [bool]$BuildExists, [bool]$SentinelExists, [bool]$FilesIntact, [string]$LogText)
+    $found = New-Object System.Collections.ArrayList
+    if ($TimedOut) { [void]$found.Add('the recipe did not finish in time and was stopped') }
+    elseif ($RecipeRc -eq 0) { [void]$found.Add('the recipe ended with exit code 0 although runtime.txt names no Python version') }
+    if ($VenvExists) { [void]$found.Add('an environment folder (.venv) was made although runtime.txt names no Python version') }
+    if ($BuildExists) { [void]$found.Add('an EXE build (dist) was made although runtime.txt names no Python version') }
+    if ($SentinelExists) { [void]$found.Add('the program ran (RAN.sentinel exists)') }
+    if (-not $FilesIntact) { [void]$found.Add("a file of the user's changed (the program, requirements.txt or runtime.txt)") }
+    # the recipe's own message is the contract (an old recipe's PowerShell error echoes its source line, which names runtime.txt too, so the file name alone proves nothing)
+    if ($LogText -notmatch 'runtime\.txt names no Python version') { [void]$found.Add('the output of the recipe never says `runtime.txt names no Python version`, so nobody is told what is wrong') }
     return $found
 }
 
@@ -250,7 +271,7 @@ function Invoke-RecipeRun {
     $tail = $logText.Substring([Math]::Max(0, $logText.Length - 1500)) -replace '[^\x20-\x7E\r\n]', '?'
     return @{
         Rc = $run.Rc; TimedOut = $run.TimedOut; ExeExists = $exeExists; SentinelAfterBuild = $sentinelAfterBuild; SentinelAfterExe = $sentinelAfterExe
-        UserFilesUnchanged = $unchanged; ExtraFiles = $extra; ExeLine = $exeLine; ExeRc = $exeRc; LogTail = $tail
+        UserFilesUnchanged = $unchanged; ExtraFiles = $extra; ExeLine = $exeLine; ExeRc = $exeRc; LogTail = $tail; LogText = $logText
     }
 }
 
@@ -290,6 +311,7 @@ if (-not $onWindows) {
     Write-RecipeRow -Id 'self.uvrecipe.pin' -Pass $true -Desc 'uv recipe honors a pinned requires-python (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' })
     Write-RecipeRow -Id 'self.uvrecipe.reqtxt' -Pass $true -Desc 'uv recipe from an existing requirements.txt (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' })
     Write-RecipeRow -Id 'self.uvrecipe.runtime' -Pass $true -Desc 'uv recipe from requirements.txt and runtime.txt (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' })
+    Write-RecipeRow -Id 'self.uvrecipe.badruntime' -Pass $true -Desc 'runtime.txt recipe stops on a runtime.txt with no version (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' })
     Write-RecipeRow -Id 'self.uvrecipe.short' -Pass $true -Desc 'uv run recipe with an ephemeral environment (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' })
     if ($anyRed) { exit 1 }
     exit 0
@@ -350,6 +372,16 @@ $problems = @(Get-BuildProblems -RecipeName 'runtime' -ExeExists $run.ExeExists 
 if ($code['runtime'].Count -eq 0) { $problems = @("recipe runtime is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
 Write-RecipeRow -Id 'self.uvrecipe.runtime' -Pass ($problems.Count -eq 0) -Desc 'The runtime.txt recipe builds the EXE under the minor version runtime.txt names, ahead of a header that asks for a newer one' -Details (Get-RunDetails -Run $run -Problems $problems)
+
+# badruntime: the runtime recipe on a runtime.txt with no version in it; it has to stop at the parse line and say so
+$dir = Join-Path $root 'badruntime'
+New-RecipeFixture -Dir $dir -Requires '' -Deps @() -Modules $pairModules -ReqLines $pair -RuntimeText 'latest'
+$run = Invoke-RecipeRun -Dir $dir -Code $code['runtime'] -UserFiles @('solve_my_probs.py', 'requirements.txt', 'runtime.txt') -VenvAllowed $false
+$buildExists = ($run.ExeExists -or (Test-Path -LiteralPath (Join-Path $dir 'build')))
+$problems = @(Get-BadRuntimeProblems -RecipeRc $run.Rc -TimedOut $run.TimedOut -VenvExists (@($run.ExtraFiles) -contains '.venv') -BuildExists $buildExists -SentinelExists ($run.SentinelAfterBuild) -FilesIntact $run.UserFilesUnchanged -LogText $run.LogText)
+if ($code['runtime'].Count -eq 0) { $problems = @("recipe runtime is not in the doc") + $problems }
+if ($problems.Count -gt 0) { $anyRed = $true }
+Write-RecipeRow -Id 'self.uvrecipe.badruntime' -Pass ($problems.Count -eq 0) -Desc 'A runtime.txt that names no Python version stops the runtime recipe at its parse line with a message that names runtime.txt, before any environment or EXE is made' -Details ([ordered]@{ recipeExit = $run.Rc; timedOut = $run.TimedOut; extraFiles = @($run.ExtraFiles); exeExists = $run.ExeExists; buildExists = $buildExists; sentinelAfterBuild = $run.SentinelAfterBuild; userFilesUnchanged = $run.UserFilesUnchanged; problems = @($problems); logTail = $run.LogTail })
 
 # short: uv run with an ephemeral environment, no .venv folder may be left
 $dir = Join-Path $root 'short'
