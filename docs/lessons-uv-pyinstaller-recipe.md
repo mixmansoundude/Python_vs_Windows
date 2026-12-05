@@ -108,7 +108,12 @@ a reason to prefer them when you do not want it to run (it may talk to an instru
 
 These recipes are the middle of the bootstrapper's job, not all of it. Not covered, on purpose:
 
-- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, the recipe stops;
+- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, there is no other way to get one;
+- a failed command does not stop the recipe: Windows PowerShell 5.1 goes on to the next line after a `uv` or `pyinstaller.exe` command exits with an
+  error, so a failed `uv venv` or `uv pip install` is followed by the remaining lines, which fail with their own later messages. Read the first red
+  message, and treat the build as done only when `dist\solve_my_probs.exe` exists. Guarding each line with `if ($LASTEXITCODE) { throw ... }` would
+  double the five lines these recipes are meant to stay within; `tests/selfapps_uv_recipe.ps1` ends the recipe with `exit $LASTEXITCODE` and judges
+  the exit code and the EXE for the same reason;
 - no retries or offline checks for the downloads, no 502 handling, no proxy hints;
 - no heuristics for packages the scan cannot see (an Excel engine behind `pandas.read_excel`, a package loaded by a computed name),
   no `--hidden-import` or `--collect-submodules` repair, no native-DLL bundling, no warn-file reading: if PyInstaller misses a
