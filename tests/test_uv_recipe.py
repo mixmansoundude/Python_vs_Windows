@@ -498,9 +498,10 @@ class MutatedScripts(unittest.TestCase):
         self.assertEqual(self.verdict("if (@($WantMinors).Count -gt 0 -and", "if ($false -and", case), [])
 
     def test_the_recipe_exit_rules_can_fail(self):
-        # each anchor occurs exactly once: the bad runtime judge has a time out line of its own, so the first one names the message
+        # each anchor occurs exactly once: the bad runtime judge has a time out line of its own, so the first one names the message;
+        # the time out case has exit code 0 so that silencing its rule leaves nothing for the `elseif` that follows it to report
         for name, args, old, new in (
-            ("timed_out", good_build(RecipeRc=-1, TimedOut=True), 'if ($TimedOut) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish', 'if ($false) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish'),
+            ("timed_out", good_build(RecipeRc=0, TimedOut=True), 'if ($TimedOut) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish', 'if ($false) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish'),
             ("recipe_rc", good_build(RecipeRc=1), "elseif ($RecipeRc -ne 0) {", "elseif ($false) {"),
             ("exe_rc", good_build(ExeRc=3), "if ($ExeExists -and $ExeRc -ne 0) {", "if ($false) {"),
         ):

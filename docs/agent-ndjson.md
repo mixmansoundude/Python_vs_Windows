@@ -2295,7 +2295,8 @@ writes it to `~recipe.ps1` in a folder of its own and runs it under Windows Powe
 Item 127) against a fixture program in the shape the bootstrapper's write-back produces (CRLF, `requires-python`, three pinned packages, no VISA
 package). The program writes `RAN.sentinel` as its first action and prints one JSON line (Python minor, frozen flag, version of each package);
 the sentinel must not exist after the build (nothing ran it), the EXE the recipe leaves in `dist` must then print the minor and the package
-versions the recipe was supposed to install, the user's own files must be byte-identical afterwards, and nothing but `build`, `dist` and
+versions the recipe was supposed to install, the recipe must have ended with exit code 0 inside its time limit (the harness ends the recipe file
+with `exit $LASTEXITCODE`, so that is the code of its last native command) and the EXE must exit 0, the user's own files must be byte-identical afterwards, and nothing but `build`, `dist` and
 the spec file may be new. `self.uvrecipe.shape` runs on any host and holds every recipe to its shape (at most five command lines, a first line
 that gets uv, no bootstrapper, no `uv add` or autopep723, no hard-coded Python version, `pyinstaller` and `--onefile` present). The six build
 rows skip with `skip=true` off Windows. `self.uvrecipe.header` (recipe `header`: range `>=3.12,<3.14` in the header), `self.uvrecipe.pin`

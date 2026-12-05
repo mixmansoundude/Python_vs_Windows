@@ -13,6 +13,8 @@
 # What a row proves (each judge takes plain values, tests/test_uv_recipe.py runs it on synthetic runs, one red case per rule):
 #   - the recipe built dist\solve_my_probs.exe and did NOT run the program: the program writes RAN.sentinel as its first
 #     statement, so a sentinel after the recipe means the recipe ran it, and a sentinel after the EXE ran proves the sentinel works;
+#   - the recipe itself ended with exit code 0 (the harness ends the recipe file with `exit $LASTEXITCODE`, so that is the exit code of
+#     its last native command), did not time out, and the EXE it built ran with exit code 0;
 #   - the user's files (the program, requirements.txt, runtime.txt) are byte for byte what they were, and nothing but the
 #     environment folder, build, dist and the spec was left in the folder;
 #   - the EXE runs, is frozen, and holds the packages the dependencies asked for, under the Python the recipe was supposed to pick:
@@ -73,7 +75,7 @@ function Get-ShapeProblems {
 }
 
 function Get-BuildProblems {
-    # What a run of a recipe has to leave behind. Plain values only: the harness gathers them, the unit test feeds synthetic ones.
+    # What a run of a recipe has to leave behind, and how it ended. Plain values only: the harness gathers them, the unit test feeds synthetic ones.
     param(
         [string]$RecipeName,
         [bool]$ExeExists,
@@ -89,11 +91,15 @@ function Get-BuildProblems {
         [int]$ExeRc = 0
     )
     $found = New-Object System.Collections.ArrayList
+    # the files a recipe left are not enough: a recipe that built the EXE and then failed or hung is not a recipe that works
+    if ($TimedOut) { [void]$found.Add("recipe ${RecipeName}: the recipe did not finish in time and was stopped") }
+    elseif ($RecipeRc -ne 0) { [void]$found.Add("recipe ${RecipeName}: the recipe ended with exit code $RecipeRc") }
     if (-not $ExeExists) { [void]$found.Add("recipe ${RecipeName}: dist\solve_my_probs.exe was not built") }
     if ($SentinelAfterBuild) { [void]$found.Add("recipe ${RecipeName}: the recipe ran the program (RAN.sentinel exists before the EXE was started)") }
     if ($ExeExists -and -not $SentinelAfterExe) { [void]$found.Add("recipe ${RecipeName}: the EXE did not write RAN.sentinel when it ran, so the sentinel proves nothing") }
     if (-not $UserFilesUnchanged) { [void]$found.Add("recipe ${RecipeName}: a file of the user's changed (the program, requirements.txt or runtime.txt)") }
     if (@($ExtraFiles).Count -gt 0) { [void]$found.Add("recipe ${RecipeName}: left files nobody asked for: " + (@($ExtraFiles) -join ', ')) }
+    if ($ExeExists -and $ExeRc -ne 0) { [void]$found.Add("recipe ${RecipeName}: the EXE exited with code $ExeRc when it ran") }
     if ($ExeExists) {
         $info = $null
         try { $info = $ExeLine | ConvertFrom-Json } catch { $info = $null }
@@ -171,6 +177,23 @@ function Get-TextHash {
     try { return [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($Path))) } finally { $sha.Dispose() }
 }
 
+function Reset-Folder {
+    # Makes the folder empty (made again when Create is set), or says why it could not: a leftover dist\solve_my_probs.exe that could not be
+    # removed would be taken for a build of the recipe under test, so a folder that cannot be cleared ends the run red (CodeRabbit, PR 553).
+    param([string]$Path, [switch]$Create)
+    if (Test-Path -LiteralPath $Path) {
+        try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop }
+        catch { return "the folder ${Path} could not be removed: $([string]$_.Exception.Message)" }
+        if (Test-Path -LiteralPath $Path) { return "the folder ${Path} is still there after it was removed" }
+    }
+    if ($Create) {
+        try { [void][System.IO.Directory]::CreateDirectory($Path) }
+        catch { return "the folder ${Path} could not be made: $([string]$_.Exception.Message)" }
+        if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return "the folder ${Path} does not exist after it was made" }
+    }
+    return ''
+}
+
 function Invoke-Captured {
     # Starts a program with no window and closed standard input, with the HP_/PVW_/UV_ variables of the runner removed, and
     # waits up to TimeoutSeconds; a program that does not finish is stopped with its whole tree.
@@ -245,7 +268,10 @@ function Invoke-RecipeRun {
     $before = @{}
     foreach ($f in $UserFiles) { $before[$f] = Get-TextHash (Join-Path $Dir $f) }
     $recipeFile = Join-Path $Dir '~recipe.ps1'
-    [System.IO.File]::WriteAllText($recipeFile, ((@($Code) -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
+    # powershell.exe -File ends with 0 unless the script exits or throws, so the harness ends the file with the exit code of the recipe's
+    # last native command (the doc's recipes do not carry this line): a failed pyinstaller or uv is then the recipe's exit code
+    $recipeText = ((@($Code) -join "`r`n") + "`r`n" + 'exit $LASTEXITCODE' + "`r`n")
+    [System.IO.File]::WriteAllText($recipeFile, $recipeText, [System.Text.Encoding]::ASCII)
     $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $modulePath = (Join-Path $env:USERPROFILE 'Documents\WindowsPowerShell\Modules') + ';' + (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules') + ';' + (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules')
     $run = Invoke-Captured -File $ps51 -ArgLine ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $recipeFile + '"') -Dir $Dir -TimeoutSeconds $exeSeconds -EnvSet @{ PSModulePath = $modulePath }
@@ -278,7 +304,7 @@ function Invoke-RecipeRun {
 function Get-RunDetails {
     param([hashtable]$Run, [string[]]$Problems)
     return [ordered]@{
-        recipeExit = $Run.Rc; timedOut = $Run.TimedOut; exeExists = $Run.ExeExists; sentinelAfterBuild = $Run.SentinelAfterBuild
+        recipeExit = $Run.Rc; timedOut = $Run.TimedOut; exeExists = $Run.ExeExists; exeExit = $Run.ExeRc; sentinelAfterBuild = $Run.SentinelAfterBuild
         sentinelAfterExe = $Run.SentinelAfterExe; userFilesUnchanged = $Run.UserFilesUnchanged; extraFiles = @($Run.ExtraFiles)
         exeLine = $Run.ExeLine; problems = @($Problems); logTail = $Run.LogTail
     }
@@ -318,8 +344,17 @@ if (-not $onWindows) {
 }
 
 $root = Join-Path $here '~selftest_uvrecipe'
-if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
-New-Item -ItemType Directory -Force -Path $root | Out-Null
+$resetProblem = Reset-Folder -Path $root -Create
+if ($resetProblem) {
+    $resetDetails = [ordered]@{ problems = @($resetProblem) }
+    Write-RecipeRow -Id 'self.uvrecipe.header' -Pass $false -Desc 'The header-only recipe builds an EXE (not run: the work folder could not be cleared)' -Details $resetDetails
+    Write-RecipeRow -Id 'self.uvrecipe.pin' -Pass $false -Desc 'The same recipe text builds under the pinned Python (not run: the work folder could not be cleared)' -Details $resetDetails
+    Write-RecipeRow -Id 'self.uvrecipe.reqtxt' -Pass $false -Desc 'The requirements.txt recipe builds an EXE (not run: the work folder could not be cleared)' -Details $resetDetails
+    Write-RecipeRow -Id 'self.uvrecipe.runtime' -Pass $false -Desc 'The runtime.txt recipe builds under runtime.txt (not run: the work folder could not be cleared)' -Details $resetDetails
+    Write-RecipeRow -Id 'self.uvrecipe.badruntime' -Pass $false -Desc 'A runtime.txt with no version stops the recipe (not run: the work folder could not be cleared)' -Details $resetDetails
+    Write-RecipeRow -Id 'self.uvrecipe.short' -Pass $false -Desc 'The uv run recipe builds an EXE (not run: the work folder could not be cleared)' -Details $resetDetails
+    exit 1
+}
 $trio = @('openpyxl~=3.1.2', 'pandas~=2.2.3', 'pyserial~=3.4')
 $pair = @('openpyxl~=3.1.2', 'pyserial~=3.4')
 $trioModules = @('openpyxl', 'pandas', 'serial')
@@ -331,7 +366,7 @@ $pairWant = @('openpyxl=3.1.', 'pyserial=3.')
 $dir = Join-Path $root 'header'
 New-RecipeFixture -Dir $dir -Requires '>=3.12,<3.14' -Deps $trio -Modules $trioModules
 $run = Invoke-RecipeRun -Dir $dir -Code $code['header'] -UserFiles @('solve_my_probs.py') -VenvAllowed $true
-$problems = @(Get-BuildProblems -RecipeName 'header' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12', '3.13') -WantPackages $trioWant)
+$problems = @(Get-BuildProblems -RecipeName 'header' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12', '3.13') -WantPackages $trioWant -RecipeRc $run.Rc -TimedOut $run.TimedOut -ExeRc $run.ExeRc)
 if ($code['header'].Count -eq 0) { $problems = @("recipe header is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
 Write-RecipeRow -Id 'self.uvrecipe.header' -Pass ($problems.Count -eq 0) -Desc 'The header-only recipe builds an EXE from a PEP 723 script with a requires-python range without running or editing it' -Details (Get-RunDetails -Run $run -Problems $problems)
@@ -345,7 +380,7 @@ foreach ($pin in @('3.12', '3.13')) {
     New-RecipeFixture -Dir $dir -Requires ('==' + $pin) -Deps $pair -Modules $pairModules
     $r = Invoke-RecipeRun -Dir $dir -Code $code['header'] -UserFiles @('solve_my_probs.py') -VenvAllowed $true
     $pinRuns[$pin] = $r
-    $pinProblems += @(Get-BuildProblems -RecipeName ('pin' + $pin) -ExeExists $r.ExeExists -SentinelAfterBuild $r.SentinelAfterBuild -SentinelAfterExe $r.SentinelAfterExe -UserFilesUnchanged $r.UserFilesUnchanged -ExtraFiles $r.ExtraFiles -ExeLine $r.ExeLine -WantMinors @($pin) -WantPackages $pairWant)
+    $pinProblems += @(Get-BuildProblems -RecipeName ('pin' + $pin) -ExeExists $r.ExeExists -SentinelAfterBuild $r.SentinelAfterBuild -SentinelAfterExe $r.SentinelAfterExe -UserFilesUnchanged $r.UserFilesUnchanged -ExtraFiles $r.ExtraFiles -ExeLine $r.ExeLine -WantMinors @($pin) -WantPackages $pairWant -RecipeRc $r.Rc -TimedOut $r.TimedOut -ExeRc $r.ExeRc)
     $minor = ''
     try { $minor = [string](($r.ExeLine | ConvertFrom-Json).minor) } catch { $minor = '' }
     $pinMinor[$pin] = $minor
@@ -359,7 +394,7 @@ Write-RecipeRow -Id 'self.uvrecipe.pin' -Pass ($pinProblems.Count -eq 0) -Desc '
 $dir = Join-Path $root 'reqtxt'
 New-RecipeFixture -Dir $dir -Requires '' -Deps @() -Modules $pairModules -ReqLines $pair
 $run = Invoke-RecipeRun -Dir $dir -Code $code['reqtxt'] -UserFiles @('solve_my_probs.py', 'requirements.txt') -VenvAllowed $true
-$problems = @(Get-BuildProblems -RecipeName 'reqtxt' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @() -WantPackages $pairWant)
+$problems = @(Get-BuildProblems -RecipeName 'reqtxt' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @() -WantPackages $pairWant -RecipeRc $run.Rc -TimedOut $run.TimedOut -ExeRc $run.ExeRc)
 if ($code['reqtxt'].Count -eq 0) { $problems = @("recipe reqtxt is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
 Write-RecipeRow -Id 'self.uvrecipe.reqtxt' -Pass ($problems.Count -eq 0) -Desc 'The requirements.txt recipe builds an EXE from the dependencies of an existing requirements.txt and leaves it alone' -Details (Get-RunDetails -Run $run -Problems $problems)
@@ -368,7 +403,7 @@ Write-RecipeRow -Id 'self.uvrecipe.reqtxt' -Pass ($problems.Count -eq 0) -Desc '
 $dir = Join-Path $root 'runtime'
 New-RecipeFixture -Dir $dir -Requires '>=3.13' -Deps @('openpyxl') -Modules $pairModules -ReqLines $pair -RuntimeText 'python-3.12.4'
 $run = Invoke-RecipeRun -Dir $dir -Code $code['runtime'] -UserFiles @('solve_my_probs.py', 'requirements.txt', 'runtime.txt') -VenvAllowed $true
-$problems = @(Get-BuildProblems -RecipeName 'runtime' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12') -WantPackages $pairWant)
+$problems = @(Get-BuildProblems -RecipeName 'runtime' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12') -WantPackages $pairWant -RecipeRc $run.Rc -TimedOut $run.TimedOut -ExeRc $run.ExeRc)
 if ($code['runtime'].Count -eq 0) { $problems = @("recipe runtime is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
 Write-RecipeRow -Id 'self.uvrecipe.runtime' -Pass ($problems.Count -eq 0) -Desc 'The runtime.txt recipe builds the EXE under the minor version runtime.txt names, ahead of a header that asks for a newer one' -Details (Get-RunDetails -Run $run -Problems $problems)
@@ -387,7 +422,7 @@ Write-RecipeRow -Id 'self.uvrecipe.badruntime' -Pass ($problems.Count -eq 0) -De
 $dir = Join-Path $root 'short'
 New-RecipeFixture -Dir $dir -Requires '>=3.12,<3.14' -Deps $trio -Modules $trioModules
 $run = Invoke-RecipeRun -Dir $dir -Code $code['short'] -UserFiles @('solve_my_probs.py') -VenvAllowed $false
-$problems = @(Get-BuildProblems -RecipeName 'short' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12', '3.13') -WantPackages $trioWant)
+$problems = @(Get-BuildProblems -RecipeName 'short' -ExeExists $run.ExeExists -SentinelAfterBuild $run.SentinelAfterBuild -SentinelAfterExe $run.SentinelAfterExe -UserFilesUnchanged $run.UserFilesUnchanged -ExtraFiles $run.ExtraFiles -ExeLine $run.ExeLine -WantMinors @('3.12', '3.13') -WantPackages $trioWant -RecipeRc $run.Rc -TimedOut $run.TimedOut -ExeRc $run.ExeRc)
 if ($code['short'].Count -eq 0) { $problems = @("recipe short is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
 Write-RecipeRow -Id 'self.uvrecipe.short' -Pass ($problems.Count -eq 0) -Desc 'The uv run recipe builds the EXE in an ephemeral environment and leaves no .venv folder' -Details (Get-RunDetails -Run $run -Problems $problems)

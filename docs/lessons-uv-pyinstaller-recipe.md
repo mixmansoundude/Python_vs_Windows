@@ -65,12 +65,15 @@ uv pip install --python .venv -r requirements.txt pyinstaller                   
 
 `runtime.txt` (`python-3.12.4` or `3.12`) names the version, and the bootstrapper's rule is that it wins over a
 range in a header (README REQ-004.3), so this recipe lets it win too. Only the minor version is used, as the
-bootstrapper does.
+bootstrapper does. The first two numbers of the file are the version (`python-3.12.x` is read as `3.12`); a file with
+no version in it (`latest`, an empty file, `python-3`) stops the recipe at that line with `runtime.txt names no Python
+version`, before anything is made, when the recipe is run as a script. If you paste the lines one at a time, stop at
+the first red message: PowerShell goes on to the next pasted line after an error.
 
 <!-- recipe: runtime -->
 ```powershell
 irm https://astral.sh/uv/install.ps1 | iex; $env:Path = "$HOME\.local\bin;$env:Path"   # get uv, and use it in this window
-$py = ([version]((Get-Content runtime.txt -Raw) -replace '(?i)python-?','').Trim()).ToString(2)   # python-3.12.4 -> 3.12
+$py = [regex]::Match("$(Get-Content runtime.txt -Raw)", '\d+\.\d+').Value; if (-not $py) { throw 'runtime.txt names no Python version' }   # python-3.12.4 -> 3.12
 uv venv --clear --managed-python --python $py .venv                                    # a throwaway environment on that Python
 uv pip install --python .venv -r requirements.txt pyinstaller                          # your requirements, plus the pipeline-only PyInstaller
 .\.venv\Scripts\pyinstaller.exe --noconfirm --clean --onefile solve_my_probs.py        # build; the script itself is never run
@@ -113,7 +116,7 @@ These recipes are the middle of the bootstrapper's job, not all of it. Not cover
 - no check that the EXE starts: the bootstrapper runs it once, with a time limit, and says what happened;
 - no Nuitka fallback, no optimized build, no antivirus-safer build path;
 - no merge of several dependency lists: pick one input per recipe; a header and a requirements.txt that disagree are not reconciled;
-- `runtime.txt` is read as one version line; an odd line (`python-3.12.x`) stops the recipe;
+- `runtime.txt` is read for its first `N.N` only: no checking that the version exists, no `==` or range syntax, and a line with no version stops the recipe (see recipe 3);
 - an open-ended `requires-python` such as `>=3.12` takes the newest Python uv knows, which may have no wheel yet for an old pin;
 - a `requires-python` pin like `==3.13` prints a warning from uv and works; it is not an error.
 
