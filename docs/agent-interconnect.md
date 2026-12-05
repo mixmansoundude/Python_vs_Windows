@@ -743,7 +743,7 @@ the tool in plain words, so a reader can tell it is about the optional one-file 
   `[REPAIR] rebuild complete after warnfix.`, `Repair loop: declined.`, `attempting a fallback build`, the `[STATUS] Run Status: TIMED OUT
   (hit the ~30s verification cap` regex, `Your app is ready.`). A message that is honestly about something else (usage, the environment, the
   interpreter, a provider, the embedded Python, an exit code, the user's own program, a diagnostic, a prompt) is listed in the exempt file
-  instead, and that list may not grow past `MAX_EXEMPT_ENTRIES` (34 in `tests/test_exe_wording.py`) without the number changing in the same
+  instead, and that list may not grow past `MAX_EXEMPT_ENTRIES` (33 in `tests/test_exe_wording.py`) without the number changing in the same
   change with a reason. An entry no message reads, one a message no longer needs and a category nobody uses fail too, so moving or
   rewording a message that has an entry means editing the entry.
 - **The accept scenario's sequence is live `call :log` text.** `tests/selfapps_sysbuild_accept.ps1` waits, each once and in order, for the
@@ -1859,6 +1859,17 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
+**The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
+the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
+as an extra diagnostic check.`), so the question read as a request to run the program for no stated purpose. The block is now the
+heading, `*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***` and the risk
+sentence, unchanged. `tests/test_prompt_clarity.py` holds the three lines (`CKPT_HEADING`, `CKPT_REASON`, `CKPT_RISK`),
+`self.checkpoint.reason` (`tests/selfapps_postexec_checkpoint.ps1`, real and conda-full lanes, gating) requires them once each,
+in order and directly one after the other in the console of a real run, and `tests/test_rerun_prompts.py` still holds the risk
+sentence inside the block. The prompt line itself has no forced-interactive hook (only `HP_TEST_CHECKPOINT_ANSWER`), so no CI
+console ever shows it; the three lines above it are what the row can judge. A reword changes the constants, the three batch
+lines, the judge and the demo doc together.
+
 **The four elective offers (this checkpoint, `:offer_optimized_build`, `:runtime_install_offer`, `:last_chance_offer`)
 decline without waiting when `NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` is set (README REQ-018.9, Item 94b).** Each
 gate has the same shape: the heading echo line, then three live `defined <SIGNAL>` lines, then the line that reads the
@@ -2083,8 +2094,38 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   `site`, `provider`, `exitCode`, `passType`, `hasLine`), written only when `HP_NDJSON` is defined; verdicts live in
   `tests/selfapps_lastchance.ps1` (`self.lastchance.*`, real lane gating, `timeout`/`cascade`/`cascade_again` on the
   uv lane, non-gating). Item 66 reads the pass type to decide what to remember (see "Provider memory" below).
-- The `[HINT][RUNTIME_MISMATCH]` line in `:exe_smokerun_hints` no longer says "not your environment or
-  dependencies", because the offer that can follow suggests exactly that.
+- **The six lines of the offer are pinned line for line (field feedback 2026-12-03, README REQ-018.23 and .25).** The lead line,
+  `[W]`, `[C]` with its two continuation lines and `[N]` say what each answer does and what it leaves unchanged. `LC_LEAD`, `LC_W`,
+  `LC_C`, `LC_C_LATER`, `LC_C_RISK` and `LC_N` in `tests/test_prompt_clarity.py` are the one copy that the judge
+  (`Get-LastChanceChoiceProblems`), the batch-side checks and the demo doc's Scenario 45 are compared with.
+  `self.lastchance.choices` (`tests/selfapps_lastchance.ps1`, real lane, gating) judges the consoles of the `worked` scenario
+  (test answer W) and the `errline` scenario (an automated run, with an error line that holds shell characters): the six lines
+  appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
+  automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
+  reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
+  The `[C]` continuation promises only what the batch does: `If it works there and this run had no other error, later runs that set
+  up the environment again start with Miniconda`. `had no other error` is the state-ok guard of `:provider_memory_write` and `set up
+  the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
+  a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
+  `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
+  the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
+- **`W` and `N` are one outcome for a person, and the offer says so.** `W` logs `Last chance: you said it worked; keeping this
+  build. Pass type: user_confirmed.` and sets `HP_LC_STATE` and `HP_LC_PASS`, which only the NDJSON row reads; it never sets
+  `HP_PM_PASS`, so it writes no `~provider.state.json` and changes no later run. `N`, a bare Enter or any other answer logs
+  `Last chance: neither; keeping this build.` Only `C` changes anything (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
+  a pass there in a run whose state is still `ok` is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
+  (W and N log and nothing else, only C approves the cascade, only a pass under Miniconda gives `HP_PM_PASS` a value), so a
+  change that makes `W` remember something (a record file, a rule for the next run) turns it red until `LC_W` and `LC_N`,
+  README REQ-018.23, the demo doc and the open question in `docs/open-questions.md` about what `W` should do change together.
+- **The `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two lines (`:hint_packaging`, README REQ-007.9)**: an EXE and the
+  interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the
+  program, and the usual causes (a data file or module the EXE does not contain, a dependency problem in the environment). It
+  claims no cause for this run ("often" and "common"), because the offer that can follow suggests the environment (Item 82 had
+  already removed an earlier "not your environment or dependencies"); the line before this change, `Standalone EXE behavior
+  differs from the Python runtime (possible PyInstaller packaging issue ...)`, read as a diagnosis of one program and did not say
+  that the difference is normal. `self.hint.runtime_mismatch`
+  (`tests/selfapps_hint_norerun.ps1`, real and conda-full lanes, gating) requires exactly those two lines in the console and in
+  the setup log.
 
 ## Launch failures (`~launch_failed.txt`, Item 87): two helpers, one marker, one reporter
 
@@ -2316,6 +2357,15 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).
 - **Known limits**: a memory-start run whose conda step fails follows the existing conda-failure chain (embed, venv,
   system), uv is not retried; the file is per program folder; nothing remembers `embed`/`venv`/`system`.
+- **Known limit: a state that is already `error` blocks the write (found by CodeRabbit on PR #552, wording only so far).**
+  `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and only ever moves to another value afterwards.
+  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
+  that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
+  `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
+  Miniconda is verified. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
+  `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
+  own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
+  `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
 - Rows: `tests/selfapps_provider_memory.ps1` (`self.provider.*`; `unset`, `invalid`, `miniconda_gone`, `unreadable`,
   `fastpath` gate on `real`; `forced`, `remember`, `forced_stop` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and

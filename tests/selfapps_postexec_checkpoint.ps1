@@ -18,6 +18,11 @@
 #     prompt (from its heading to the line that records the decision) says "running it twice could cause harm", so
 #     the user is told the risk before choosing. An empty block (heading or decision line missing) fails the row.
 #
+#   self.checkpoint.reason  - README REQ-018.8: read from the same two consoles, the three lines of the offer (the heading, the
+#     reason "As an extra diagnostic check, you can run your program again now via the interpreter. (Optional)" and the risk
+#     sentence) each appear exactly once, in that order, directly one after the other. The reason leads its own line, so a user
+#     who reads only the lines just above the question still learns why a second run is offered at all.
+#
 # Lane: real and conda-full only (matches selfapps_exefastpath.ps1 / selfapps_failfast_probe.ps1).
 param()
 $ErrorActionPreference = 'Continue'
@@ -50,7 +55,44 @@ function Get-PromptBlock {
     return ($rest.Substring(0, $m.Index) -replace '\s+', ' ').Trim()
 }
 
-$ndjsonIds = @('self.checkpoint.accept', 'self.checkpoint.decline', 'self.checkpoint.risk')
+# The three lines of the offer as the user reads them (README REQ-018.8): the heading, the reason a second run is offered at
+# all, and the risk sentence. Each must be a line of its own, exactly once, in this order and directly one after the other, so
+# a reason that moved up into a different sentence, a line that was dropped or one that is repeated turns the row red. The text
+# is exact on purpose, like the window question of selfapps_lastchance.ps1: the wording and the shall are looked at together
+# (tests/test_prompt_clarity.py compares these lines with the echo lines of :run_postexec_checkpoint and runs this function on
+# synthetic consoles).
+function Get-CheckpointReasonProblems {
+    param([string]$ConsoleText)
+    $want = @(
+        '*** Verification finished -- see the Run Status above. ***',
+        '*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***',
+        '*** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***'
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $consoleLines = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
+    $positions = New-Object System.Collections.ArrayList
+    foreach ($line in $want) {
+        $hits = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $consoleLines.Count; $i++) {
+            if ($consoleLines[$i] -ceq $line) { [void]$hits.Add($i) }
+        }
+        if ($hits.Count -ne 1) {
+            [void]$problems.Add("the console holds the line `"$line`" $($hits.Count) time(s), expected 1")
+        } else {
+            [void]$positions.Add([int]$hits[0])
+        }
+    }
+    if ($positions.Count -eq $want.Count) {
+        for ($k = 1; $k -lt $positions.Count; $k++) {
+            if ($positions[$k] -ne ($positions[$k - 1] + 1)) {
+                [void]$problems.Add("the lines of the offer are not directly one after the other: line $($positions[$k] + 1) does not follow line $($positions[$k - 1] + 1)")
+            }
+        }
+    }
+    return $problems.ToArray()
+}
+
+$ndjsonIds = @('self.checkpoint.accept', 'self.checkpoint.decline', 'self.checkpoint.risk', 'self.checkpoint.reason')
 
 # Non-Windows skip
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
@@ -239,5 +281,22 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not ($acceptPass -and $declinePass -and $riskPass)) { exit 1 }
+# --- Reason first (README REQ-018.8): the offer says why a second run is offered, in the first words of its own line ---
+# The maintainer's field note: a user who reads only the line above the question (the risk sentence) did not know that the
+# second run is an extra diagnostic check. The reason now leads the line directly above the risk sentence.
+$accReason = @(Get-CheckpointReasonProblems -ConsoleText $accText)
+$decReason = @(Get-CheckpointReasonProblems -ConsoleText $decText)
+$reasonPass = ($accReason.Count -eq 0) -and ($decReason.Count -eq 0)
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.checkpoint.reason'
+    req     = 'REQ-018.8'
+    pass    = $reasonPass
+    desc    = 'Post-execution checkpoint: the offer of the second run names its reason (an extra diagnostic check) in the first words of its own line, directly before the risk sentence, in the accepted and the declined run'
+    details = [ordered]@{
+        acceptProblems  = $accReason
+        declineProblems = $decReason
+    }
+})
+
+if (-not ($acceptPass -and $declinePass -and $riskPass -and $reasonPass)) { exit 1 }
 exit 0
