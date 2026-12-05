@@ -49,8 +49,11 @@ Q1-Q11 are decided or retired. No field-report question is open.
    (README REQ-009.9; found by CodeRabbit on the pull request that reworded the offer.) `~provider.state.json` is
    written only while the state of the run is still `ok`. When both the PyInstaller build and the Nuitka fallback
    failed under uv, the state is `error`, the last-chance offer can still follow, and a pass under Miniconda after
-   answer `C` then writes no record and the run still ends with status `error`: the next run starts with uv again and
-   meets the same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner.
+   answer `C` then writes no record and the run still ends with status `error`. What the next run does depends on the
+   folder: with the sources unchanged the cached Miniconda EXE is still fresh (the hash of the sources is written whenever
+   a build passed, whatever the state) and is reused before any provider is chosen, so that run does not start with uv;
+   once a source file changes the cached EXE is stale, there is no record, and the run starts with uv again and meets
+   the same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner.
    Options: (A) keep the guard and make the offer's `[C]` line say what the batch does (`If it works there and this run
    had no other error, ...`), as built, which is reversible and touches no behavior; (B) write the record after any
    verified pass under Miniconda that a cascade reached, whatever an earlier tier recorded, which changes

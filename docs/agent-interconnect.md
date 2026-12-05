@@ -2362,7 +2362,10 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
   that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
   `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
-  Miniconda is verified. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
+  Miniconda is verified. The next run then depends on the folder: with the sources unchanged the Miniconda EXE is still fresh
+  (`:write_fast_hash` is gated on `HP_FRESH_BUILD_OK`, not on the state) and the cached-EXE fast path reuses it before any
+  provider is chosen; after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the
+  same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
   `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
   own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
   `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
