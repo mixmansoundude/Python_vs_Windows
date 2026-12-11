@@ -478,7 +478,7 @@ if ($runReal) {
     if (-not $chPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.choices'
-        req     = 'REQ-018.23'
+        req     = 'REQ-018.23, REQ-018.39'
         pass    = $chPass
         desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there and this run had no other error, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{

@@ -66,7 +66,7 @@ function Write-NdjsonRow {
 
 $allIds = @('self.launch.count.failed_run', 'self.hint.datafile.capture', 'self.hint.runtime_mismatch', 'self.launch.count.repaired_run', 'self.hint.final_failure')
 $reqOf = @{
-    'self.launch.count.failed_run' = 'REQ-018'; 'self.hint.datafile.capture' = 'REQ-007'; 'self.hint.runtime_mismatch' = 'REQ-007.9'
+    'self.launch.count.failed_run' = 'REQ-018'; 'self.hint.datafile.capture' = 'REQ-007'; 'self.hint.runtime_mismatch' = 'REQ-007.9, REQ-007.21'
     'self.launch.count.repaired_run' = 'REQ-018'; 'self.hint.final_failure' = 'REQ-007'
 }
 function Write-AllRows {
@@ -353,7 +353,7 @@ Write-NdjsonRow ([ordered]@{
 $mismatchProblems = @(Get-RuntimeMismatchProblems -Scenario 'plain' -Run $plain -Counts $plainCounts)
 if ($mismatchProblems.Count -gt 0) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
-    id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'; pass = [bool]($mismatchProblems.Count -eq 0)
+    id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9, REQ-007.21'; pass = [bool]($mismatchProblems.Count -eq 0)
     desc = 'REQ-007.9: the general hint after a failed EXE run says that a standalone EXE and the interpreter often behave differently, so the failure alone does not blame the bootstrapper or the program, and names the common causes, in the setup log and on the console'
     details = (Get-Details -Run $plain -Counts $plainCounts -Accounting $plainAcc -Problems $mismatchProblems)
 })

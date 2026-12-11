@@ -50,7 +50,7 @@ CKPT_RISK = ("*** A second run repeats whatever your program does, such as chang
 CKPT_LINES = [CKPT_HEADING, CKPT_REASON, CKPT_RISK]
 CKPT_OLD_REASON = "*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***"
 CKPT_JUDGES = ["Get-CheckpointReasonProblems"]
-CKPT_TAG = "REQ-018.8"
+CKPT_TAG = "REQ-018.8, REQ-018.38"
 
 # --- the last-chance offer (README REQ-018.23) --------------------------------------------------------------------------------------
 LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
@@ -63,7 +63,7 @@ LC_LINES = [LC_LEAD, LC_W, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
 LC_OLD_W = "***   [W] It actually worked. Nothing needs to change. ***"
 LC_OLD_N = "***   [N] Neither. Keep this build. This is the default. ***"
 LC_JUDGES = ["Get-LastChanceChoiceProblems"]
-LC_TAG = "REQ-018.23"
+LC_TAG = "REQ-018.23, REQ-018.39"
 
 # --- the general hint after a failed EXE run (README REQ-007.9) -----------------------------------------------------------------------
 HINT_TAG = "[HINT][RUNTIME_MISMATCH]"
@@ -74,7 +74,7 @@ HINT_LINES = [
 HINT_OLD = ("Standalone EXE behavior differs from the Python runtime (possible PyInstaller packaging issue in the EXE, "
             "or a dependency problem in the environment)")
 HINT_JUDGES = ["Get-RuntimeMismatchHintProblems", "Get-RuntimeMismatchProblems"]
-HINT_REQ = "REQ-007.9"
+HINT_REQ = "REQ-007.9, REQ-007.21"
 
 
 # --- helpers ---------------------------------------------------------------------------------------------------------------------------
@@ -482,7 +482,7 @@ class RowsArePinned(unittest.TestCase):
         return norm(CHECKPOINT.read_text(encoding="utf-8"))
 
     def test_a_checkpoint_row_that_stops_naming_the_shall_is_reported(self):
-        bad = mutate(self.cp(), "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018.8'", "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018'")
+        bad = mutate(self.cp(), "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018.8, REQ-018.38'", "id      = 'self.checkpoint.reason'\n    req     = 'REQ-018'")
         self.assertTrue(any("must carry the literal req tag" in f for f in checkpoint_row_problems(bad)))
 
     def test_a_checkpoint_row_that_is_missing_is_reported(self):
@@ -536,7 +536,7 @@ class RowsArePinned(unittest.TestCase):
         return norm(LASTCHANCE.read_text(encoding="utf-8"))
 
     def test_a_last_chance_row_that_stops_naming_the_shall_is_reported(self):
-        bad = mutate(self.lc(), "id      = 'self.lastchance.choices'\n        req     = 'REQ-018.23'",
+        bad = mutate(self.lc(), "id      = 'self.lastchance.choices'\n        req     = 'REQ-018.23, REQ-018.39'",
                      "id      = 'self.lastchance.choices'\n        req     = 'REQ-018'")
         self.assertTrue(any("must carry the literal req tag" in f for f in lastchance_row_problems(bad)))
 
@@ -587,11 +587,11 @@ class RowsArePinned(unittest.TestCase):
         return norm(HINT.read_text(encoding="utf-8"))
 
     def test_a_hint_row_that_stops_naming_the_shall_is_reported(self):
-        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'", "id = 'self.hint.runtime_mismatch'; req = 'REQ-007'")
+        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9, REQ-007.21'", "id = 'self.hint.runtime_mismatch'; req = 'REQ-007'")
         self.assertTrue(any("must carry the literal req tag" in f for f in hint_row_problems(bad)))
 
     def test_a_hint_row_that_is_missing_is_reported(self):
-        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9'", "id = $mismatchId; req = 'REQ-007.9'")
+        bad = mutate(self.hn(), "id = 'self.hint.runtime_mismatch'; req = 'REQ-007.9, REQ-007.21'", "id = $mismatchId; req = 'REQ-007.9, REQ-007.21'")
         self.assertTrue(any("is missing" in f for f in hint_row_problems(bad)))
 
     def test_a_hint_verdict_that_judges_another_run_is_reported(self):
@@ -610,7 +610,7 @@ class RowsArePinned(unittest.TestCase):
         bad = mutate(self.hn(), "'self.hint.datafile.capture', 'self.hint.runtime_mismatch', 'self.launch.count.repaired_run'",
                      "'self.hint.datafile.capture', 'self.launch.count.repaired_run'")
         self.assertTrue(any("$allIds must list" in f for f in hint_row_problems(bad)))
-        bad = mutate(self.hn(), "; 'self.hint.runtime_mismatch' = 'REQ-007.9'\n", "\n")
+        bad = mutate(self.hn(), "; 'self.hint.runtime_mismatch' = 'REQ-007.9, REQ-007.21'\n", "\n")
         self.assertTrue(any("$reqOf must give" in f for f in hint_row_problems(bad)))
 
     def test_a_hint_script_without_its_own_exit_codes_is_reported(self):
