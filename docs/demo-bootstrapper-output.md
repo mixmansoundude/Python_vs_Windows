@@ -64,7 +64,8 @@ no if running it twice could cause harm. ***` (second line of the post-execution
 running it twice could cause harm. ***` (last line of the optimized-build offer's text) and `*** The
 mistake is in your own program. It is not a problem with installing dependencies or with building the
 EXE. ***` (the line after the syntax-error report's heading). Scenario 5 shows both prompts with their
-sentence, and the extrapolated walkthroughs (Scenarios 32, 33 and 35) carry them too; the captured blocks of
+sentence, and the extrapolated walkthroughs (Scenarios 32, 33 and 35) carry them too, as does the checkpoint panel of
+Scenario 34; the captured blocks of
 every other scenario were taken before the change and do not contain them. Item 97 (2026-11-06) added one question
 before the `--hidden-import` repair loop starts the program again (five heading lines, the timed `choice` text and a
 log line, all source excerpts); Scenario 35 carries it, and the captured blocks of Scenario 16 and the other repair
@@ -75,10 +76,17 @@ declined.` now continues `No optimized EXE was built and your current EXE is unc
 offer has a third line (`*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***`).
 The source excerpts (Scenario 5, the no-interpreter message of Scenario 29 and Scenario 35) carry the new wording; the captured blocks of the
 other scenarios were taken before the change and show the shorter text, and so do the extrapolated walkthroughs that splice them.
+On 2026-12-05 three prompts were reworded after a field report that their purpose was not clear, all source excerpts: the
+second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
+choice of the last-chance offer says what it does and what it leaves unchanged (Scenario 45), and the closing
+`[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two plain lines that say an EXE and the interpreter often behave
+differently (Scenario 31). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
+Scenario 34 carry the new checkpoint line, Scenario 31 shows the new note after its two captures, and the captured blocks of
+the other scenarios were taken before the change and show the older checkpoint line.
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
-topics last -- rather than the order each was originally reviewed. Nine Parts total; see the table
+topics last -- rather than the order each was originally reviewed. Eleven Parts total; see the table
 of contents for the full current list. Extend with a new Part as new feature areas get reviewed,
 rather than growing any existing Part indefinitely.
 
@@ -157,6 +165,8 @@ conflate:
     - [43b. Cached-EXE fast path, kept despite a non-zero exit](#43b-cached-exe-fast-path-kept-despite-a-non-zero-exit)
 - [Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)](#part-x-confirmed-layered-multi-mechanism-recovery-chain-real-e2e-evidence)
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
+- [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
+  - [Scenario 45: The last-chance offer after a failed run, and the window question](#scenario-45-the-last-chance-offer-after-a-failed-run-and-the-window-question)
 
 ---
 
@@ -579,7 +589,8 @@ same log as Scenario 4 above); the two `set /p` prompt lines themselves are
 `[Extrapolated Branch]`, cited from `:run_postexec_checkpoint` and `:offer_optimized_build`
 respectively. The one sentence in each prompt that names the risk of running the program twice is
 newer than that capture (Item 94a) and is a source excerpt, not part of it, and so is the line that says the optimized build is a second
-standalone EXE (Item 123).
+standalone EXE (Item 123). The checkpoint's second line, which now opens with its reason, is newer than the capture too and is
+a source excerpt as well (Scenario 4's capture shows the older line, which put the reason last).
 
 **Relationship to README.md's `[REQ-018]` spec, since the two don't map 1:1 in an obvious way:**
 `:run_postexec_checkpoint`'s own log line is explicitly tagged `REQ-018` in source (`[INFO]
@@ -605,7 +616,7 @@ sees:
 
 ```
 *** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
   Run again via the interpreter now? [Y/N] _
 ```
@@ -2363,16 +2374,20 @@ interpreter).
 **What's tested:** the `[HINT]` mechanism fires as a byproduct of `selfapps_exedata_fail.ps1`
 (`DATA_FILE` hint) and `selfapps_exedyn_fail.ps1`/`selfapps_hidden_import_exhaust.ps1`-family tests
 (`HIDDEN_IMPORT` hint), both real/conda-full lanes, real, passing (the hint lines are a bonus
-diagnostic these tests emit, not the tests' own primary assertion target).
+diagnostic these tests emit, not the tests' own primary assertion target). The closing `[HINT][RUNTIME_MISMATCH]` note is a
+target of its own: `self.hint.runtime_mismatch` (`selfapps_hint_norerun.ps1`, `real` and `conda-full` lanes, README REQ-007.9)
+requires exactly the two lines of the current wording shown below, in the console and in the setup log of a failed run.
 
-**Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane).
+**Source:** the two captures are REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane); the blocks
+after them show the current wording and are source excerpts of `:exe_smokerun_hints`.
 
 Scenario 16 covers `--hidden-import` auto-recovery reaching its 3-attempt cap without resolving. In
 that same failure family -- any EXE that still fails at runtime AFTER hidden-import recovery has
 been tried (or was never applicable, e.g. a genuinely missing DATA file, not a missing module) --
 `:exe_smokerun_hints` pattern-matches the error text a run already printed and offers a targeted,
-actionable hint (since Item 96 it never starts the EXE again; the two captures below were taken
-before that change, when the hints read a brief re-run, and the hint lines themselves are unchanged).
+actionable hint (since Item 96 it never starts the EXE again; the two captures below were taken before that change,
+when the hints read a brief re-run, and before the hints were reworded: the second line of each specific hint and the
+closing note read differently there, and the current wording follows them).
 Two real captures, from two different xfail scenarios:
 
 **A missing bundled data file** (real capture, `FileNotFoundError`):
@@ -2391,16 +2406,44 @@ Two real captures, from two different xfail scenarios:
 [HINT][RUNTIME_MISMATCH] Standalone EXE behavior differs from the Python runtime (possible PyInstaller packaging issue in the EXE, not your environment or dependencies)
 ```
 
-Both hint types are logged via `:log` (console AND `~setup.log`), so a real user hitting either
-failure sees them directly -- not buried in a diagnostic-only file. The `RUNTIME_MISMATCH` hint is
-a universal closing line, not specific to the `DATA_FILE` branch -- both real captures above show
-it: every path through `:exe_smokerun_hints` (data-file match, module-not-found match, or neither)
-falls straight through to it with no `goto`/`exit` skipping it in between, so it always fires
-alongside whichever more specific hint (if any) matched, as a general reminder that a frozen EXE's
-behavior can differ from the interpreter's for packaging reasons unrelated to environment or
-dependencies. A separate, optional machine-readable form exists too (`HINT_JSON=1`, an
-undocumented-in-README super-user flag that additionally prints each hint as a compact JSON object
-via PowerShell) -- not independently captured in this run.
+Every hint is logged via `:log` (console AND `~setup.log`), so a real user hitting any of them sees it directly -- not
+buried in a diagnostic-only file. The `RUNTIME_MISMATCH` note is a universal closing pair of lines, not specific to the
+`DATA_FILE` branch -- both real captures above show its older one-line form: every path through `:exe_smokerun_hints`
+(data-file match, module-not-found match, or neither) falls straight through to it with no `goto`/`exit` skipping it in
+between, so it always fires alongside whichever more specific hint (if any) matched. It now says plainly that a standalone
+EXE and the interpreter often behave differently, so that a failure does not by itself mean a problem with the
+bootstrapper or with the user's own program. The current wording, as source excerpts for the three cases (the names are
+taken from the captures above; `data.csv` is illustrative):
+
+**A missing data file that the program reads from inside the EXE** (source excerpt):
+
+```
+[HINT][DATA_FILE] Missing data file detected: C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt
+[HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE, and run_setup.bat does not bundle data files into the EXE. Keep the file next to the built .exe and make the program open it from there, or run your script with Python instead of the EXE.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A missing module** (source excerpt):
+
+```
+[HINT][HIDDEN_IMPORT] Hidden import likely missing: absent_dynmod_xyz
+[HINT][HIDDEN_IMPORT] If your program needs absent_dynmod_xyz, add it to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A missing data file that the program opens from the current folder** (source excerpt):
+
+```
+[HINT][DATA_FILE] Missing data file detected: data.csv
+[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or read the file via a path relative to your own script file, not the working directory.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
+additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 
 ---
 
@@ -2503,14 +2546,15 @@ hello-from-stub
 [STATUS] Run Status: SUCCESS (Exit Code: 0)
 
 *** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
   Run again via the interpreter now? [Y/N] _
 ```
 
 (the checkpoint prompt line itself is `[Extrapolated Branch]`, same reasoning as Scenario 5 -- it
 lives inside an unbounded `set /p`, never visible in a CI log; so are the two sentences naming the
-risk of a second run, which Item 94a added after the captures). Declining it (real capture, back to
+risk of a second run, which Item 94a added after the captures, and so is the checkpoint's second line, which
+was reworded after them to open with its reason). Declining it (real capture, back to
 `hello_stub.py`'s own evidence, timestamps dropped for readability elsewhere in this panel but shown
 here to make clear this reconnects to a real, timestamped log), then the optimized-build offer, then
 the final panel:
@@ -2655,7 +2699,7 @@ Creating Python environment '<env>' -- this may take several minutes...
 [STATUS] Run Status: SUCCESS (Exit Code: 0)
 
 *** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
   Run again via the interpreter now? [Y/N] _
 ```
@@ -2764,7 +2808,10 @@ dedicated real test; see `docs/agent-closed-backlog.md`'s Item 22.
 **Two lines below (`[INFO] Attempting to install: openpyxl` / `[INFO] Installed: openpyxl`)
 updated to reflect current source -- `docs/agent-closed-backlog.md`'s Item 21 added them to the
 per-module warnfix repair loop after this capture was originally taken, so install attempts are no
-longer silent on success; everything else in this panel is the original, unmodified capture:**
+longer silent on success. The checkpoint's reason line and the sentence naming the risk of a second run are newer
+than the capture too and are source excerpts of the current wording, and the prompt line below them is
+`[Extrapolated Branch]` (it lives inside an unbounded `set /p`, so no CI log shows it). Everything else in this
+panel is the original, unmodified capture:**
 
 ```
 [INFO] Building standalone executable -- this may take a minute or two...
@@ -2783,7 +2830,8 @@ longer silent on success; everything else in this panel is the original, unmodif
 [STATUS] Run Status: SUCCESS (Exit Code: 0)
 
 *** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
+*** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
   Run again via the interpreter now? [Y/N] _
 ```
 
@@ -2912,7 +2960,7 @@ print('colorama via importlib ok:', _mod.__name__)
 [STATUS] Run Status: SUCCESS (Exit Code: 0)
 
 *** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
   Run again via the interpreter now? [Y/N] _
 ```
@@ -3822,5 +3870,245 @@ attempts across two Python providers over about ten minutes of unattended waitin
 "SETUP COMPLETE" panel with no indication anything unusual happened -- everything above the final
 panel is diagnostic detail this document surfaces for review, not something a real user needs to
 read or understand.
+
+---
+
+## Part XI: Questions after a failed run (last-chance offer and window question)
+
+### Scenario 45: The last-chance offer after a failed run, and the window question
+
+**What's tested:** the questions the bootstrapper asks when the check run of a new EXE ends with an error or
+is stopped, and what each answer changes. `tests/selfapps_lastchance.ps1` holds the rows. On the `real` lane:
+`self.lastchance.worked` (answer W keeps the build and starts nothing), `.errline` (an error line that holds
+`< > & | % ^` is shown intact), `.enter` (a bare Enter at the real prompt means neither), `.risk` (README
+REQ-018.25: the Miniconda choice says the program runs once more), `.choices` (README REQ-018.23: the six
+lines of the offer below appear exactly once, in order, directly one after the other), `.checkpoint_ok` and
+`.exit0` (no offer when there is nothing left to ask). On the `uv` lane: `.timeout`, `.cascade`,
+`.cascade_again` and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
+itself). The memory that a pass under Miniconda leaves behind is `self.provider.remember`
+(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10).
+
+**Source:** source excerpts of `:last_chance_offer`, `:provider_cascade`, `:exe_smokerun_hints` and the
+provider-memory subroutines in `run_setup.bat`, in the order the batch file prints them -- not job logs. Every
+prompt line that waits for an answer, and every answer typed after one, is `[Extrapolated Branch]`. The error
+line in the examples (`RuntimeError: the instrument is not connected`) is an illustration, and the program's
+own traceback, which the check run prints live just above the first `[WARN]` line of the first block, is left
+out.
+
+A check run of the new EXE can end three ways that matter here: it exits 0 (nothing is asked), it ends with
+an error, or it prints nothing and is stopped after about 30 seconds. The first block is the end of a run
+that ended with an error, exit code 1, on the first Python provider (uv). The two `[HINT]` lines are the
+closing note of Scenario 31, and the repair-loop line is what the loop says when the error names no package
+that could be installed. The checkpoint comes first, as in Scenario 5:
+
+**The end of the failed check run** (source excerpt, the prompt line is `[Extrapolated Branch]`):
+
+```
+[WARN] EXE smokerun: exited 1 (non-zero)
+[INFO] Repair loop: the error of the check run names no installed package, so your program is not started again and the EXE is not rebuilt.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+[INFO] Entry smoke exit=1
+[STATUS] Run Status: FAILED (Exit Code: 1)
+
+*** Verification finished -- see the Run Status above. ***
+*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
+*** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
+  Run again via the interpreter now? [Y/N] _
+```
+
+Answering `n` prints the checkpoint's decline line, and then the last-chance offer follows, with the last line
+of the program's error output in the middle of it:
+
+**The offer** (source excerpt, the prompt line at the end is `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-018: post-execution checkpoint (exe): declined (run footprint stays at one execution).
+
+*** Your program stopped with an error, exit code 1. ***
+*** The last line of its error output was: ***
+  RuntimeError: the instrument is not connected
+[INFO] Last chance: the last line of the error output follows.
+*** It may still have worked, or it may need a different Python provider. ***
+***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
+***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+***       Do not choose it if running it twice could cause harm. ***
+***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+  Your choice, W or C or N [N]: _
+```
+
+The `[INFO] Last chance: the last line of the error output follows.` line is printed after the error line it
+announces. The error line is the last non-blank line of the program's own error output, cut at 200
+characters, with every character that is not printable ASCII shown as `?` (README REQ-018.24); when the
+program printed no error text, the offer is shown without the lines about it. The offer has no time limit:
+it waits for an answer, and only the first letter of the answer is read.
+
+**What each answer does** (README REQ-018.23, REQ-018.25 and REQ-018.27):
+
+- `W` keeps this build and changes nothing else. The console and the setup log get one line saying you told
+  the bootstrapper it worked, and no setting or file is written, so the next run behaves as it would after
+  `N`.
+- `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
+  that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
+  installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
+  new build passes and the run had no other error, a later run in this folder that sets up the environment
+  again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
+  a second time.
+- `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
+
+**Answer W** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your choice, W or C or N [N]: w
+[INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed.
+```
+
+**Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your choice, W or C or N [N]: n
+[INFO] Last chance: neither; keeping this build.
+```
+
+**Answer C** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your choice, W or C or N [N]: c
+[INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda.
+[INFO] REQ-009: cascading provider uv to conda; re-attempting dependencies.
+*** [INFO] Trying the next Python provider (conda) to resolve dependencies...
+[INFO] Installing Miniconda into "C:\Users\Public\Documents\Miniconda3"...
+```
+
+When Miniconda is already installed, the `Installing Miniconda` line is not printed and the new build starts
+at once. When Miniconda cannot be installed, the run says so and keeps the build it already has:
+
+**Miniconda could not be installed** (source excerpt):
+
+```
+[WARN] REQ-009: cascade to conda unavailable (Miniconda not installed); keeping current build.
+```
+
+An automated run has nobody to answer. README defines it as a run with `NOINPUT`, `HP_NONINTERACTIVE` or
+`HP_CI_LANE` set, and every CI run sets the last one. It still prints the checkpoint lines and the whole
+offer, and then resolves the offer to neither without waiting:
+
+**The end of the offer in an automated run** (source excerpt):
+
+```
+***       Do not choose it if running it twice could cause harm. ***
+***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+[INFO] Last chance: automated run, no question asked; keeping this build.
+```
+
+A run started by hand with its console input closed is not an automated run, because none of those three
+words is set: it prints the prompt, waits for an answer, reads none and takes the empty answer as `N`, which
+is the `[INFO] Last chance: neither; keeping this build.` line shown above.
+
+**When the offer is not shown.** A run that exits 0 asks nothing and leaves no line. A failed run that the
+offer cannot help prints one line and asks nothing. The reason is one of `provider` (the run is not on the uv
+provider, or Miniconda was already tried, which is also why a program that fails under Miniconda too is not
+asked a second time), `cascade_approved` (the early provider question already approved the cascade),
+`runtime_install` (the missing-package question was already asked for this run) and `checkpoint_ok` (the
+interpreter run you agreed to at the checkpoint passed, which points at the packaging and not at the
+environment); README REQ-018.26.
+
+**A failed run that the offer cannot help** (source excerpt):
+
+```
+[INFO] Last chance: not offered (checkpoint_ok).
+```
+
+**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, and the run has had no
+other error, a small file named `~provider.state.json` is written in the program's folder and the run says
+so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
+with Miniconda and says so at its beginning (README REQ-009.10 and REQ-009.11), with the way back in both
+lines: delete that file. A run that only reuses a still fresh cached EXE sets nothing up, so it neither
+reads the file nor prints either line. The file is written only while the state of the run is still `ok`,
+so a run in which an earlier step already recorded an error, for example a build that failed under uv
+before the offer, leaves it unwritten even when the build under Miniconda passes.
+
+**After a pass under Miniconda** (source excerpt):
+
+```
+[INFO] Provider memory: conda worked for this program after uv did not, so the next run will start with conda. To go back to the normal order, delete ~provider.state.json in this folder.
+```
+
+**The next run in that folder** (source excerpt):
+
+```
+[INFO] Provider memory: starting with conda, the provider that worked for this program last time. To go back to the normal order, delete ~provider.state.json in this folder.
+```
+
+Three rarer cases have one line each. A file the bootstrapper cannot read is ignored and kept:
+
+**A file that cannot be read** (source excerpt):
+
+```
+[WARN] Provider memory: ~provider.state.json is not in a form this bootstrapper reads. Ignoring it and using the normal order. Delete the file to remove this message.
+```
+
+A remembered provider whose Miniconda has since been removed is forgotten:
+
+**Miniconda was removed** (source excerpt):
+
+```
+[INFO] Provider memory: conda was remembered, but Miniconda is no longer installed. Cleared ~provider.state.json and using the normal order.
+```
+
+And a memory that cannot be written costs only the next run's head start:
+
+**The file could not be written** (source excerpt):
+
+```
+[WARN] Provider memory: could not write ~provider.state.json; the next run will start with uv again.
+```
+
+**The window question.** A program that prints nothing is stopped by the check after about 30 seconds, and
+a program with a window looks exactly like that. On the first provider (uv) the run only reports
+`TIMED OUT` and asks nothing. After the offer above sent the run to Miniconda, the same silent stop raises
+one question (README REQ-018.28, REQ-018.30 and REQ-018.31); a program that ended by itself, with exit code
+-1 included, is not asked about, because nothing stopped it.
+
+**The window question** (source excerpt, the prompt line at the end is `[Extrapolated Branch]`):
+
+```
+*** Your program printed nothing, so the check stopped it after about 30 seconds. ***
+*** A program with a window prints nothing in this console, so that alone does not mean it failed. ***
+*** Did it open and work? [y/N] ***
+  Your answer, Y or N [N]: _
+```
+
+Only an explicit yes counts (README REQ-018.29). A yes keeps the build and counts as a pass for the memory
+above, so a later run in this folder that sets up the environment again starts with Miniconda. Anything
+else, a bare Enter included, keeps the build, records nothing and is the default:
+
+**Answer Y** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your answer, Y or N [N]: y
+[INFO] Last chance: you said the window opened and worked; keeping this build. Pass type: user_confirmed.
+```
+
+**Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your answer, Y or N [N]: n
+[INFO] Last chance: window not confirmed; keeping this build.
+```
+
+An automated run prints the three question lines, asks nothing and says so:
+
+**The window question in an automated run** (source excerpt):
+
+```
+[INFO] Last chance: automated run, no window question asked.
+```
+
+**Why the offer spells all this out**: the three answers are not three different outcomes, because two of
+them change nothing. The offer says which, so that a reader who is unsure does not have to guess that `W`
+stores something. Whether `W` should also remember a confirmed failure, so that a later run changes
+behavior, is an open question (`docs/open-questions.md`); today it does not.
 
 ---

@@ -1239,6 +1239,28 @@ because the repair loop that follows a failed EXE run starts it a second time fr
 
 ---
 
+## A prompt that says what each answer does is a set of claims about the code, so hold each claim against the code (field feedback 2026-12-03)
+
+The last-chance offer listed `[W] It actually worked. Nothing needs to change.` and `[N] Neither. Keep this build.`, and a reader asked
+what `N` does that `W` does not, guessing that `W` saves settings for the next run. It saves none: `W` logs one line and sets
+`HP_LC_STATE`/`HP_LC_PASS`, which only the NDJSON row reads, and never sets `HP_PM_PASS`, so for a person the two answers are one
+outcome. The `:last_chance_offer` header comment had said `W` records "pass type user_confirmed for Item 66", true for the row and
+misleading for the reader of the code. **Rules:** (1) write a prompt's wording from what the batch file does for each answer, read
+line by line, never from the design note; (2) when two answers are one outcome, say so in the prompt (`Nothing is changed, same as W`),
+because an invented difference sends the person looking for it; (3) pin each claim the new wording makes against the batch file in
+the unit test (`lastchance_claim_problems` in `tests/test_prompt_clarity.py`: `W` and `N` log and nothing else, only `C` sets
+`HP_CASCADE_APPROVED`, `HP_PM_PASS` is set only for a pass under Miniconda), so that a later change that makes `W` remember something
+turns the test red until the six lines, the README shall and the demo doc change with it; (4) put the reason on the line directly
+above the question, because a person reads that one first (the checkpoint's `As an extra diagnostic check, ...`). A CI console shows
+the explanation lines of a gate in every run but the prompt line itself only where the real read is reached, so a row judges the
+lines above it (`self.lastchance.choices` reads the consoles of the `worked` and the automated `errline` scenarios; the checkpoint has
+no forced-interactive hook at all). **Mechanics that cost an edit each:** the shared `norm` helper of `tests/judge_support.py` converts
+CRLF to LF and nothing more, so a sentence a test looks for has to sit on one physical line of the batch file; and wording that
+moves a trigger word (`build`, `verify`) out of a message removes its entry from `tests/exe_wording_exempt.txt`, which a stale entry
+fails (the cap came down from 34 to 33).
+
+---
+
 ## A test that reads the redirected console log cannot see `[DEBUG]`/`[TRACE]` lines, and a delete is not a guard
 
 `:log` keeps `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines out of the console unless `HP_VERBOSE_CONSOLE=1` (they are in
@@ -1755,7 +1777,7 @@ which no test had ever shown. What made the rule usable and hard to cheat:
 - **A word rule needs an escape hatch, and the hatch needs a ceiling.** Most messages that say "build" are about something else (usage,
   the environment, the interpreter, the user's own program). `tests/exe_wording_exempt.txt` holds the exact normalized text of each, under a
   category with a sentence that says why. An entry no message reads, one the message no longer needs, a duplicate and a category nobody
-  uses fail, and the count is capped in the test (34), so growing the list is a change to that number with a reason and never a quiet
+  uses fail, and the count is capped in the test (33), so growing the list is a change to that number with a reason and never a quiet
   addition. Without the list the rule flags 69 messages and with it 33, so the list is the larger part of the judgement.
 - **Reword by inserting or appending.** Tests pin prefixes and substrings of console text (`Optimized build: declined`,
   `[REPAIR] rebuild complete after warnfix.`, `attempting a fallback build`); an edit that only adds words keeps them. Before editing, scan
