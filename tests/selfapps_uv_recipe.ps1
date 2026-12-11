@@ -412,7 +412,7 @@ Write-RecipeRow -Id 'self.uvrecipe.runtime' -Pass ($problems.Count -eq 0) -Desc 
 $dir = Join-Path $root 'badruntime'
 New-RecipeFixture -Dir $dir -Requires '' -Deps @() -Modules $pairModules -ReqLines $pair -RuntimeText 'latest'
 $run = Invoke-RecipeRun -Dir $dir -Code $code['runtime'] -UserFiles @('solve_my_probs.py', 'requirements.txt', 'runtime.txt') -VenvAllowed $false
-$buildExists = ($run.ExeExists -or (Test-Path -LiteralPath (Join-Path $dir 'build')))
+$buildExists = ($run.ExeExists -or (Test-Path -LiteralPath (Join-Path $dir 'build')) -or (Test-Path -LiteralPath (Join-Path $dir 'dist')))
 $problems = @(Get-BadRuntimeProblems -RecipeRc $run.Rc -TimedOut $run.TimedOut -VenvExists (@($run.ExtraFiles) -contains '.venv') -BuildExists $buildExists -SentinelExists ($run.SentinelAfterBuild) -FilesIntact $run.UserFilesUnchanged -LogText $run.LogText)
 if ($code['runtime'].Count -eq 0) { $problems = @("recipe runtime is not in the doc") + $problems }
 if ($problems.Count -gt 0) { $anyRed = $true }
