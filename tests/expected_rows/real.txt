@@ -6,6 +6,7 @@
 # Item 97 follow-up (a)'s self.repair.noread.plain and self.repair.noread.starts: true in 44917930968 and 44944966964 (the second is the green run of PR 542's head 6adf808)
 # Item 129's self.repair.args: true in 46038129945 (PR 545's green run, head 10312c5) and 46053712137 (main push run, head 831e9ff)
 # Item 124's self.runtime.scan.skipped, .fastpath, self.runtime.install.submodules, self.nivisa.scan.skips and .lookalike (self.runtime.scan.skipped was red once, run 45973055196, and green in every run since) (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
+# Field feedback of 2026-12-03's self.checkpoint.reason, self.hint.runtime_mismatch and self.lastchance.choices (lane 2, PR #552, merged as 16ad2f4): true in 47536468364 and 47563583927, full green runs of that PR with no red row anywhere; the gate report of the second names exactly these as not listed (real 3, conda-full 2)
 diag.conda.available
 diag.conda.available.gate
 pyproject.dep.detect
@@ -44,6 +45,7 @@ self.cascade.consent
 self.cascade.detect
 self.checkpoint.accept
 self.checkpoint.decline
+self.checkpoint.reason
 self.checkpoint.risk
 self.ci.aggregate_selftest_verdicts.duplicate_lane
 self.ci.aggregate_selftest_verdicts.empty_fallback
@@ -163,6 +165,7 @@ self.heuristics.pytest
 self.hint.datafile.capture
 self.hint.final_failure
 self.hint.hidden_import.wording
+self.hint.runtime_mismatch
 self.honest.fastpath.note
 self.honest.fastpath.outcome
 self.honest.noexe.caveat
@@ -170,6 +173,7 @@ self.isolation.req010.path_shadow
 self.isolation.req010.pythonhome
 self.isolation.req010.pythonpath
 self.lastchance.checkpoint_ok
+self.lastchance.choices
 self.lastchance.enter
 self.lastchance.errline
 self.lastchance.exit0
