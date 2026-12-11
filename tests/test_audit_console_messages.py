@@ -31,6 +31,26 @@ def test_normalize_all_args_param():
     assert acm.normalize('[INFO] Forwarding arguments: %*') == '[INFO] Forwarding arguments: <V>'
 
 
+def test_normalize_drops_the_caret_of_an_escaped_character():
+    # `echo ... ^(CRLF^)` prints (CRLF): the doc quotes what the user sees, so the message text is compared without the escape.
+    assert acm.normalize('Windows-style ^(CRLF^); at') == 'Windows-style (CRLF); at'
+    assert acm.normalize('a ^& b ^| c ^< d ^> e ^^ f') == 'a & b | c < d > e ^ f'
+    assert acm.normalize('^(\\\\server\\share^)') == '(\\\\server\\share)'
+
+
+def test_normalize_caret_escape_does_not_hide_a_variable_reference():
+    assert acm.normalize('Folder ^(%CD%^)') == 'Folder (<V>)'
+
+
+def test_a_message_the_doc_quotes_as_the_user_sees_it_is_covered_whatever_the_escape(tmp_path):
+    bat = tmp_path / 'run_setup.bat'
+    bat.write_text('echo *** Please move this script ^(and your .py files^) to a normal folder\n', encoding='ascii')
+    records = acm.extract_records(bat)
+    assert records == [(1, '*** Please move this script (and your .py files) to a normal folder')]
+    assert acm.is_covered(records[0][1], 'doc: *** Please move this script (and your .py files) to a normal folder') is True
+    assert acm.is_covered(records[0][1], 'doc: *** Please move this script ^(and your .py files^) to a normal folder') is False
+
+
 def test_extract_records_skips_echo_control_tokens(tmp_path):
     bat = tmp_path / 'run_setup.bat'
     bat.write_text('@echo off\necho.\necho on\necho [INFO] real message\n', encoding='ascii')
@@ -148,6 +168,27 @@ def test_is_covered_false_when_missing():
     assert acm.is_covered('[WARN] never documented anywhere', 'totally unrelated corpus text') is False
 
 
+def test_is_covered_reads_the_doc_with_every_run_of_whitespace_as_one_space():
+    # The message text is whitespace-flattened (normalize), so the doc is too: a quote may keep the console's own
+    # indentation ("***   Easiest fix:" prints three spaces) and may wrap over a line break or a tab.
+    message = acm.normalize('***   Easiest fix: delete this copy and download it again --')
+    assert message == '*** Easiest fix: delete this copy and download it again --'
+    assert acm.is_covered(message, '***   Easiest fix: delete this copy and download it again --') is True
+    assert acm.is_covered(message, '*** Easiest fix: delete this copy\n    and download it again --') is True
+    assert acm.is_covered(message, '*** Easiest\tfix:  delete this copy and download it again --') is True
+
+
+def test_is_covered_flattening_keeps_the_words_and_their_order():
+    message = '*** Easiest fix: delete this copy and download it again --'
+    assert acm.is_covered(message, '*** Easiest fix: download it again and delete this copy --') is False
+    assert acm.is_covered(message, '*** Easiestfix: delete this copy and download it again --') is False
+
+
+def test_is_covered_flattening_works_for_a_message_with_a_placeholder():
+    message = acm.normalize('[ERROR] This folder does not appear to be writable: "%CD%"')
+    assert acm.is_covered(message, '[ERROR]  This folder does not appear\nto be writable: "C:\\work"') is True
+
+
 def test_main_reports_error_on_missing_file(tmp_path, capsys):
     missing = tmp_path / 'nope.bat'
     doc = tmp_path / 'demo.md'
@@ -165,3 +206,65 @@ def test_main_reports_error_on_directory_path(tmp_path, capsys):
     captured = capsys.readouterr()
     assert result == 2
     assert 'not found' in captured.err
+
+
+def test_classify_splits_the_messages_the_doc_does_not_quote_into_three_buckets():
+    records = [
+        (1, '[INFO] Chosen entry: <V>'),
+        (2, '[WARN] Something new happened.'),
+        (3, '[TEST] HP_TEST_FORCE_FAIL is simulating a failure'),
+        (4, '[DEBUG] a detail for the log'),
+        (5, '[TRACE] a trace line for the log'),
+        (6, '[INSTALL] pip output goes to the log'),
+    ]
+    missing, test_only, log_only = acm.classify(records, '[INFO] Chosen entry: app.py')
+    assert missing == [(2, '[WARN] Something new happened.')]
+    assert test_only == [(3, '[TEST] HP_TEST_FORCE_FAIL is simulating a failure')]
+    assert log_only == [
+        (4, '[DEBUG] a detail for the log'),
+        (5, '[TRACE] a trace line for the log'),
+        (6, '[INSTALL] pip output goes to the log'),
+    ]
+
+
+def test_classify_returns_nothing_for_a_message_the_doc_quotes():
+    # A quoted [DEBUG] line is covered like any other, so it is in no bucket.
+    records = [(1, '[DEBUG] a detail for the log')]
+    assert acm.classify(records, 'the doc quotes [DEBUG] a detail for the log here') == ([], [], [])
+
+
+def test_classify_puts_a_message_that_is_test_only_and_log_only_in_the_test_only_bucket():
+    records = [(1, '[DEBUG] HP_TEST_FORCE_FAIL is set')]
+    missing, test_only, log_only = acm.classify(records, '')
+    assert (missing, log_only) == ([], [])
+    assert test_only == records
+
+
+def test_classify_hides_only_a_message_that_starts_with_the_log_tag():
+    # :log keeps a message off the console only when its first characters are the tag, so a tag
+    # in the middle of an ordinary message does not hide it.
+    records = [(1, '[INFO] Details are in the [DEBUG] section of the log.')]
+    missing, test_only, log_only = acm.classify(records, '')
+    assert (test_only, log_only) == ([], [])
+    assert missing == records
+
+
+def test_main_prints_the_count_of_each_bucket(tmp_path, capsys):
+    bat = tmp_path / 'run_setup.bat'
+    bat.write_text(
+        'echo [INFO] A line the doc quotes\n'
+        'echo [WARN] A line the doc does not quote\n'
+        'call :log "[DEBUG] a detail for the log"\n'
+        'echo [TEST] HP_TEST_FORCE_FAIL is simulating a failure\n',
+        encoding='ascii',
+    )
+    doc = tmp_path / 'demo.md'
+    doc.write_text('[INFO] A line the doc quotes', encoding='utf-8')
+    result = acm.main(['--file', str(bat), '--demo-doc', str(doc)])
+    out = capsys.readouterr().out
+    assert result == 0
+    assert 'Total console-visible records scanned: 4' in out
+    assert 'real users never see these): 1' in out and out.count('real users never see these): 1') == 2
+    assert 'Real-user-facing, not found (worth a manual look): 1' in out
+    assert 'line 2: [WARN] A line the doc does not quote' in out
+    assert 'line 3:' not in out and 'line 4:' not in out

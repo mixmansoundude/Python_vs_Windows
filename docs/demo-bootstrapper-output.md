@@ -46,6 +46,17 @@ line entirely (if the real mechanism is silent at that point) or replace it with
 real-user-equivalent line, extrapolated from `run_setup.bat`'s own source and clearly labeled
 `[Extrapolated Branch]` if it isn't independently confirmed by a different real capture.
 
+**House rule -- every console message is quoted here:** each message that `run_setup.bat` prints to the
+console (an `echo` or `call :log` line, with the literal parts of its text matching a quote anywhere in this
+doc) is quoted in this doc or is on the frozen list `tests/demo_doc_baseline.txt`, which holds the messages this
+doc does not quote yet. `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines are never shown on the console (`:log` keeps
+them in `~setup.log`), and the test-only lines this doc already leaves out are not counted. The unit test
+`tests/test_demo_doc_ratchet.py`, which every CI lane runs, fails when `run_setup.bat` gains or rewords a message
+that neither this doc nor the list has, and when a listed message becomes quoted here or is no longer printed, so
+the list only shrinks: quote a message in the scenario that shows it, then delete its line from the list and lower
+the count the test names. `python tools/audit_console_messages.py` prints the messages this doc does not quote yet,
+with their lines in `run_setup.bat`.
+
 **Sourcing convention:** every quoted block carries one explicit provenance label -- REAL CI
 CAPTURE (copied verbatim from a real GitHub Actions job log, cited with run ID, job ID, lane, and
 test file), a source excerpt (taken directly from `run_setup.bat`'s current source because no CI

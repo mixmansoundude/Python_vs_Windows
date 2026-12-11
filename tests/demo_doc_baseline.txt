@@ -1,0 +1,7 @@
+# The console messages of run_setup.bat that docs/demo-bootstrapper-output.md does not quote yet.
+# One message per line: the text of an `echo` or `call :log` line with each %VAR% written as <V>,
+# unique and sorted (what tools/audit_console_messages.py prints after "line N:").
+# tests/test_demo_doc_ratchet.py fails when run_setup.bat prints a message that neither the demo doc
+# nor this list has, and when a line of this list is quoted by the doc now or is not printed any more.
+# Quote a message in the demo doc, then delete its line here and lower BASELINE_ENTRIES in that test.
+# This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.

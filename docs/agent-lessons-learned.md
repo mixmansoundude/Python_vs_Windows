@@ -1812,6 +1812,34 @@ which no test had ever shown. What made the rule usable and hard to cheat:
   PyInstaller lands in the venv. It does not verify what is specific to a python.org installation (its folder layout, its registry entries
   and the `py` launcher): the row shows only that the bootstrapper takes the first python it finds, builds with it and runs the EXE.
 
+## A ratchet over existing debt is keyed on the text, has a stale rule and carries a count (Item 132)
+
+`tools/audit_console_messages.py` listed 388 console lines of `run_setup.bat` (366 distinct texts) that the demo doc never quotes, and every new
+message could add to that. "Quote everything" cannot go green on day one, so the debt is frozen and only new debt fails (`tests/demo_doc_baseline.txt`,
+`tests/test_demo_doc_ratchet.py`). What keeps a freeze like that honest:
+- **Key it on the message text, never on a line number.** Every edit of the batch file moves line numbers, so a baseline of `line N` entries
+  goes red on an unrelated change; a text changes only when someone rewords the message, which is the event to catch. The failure shows the line
+  numbers to the reader, the baseline holds none.
+- **A frozen list needs a stale rule.** Without one the file can only grow: an entry whose message the doc quotes now, or that no line prints
+  any more, keeps listing a debt that is gone. Both fail ("delete the line"), so a reword is reported as one new message and one stale line, and
+  the fix is the policy itself (quote the new wording, drop the old line).
+- **Put the size next to the list where a reviewer sees it in the diff** (`BASELINE_ENTRIES`, equal to the entry count). Adding a line to get
+  green then needs a visible edit of a number, and the quiet way to pass is closed.
+- **Check the reader before trusting an empty result.** The test compares what the tool extracts with what the baseline lists, so a tool that
+  extracted nothing passes with both sides empty; a floor on the records read (`MIN_RECORDS`) makes that red. The proof that the rule can fail on
+  real data, not only on synthetic files, is a run against the real batch file with an empty baseline (366 problems) and a real baseline with one
+  line dropped.
+- **Decide what is not debt before freezing it.** Test-only scaffolding and the `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines that `:log` keeps off
+  the live console are not messages a user sees; the first count held 17 of the second kind, lines the doc is right not to show. The
+  tool's third bucket, with the reason written next to its pattern, is what kept them off the list.
+- **Spot-check the biggest "not quoted" groups against the doc before freezing the list.** The first extraction listed 24 more lines than the
+  doc leaves out (412 against 388), because the matcher was stricter than a reader: a batch caret escape such as `^(` prints as `(`, and the
+  console text the doc quotes has the plain character; and a quote in the doc that wraps over a line break (or keeps the console's own
+  indentation) was compared as written, not as a message is read, with every run of whitespace as one space. Both are fixed in the tool
+  (`normalize` drops the escape, `is_covered` flattens whitespace; `tests/test_audit_console_messages.py` has a case for each), and the
+  baseline was generated after, so no entry on it is a message the doc already quotes. A frozen list built from a matcher with a flaw would
+  start life with entries the stale rule asks to delete.
+
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 
 README REQ-018.6 says the verification run of a new build is force-stopped only if the program printed nothing 30 seconds after it started.
