@@ -2365,7 +2365,7 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   Miniconda is verified. The next run then depends on the folder: with the sources unchanged the Miniconda EXE is still fresh
   (`:write_fast_hash` is gated on `HP_FRESH_BUILD_OK`, not on the state) and the cached-EXE fast path reuses it before any
   provider is chosen; after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the
-  same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
+  same failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
   `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
   own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
   `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.

@@ -53,11 +53,11 @@ Q1-Q11 are decided or retired. No field-report question is open.
    folder: with the sources unchanged the cached Miniconda EXE is still fresh (the hash of the sources is written whenever
    a build passed, whatever the state) and is reused before any provider is chosen, so that run does not start with uv;
    once a source file changes the cached EXE is stale, there is no record, and the run starts with uv again and meets
-   the same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner.
+   the same failure. README REQ-009.9 names the state condition (the state of the run is still `ok` when the run ends), so the shall and the batch agree and a run that ends in this corner records nothing.
    Options: (A) keep the guard and make the offer's `[C]` line say what the batch does (`If it works there and this run
    had no other error, ...`), as built, which is reversible and touches no behavior; (B) write the record after any
    verified pass under Miniconda that a cascade reached, whatever an earlier tier recorded, which changes
-   `:provider_memory_write`, README REQ-009.9 (one sentence on the state), the `self.provider.*` rows and the `[C]` line,
+   `:provider_memory_write`, README REQ-009.9 (the state clause it names today), the `self.provider.*` rows and the `[C]` line,
    and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
    Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
    once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
