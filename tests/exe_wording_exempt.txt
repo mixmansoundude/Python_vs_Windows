@@ -53,11 +53,10 @@ embed | [INFO] embed fallback: %HP_EMBED_LATEST_PATCH% extracted and verified.
 exit_code | [INFO] Entry smoke exit=%HP_SMOKE_RC%
 exit_code | [INFO] Entry smoke exit=%HP_EXE_EXIT%
 
-program | Verification finished -- see the Run Status above. You can run your program again now via the interpreter as an extra diagnostic check. (Optional) A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm.
+program | Verification finished -- see the Run Status above. As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm.
 program | [INFO] Runtime install: not offered for this build or provider.
 program | [INFO] Runtime install: verified. The program no longer reports a missing module.
 program | [WARN] Runtime install: the check run did not happen, so the result is not verified.
-program | It may still have worked, or it may need a different Python provider. [W] It actually worked. Nothing needs to change. [C] Try again with Miniconda. This downloads it if needed and runs your program once more. Do not choose it if running it twice could cause harm. [N] Neither. Keep this build. This is the default.
 
 diagnostic | [INFO] Entry smoke breadcrumb exists: %HP_BREADCRUMB%
 diagnostic | [WARN] Entry smoke missing breadcrumb: %HP_BREADCRUMB%

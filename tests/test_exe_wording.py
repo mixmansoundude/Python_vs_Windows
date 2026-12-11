@@ -40,7 +40,7 @@ TOOL = REPO / "tools" / "exe_wording.py"
 RULES = REPO / "tests" / "exe_wording_exempt.txt"
 
 # The exempt list may shrink. It grows only by changing this number in the same change as the entry and the reason for it.
-MAX_EXEMPT_ENTRIES = 34
+MAX_EXEMPT_ENTRIES = 33
 
 GOOD = "\n".join([
     "@echo off",

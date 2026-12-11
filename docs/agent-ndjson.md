@@ -54,6 +54,9 @@ self.checkpoint.accept, self.checkpoint.decline,
 self.checkpoint.risk (real and conda-full lanes -- selfapps_postexec_checkpoint.ps1; REQ-018.8, Item 94a, and the risk half of REQ-018.2, whose consent half is in the selfapps-repair-consent section:
 one verdict over the accepted and the declined run, the prompt block from `Verification finished -- see the Run Status above.`
 to the line that records the decision says `running it twice could cause harm`; an empty block fails the row),
+self.checkpoint.reason (same script and lanes; REQ-018.8: read from the accepted and the declined console, the three lines of the offer, the heading, the
+line `As an extra diagnostic check, you can run your program again now via the interpreter.` and the risk sentence, each appear exactly once, in that order and
+directly one after the other, so the reason for the second run comes before the question and the risk),
 self.entry.entry1, self.entry.entryA, self.entry.entryB, self.entry.entryC, self.entry.entryD, self.entry.entryE,
 self.entry.guard, self.entry.fallback, self.entry.fallback.guard, self.entry.ignored,
 self.entry.helper.invoke.absent, self.entry.results, self.entry.spaced-path, self.entry.picker,
@@ -1140,7 +1143,10 @@ built standalone EXE" lines (the verification run and the repair loop each annou
 `rebuilds` counts the "[REPAIR][HIDDEN_IMPORT] Adding --hidden-import=" lines (the loop makes one run after each
 rebuild, covered by its announcement). `plain` (opens a data file that does not exist, exit 1, nothing can be
 repaired): `.failed_run` (every start accounted for; before the fix 3 starts against 2 announcements) and
-`.datafile.capture` (the data-file hint names `hint_missing_data.json`, read from the captured text). `repaired`
+`.datafile.capture` (the data-file hint names `hint_missing_data.json`, read from the captured text) and `.runtime_mismatch`
+(README REQ-007.9: the general hint that follows every failed EXE run is exactly two lines tagged `[HINT][RUNTIME_MISMATCH]` in the setup log and on the
+console, the first saying that a standalone EXE and the Python interpreter often behave differently, so the failure alone points at neither the
+bootstrapper nor the program, the second naming the common causes). `repaired`
 (imports an installed package by a runtime string, so the first run fails with ModuleNotFoundError, the loop adds
 `--hidden-import` and rebuilds, and the rebuilt EXE then fails on the missing data file): `.repaired_run` (before the
 fix 4 starts against 2 + 1) and `.final_failure` (the hint describes the failure of the repaired EXE, the missing file,
@@ -1153,6 +1159,7 @@ minute limit. Skips on non-Windows.
 ```
 self.launch.count.failed_run
 self.hint.datafile.capture
+self.hint.runtime_mismatch
 self.launch.count.repaired_run
 self.hint.final_failure
 ```
@@ -2410,7 +2417,10 @@ automated run resolves to `automated` with no wait, and the error line `Error: a
 intact on the console and in the setup log, with the same non-tilde top-level names as the `worked` run and no
 file named after the operators); `self.lastchance.risk` (README REQ-018.25 and the risk half of REQ-018.2, whose consent rows are `self.repair.*`, Item 97; Item 94a: read from the console of the
 `worked` and `errline` runs, the text between `[C]` and `[N]` says the program runs `once more` and that `running it twice could
-cause harm`, so the user is told before choosing; no extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
+cause harm`, so the user is told before choosing; no extra bootstrap); `self.lastchance.choices` (README REQ-018.23: read from the same two consoles, the six
+lines of the choice each appear exactly once, in order and directly one after the other: what may have happened, `[W]` and `[N]` worded as two answers that
+change nothing but a note of the answer in the setup log, and `[C]` saying that Miniconda is downloaded if needed, the program runs once more, and a pass
+there in a run with no other error makes a later run that sets up the environment again start with Miniconda; no extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
 at the real `set /p` means `neither`, and `HP_TEST_FORCE_EMIT_FAIL=HP_LAST_ERROR_LINE` only drops the last-line part:
 row `hasLine` false); `self.lastchance.checkpoint_ok` (the accepted checkpoint ran the interpreter and it exited 0:
 no prompt, row state `not_offered`, reason `checkpoint_ok`); `self.lastchance.exit0` (no prompt, no row).
@@ -2445,6 +2455,7 @@ apart.
 self.lastchance.worked
 self.lastchance.errline
 self.lastchance.risk
+self.lastchance.choices
 self.lastchance.enter
 self.lastchance.checkpoint_ok
 self.lastchance.exit0
