@@ -289,7 +289,7 @@ $decReason = @(Get-CheckpointReasonProblems -ConsoleText $decText)
 $reasonPass = ($accReason.Count -eq 0) -and ($decReason.Count -eq 0)
 Write-NdjsonRow ([ordered]@{
     id      = 'self.checkpoint.reason'
-    req     = 'REQ-018.8'
+    req     = 'REQ-018.8, REQ-018.38'
     pass    = $reasonPass
     desc    = 'Post-execution checkpoint: the offer of the second run names its reason (an extra diagnostic check) in the first words of its own line, directly before the risk sentence, in the accepted and the declined run'
     details = [ordered]@{
