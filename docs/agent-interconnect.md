@@ -187,7 +187,7 @@ ran). The lists close that: one file per selftest matrix lane, one row id per li
   only when nothing was removed. A third PR did it again (#523: 7 pre and 7 post ids in every lane): when one of the two runs
   predates a merged PR, the regenerated list lacks that PR's ids, so add only the new ids (`comm -13`) and keep the old ones. A fourth (#526: one pre id, not in `conda-full`, and one post id) was
   listed from a single green run of its PR, with this PR's own next run as the second observation: a listed id the run lacks turns the
-  gate red with the id named. A fifth (#525: 6 `self.runtime.install.*` ids in `contract-uv`, 2 in `real`, 5 `self.workdir.*` in `conda-full`) merged while #524 was green and waiting, so the lists got the 13 ids in a merge-main commit (additions only, read from two green runs of #525's own branch, `42363117371` and `42384855330`). A sixth batch (2026-11-15: #527's 9 ids in every lane plus 3 more in `conda-full` and 1 in `real`, Item 112's 14 `self.netres.*` ids in `real`, #530's 13 ids in `contract-uv`, 103 additions in all) was listed from three green runs (`43663797289`, `43663135170`, `43637294967`): `generate` into a scratch copy of the baseline folder, then only the ids `comm -13` shows, because those runs do not all contain the `self.softfail.*` rows of #531 and the tool writes ids present in EVERY run (a plain `generate` into the real folder would have dropped them). After the change each lane's listed count equals its written count in the gate report (`expected-rows.txt`), so `not listed` is 0 for the pre lists. A seventh batch (#533 merged while #534 was in CI: 7 ids in `real`, 2 in `contract-uv`, `self.env.smoke.minicondafolder` in every lane, and `self.embed.version.isolated` of #534 itself in `real`, 18 additions) was read from the lane artifacts of the one green run each came from (`43686516159` for #533's ids, `43708161372` for the isolated row, every listed id true there) and listed in the merge-main commit, with the first run after that merge as the second observation: an id the run does not write turns the gate red with the id named, which is the check on a single-run listing. That second observation held: run `43763108492` (head `71f255a`) wrote all 18 ids and its gate report says `0 missing`. An eighth batch (2026-11-16, Item 122 of lane 2 merged while #534 was in CI: `self.corrupt.conda.evict.install`, `.evict.installfail` and `self.nivisa.present.noinstall`, `.subfolder`, `.control` in `contract-uv`, `self.nivisa.pyvisa.installed` in `real` and `conda-full`, 7 additions) was listed from two green runs that both contain the rows (`43734580455`, the push run of #535's merge, and `43763108492`): the gate report of the second run named exactly those seven ids as `not listed` (`conda-full 1, contract-uv 5, real 1`), which is how a batch is found. A run that predates the post-harness upload has the post file only in its `test-logs` artifact under `tests/`. A ninth batch (2026-11-21, 35 additions: Item 125's four `self.entry.testmodule.*` ids in every lane, Item 127's `self.netres.uv.acquire` and `.unpackfail` in `real`, Item 110's `self.optbuild.cap` in `contract-uv`) was read from the lane artifacts of two full runs for lane 3's ids (`44802327444`, `44843116242`, every listed id true in both) and of three runs for `self.optbuild.cap` (`44750686801`, `44799205275`, `44843116242`, true in each; only the last of the three had no red row anywhere, because the first two landed on the Windows image of Item 127); a local `check` of the new lists against the run `44843116242` artifacts says `0 missing, 0 not listed` in every lane before the push, and the PR's own first run is the next observation.
+  gate red with the id named. A fifth (#525: 6 `self.runtime.install.*` ids in `contract-uv`, 2 in `real`, 5 `self.workdir.*` in `conda-full`) merged while #524 was green and waiting, so the lists got the 13 ids in a merge-main commit (additions only, read from two green runs of #525's own branch, `42363117371` and `42384855330`). A sixth batch (2026-11-15: #527's 9 ids in every lane plus 3 more in `conda-full` and 1 in `real`, Item 112's 14 `self.netres.*` ids in `real`, #530's 13 ids in `contract-uv`, 103 additions in all) was listed from three green runs (`43663797289`, `43663135170`, `43637294967`): `generate` into a scratch copy of the baseline folder, then only the ids `comm -13` shows, because those runs do not all contain the `self.softfail.*` rows of #531 and the tool writes ids present in EVERY run (a plain `generate` into the real folder would have dropped them). After the change each lane's listed count equals its written count in the gate report (`expected-rows.txt`), so `not listed` is 0 for the pre lists. A seventh batch (#533 merged while #534 was in CI: 7 ids in `real`, 2 in `contract-uv`, `self.env.smoke.minicondafolder` in every lane, and `self.embed.version.isolated` of #534 itself in `real`, 18 additions) was read from the lane artifacts of the one green run each came from (`43686516159` for #533's ids, `43708161372` for the isolated row, every listed id true there) and listed in the merge-main commit, with the first run after that merge as the second observation: an id the run does not write turns the gate red with the id named, which is the check on a single-run listing. That second observation held: run `43763108492` (head `71f255a`) wrote all 18 ids and its gate report says `0 missing`. An eighth batch (2026-11-16, Item 122 of lane 2 merged while #534 was in CI: `self.corrupt.conda.evict.install`, `.evict.installfail` and `self.nivisa.present.noinstall`, `.subfolder`, `.control` in `contract-uv`, `self.nivisa.pyvisa.installed` in `real` and `conda-full`, 7 additions) was listed from two green runs that both contain the rows (`43734580455`, the push run of #535's merge, and `43763108492`): the gate report of the second run named exactly those seven ids as `not listed` (`conda-full 1, contract-uv 5, real 1`), which is how a batch is found. A run that predates the post-harness upload has the post file only in its `test-logs` artifact under `tests/`. A ninth batch (2026-11-21, 35 additions: Item 125's four `self.entry.testmodule.*` ids in every lane, Item 127's `self.netres.uv.acquire` and `.unpackfail` in `real`, Item 110's `self.optbuild.cap` in `contract-uv`) was read from the lane artifacts of two full runs for lane 3's ids (`44802327444`, `44843116242`, every listed id true in both) and of three runs for `self.optbuild.cap` (`44750686801`, `44799205275`, `44843116242`, true in each; only the last of the three had no red row anywhere, because the first two landed on the Windows image of Item 127); a local `check` of the new lists against the run `44843116242` artifacts says `0 missing, 0 not listed` in every lane before the push, and the PR's own first run is the next observation. A tenth batch (2026-12-04, Item 124 of lane 2, PR #544 merged while this lane's #546 and lane 3's #548 had just merged: `self.launch.cap.silent` and `.output` in `contract-uv`, five ids in `real`, `self.nivisa.scan.skips` and `.lookalike` in `conda-full`, 9 additions) was read from the lane artifacts of the two full green runs of that PR (`46158547337`, `46185139152`, every listed id true in both; `self.runtime.scan.skipped` had been red once, `45973055196`, and green since) and a local `check` of the three lists against the second run's artifacts says `0 missing, 0 not listed`; the gate report of each run named exactly those ids as not listed (`conda-full 2, contract-uv 2 after #549, real 5`), which is how the batch was found.
 
 ### The post-harness half (Item 104): a second artifact, a second list, a second exit code
 
@@ -743,7 +743,7 @@ the tool in plain words, so a reader can tell it is about the optional one-file 
   `[REPAIR] rebuild complete after warnfix.`, `Repair loop: declined.`, `attempting a fallback build`, the `[STATUS] Run Status: TIMED OUT
   (hit the ~30s verification cap` regex, `Your app is ready.`). A message that is honestly about something else (usage, the environment, the
   interpreter, a provider, the embedded Python, an exit code, the user's own program, a diagnostic, a prompt) is listed in the exempt file
-  instead, and that list may not grow past `MAX_EXEMPT_ENTRIES` (34 in `tests/test_exe_wording.py`) without the number changing in the same
+  instead, and that list may not grow past `MAX_EXEMPT_ENTRIES` (33 in `tests/test_exe_wording.py`) without the number changing in the same
   change with a reason. An entry no message reads, one a message no longer needs and a category nobody uses fail too, so moving or
   rewording a message that has an entry means editing the entry.
 - **The accept scenario's sequence is live `call :log` text.** `tests/selfapps_sysbuild_accept.ps1` waits, each once and in order, for the
@@ -1859,6 +1859,17 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
+**The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
+the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
+as an extra diagnostic check.`), so the question read as a request to run the program for no stated purpose. The block is now the
+heading, `*** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***` and the risk
+sentence, unchanged. `tests/test_prompt_clarity.py` holds the three lines (`CKPT_HEADING`, `CKPT_REASON`, `CKPT_RISK`),
+`self.checkpoint.reason` (`tests/selfapps_postexec_checkpoint.ps1`, real and conda-full lanes, gating) requires them once each,
+in order and directly one after the other in the console of a real run, and `tests/test_rerun_prompts.py` still holds the risk
+sentence inside the block. The prompt line itself has no forced-interactive hook (only `HP_TEST_CHECKPOINT_ANSWER`), so no CI
+console ever shows it; the three lines above it are what the row can judge. A reword changes the constants, the three batch
+lines, the judge and the demo doc together.
+
 **The four elective offers (this checkpoint, `:offer_optimized_build`, `:runtime_install_offer`, `:last_chance_offer`)
 decline without waiting when `NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` is set (README REQ-018.9, Item 94b).** Each
 gate has the same shape: the heading echo line, then three live `defined <SIGNAL>` lines, then the line that reads the
@@ -2083,8 +2094,38 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   `site`, `provider`, `exitCode`, `passType`, `hasLine`), written only when `HP_NDJSON` is defined; verdicts live in
   `tests/selfapps_lastchance.ps1` (`self.lastchance.*`, real lane gating, `timeout`/`cascade`/`cascade_again` on the
   uv lane, non-gating). Item 66 reads the pass type to decide what to remember (see "Provider memory" below).
-- The `[HINT][RUNTIME_MISMATCH]` line in `:exe_smokerun_hints` no longer says "not your environment or
-  dependencies", because the offer that can follow suggests exactly that.
+- **The six lines of the offer are pinned line for line (field feedback 2026-12-03, README REQ-018.23 and .25).** The lead line,
+  `[W]`, `[C]` with its two continuation lines and `[N]` say what each answer does and what it leaves unchanged. `LC_LEAD`, `LC_W`,
+  `LC_C`, `LC_C_LATER`, `LC_C_RISK` and `LC_N` in `tests/test_prompt_clarity.py` are the one copy that the judge
+  (`Get-LastChanceChoiceProblems`), the batch-side checks and the demo doc's Scenario 45 are compared with.
+  `self.lastchance.choices` (`tests/selfapps_lastchance.ps1`, real lane, gating) judges the consoles of the `worked` scenario
+  (test answer W) and the `errline` scenario (an automated run, with an error line that holds shell characters): the six lines
+  appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
+  automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
+  reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
+  The `[C]` continuation promises only what the batch does: `If it works there and this run had no other error, later runs that set
+  up the environment again start with Miniconda`. `had no other error` is the state-ok guard of `:provider_memory_write` and `set up
+  the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
+  a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
+  `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
+  the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
+- **`W` and `N` are one outcome for a person, and the offer says so.** `W` logs `Last chance: you said it worked; keeping this
+  build. Pass type: user_confirmed.` and sets `HP_LC_STATE` and `HP_LC_PASS`, which only the NDJSON row reads; it never sets
+  `HP_PM_PASS`, so it writes no `~provider.state.json` and changes no later run. `N`, a bare Enter or any other answer logs
+  `Last chance: neither; keeping this build.` Only `C` changes anything (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
+  a pass there in a run whose state is still `ok` is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
+  (W and N log and nothing else, only C approves the cascade, only a pass under Miniconda gives `HP_PM_PASS` a value), so a
+  change that makes `W` remember something (a record file, a rule for the next run) turns it red until `LC_W` and `LC_N`,
+  README REQ-018.23, the demo doc and the open question in `docs/open-questions.md` about what `W` should do change together.
+- **The `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two lines (`:hint_packaging`, README REQ-007.9)**: an EXE and the
+  interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the
+  program, and the usual causes (a data file or module the EXE does not contain, a dependency problem in the environment). It
+  claims no cause for this run ("often" and "common"), because the offer that can follow suggests the environment (Item 82 had
+  already removed an earlier "not your environment or dependencies"); the line before this change, `Standalone EXE behavior
+  differs from the Python runtime (possible PyInstaller packaging issue ...)`, read as a diagnosis of one program and did not say
+  that the difference is normal. `self.hint.runtime_mismatch`
+  (`tests/selfapps_hint_norerun.ps1`, real and conda-full lanes, gating) requires exactly those two lines in the console and in
+  the setup log.
 
 ## Launch failures (`~launch_failed.txt`, Item 87): two helpers, one marker, one reporter
 
@@ -2316,6 +2357,18 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).
 - **Known limits**: a memory-start run whose conda step fails follows the existing conda-failure chain (embed, venv,
   system), uv is not retried; the file is per program folder; nothing remembers `embed`/`venv`/`system`.
+- **Known limit: a state that is already `error` blocks the write (found by CodeRabbit on PR #552, wording only so far).**
+  `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and only ever moves to another value afterwards.
+  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
+  that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
+  `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
+  Miniconda is verified. The next run then depends on the folder: with the sources unchanged the Miniconda EXE is still fresh
+  (`:write_fast_hash` is gated on `HP_FRESH_BUILD_OK`, not on the state) and the cached-EXE fast path reuses it before any
+  provider is chosen; after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the
+  same failure. README REQ-009.9 names no state condition, so the shall and the batch differ in this corner. The offer's
+  `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
+  own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
+  `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
 - Rows: `tests/selfapps_provider_memory.ps1` (`self.provider.*`; `unset`, `invalid`, `miniconda_gone`, `unreadable`,
   `fastpath` gate on `real`; `forced`, `remember`, `forced_stop` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and
