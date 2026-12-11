@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import judge_support as js
 
@@ -181,6 +182,16 @@ GOOD_LIMITS = (
     LIMITS_HEADING + "\n\n"
     "- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, there is no other way to get one;\n"
     "- a failed command does not stop the recipe: Windows PowerShell 5.1 goes on to the next line after a `uv` or `pyinstaller.exe` command exits with an\n"
+    "  error, so read the first red message and treat the build as done only when the `pyinstaller.exe` line itself finished without an error\n"
+    "  (`$LASTEXITCODE` is 0 straight after it); an EXE that an earlier run left in `dist\\solve_my_probs.exe` passes a check for the file, so delete it\n"
+    "  before a repeat run;\n"
+    "- no retries.\n\n## Next section\n"
+)
+# the wording of the second round: the file is the only sign, which an EXE left by an earlier run satisfies (CodeRabbit, PR 553, third round)
+PREVIOUS_LIMITS = (
+    LIMITS_HEADING + "\n\n"
+    "- no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, there is no other way to get one;\n"
+    "- a failed command does not stop the recipe: Windows PowerShell 5.1 goes on to the next line after a `uv` or `pyinstaller.exe` command exits with an\n"
     "  error, so read the first red message and treat the build as done only when `dist\\solve_my_probs.exe` exists;\n"
     "- no retries.\n\n## Next section\n"
 )
@@ -192,8 +203,10 @@ OLD_LIMITS = (
 
 
 def failed_command_limit_problems(doc):
-    """What the limits section of the doc must say about a failed native command (CodeRabbit, PR 553, second round): Windows PowerShell 5.1 goes on to the
-    next line after `uv` or `pyinstaller.exe` exits with an error, so the doc may not claim the recipe stops, and must say how to tell a build that worked."""
+    """What the limits section of the doc must say about a failed native command (CodeRabbit, PR 553, second and third round): Windows PowerShell 5.1 goes on
+    to the next line after `uv` or `pyinstaller.exe` exits with an error, so the doc may not claim the recipe stops, must say that the build counts only when
+    the `pyinstaller.exe` line itself finished without an error, and must not give the existence of `dist\\solve_my_probs.exe` as the sign, because an EXE
+    that an earlier run left there passes that check when a `uv` line failed before PyInstaller started."""
     m = re.search(r"(?ms)^" + re.escape(LIMITS_HEADING) + r"[ \t]*\r?\n(.*?)(?=^## |\Z)", doc)
     if not m:
         return ["the doc has no section '%s'" % LIMITS_HEADING]
@@ -203,24 +216,37 @@ def failed_command_limit_problems(doc):
         problems.append("the fallback bullet says the recipe stops when uv cannot fetch a Python, but Windows PowerShell 5.1 goes on to the next line after a failed uv command")
     if "Windows PowerShell 5.1" not in text or "does not stop" not in text:
         problems.append("the limits do not say that a failed uv or pyinstaller command does not stop the recipe under Windows PowerShell 5.1")
-    if "dist\\solve_my_probs.exe" not in text:
-        problems.append("the limits do not name dist\\solve_my_probs.exe as the sign that the build worked")
+    if "the `pyinstaller.exe` line itself finished without an error" not in text or "`$LASTEXITCODE` is 0" not in text:
+        problems.append("the limits do not say that the build counts only when the pyinstaller.exe line finished without an error ($LASTEXITCODE is 0 after it)")
+    if "dist\\solve_my_probs.exe" not in text or "before a repeat run" not in text:
+        problems.append("the limits do not say that an EXE left in dist\\solve_my_probs.exe by an earlier run passes a check for the file and is deleted before a repeat run")
+    if "only when `dist\\solve_my_probs.exe` exists" in text:
+        problems.append("the limits give the existence of dist\\solve_my_probs.exe as the only sign that the build worked, which an EXE left by an earlier run satisfies")
     return problems
 
 
 class DocSaysAFailedCommandDoesNotStop(unittest.TestCase):
     """A native command that exits with an error does not end a Windows PowerShell 5.1 script (the old `runtime` recipe went on and failed three commands
-    later, run 47507579979), and guarding each line would double the five lines the maintainer asked for, so the doc says so instead of claiming it stops."""
+    later, run 47507579979), and guarding each line would double the five lines the maintainer asked for, so the doc says so instead of claiming it stops.
+    What it tells the reader to trust is the exit code of the `pyinstaller.exe` line, not a file that a build of an earlier run may have left."""
 
     def test_the_real_doc_says_it(self):
         self.assertEqual(failed_command_limit_problems(DOC.read_text(encoding="ascii")), [])
 
-    def test_the_old_wording_is_refused_with_all_three_problems(self):
+    def test_the_old_wording_is_refused_with_all_four_problems(self):
         problems = failed_command_limit_problems(OLD_LIMITS)
-        self.assertEqual(len(problems), 3, problems)
+        self.assertEqual(len(problems), 4, problems)
         self.assertIn("the recipe stops when uv cannot fetch a Python", problems[0])
         self.assertIn("does not stop the recipe under Windows PowerShell 5.1", problems[1])
-        self.assertIn("as the sign that the build worked", problems[2])
+        self.assertIn("pyinstaller.exe line finished without an error", problems[2])
+        self.assertIn("before a repeat run", problems[3])
+
+    def test_the_wording_of_the_second_round_is_refused_because_an_old_exe_satisfies_it(self):
+        problems = failed_command_limit_problems(PREVIOUS_LIMITS)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("pyinstaller.exe line finished without an error", problems[0])
+        self.assertIn("before a repeat run", problems[1])
+        self.assertIn("only sign that the build worked", problems[2])
 
     def test_the_new_wording_passes(self):
         self.assertEqual(failed_command_limit_problems(GOOD_LIMITS), [])
@@ -229,7 +255,9 @@ class DocSaysAFailedCommandDoesNotStop(unittest.TestCase):
         for old, expect in [
             ("Windows PowerShell 5.1", "Windows PowerShell 5.1"),
             ("does not stop", "does not stop"),
-            ("dist\\solve_my_probs.exe", "as the sign that the build worked"),
+            ("`$LASTEXITCODE` is 0", "pyinstaller.exe line finished without an error"),
+            ("line itself finished without an error", "pyinstaller.exe line finished without an error"),
+            ("before a repeat run", "before a repeat run"),
         ]:
             self.assertEqual(GOOD_LIMITS.count(old), 1, old)
             problems = failed_command_limit_problems(GOOD_LIMITS.replace(old, "x"))
@@ -250,7 +278,109 @@ class DocSaysAFailedCommandDoesNotStop(unittest.TestCase):
         self.assertEqual(failed_command_limit_problems(doc), [])
 
 
-@unittest.skipUnless(js.PWSH, "pwsh is not installed")
+OVERWRITE_HEADING = "## What a run overwrites"
+RECIPE_HEADINGS = ["## Recipe 1:", "## Recipe 2:", "## Recipe 3:", "## The shortest form:"]
+GOOD_OVERWRITE_DOC = (
+    "# Title\n\n" + OVERWRITE_HEADING + "\n\n"
+    "- **`.venv`** (recipes 1 to 3): `uv venv --clear` deletes an existing `.venv` in the script folder and makes a new one, so anything installed\n"
+    "  into it by hand is lost. To keep one, run the recipe in a new folder.\n"
+    "- **`solve_my_probs.spec`**: PyInstaller replaces a spec file that already exists. Keep a customized spec under another name.\n\n"
+    "## Recipe 1: header\n\nSee What a run overwrites.\n\n"
+    "## Recipe 2: requirements\n\nSee What a run overwrites.\n\n"
+    "## Recipe 3: runtime\n\nSee What a run overwrites.\n\n"
+    "## The shortest form: no environment folder\n\nSee What a run overwrites.\n\n"
+    + LIMITS_HEADING + "\n\n- a recipe deletes and recreates `.venv` and replaces `solve_my_probs.spec`, see What a run overwrites;\n- no retries.\n"
+)
+
+
+def doc_sections(doc):
+    """{heading line: the section's text with its whitespace flattened}; the part before the first heading is not a section."""
+    parts = re.split(r"(?m)^(## .*?)[ \t]*\r?$", doc)
+    return {parts[i]: " ".join(parts[i + 1].split()) for i in range(1, len(parts), 2)}
+
+
+def overwrite_problems(doc):
+    """What the page must say about the files a recipe run replaces in the script folder (CodeRabbit, PR 553, third round): `uv venv --clear` deletes an
+    existing `.venv` and PyInstaller replaces an existing `solve_my_probs.spec`, so each recipe points at the warning and the limits repeat it."""
+    secs = doc_sections(doc)
+    problems = []
+    body = secs.get(OVERWRITE_HEADING)
+    if body is None:
+        problems.append("the doc has no section '%s'" % OVERWRITE_HEADING)
+    else:
+        if "deletes an existing `.venv`" not in body or "--clear" not in body:
+            problems.append("the warning does not say that `uv venv --clear` deletes an existing `.venv` in the script folder")
+        if "run the recipe in a new folder" not in body:
+            problems.append("the warning does not say what to do to keep a `.venv`: run the recipe in a new folder")
+        if "`solve_my_probs.spec`" not in body or "replaces a spec file that already exists" not in body:
+            problems.append("the warning does not say that PyInstaller replaces an existing `solve_my_probs.spec`")
+        if "under another name" not in body:
+            problems.append("the warning does not say to keep a customized spec under another name")
+    for prefix in RECIPE_HEADINGS:
+        found = [text for head, text in secs.items() if head.startswith(prefix)]
+        if len(found) != 1:
+            problems.append("the doc needs exactly one section that starts with '%s' (found %d)" % (prefix, len(found)))
+        elif "What a run overwrites" not in found[0]:
+            problems.append("the section '%s' does not point at 'What a run overwrites'" % prefix)
+    limits = secs.get(LIMITS_HEADING)
+    if limits is None:
+        problems.append("the doc has no section '%s'" % LIMITS_HEADING)
+    elif "`.venv`" not in limits or "`solve_my_probs.spec`" not in limits or "What a run overwrites" not in limits:
+        problems.append("the limits do not repeat that a recipe deletes `.venv` and replaces `solve_my_probs.spec`, with a pointer to 'What a run overwrites'")
+    return problems
+
+
+class DocSaysWhatARunOverwrites(unittest.TestCase):
+    """`uv venv --clear` removes an existing `.venv` and PyInstaller writes `solve_my_probs.spec` over one that is there: the page called both disposable and
+    never said that a recipe run deletes or replaces files a person may have made by hand (CodeRabbit, PR 553, third round). It stays a warning in the page,
+    because a separate environment folder would change the five lines of every recipe and the rows that read them."""
+
+    def test_the_real_doc_says_it(self):
+        self.assertEqual(overwrite_problems(DOC.read_text(encoding="ascii")), [])
+
+    def test_the_good_page_passes(self):
+        self.assertEqual(overwrite_problems(GOOD_OVERWRITE_DOC), [])
+
+    def test_a_page_with_no_such_section_is_refused_everywhere(self):
+        bad = GOOD_OVERWRITE_DOC.replace(OVERWRITE_HEADING, "## Something else")
+        problems = overwrite_problems(bad)
+        self.assertEqual(problems[0], "the doc has no section '%s'" % OVERWRITE_HEADING)
+
+    def test_each_phrase_of_the_warning_is_needed(self):
+        for old, expect in [
+            ("deletes an existing `.venv`", "deletes an existing `.venv` in the script folder"),
+            ("--clear", "deletes an existing `.venv` in the script folder"),
+            ("run the recipe in a new folder", "run the recipe in a new folder"),
+            ("replaces a spec file that already exists", "replaces an existing `solve_my_probs.spec`"),
+            ("under another name", "under another name"),
+        ]:
+            self.assertEqual(GOOD_OVERWRITE_DOC.count(old), 1, old)
+            problems = overwrite_problems(GOOD_OVERWRITE_DOC.replace(old, "x"))
+            self.assertEqual(len(problems), 1, (old, problems))
+            self.assertIn(expect, problems[0])
+
+    def test_each_recipe_has_to_point_at_the_warning(self):
+        for prefix in RECIPE_HEADINGS:
+            lines = GOOD_OVERWRITE_DOC.split("\n")
+            at = next(i for i, ln in enumerate(lines) if ln.startswith(prefix))
+            self.assertEqual(lines[at + 2], "See What a run overwrites.", prefix)
+            lines[at + 2] = "Nothing to see."
+            problems = overwrite_problems("\n".join(lines))
+            self.assertEqual(len(problems), 1, (prefix, problems))
+            self.assertIn("'%s'" % prefix, problems[0])
+
+    def test_a_missing_recipe_section_is_refused(self):
+        problems = overwrite_problems(GOOD_OVERWRITE_DOC.replace("## Recipe 3:", "## Recipe three:"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("exactly one section that starts with '## Recipe 3:' (found 0)", problems[0])
+
+    def test_the_limits_have_to_repeat_it(self):
+        bad = GOOD_OVERWRITE_DOC.replace("a recipe deletes and recreates `.venv` and replaces `solve_my_probs.spec`, see What a run overwrites;", "nothing.")
+        problems = overwrite_problems(bad)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the limits do not repeat", problems[0])
+
+
 class Judges(unittest.TestCase):
     """The script's judging functions, run alone and in strict mode on synthetic runs; each case is red for its own reason."""
 
@@ -469,6 +599,27 @@ class BadRuntimeBuildExistsLine(unittest.TestCase):
             proc = subprocess.run([js.PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver)], capture_output=True, text=True, timeout=120)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             return proc.stdout.strip()
+
+    def evaluate_under(self, parent_name, make):
+        """`evaluate` with the temporary folder under a parent whose name a driver that embeds the path in its text cannot survive (CodeRabbit, PR 553,
+        third round): an apostrophe ends a single-quoted PowerShell string, and a letter outside ASCII cannot be written with encoding="ascii". On Windows
+        the default temporary folder is under the user profile, so a user name like that reaches both."""
+        with tempfile.TemporaryDirectory() as outer:
+            parent = Path(outer) / parent_name
+            try:
+                parent.mkdir()
+            except (UnicodeEncodeError, OSError) as e:
+                self.skipTest("this file system cannot make the folder %r: %s" % (parent_name, e))
+            with mock.patch.object(tempfile, "tempdir", str(parent)):
+                return self.evaluate(self.real_line()[0], make)
+
+    def test_a_temporary_folder_with_an_apostrophe_in_its_path(self):
+        self.assertEqual(self.evaluate_under("O'Brien", ["dist/"]), "True")
+        self.assertEqual(self.evaluate_under("O'Brien", ["solve_my_probs.py"]), "False")
+
+    def test_a_temporary_folder_with_a_letter_outside_ascii_in_its_path(self):
+        self.assertEqual(self.evaluate_under("Zo\u00eb", ["dist/"]), "True")
+        self.assertEqual(self.evaluate_under("Zo\u00eb", ["solve_my_probs.py"]), "False")
 
     def test_the_script_has_exactly_one_such_line(self):
         self.assertEqual(len(self.real_line()), 1, self.real_line())
