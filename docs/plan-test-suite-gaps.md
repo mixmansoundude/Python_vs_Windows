@@ -93,7 +93,7 @@ row names" below is exactly that list; a shall named by a row is proven only to 
 | REQ-004 | 12 | 12 | 0 | 10 |
 | REQ-005 | 18 | 18 | 0 | 32 |
 | REQ-006 | 2 | 2 | 0 | 5 |
-| REQ-007 | 20 | 19 | 1 | 13 |
+| REQ-007 | 21 | 21 | 0 | 13 |
 | REQ-008 | 23 | 23 | 0 | 10 |
 | REQ-009 | 17 | 17 | 0 | 23 |
 | REQ-010 | 3 | 3 | 0 | 0 |
@@ -104,7 +104,7 @@ row names" below is exactly that list; a shall named by a row is proven only to 
 | REQ-015 | 9 | 9 | 0 | 1 |
 | REQ-016 | 9 | 9 | 0 | 4 |
 | REQ-017 | 1 | 1 | 0 | 0 |
-| REQ-018 | 37 | 37 | 0 | 16 |
+| REQ-018 | 39 | 39 | 0 | 16 |
 | REQ-019 | 3 | 3 | 0 | 0 |
 | REQ-020 | 9 | 9 | 0 | 6 |
 | REQ-021 | 6 | 6 | 0 | 0 |
@@ -116,9 +116,9 @@ row names" below is exactly that list; a shall named by a row is proven only to 
 | REQ-027 | 3 | 3 | 0 | 0 |
 | REQ-028 | 2 | 2 | 0 | 0 |
 
-270 of 271 numbered shalls are named by at least one row tag.
+274 of 274 numbered shalls are named by at least one row tag.
 
-Shalls no row names: REQ-007.12.
+Shalls no row names: none.
 
 Requirement numbers the README mentions that have no numbered shall yet: none.
 
@@ -181,7 +181,11 @@ Requirement numbers the README mentions that have no numbered shall yet: none.
    submodule of the installed package that `--hidden-import` alone leaves out, shown by a control build), REQ-018.30 (the three
    lines of the window question, judged in `self.lastchance.window_yes`, uv lane), REQ-008.5 and .6 (`self.nivisa.scan.skips`,
    `.lookalike`, `tests/selfapps_pyvisa_subfolder.ps1`, real and conda-full lanes, with the driver install switched off) and
-   REQ-008.12 (the tag on `self.nivisa.signals.control`). What stays in `UNTRACED_SHALLS` is REQ-007.12 (REQ-002.15 got `self.entry.picker.wait` from Item 133 and REQ-016.8 got `self.stoppause.*` from Item 130, both merged first).
+   REQ-008.12 (the tag on `self.nivisa.signals.control`). Done 2026-12-11 (Item 131, test only): REQ-007.12 (`self.collect.unused`, `tests/selfapps_unused_pkg.ps1`, contract-uv lane: a program that
+   uses the standard library only, in a folder whose `requirements.txt` names plotly, builds an EXE whose archive listing names no plotly
+   module, shown next to a control EXE built by hand with `--collect-submodules=plotly` whose listing names plotly more than a hundred times),
+   the last shall that was a `unit:` entry (REQ-002.15 got `self.entry.picker.wait` from Item 133 and REQ-016.8 got `self.stoppause.*` from
+   Item 130, both merged first). `UNTRACED_SHALLS` is empty.
 3. **Done: `HP_TEST_DISABLE_LOCK` removed.** The hook in `:acquire_lock` was set by no test and no workflow
    step; the line and the `UNTESTED_HOOKS` entry are deleted (the docs-and-tags change after #511), so the
    exemption list is empty.
