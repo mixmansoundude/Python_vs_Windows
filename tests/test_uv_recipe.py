@@ -155,7 +155,9 @@ class StaticPins(unittest.TestCase):
 
     def test_the_logs_are_uploaded(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        for pat in ("tests/~selftest_uvrecipe/*/~recipe.*", "tests/~selftest_uvrecipe/*/requirements.txt", "tests/~selftest_uvrecipe/*/runtime.txt"):
+        # solve_my_probs.py is the program the scenario built and ran: a red row cannot be read without it (CodeRabbit, PR #553, fourth round)
+        for pat in ("tests/~selftest_uvrecipe/*/~recipe.*", "tests/~selftest_uvrecipe/*/requirements.txt", "tests/~selftest_uvrecipe/*/runtime.txt",
+                    "tests/~selftest_uvrecipe/*/solve_my_probs.py"):
             self.assertEqual(text.count(pat), 1, "the upload pattern %s has to be in the test-logs list once" % pat)
 
     def test_the_rows_are_registered_with_their_section(self):
