@@ -186,7 +186,8 @@ branch's publish overwrites (and each publish rebuilds the whole site), so `diag
 confirms your run while it names your run id; if it names a different run, another branch
 published after yours, so read your run's artifacts through the Actions API instead. The smallest
 useful one is `ci_test_results-selftest-<lane>-<run>-1` (about 10 KB, one `~test-results.ndjson`
-with every row of that lane); the `diag-selftest-*` artifacts are over a gigabyte each.
+with every row of that lane); the `diag-selftest-*` artifacts are large (over a gigabyte each until the snapshot step
+left the scratch folders out at every depth, PR 557), so read the size in the artifact list before downloading one.
 
 ```bash
 # status of the run for a pushed commit (REST works where GraphQL does not)
