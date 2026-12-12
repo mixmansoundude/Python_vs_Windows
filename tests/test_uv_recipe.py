@@ -384,6 +384,7 @@ class DocSaysWhatARunOverwrites(unittest.TestCase):
         self.assertIn("the limits do not repeat", problems[0])
 
 
+@unittest.skipUnless(js.PWSH, "pwsh is not installed")
 class Judges(unittest.TestCase):
     """The script's judging functions, run alone and in strict mode on synthetic runs; each case is red for its own reason."""
 

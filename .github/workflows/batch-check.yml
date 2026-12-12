@@ -3119,6 +3119,7 @@ jobs:
             tests/~selftest_uvrecipe/*/~recipe.*
             tests/~selftest_uvrecipe/*/requirements.txt
             tests/~selftest_uvrecipe/*/runtime.txt
+            tests/~selftest_uvrecipe/*/solve_my_probs.py
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt
