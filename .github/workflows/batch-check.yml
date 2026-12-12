@@ -1757,6 +1757,20 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
+      # Item 131 (README REQ-007.12): a curated package that is installed but never imported by the program is not collected into the
+      # EXE. The row that already exists for the pre-build step (self.collect.submodules) shows the half where the program uses the
+      # package; this one shows the other half in a real build. One default bootstrap of a program that uses only the standard library,
+      # in a folder whose requirements.txt names plotly: the listing of the contents of dist\<env>.exe (PyInstaller's own archive viewer)
+      # must name no plotly module, the setup log must show no pre-build --collect-submodules flag for it, and the EXE must run and report
+      # that it cannot load plotly. A control EXE of the same program built by hand with --collect-submodules=plotly must be listed with
+      # more than a hundred plotly lines and must load it, so a listing that cannot see the package cannot pass the first half.
+      # contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
+      - name: "Self-test: an installed package the program never imports stays out of the EXE (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_unused_pkg.ps1
+
       - name: "Self-test: fast-path broken-EXE graceful fallback (real/conda-full only)"
         if: ${{ !cancelled() && (matrix.mode == 'real' || (matrix.mode == 'conda-full' && steps.conda_avail.outputs.available == 'true')) }}
         shell: pwsh
@@ -3089,6 +3103,20 @@ jobs:
             tests/~selftest_picker_wait/*/~setup.log
             tests/~selftest_picker_wait/*/~pw_env*.txt
             tests/~selftest_picker_wait/*/~cal.*
+            tests/~selftest_unused/~unused_console.log
+            tests/~selftest_unused/~setup.log
+            tests/~selftest_unused/~dependency_installed.txt
+            tests/~selftest_unused/requirements.txt
+            tests/~selftest_unused/~unused_default_listing.txt
+            tests/~selftest_unused/~unused_default_listing.err.txt
+            tests/~selftest_unused/~unused_exe.out.txt
+            tests/~selftest_unused/~unused_exe.err.txt
+            tests/~selftest_unused/~unused_control_build.log
+            tests/~selftest_unused/~unused_control_build.err.txt
+            tests/~selftest_unused/~unused_control_listing.txt
+            tests/~selftest_unused/~unused_control_listing.err.txt
+            tests/~selftest_unused/~unused_control_exe.out.txt
+            tests/~selftest_unused/~unused_control_exe.err.txt
             tests/~selftest_depsrc_*/~depsrc_*.log
             tests/~selftest_depsrc_*/~dependency_installed.txt
             tests/~selftest_depsrc_*/~dependency_source.txt

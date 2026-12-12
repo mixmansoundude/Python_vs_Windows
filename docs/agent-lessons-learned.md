@@ -1834,7 +1834,9 @@ What the two rows (`self.launch.cap.silent`, `.output`) had to get right:
   or without the guard, so no input can show a mutation of it (TryParse leaves 0 behind on failure). The guard was removed from the script, and the
   case now mutates the parse itself into a cast, which throws on a number that does not fit an int and so ends the driver with an error.
 - **A test must not print the container it searched.** `assertIn(rid, ids)` printed the whole registry set when an id was missing, which is
-  several thousand characters of noise; assert `rid in ids` with a message that names the id and the file.
+  several thousand characters of noise; assert `rid in ids` with a message that names the id and the file. The same mistake over the text of
+  `batch-check.yml` (one `assertIn` of a line in the set of all its lines) filled a first run with 2.9 MB, which is how Item 131's unit test
+  came to name the missing step or upload line in its own message instead.
 
 ## A flag whose effect the check cannot see needs a fixture that discriminates and a control built without the flag (Item 124, REQ-018.19)
 
@@ -1886,3 +1888,28 @@ stops holding the day the lane's interpreter moves.
   showed the three wordings: the classic sentence, the 3.15 standard library sentence (`Unsupported platform for Windows-only standard
   library module 'msvcrt'` on Linux, the same with and without site) and the classic sentence with the `Site initialization is disabled`
   hint (3.15 with `-S`, and the frozen EXE). Which of them a frozen EXE prints for a given module is the real run's to say.
+
+## "Not in the build" is shown by looking inside the build, with an instrument that is shown to see the thing (Item 131, REQ-007.12)
+
+README REQ-007.12 says an installed library that the program does not use stays out of the EXE. Its only check was a unit test of the helper that
+chooses the `--collect-submodules` flags, which shows what the helper prints and nothing about what PyInstaller put into the file. A negative claim
+about an artifact ("X is not in it") also passes when the listing could not see X, when X could not have been collected whatever the flags were, or
+when the program could not have used X anyway. `self.collect.unused` (`tests/selfapps_unused_pkg.ps1`) rules each out:
+- **Read the artifact's own table of contents, not a log of the build.** PyInstaller's archive viewer
+  (`python -m PyInstaller.utils.cliutils.archive_viewer -l -r -b <exe>`, `-r` goes into the inner archive) lists the frozen modules of a one-file
+  EXE; a probe build of a program that uses the standard library only had 124 entries (PyInstaller 6.22.3, Linux). The listing names the EXE in its
+  header, so no name it shows (the EXE's, the control's) may contain the package name, or "no line names plotly" can never be true.
+- **Build a control with the thing in it and require the instrument to see it.** The same program built by hand with `--collect-submodules=plotly`
+  had 1831 entries, 1522 of them plotly. A row that required "no plotly line" alone would pass on an empty listing or on a viewer that failed to
+  run; the floors (at least 40 entries and a `json` entry for the default listing, at least 100 package lines for the control) turn both into a red
+  row, because they require the evidence a real listing holds. **The floors do not say which file was listed**: that is decided by the path the
+  script builds for the viewer (`dist\<env>.exe` of the program folder, its existence checked first, and the same file the row then starts), and
+  `Get-ListingFacts` takes only the listing text and the package name, so it never compares the archive name with the expected EXE. A listing of
+  some other stdlib-only EXE would pass the floors; the right file is the path's guarantee and the right content is the floors', and a change
+  to either one keeps the two apart. When a later plotly or PyInstaller changes either build, the row says which half moved.
+- **Ask the running EXE too.** The program asks `importlib.util.find_spec` for `json` and for the package, its name joined at run time so that no
+  static scan sees an import; in a one-file EXE the answer is about what was frozen, so `unused=False` is the EXE saying it does not hold the
+  package and the control's `unused=True` shows the question can say yes.
+- **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
+  it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
+  `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
