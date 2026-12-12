@@ -10,6 +10,7 @@ its uploads, its own exit codes, CRLF and ASCII), runs the script's judging func
 be red for their own reason (skipped where pwsh is absent), and runs copies of the script with one comparison broken at a time, which must
 change the verdict of the run built for it. Synthetic cases prove each rule can fail.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -594,9 +595,12 @@ class BadRuntimeBuildExistsLine(unittest.TestCase):
                     (folder / name.rstrip("/")).mkdir()
                 else:
                     (folder / name).write_text("x", encoding="ascii")
+            # the folder travels in the child's environment, never in the driver's text: a path with an apostrophe ends a single-quoted string and a
+            # letter outside ASCII cannot be written to an ASCII file (CodeRabbit, PR 553, third round)
             driver = Path(d) / "t.ps1"
-            driver.write_text("$dir = '%s'\n$run = @{ ExeExists = $%s }\n%s\n[Console]::Out.Write($buildExists)\n" % (folder, str(exe_exists).lower(), line), encoding="ascii")
-            proc = subprocess.run([js.PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver)], capture_output=True, text=True, timeout=120)
+            driver.write_text("$dir = $env:BADRUNTIME_TEST_DIR\n$run = @{ ExeExists = $%s }\n%s\n[Console]::Out.Write($buildExists)\n" % (str(exe_exists).lower(), line), encoding="ascii")
+            env = dict(os.environ, BADRUNTIME_TEST_DIR=str(folder))
+            proc = subprocess.run([js.PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver)], capture_output=True, text=True, timeout=120, env=env)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             return proc.stdout.strip()
 

@@ -36,6 +36,20 @@ write-back produces (no VISA packages):
 # ///
 ```
 
+## What a run overwrites
+
+A recipe is meant for a folder that holds your script (and your `requirements.txt` and `runtime.txt`, if you have them) and
+nothing else you made by hand. Run in a folder with more in it, it changes two things:
+
+- **`.venv`** (recipes 1 to 3): `uv venv --clear` deletes an existing `.venv` in the script folder and makes a new one, so anything
+  installed into it by hand is lost. To keep one, run the recipe in a new folder (copy the script, `requirements.txt` and
+  `runtime.txt` there). The shortest form makes no `.venv` and leaves an existing one alone.
+- **`solve_my_probs.spec`**: PyInstaller replaces a spec file that already exists, because the recipes build from the script and
+  write the spec every time; they never read one. Keep a customized spec under another name (for example
+  `solve_my_probs.custom.spec`).
+
+A build also replaces `dist\solve_my_probs.exe`, and `--clean` empties PyInstaller's cache and the `build` folder.
+
 ## Recipe 1: the PEP 723 header is the only input
 
 <!-- recipe: header -->
@@ -47,11 +61,12 @@ uv pip install --python .venv -r solve_my_probs.py pyinstaller                  
 .\.venv\Scripts\pyinstaller.exe --noconfirm --clean --onefile solve_my_probs.py        # build; the script itself is never run
 ```
 
-The result is `dist\solve_my_probs.exe`. Delete `.venv`, `build` and the `.spec` file whenever you like.
+The result is `dist\solve_my_probs.exe`. Delete `.venv` and `build` whenever you like, and the `.spec` file too unless you customized
+it. A recipe deletes an existing `.venv` and replaces an existing `.spec` file: see What a run overwrites.
 
 ## Recipe 2: a requirements.txt already exists
 
-Use it instead of the header. Nothing is generated.
+Use it instead of the header. Nothing is generated. The same warning applies: see What a run overwrites.
 
 <!-- recipe: reqtxt -->
 ```powershell
@@ -68,7 +83,8 @@ range in a header (README REQ-004.3), so this recipe lets it win too. Only the m
 bootstrapper does. The first two numbers of the file are the version (`python-3.12.x` is read as `3.12`); a file with
 no version in it (`latest`, an empty file, `python-3`) stops the recipe at that line with `runtime.txt names no Python
 version`, before anything is made, when the recipe is run as a script. If you paste the lines one at a time, stop at
-the first red message: PowerShell goes on to the next pasted line after an error.
+the first red message: PowerShell goes on to the next pasted line after an error. See What a run overwrites for the files this
+recipe deletes or replaces.
 
 <!-- recipe: runtime -->
 ```powershell
@@ -82,7 +98,8 @@ uv pip install --python .venv -r requirements.txt pyinstaller                   
 ## The shortest form: no environment folder at all
 
 uv can build the environment, run one command in it and throw it away. Same inputs as recipe 1, three lines, and
-no `.venv` is left behind.
+no `.venv` is left behind (and an existing one is not touched). It still writes `solve_my_probs.spec` over an existing one: see What a
+run overwrites.
 
 <!-- recipe: short -->
 ```powershell
@@ -111,9 +128,13 @@ These recipes are the middle of the bootstrapper's job, not all of it. Not cover
 - no Miniconda, embedded Python or system Python fallback: if uv cannot be installed or cannot fetch a Python, there is no other way to get one;
 - a failed command does not stop the recipe: Windows PowerShell 5.1 goes on to the next line after a `uv` or `pyinstaller.exe` command exits with an
   error, so a failed `uv venv` or `uv pip install` is followed by the remaining lines, which fail with their own later messages. Read the first red
-  message, and treat the build as done only when `dist\solve_my_probs.exe` exists. Guarding each line with `if ($LASTEXITCODE) { throw ... }` would
-  double the five lines these recipes are meant to stay within; `tests/selfapps_uv_recipe.ps1` ends the recipe with `exit $LASTEXITCODE` and judges
-  the exit code and the EXE for the same reason;
+  message, and treat the build as done only when the `pyinstaller.exe` line itself finished without an error (`$LASTEXITCODE` is 0 straight after
+  it). The file is not the sign: an EXE that an earlier run left in `dist\solve_my_probs.exe` passes a check for the file even when a `uv` line failed
+  before PyInstaller started, so delete it before a repeat run. Guarding each line with `if ($LASTEXITCODE) { throw ... }` would double the five
+  lines these recipes are meant to stay within; `tests/selfapps_uv_recipe.ps1` ends the recipe with `exit $LASTEXITCODE` and judges the exit code
+  and the EXE, in a folder with no earlier build, for the same reason;
+- a recipe deletes an existing `.venv` and replaces an existing `solve_my_probs.spec` and `dist\solve_my_probs.exe`: nothing is kept or asked,
+  see What a run overwrites;
 - no retries or offline checks for the downloads, no 502 handling, no proxy hints;
 - no heuristics for packages the scan cannot see (an Excel engine behind `pandas.read_excel`, a package loaded by a computed name),
   no `--hidden-import` or `--collect-submodules` repair, no native-DLL bundling, no warn-file reading: if PyInstaller misses a
