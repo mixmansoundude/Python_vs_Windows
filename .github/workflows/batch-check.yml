@@ -4647,16 +4647,40 @@ jobs:
           # (confirmed via real per-artifact byte sizes) even though the actual published Pages
           # site only needs ~32 MB of logs/index. This is the most likely cause of the
           # "Publish diagnostics to Pages" job getting cancelled on a real merge-commit run.
+          # The exclusions apply at EVERY depth, not only to the top-level entries (run
+          # 48799966570: 1.69 of the 1.84 GB under tests/ in the contract-uv artifact were
+          # .uv_env, dist, build and ~uv_bin folders of the scenario work folders, and about
+          # 10 GB over the eight lanes, while the logs and sources worth keeping were about
+          # 145 MB). The previous version excluded the names only in the root and then copied
+          # each kept folder whole with Copy-Item -Recurse, so tests/ went through with
+          # every scratch environment inside it. A copy that stops the step would stop the
+          # Pages publish, so the walk is wrapped, and each entry is copied on its own.
+          # tests/test_diag_snapshot_copy.py runs this block, cut out by its first and last
+          # lines, over a scratch tree.
           $diagExcludeExact = @('.', '..', '.git', 'site', 'dist', 'build', '.venv', '.uv_env', '~uv_bin', 'Miniconda3')
           $diagExcludePatterns = @('~embed_python*', '*.zip', '*.exe')
-          Get-ChildItem -LiteralPath . -Force | Where-Object {
-            $name = $_.Name
-            if ($diagExcludeExact -contains $name) { return $false }
-            foreach ($pat in $diagExcludePatterns) { if ($name -like $pat) { return $false } }
-            return $true
-          } | ForEach-Object {
-            Copy-Item -Path $_.FullName -Destination (Join-Path $repoDir $_.Name) -Recurse -Force -ErrorAction SilentlyContinue
+          function Copy-DiagTree {
+            param([string]$From, [string]$To)
+            foreach ($child in @(Get-ChildItem -LiteralPath $From -Force -ErrorAction SilentlyContinue)) {
+              $name = $child.Name
+              if ($diagExcludeExact -contains $name) { continue }
+              $skip = $false
+              foreach ($pat in $diagExcludePatterns) { if ($name -like $pat) { $skip = $true; break } }
+              if ($skip) { continue }
+              $target = Join-Path $To $name
+              try {
+                if ($child.PSIsContainer) {
+                  [void][System.IO.Directory]::CreateDirectory($target)
+                  Copy-DiagTree -From $child.FullName -To $target
+                } else {
+                  Copy-Item -LiteralPath $child.FullName -Destination $target -Force -ErrorAction SilentlyContinue
+                }
+              } catch {
+                Write-Host ("DIAG: snapshot copy skipped {0}: {1}" -f $child.FullName, $_.Exception.Message)
+              }
+            }
           }
+          try { Copy-DiagTree -From '.' -To $repoDir } catch { Write-Host ("DIAG: snapshot copy stopped: {0}" -f $_.Exception.Message) }
 
           # derived requirement: run 19211170783-1 produced a non-empty iterate artifact
           # in Actions but only mirrored a zero-byte discovery log into Pages. Mirror
