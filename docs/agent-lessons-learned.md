@@ -1827,8 +1827,8 @@ message could add to that. "Quote everything" cannot go green on day one, so the
   green then needs a visible edit of a number, and the quiet way to pass is closed.
 - **Check the reader before trusting an empty result.** The test compares what the tool extracts with what the baseline lists, so a tool that
   extracted nothing passes with both sides empty; a floor on the records read (`MIN_RECORDS`) makes that red. The proof that the rule can fail on
-  real data, not only on synthetic files, is a run against the real batch file with an empty baseline (366 problems) and a real baseline with one
-  line dropped.
+  real data, not only on synthetic files, is a run against the real batch file with an empty baseline (366 problems at the red commit, 322 after
+  the first quoting slice) and a real baseline with one line dropped.
 - **Decide what is not debt before freezing it.** Test-only scaffolding and the `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines that `:log` keeps off
   the live console are not messages a user sees; the first count held 17 of the second kind, lines the doc is right not to show. The
   tool's third bucket, with the reason written next to its pattern, is what kept them off the list.

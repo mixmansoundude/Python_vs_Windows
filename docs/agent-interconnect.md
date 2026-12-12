@@ -739,7 +739,9 @@ unchanged until Tier B matures (`docs/prd-av-safe-build-path.md`).
 `tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py` or `tools/audit_console_messages.py`, must understand the others.**
 The demo doc is the one place where the console wording gets read by a person (the maintainer cannot test on Windows by hand), and
 `python tools/audit_console_messages.py` found 388 console lines of the batch file (366 distinct texts) that it does not quote, with nothing
-to keep that number from growing with every new message. The ratchet freezes that debt and refuses new debt:
+to keep that number from growing with every new message. The ratchet freezes that debt and refuses new debt. The first quoting slice (the
+start-up guards, the elevation line, the usage stops, the rebuild notice and the system-directory, UNC and path-length stops, in Scenarios 2, 6, 7, 10
+and 18) took it from 366 to 322 entries (344 console lines), and every later slice only lowers `BASELINE_ENTRIES` further:
 - **Three rules, read from the real files** (`tests/test_demo_doc_ratchet.py`, inside `self.pytest.unit`, so on every lane): a console message
   that the doc does not quote and the baseline does not list fails, with its `run_setup.bat` line numbers; a baseline entry that the doc quotes
   now, or that no console line reads any more, fails (the list only shrinks: delete the line); and `BASELINE_ENTRIES` in the test equals the
