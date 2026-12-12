@@ -2376,6 +2376,25 @@ self.nivisa.pyvisa.installed
 self.nivisa.scan.skips, self.nivisa.scan.lookalike
 ```
 
+## selfapps-unused-pkg NDJSON rows (selfapps_unused_pkg.ps1, contract-uv lane only, GATING)
+
+CLAUDE.md Item 131, README REQ-007.12 (a curated dynamic-import package is collected only when the program uses it and the
+interpreter has it installed, so an unused library never enters the build). `self.collect.unused` is one default bootstrap of a
+program that uses the standard library only, in `tests/~selftest_unused` (environment name `_selftest_unused`), whose
+`requirements.txt` names `plotly`. It passes only when the bootstrap ends with state `ok` and exit code 0 and builds
+`dist\_selftest_unused.exe`, the pip freeze of the run lists plotly, PyInstaller's archive viewer (`-l -r -b`) lists at least 40
+entries and a `json` entry and no line that names plotly in any letter case, the setup log holds no `Pre-build collect-submodules:`
+line with `--collect-submodules=plotly`, the EXE the row starts prints `UNUSED_APP_RAN frozen=True items=[1, 2]` and
+`UNUSED_PROBE stdlib=True unused=False`, and the control (`unusedctl.exe`, the same program built by hand with
+`--collect-submodules=plotly`) lists plotly at least 100 times and prints `unused=True`. Evidence: 14 files under
+`tests/~selftest_unused/` in the `test-logs` artifact. The row skips with `skip=true` off Windows. The judging functions, the probe
+program, the launch table and the mutation tests are described in `docs/agent-interconnect.md`, "An installed package the program
+never imports stays out of the EXE: `self.collect.unused` reads the EXE's own listing (Item 131)".
+
+```
+self.collect.unused
+```
+
 ## Runtime missing-module row (run_setup.bat, written only when HP_NDJSON is defined)
 
 CLAUDE.md Item 65 slice 1. `:report_runtime_missing_module` writes `self.runtime.module_missing`

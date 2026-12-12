@@ -785,6 +785,40 @@ the tool in plain words, so a reader can tell it is about the optional one-file 
 
 ---
 
+## An installed package the program never imports stays out of the EXE: `self.collect.unused` reads the EXE's own listing (Item 131)
+
+**Touch `tools/collect_submodules.py` (`DYNAMIC_PKGS`, the used-and-installed gate), `:compute_collect_flags`, its `Pre-build
+collect-submodules:` log line, the `echo Interpreter: %HP_PY%` console line, the environment-name derivation or one of the three skip hooks of
+the row's launch table, must understand `tests/selfapps_unused_pkg.ps1` and `tests/test_unused_pkg_row.py`.** README REQ-007.12 says an
+unused library does not enter the EXE. The unit test of the double gate (`tests/test_collect_submodules.py`, `GatingMatrix`) shows what the
+helper prints, and `self.collect.submodules` (`tests/selfapps_collect.ps1`) shows the pre-build step firing for a program that DOES use the
+package; neither looks into an EXE of a program that does not. The row (contract-uv lane, gating from its first run):
+- **One default bootstrap of a program that uses the standard library only**, in `tests/~selftest_unused` (environment `_selftest_unused`:
+  the derivation of the name from the folder is `&` to `and`, then `[^A-Za-z0-9_-]` to `_`, then a leading run of `-` to `_`, so the `~`
+  becomes `_` and the EXE is `dist\_selftest_unused.exe`), whose `requirements.txt` names plotly. `HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`
+  and `HP_SKIP_NIVISA` are set so that nothing but `requirements.txt` decides what is installed (a discovery step that also found a package
+  would make the premise untestable); a new discovery step that adds packages of its own needs its own skip hook in that table or the
+  premise of the row is the step's, not the file's. The program asks `importlib.util.find_spec` for `json` and for a name it joins at run
+  time, so no static scan, PyInstaller's included, sees an import of the package.
+- **The evidence is the EXE's own table of contents**: PyInstaller's archive viewer (`python -m PyInstaller.utils.cliutils.archive_viewer -l -r -b`)
+  run with the interpreter the console names on its `Interpreter:` line (a plain `echo`, so the line is the interpreter path and nothing
+  else; the row takes the last one), plus the setup log (no `Pre-build collect-submodules:` line with `--collect-submodules=plotly`) and the
+  two lines the EXE prints when the row starts it. A listing with fewer than 40 entries or without a `json` entry is not a listing of an EXE,
+  and a bootstrap that did not install plotly (the pip freeze of the run) leaves the row without a premise, both are red.
+- **The control is the premise**: the same program built by hand with `--collect-submodules=plotly` in the same interpreter (`unusedctl.exe`)
+  must list plotly at least 100 times and load it. With PyInstaller 6.22.3, hooks-contrib 2026.10 and plotly 7.2.0 the default build has 124
+  entries and none names plotly, the control 1831 and 1522 do (probed on Linux with real builds before the row was written). When a later
+  plotly or PyInstaller makes the default EXE hold the package or the control lack it, the row goes red with that sentence; the repair is
+  another curated package or fixture, never a relaxed row. **No name the listing shows may contain the package name**: the header lines of the
+  listing name the EXE, so the folder and the control's name are `_selftest_unused` and `unusedctl`.
+- **Not shown**: the other curated packages (sklearn, matplotlib, scipy; the unit test only), a run with `HP_ENV_MODE=system` or the cached-EXE
+  fast path (`:compute_collect_flags` returns before the helper), and the two repair loops, which add `--collect-submodules` only after a failed
+  check run (`self.runtime.install.submodules` shows that one). A Nuitka-built EXE is not read.
+- Pins: `tests/test_unused_pkg_row.py` runs the judges through real `pwsh` on synthetic runs shaped after the real listings and keeps the batch
+  side honest (the interpreter line printed once, the log line live, the derivation, the skip hooks read, plotly on the curated list).
+
+---
+
 ## Standalone Python-download tier (REQ-009 Tier 5 by naming; executed 3rd in provider order)
 
 **Provider chain: `uv -> conda -> embed -> venv -> system`** (embed sits right after conda, not
@@ -2362,10 +2396,15 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
   that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
   `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
-  Miniconda is verified. The next run then depends on the folder: with the sources unchanged the Miniconda EXE is still fresh
-  (`:write_fast_hash` is gated on `HP_FRESH_BUILD_OK`, not on the state) and the cached-EXE fast path reuses it before any
-  provider is chosen; after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the
-  same failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
+  Miniconda is verified. The next run then depends on the folder: with the sources unchanged and the hash written the Miniconda EXE is
+  still fresh and the cached-EXE fast path reuses it before any provider is chosen (`:write_fast_hash` is gated on
+  `HP_FRESH_BUILD_OK`, not on the state, and writes only when `dist\<env>.exe` exists, `~fast_check.ps1` could be emitted and its
+  write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.` and a helper that
+  cannot be emitted returns without a line; in both cases the stored hash stays as it was, so the next run rebuilds only when that
+  hash is missing or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the EXE, so a hash an
+  earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither failure alone
+  guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
+  failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
   `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
   own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
   `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
