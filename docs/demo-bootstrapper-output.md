@@ -46,6 +46,17 @@ line entirely (if the real mechanism is silent at that point) or replace it with
 real-user-equivalent line, extrapolated from `run_setup.bat`'s own source and clearly labeled
 `[Extrapolated Branch]` if it isn't independently confirmed by a different real capture.
 
+**House rule -- every console message is quoted here:** each message that `run_setup.bat` prints to the
+console (an `echo` or `call :log` line, with the literal parts of its text matching a quote anywhere in this
+doc) is quoted in this doc or is on the frozen list `tests/demo_doc_baseline.txt`, which holds the messages this
+doc does not quote yet. `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines are never shown on the console (`:log` keeps
+them in `~setup.log`), and the test-only lines this doc already leaves out are not counted. The unit test
+`tests/test_demo_doc_ratchet.py`, which every CI lane runs, fails when `run_setup.bat` gains or rewords a message
+that neither this doc nor the list has, and when a listed message becomes quoted here or is no longer printed, so
+the list only shrinks: quote a message in the scenario that shows it, then delete its line from the list and lower
+the count the test names. `python tools/audit_console_messages.py` prints the messages this doc does not quote yet,
+with their lines in `run_setup.bat`.
+
 **Sourcing convention:** every quoted block carries one explicit provenance label -- REAL CI
 CAPTURE (copied verbatim from a real GitHub Actions job log, cited with run ID, job ID, lane, and
 test file), a source excerpt (taken directly from `run_setup.bat`'s current source because no CI
@@ -72,7 +83,8 @@ build, rebuild, bundle, package or verify without saying what they were about, b
 declined.` now continues `No optimized EXE was built and your current EXE is unchanged.`, `[REPAIR] rebuild complete after warnfix.` continues
 `The standalone EXE was rebuilt.`, `warnfix: some modules could not be automatically bundled` continues `into the EXE`, and the optimized-build
 offer has a third line (`*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***`).
-The source excerpts (Scenario 5, the no-interpreter message of Scenario 29 and Scenario 35) carry the new wording; the captured blocks of the
+The source excerpts (Scenario 5, the no-interpreter message of Scenario 29, Scenario 35 and the disk-space message of Scenario 18)
+carry the new wording; the captured blocks of the
 other scenarios were taken before the change and show the shorter text, and so do the extrapolated walkthroughs that splice them.
 On 2026-12-05 three prompts were reworded after a field report that their purpose was not clear, all source excerpts: the
 second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
@@ -80,7 +92,9 @@ choice of the last-chance offer says what it does and what it leaves unchanged (
 `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two plain lines that say an EXE and the interpreter often behave
 differently (Scenario 31). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
 Scenario 34 carry the new checkpoint line, Scenario 31 shows the new note after its two captures, and the captured blocks of
-the other scenarios were taken before the change and show the older checkpoint line.
+the other scenarios were taken before the change and show the older checkpoint line. The `[INFO] Elevated: yes|no` line (README
+REQ-008.17) that every run prints right after the host lines is shown in Scenario 2 from a current capture; the older captured
+blocks of the other scenarios were taken before it existed and do not contain it.
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
@@ -248,6 +262,13 @@ ordinary, non-UNC path. Both `.gitignore`/`.gitattributes` lines come from the s
 log file) -- on a fresh scratch directory neither file yet has the bootstrapper's signature
 comment, so both append branches fire back to back.
 
+The file's own start-up checks are just as silent. Among the checks at the very top, ahead of that first line, are five about the
+machine and the copy of the file: PowerShell has to be installed, PowerShell has to be able to read this file, the file's line
+endings have to be Windows-style (CRLF), the folder has to accept a new file, and PowerShell has to be able to decode embedded
+data, write a file and prepare to launch a process (a managed machine can forbid that with Constrained Language Mode, AppLocker
+or WDAC). Each prints nothing when its check passes; when one fails it prints a banner and ends the run, and Scenario 18 shows
+each banner.
+
 Immediately after that, the same real capture shows the environment-name and host-diagnostics
 lines every run prints (same run, same underlying artifact -- also quoted in Scenario 6 below,
 where the exact values are unchanged since they describe the same CI host, not anything specific
@@ -257,6 +278,59 @@ to a fresh vs. repeat run):
 [INFO] Environment name: _envsmoke
 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.32995]
 [INFO] Host PowerShell: 5.1.26100.32995
+```
+
+**Every run then logs whether it is elevated (README REQ-008.17).** The capture above was taken before that line existed, so it is
+not in it. A current run of the same test prints it between the host lines and the Python file count (the first seven lines of
+that run's console log):
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane), `tests/~envsmoke/~envsmoke_bootstrap.log`:
+
+```
+Sat 12/12/2026  0:51:58.79 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  0:51:58.83 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  0:52:00.57 [INFO] Environment name: _envsmoke
+Sat 12/12/2026  0:52:00.60 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  0:52:00.78 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  0:52:00.84 [INFO] Elevated: yes
+Sat 12/12/2026  0:52:00.87 [INFO] Python file count: 1
+```
+
+The runner's account is an administrator, so its runs say `yes`; a person on an ordinary account without administrator rights sees
+`no`. The line is there so that a report of a failed NI-VISA driver install shows whether that run had administrator rights. The
+`no` form comes from a different test: the cascade run of `tests/selfapps_conda_install_fail.ps1` (folder
+`~selftest_installfail_cascade`) sets `HP_TEST_NOT_ELEVATED=1`, which makes the bootstrapper believe it is not elevated:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~selftest_installfail_evidence/cascade_console.log` (first seven lines):
+
+```
+Sat 12/12/2026  0:51:36.13 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  0:51:36.19 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  0:51:38.33 [INFO] Environment name: _selftest_installfail_cascade
+Sat 12/12/2026  0:51:38.37 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  0:51:38.59 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  0:51:38.64 [INFO] Elevated: no
+Sat 12/12/2026  0:51:38.68 [INFO] Python file count: 1
+```
+
+**A folder name that gives no usable environment name** (README REQ-004.7 to REQ-004.12). The environment is named after the
+folder, with every character other than letters, digits, `_` and `-` written as `_`; when nothing but `_` and `-` is left, the
+name `env` is used and a `[WARN]` line says so before the name is logged. `self.guardrail.g1` (`tests/selftest.ps1`) bootstraps a
+folder named `~@~`, which holds no Python file, so the run stops right after counting them (Scenario 1):
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_guardrail_g1/~@~/~g1_bootstrap.log`:
+
+```
+Sat 12/12/2026  2:03:05.55 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  2:03:05.59 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  2:03:07.28 [WARN] Env name could not be derived from '~@~'; defaulting to 'env'.
+Sat 12/12/2026  2:03:07.30 [INFO] Environment name: env
+Sat 12/12/2026  2:03:07.33 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  2:03:07.50 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  2:03:07.55 [INFO] Elevated: yes
+Sat 12/12/2026  2:03:07.58 [INFO] Python file count: 0
 ```
 
 **The four REQ-025-family pre-flight guards (path-length, OneDrive, system-directory, disk-space --
@@ -696,10 +770,12 @@ capture of that second invocation (`~envsmoke_fastpath.log`) plus the matching b
 **What fires FIRST, before any provider/entry/dependency logic even starts:** `:try_fast_exe` is
 called immediately after environment-name derivation and the Python-file count, right at the top
 of the file -- before uv acquisition, before Miniconda, before `:determine_entry`, before
-anything else. It runs exactly ONE real check: compare `dist\<env>.exe`'s modification time
-against the newest non-infrastructure `.py` file's modification time (via the embedded
-`HP_FAST_CHECK` helper). If the EXE is newer-or-equal, the whole rest of the bootstrap short-
-circuits straight to `:success`.
+anything else. It runs exactly ONE real check: compare a hash of the program's sources (every `.py`
+file below the folder except the bootstrapper's own `~` helper files and the infrastructure folders,
+plus `requirements.txt`, `pyproject.toml` and `runtime.txt`) with the hash recorded when
+`dist\<env>.exe` was built (via the embedded `HP_FAST_CHECK` helper; README REQ-007.4 and
+REQ-007.5, so a file's timestamp does not decide). If the two hashes are equal, the whole rest of
+the bootstrap short-circuits straight to `:success`.
 
 **Non-interactive console text (what CI captures -- this is also exactly what a real user would
 see if they ran the bootstrapper non-interactively, e.g. from a script):**
@@ -770,13 +846,35 @@ actual process launch.
 
 **What's tested:** `tests/selftest.ps1`'s stub scenario and `tests/selfapps_depcheck.ps1`, both of
 which do Run 1 (fresh) -> Run 2 (Scenario 6's EXE fast path) -> touch the entry file's content
-and modification time -> Run 3, which is the case documented here: the EXE fast-path timestamp
-check now fails (source is newer than the cached EXE), so PyInstaller reruns and produces a new
+and modification time -> Run 3, which is the case documented here: the EXE fast-path freshness
+check now fails (the sources no longer match the hash recorded when the EXE was built), so PyInstaller reruns and produces a new
 EXE -- but the ENVIRONMENT itself (the uv venv or conda env, and already-satisfied dependencies)
 is recognized as still valid and reused rather than recreated from scratch.
 
 **Source:** REAL CI CAPTURE, run `30328748330`, jobs `90179708091` ("real" lane, uv-first) and
 `90179708094` ("conda-full" lane).
+
+**The rebuild is announced first (README REQ-007.6).** A run whose cached EXE is stale prints one line, right after the Python file
+count and before anything is acquired or reused, that says the EXE is not used and why. `self.wording.rebuild_notice`
+(`tests/selfapps_honest_wording.ps1`) edits `main.py` between two runs of one folder; this is the start of the second run, before
+the provider lines that Scenario 3 shows:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_honest_wording/~wording_run2.log` (first six lines):
+
+```
+Sat 12/12/2026  1:39:25.23 [INFO] Environment name: _selftest_honest_wording
+Sat 12/12/2026  1:39:25.26 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  1:39:25.44 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  1:39:25.49 [INFO] Elevated: yes
+Sat 12/12/2026  1:39:25.57 [INFO] Python file count: 1
+Sat 12/12/2026  1:39:26.23 [INFO] Fast path: not reusing dist\_selftest_honest_wording.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+```
+
+The reason covers both ways a cached EXE becomes stale: the sources changed (the hash of the `.py` and requirements files no longer
+matches the one recorded at the build) or no build record was found (README REQ-007.5 counts both as stale), so the same line also
+appears for an EXE whose record is missing. A first build, with no EXE yet, prints no such line. The two captures below, from an
+older run, continue with the environment that is reused:
 
 **uv-first lane** (`.uv_env\Scripts\python.exe` already exists and its `import pip` canary
 succeeds, so venv creation is skipped -- the gate just above `:uv_venv_ready`):
@@ -1031,15 +1129,38 @@ not merely a `call`-frame return) with:
 [ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder for environment cleanliness.
 ```
 
-(This is the raw, untimestamped console line; the separately-written log-file copy is a shorter
-variant without the "for environment cleanliness" clause -- a real, source-confirmed difference,
-not a typo, confirmed via real CI capture: `[ERROR] REQ-011: Dragged files must reside in the
-bootstrapper root folder.`)
+A real run prints two lines for this stop: the long, untimestamped line above and, straight after it, a shorter line of the same
+message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE` the window then
+waits at `cmd.exe`'s own `pause` until a key is pressed (README REQ-016.8), so a person who started the script by double-click can
+read the message. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and starts a real run with a file from
+another folder as the first argument; this is what it read (the first of the three lines is the one shown above):
 
-Since Item 130 (README REQ-016.8) the window stays open after that message: the next line a person sees is
-`Press any key to continue . . .` (`cmd.exe`'s own `pause`), and the run ends when a key is pressed. With the CI marker
-`HP_CI_LANE` set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
-reads this stop on a real run.
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `req011` run, started without the CI marker):
+
+```
+[ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder for environment cleanliness.
+Sat 12/12/2026  1:00:50.15 [ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder.
+Press any key to continue . . .
+```
+
+**A first argument that names no file of the folder stops the run just as early (README REQ-002.6).** `run_setup.bat nosuchfile`
+-- the name as typed, or with `.py` added, has to be an existing `.py` file in the folder -- ends the run before anything is built,
+installed or run. It prints the usage line together with what was given, writes state `error` to `~bootstrap.status.json`
+(REQ-002.7), exits with code 1 (REQ-002.21), leaves an existing EXE alone (REQ-002.8), releases the lock (REQ-002.9) and then
+waits at the same `pause`. `self.stoppause.usage` starts the script with `nosuchfile`:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `usage` run, started without the CI marker):
+
+```
+*** [ERROR] The first argument must be one of your Python files in this folder.
+***   You gave: "nosuchfile"
+***   Usage: run_setup.bat your_script.py [arguments for your program]
+***   You can leave off the .py. Nothing was built, installed, or run.
+Sat 12/12/2026  1:00:41.68 [ERROR] REQ-002: first argument is not an existing .py file in this folder; stopping before any build or run.
+Press any key to continue . . .
+```
 
 A same-directory file succeeds and prints the filename (a historical bug that once printed this
 line with an EMPTY filename -- see `docs/agent-lessons-learned.md`'s "Provider-cascade dispatch is
@@ -1047,6 +1168,18 @@ goto-based on purpose" entry -- is long fixed; the current, correct text is show
 
 ```
 *** Using drag-and-drop file: <filename>
+```
+
+**A name typed without `.py` works too (README REQ-002.5).** `run_setup.bat entry` runs `entry.py`, even with a `main.py` in the
+folder that plain auto-detection would prefer. `self.entryarg.noext` (`tests/selfapps_entryarg.ps1`) is that run; the console shows
+how the argument was read:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_entryarg/~entryarg_run1.log` (lines 7 and 8):
+
+```
+Sat 12/12/2026  1:36:50.02 [INFO] Python file count: 2
+Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; using the .py file of that name.
 ```
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
@@ -1504,11 +1637,97 @@ provider-cascade offer documented fully in Scenario 15.
 
 ### Scenario 18: Pre-flight guards actually firing
 
-**What's tested:** `self.warn.onedrive`, `self.warn.sysdir`, `self.stub.low_disk_warn`
-(`tests/selftest.ps1`, real lane, all real and passing). Contrast with Scenario 2, which showed
-these same four guards' CLEAN (silent) pass.
+**What's tested:** the start-up stops at the very top of the file (`self.preflight.*`,
+`tests/selfapps_lineending_check.ps1`, `real` lane); the system-folder and network-folder stops, run without the CI marker so that
+the final `pause` shows (`self.stoppause.sysdir` and `self.stoppause.unc`, `tests/selfapps_stop_pause.ps1`, `contract-uv` lane);
+the path-length warning (`self.longpath.near.below`, `.at` and `.over`, `tests/selfapps_longpath_near.ps1`, `real` lane); and
+`self.warn.onedrive`, `self.warn.sysdir` and `self.stub.low_disk_warn` (`tests/selftest.ps1`, `real` lane, all real and passing).
+Contrast with Scenario 2, which showed these same guards' CLEAN (silent) pass.
 
-**Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane).
+**Source:** the OneDrive and disk-space blocks are a REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane); every
+other block below carries its own label.
+
+**Guards at the very top of the file.** These five checks each end the run when they fail: PowerShell is missing (exit code 1),
+PowerShell cannot read this file to check its line endings (exit code 2), the line endings are not Windows-style (exit code 1), the
+folder does not accept a new file (exit code 1), or PowerShell cannot decode embedded data, write a file and prepare to launch a
+process (exit code 1). The window then waits at `Press any key to continue . . .` (README REQ-016.8); a run that carries the CI
+marker `HP_CI_LANE` skips that wait, which is why none of the logs below ends with it. On a normal run all five are silent
+(Scenario 2). A runner has a working PowerShell, a correct copy of the file and a writable folder, so
+`tests/selfapps_lineending_check.ps1` reaches each branch by making that one check fail (test settings that the blocks do not
+show), and each log holds nothing but the banner.
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane), `tests/selfapps_lineending_check.ps1`; each block
+is the whole console log of one run (`tests/~selftest_lineending_<name>/~lineending_bootstrap.log`).
+
+**PowerShell is missing** (`self.preflight.no_powershell`, exit code 1):
+
+```
+***
+*** [ERROR] PowerShell was not found on this machine.
+*** This script requires PowerShell to run at all; please
+*** repair or reinstall it, then run this script again.
+***
+```
+
+**PowerShell cannot check the file** (`self.preflight.ps_check_fail`, exit code 2):
+
+```
+***
+*** [ERROR] PowerShell could not check the line endings of this file.
+*** This may mean PowerShell is restricted on this machine -- for
+*** example, by a Constrained Language Mode policy -- please repair
+*** or unblock PowerShell, then run this script again.
+***
+```
+
+**The copy has the wrong line endings** (`self.preflight.lf_only`, exit code 1). This is the one a person can really meet: an old
+cached download, or a copy that an editor re-saved, ends its lines differently (README, the TL;DR entry "Getting `run_setup.bat`"):
+
+```
+***
+*** [ERROR] This copy of run_setup.bat has invalid line endings.
+*** Every line ending in this file must be Windows-style (CRLF); at
+*** least one is not, and the file will fail with confusing, partial,
+*** hard-to-diagnose errors if run as-is.
+***
+***   Easiest fix: delete this copy and download run_setup.bat again --
+***   the GitHub "Raw" link and the download page are both fine now.
+***   This is usually an old cached copy, or one re-saved by an editor
+***   that does not preserve Windows line endings.
+***
+***   Or open this file in an editor that shows line endings
+***   (e.g. Notepad++, VS Code) and convert it to Windows (CRLF)
+***   line endings, then save and run this script again.
+***
+```
+
+**The folder is not writable** (`self.preflight.cwd_not_writable`, exit code 1; the folder named is the runner's work folder):
+
+```
+***
+*** [ERROR] This folder does not appear to be writable: "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_lineending_cwd_not_writable"
+*** This script needs to create files here -- logs, a dependency cache, and
+*** eventually a standalone program. Move this script and your .py files to
+*** a folder you have write access to, then run it again.
+***
+```
+
+**PowerShell is too restricted** (`self.preflight.ps_capability_fail`, exit code 1; a managed machine can forbid these operations with
+Constrained Language Mode, AppLocker or WDAC). The test forces this stop and reads it, but its log is not kept, so this block is a
+source excerpt of `run_setup.bat`, the text the stop prints:
+
+**Source:** source excerpt of `run_setup.bat`:
+
+```
+***
+*** [ERROR] PowerShell on this machine cannot perform an operation this
+*** script needs -- decoding embedded data, writing files, or preparing
+*** to launch a process. This is usually caused by a restrictive policy
+*** such as Constrained Language Mode, AppLocker, or WDAC on a managed
+*** or corporate machine. Ask an administrator to allow PowerShell Full
+*** Language Mode for this script, or run it on an unrestricted machine.
+***
+```
 
 **OneDrive** (real capture):
 
@@ -1529,46 +1748,76 @@ same run, so a real user sees the full four-line block below, not just the final
 [WARN] REQ-025: low disk space detected (~0 GB free); continuing (warn-only).
 ```
 
-**System directory guard** (the one guard that's a hard ABORT, not a warning -- exit code 1,
-confirmed via a real, passing NDJSON row, though the specific console dump wasn't captured
-verbatim in this run's log excerpt, so the exact banner text below is `[Extrapolated Branch]`,
-cited directly from source):
+The second line was reworded after this capture to say what takes the space (README REQ-007.20); the line as `run_setup.bat`
+prints it now:
+
+**Source:** source excerpt of `run_setup.bat`:
 
 ```
+*** Downloading Python/Miniconda and building your app as a standalone EXE can need several GB.
+```
+
+**System directory guard** (of the four pre-flight guards -- path length, OneDrive, system folder and disk space -- the one that is a
+hard stop and not a warning, exit code 1). The test copies the script under the Windows temp folder, which lies inside the Windows
+folder, and starts it without the CI marker. The two `REQ-015` lines at the top are the git configuration entries that the run writes
+before this guard fires:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `sysdir` run, started without the CI marker):
+
+```
+Sat 12/12/2026  1:00:56.12 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  1:00:56.17 [INFO] REQ-015: Appending standard attributes to .gitattributes.
 *** ERROR: This script is located inside a Windows system folder.
 *** Placing it here does not "install" it. Windows restricts writes to this location
 *** without administrator rights, and this bootstrapper needs to create files right
 *** next to itself to work.
 *** Please move this script (and your .py files) to a normal folder -- your Desktop
 *** or Documents folder both work well -- then run it again from there.
+Sat 12/12/2026  1:00:57.08 [ERROR] System-directory guard: script root is under a Windows system folder; aborting.
 Press any key to continue . . .
 ```
 
-The last line is `cmd.exe`'s own `pause`, added by Item 130 (README REQ-016.8): before it, a double-click on a script in a
-system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`.
-`self.stoppause.sysdir` reads this stop on a real run without the marker.
+The last line is `cmd.exe`'s own `pause` (README REQ-016.8): without it a double-click on a script in a system folder would close the
+window before the message could be read. A run that carries the CI marker `HP_CI_LANE` has no such line. `self.stoppause.sysdir`
+removes the marker.
 
-**Workspace path invalid** (a hard stop at the very top of the file, before the lock, the log or any write; the second form is what a
-person who double-clicks the script on a network share sees, because `cmd.exe` cannot make a `\\server\share` folder its current
-folder, and the `*** WARNING: UNC/network paths detected` banner comes first): `[Extrapolated Branch]`, cited from source, the
-UNC form read on a real run by `self.stoppause.unc`:
+**Workspace path invalid** (README REQ-003.4; a hard stop at the very top of the file, before the lock, the log or any write, so the
+folder is left without a `dist` folder or a setup log). This is what a person sees who double-clicks the script on a network share:
+`cmd.exe` cannot make a `\\server\share` folder its current folder. `self.stoppause.unc` starts the script through the runner's own
+administrative share (`\\localhost\D$\...`) with the CI marker removed. The first four lines are the bootstrapper's UNC warning, the
+quoted folder and `CMD does not support UNC paths as current directories.` are `cmd.exe`'s own words, and the `[ERROR]` line and the
+`pause` are the bootstrapper's:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `unc` run, started without the CI marker):
 
 ```
-[ERROR] Workspace path invalid: \\server\share\folder\
+*** WARNING: UNC/network paths detected (\\server\share).
+*** This script may fail in this environment.
+*** Recommended: Map the network path to a drive letter and re-run.
+***
+'\\localhost\D$\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_stoppause\unc\'
+CMD does not support UNC paths as current directories.
+[ERROR] Workspace path invalid: \\localhost\D$\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_stoppause\unc\
 Press any key to continue . . .
 ```
 
-**Path-length guard**: this one is genuinely hard to exercise in CI, for a structural reason worth
-being upfront about -- GitHub-hosted Windows runners don't have `LongPathsEnabled` by default, so
-PowerShell's own `Push-Location` can fail to navigate into a scratch directory built long enough to
-trigger `run_setup.bat`'s own 200-char check before the sub-bootstrap ever gets a chance to run at
-all. The test's own real NDJSON row makes this concrete: `pathLen: 312` (the directory really was
-built long enough), `ranBootstrap: false` (the runner itself couldn't get there), `skip: true,
-reason: 'runner-cannot-navigate-long-path'` -- an honest inconclusive result, not a false pass. The
-guard's own text is confirmed from source only for this doc (`[Extrapolated Branch]`):
+**Path-length guard** (README REQ-003.5; a warning, not a stop -- the run goes on). A folder path of 200 characters or longer,
+counting the closing backslash, prints the warning on the console and the same warning in the setup log. A GitHub-hosted runner has
+no `LongPathsEnabled`, so a folder path past 260 characters cannot be entered at all; `self.longpath.near.below`, `.at` and `.over`
+(`tests/selfapps_longpath_near.ps1`) therefore use folders of 199, 200 and 215 characters. The first is silent and the other two
+print the warning. This is the `.at` run, the 200-character folder (a test setting skips the environment build, because the guard
+comes before provider selection):
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~longpath_near_at.boot.log` (first four lines):
 
 ```
-*** WARNING: Script path is 312 chars. Paths near 260 chars may cause cmd.exe failures.
+Sat 12/12/2026  1:26:41.47 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  1:26:41.51 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+*** WARNING: Script path is 200 chars. Paths near 260 chars may cause cmd.exe failures.
+Sat 12/12/2026  1:26:42.24 [WARN] Script path is 200 chars; paths near 260 chars may cause failures.
 ```
 
 ---

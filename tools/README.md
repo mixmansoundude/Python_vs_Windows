@@ -11,7 +11,11 @@ low-stakes without checking which category a given file falls into.
   decisions even if not directly listed in a workflow step (`iterate_gate.ps1` -- "the active gate
   used by CI"; `sanitize_iterate_payload.py` -- defines the current NDJSON contract;
   `exe_wording.py` -- the REQ-007.20 rule that `self.pytest.unit` applies to every console message of
-  `run_setup.bat` and `self.sysbuild.wording` applies to the console of a real run).
+  `run_setup.bat` and `self.sysbuild.wording` applies to the console of a real run;
+  `audit_console_messages.py` -- its record reader and `classify()` are what
+  `tests/test_demo_doc_ratchet.py` (also `self.pytest.unit`) applies to every console message of
+  `run_setup.bat`, so the demo doc quotes it or `tests/demo_doc_baseline.txt` lists it; only its
+  command line stays a by-hand report).
 - **Canonical sources for `run_setup.bat`'s embedded `HP_*` payloads** (e.g. `pyproj_deps.py`,
   `prep_requirements.py`, `collect_submodules.py`, `hidden_import_scan.py`, `dep_check.py`,
   `env_state.py`, `detect_python.py`, `detect_visa.py`, `find_entry.py`, `embed_extract.ps1`,
@@ -27,16 +31,18 @@ low-stakes without checking which category a given file falls into.
 
 ## Exceptions: manual, hand-run, not required by any flow
 
-These two are genuinely informal -- standalone diagnostic/audit scripts, run by hand on demand,
+This one is genuinely informal -- a standalone diagnostic/audit script, run by hand on demand,
 not invoked by CI, not a canonical payload source, and not part of any required pre-commit check.
 Normal-rigor review asks (type annotations, `# derived requirement:` comment tags, etc.) don't
 apply the same way here; use judgment rather than treating every linter nitpick as actionable.
 
-- `audit_console_messages.py` -- own docstring: "Not wired into CI -- run by hand when
-  re-reviewing docs/demo-bootstrapper-output.md... or after a batch of new lines."
 - `audit_batch_exit_paths.py` -- a one-off audit tool for tracing `run_setup.bat`'s exit paths;
   own module docstring notes it is "not a final answer on its own."
 
+`audit_console_messages.py` was in this list until the demo-doc ratchet started importing it in CI
+(its command line is still a by-hand report; its functions are not). Do not move a script back
+here while a test imports it.
+
 If you add a new script that's genuinely in this category, say so explicitly in its own
-docstring/header (matching the two examples above) and add it to this list in the same commit --
+docstring/header (matching the example above) and add it to this list in the same commit --
 don't rely on this README alone to establish that later.

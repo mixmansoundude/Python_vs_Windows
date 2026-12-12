@@ -733,6 +733,44 @@ unchanged until Tier B matures (`docs/prd-av-safe-build-path.md`).
 
 ---
 
+## Every console message is quoted in the demo doc or listed on a frozen baseline (Item 132)
+
+**Touch a console message of `run_setup.bat` (a `call :log` text, an `echo` run, a prompt), `docs/demo-bootstrapper-output.md`,
+`tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py` or `tools/audit_console_messages.py`, must understand the others.**
+The demo doc is the one place where the console wording gets read by a person (the maintainer cannot test on Windows by hand), and
+`python tools/audit_console_messages.py` found 388 console lines of the batch file (366 distinct texts) that it does not quote, with nothing
+to keep that number from growing with every new message. The ratchet freezes that debt and refuses new debt. The first quoting slice (the
+start-up guards, the elevation line, the usage stops, the rebuild notice and the system-directory, UNC and path-length stops, in Scenarios 2, 6, 7, 10
+and 18) took it from 366 to 322 entries (344 console lines), and every later slice only lowers `BASELINE_ENTRIES` further:
+- **Three rules, read from the real files** (`tests/test_demo_doc_ratchet.py`, inside `self.pytest.unit`, so on every lane): a console message
+  that the doc does not quote and the baseline does not list fails, with its `run_setup.bat` line numbers; a baseline entry that the doc quotes
+  now, or that no console line reads any more, fails (the list only shrinks: delete the line); and `BASELINE_ENTRIES` in the test equals the
+  number of entries, so a line cannot come or go without the number changing in the same diff. A scan that reads fewer than `MIN_RECORDS` (700)
+  console lines fails too, because an extraction that silently read nothing would leave both sides empty and pass.
+- **Touched means documented.** A new message is quoted in the demo doc, in the scenario that shows it, in the same commit. A reworded message
+  that was on the baseline is a NEW message: quote the new wording, delete the old text's baseline line and lower `BASELINE_ENTRIES`. Never add a
+  line to the baseline to get green; the file can only get shorter. To undo the whole policy, delete the test and the baseline (nothing else
+  reads either of them).
+- **What counts as a message and as quoted is the audit tool's rule, not the test's.** `extract_records` reads the `echo` and `call :log` lines
+  that reach the console, `normalize` turns each `%VAR%`, `%1`/`%~dp0`/`%*` and `%%X` into one placeholder (written `<V>` in the baseline),
+  `is_covered` requires every literal segment of at least 6 characters to occur somewhere in the demo doc (a caret escape such as `^(` is
+  dropped from the message, because the console prints the plain character, and the doc is read with every run of whitespace as one
+  space, as a message is, so a quote may keep the console's own indentation or wrap over a line break), and `classify` puts what is not
+  covered into one of three buckets (not found, test-only scaffolding, log-only). Log-only is a line that starts with `[DEBUG]`, `[TRACE]` or
+  `[INSTALL]`: `:log` keeps those off the live console unless `HP_VERBOSE_CONSOLE=1`, so a user never sees them and the doc does not need them
+  (`tools/exe_wording.py`'s `HIDDEN_TAG` makes the same call). The match is a substring heuristic, so a short or generic message can be
+  "quoted" by accident, and one can stop being quoted when the doc text around it is edited; then the first rule fails and the fix is to quote it
+  again, never to list it. A change to the tool's functions is a change to CI now; its command line is still a by-hand report.
+- **The baseline format is part of the contract**: `#` lines at the top are the header (a `#` line after the first entry is an entry), then one
+  normalized text per line, ASCII, LF, sorted and unique, with no blank line; `test_the_baseline_file_is_clean` names each flaw. To shrink it,
+  quote the message, run the test and delete the line it names; no generator is committed, because the file must not grow.
+- **The doc's own header names the rule** (its "House rule -- every console message is quoted here" paragraph names the three files and
+  `test_the_demo_doc_header_names_the_rule` holds it there), so a person who edits the doc sees what the test will ask for.
+- **Not covered**: the output of the user's program, the lines the embedded helper scripts print themselves (the audit reads only the batch
+  file), and whether a quote is the RIGHT wording; that is the review of the doc, which this rule makes happen.
+
+---
+
 ## Console messages about the build: the ratchet, the exempt list, the console judge and the accept scenario read the same text (Item 123)
 
 **Touch a `call :log`, `echo` or prompt line of `run_setup.bat` that says build, rebuild, package, bundle, smoke or verify,
@@ -2425,10 +2463,11 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   still fresh and the cached-EXE fast path reuses it before any provider is chosen (`:write_fast_hash` is gated on
   `HP_FRESH_BUILD_OK`, not on the state, and writes only when `dist\<env>.exe` exists, `~fast_check.ps1` could be emitted and its
   write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.` and a helper that
-  cannot be emitted returns without a line; in both cases the stored hash stays as it was, so the next run rebuilds only when that
-  hash is missing or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the EXE, so a hash an
-  earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither failure alone
-  guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
+  cannot be emitted returns without a line; in both cases the new hash is not stored and the old file may remain unchanged (a write
+  that dies after `WriteAllText` truncated it leaves it cut short, which only makes the next run rebuild), so the next run rebuilds
+  only when that hash is missing, cut short or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the
+  EXE, so a hash an earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither
+  failure alone guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
   failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
   `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
   own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
