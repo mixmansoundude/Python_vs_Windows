@@ -1757,6 +1757,19 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
+      # Item 134: the short Windows recipes of docs/lessons-uv-pyinstaller-recipe.md (get uv, make a throwaway environment, build a
+      # PyInstaller one-file EXE from a PEP 723 script without the bootstrapper, without editing the header and without running the
+      # program). The script reads each recipe out of the doc, runs it under Windows PowerShell 5.1 in a folder of its own and
+      # judges the EXE it leaves (the Python minor the header or runtime.txt asks for, the packages pinned in it, the program never
+      # started, the user's files unchanged), plus the shape of every recipe (at most 5 command lines, no hard-coded version).
+      # contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
+      - name: "Self-test: the uv + PyInstaller recipes of the lessons doc build an EXE (contract-uv only)"
+        if: ${{ matrix.mode == 'contract-uv' && !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 75
+        run: |
+          & tests\selfapps_uv_recipe.ps1
+
       # Item 131 (README REQ-007.12): a curated package that is installed but never imported by the program is not collected into the
       # EXE. The row that already exists for the pre-build step (self.collect.submodules) shows the half where the program uses the
       # package; this one shows the other half in a real build. One default bootstrap of a program that uses only the standard library,
@@ -3103,6 +3116,10 @@ jobs:
             tests/~selftest_picker_wait/*/~setup.log
             tests/~selftest_picker_wait/*/~pw_env*.txt
             tests/~selftest_picker_wait/*/~cal.*
+            tests/~selftest_uvrecipe/*/~recipe.*
+            tests/~selftest_uvrecipe/*/requirements.txt
+            tests/~selftest_uvrecipe/*/runtime.txt
+            tests/~selftest_uvrecipe/*/solve_my_probs.py
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt

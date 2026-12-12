@@ -2292,6 +2292,39 @@ self.stoppause.unc
 self.stoppause.marker
 ```
 
+## selfapps-uv-recipe NDJSON rows (selfapps_uv_recipe.ps1, contract-uv lane only, GATING)
+
+Item 134: `docs/lessons-uv-pyinstaller-recipe.md` is a human-readable page that shows how to take one usable chunk out of the bootstrapper:
+a short Windows PowerShell recipe (at most five command lines, each marked `<!-- recipe: NAME -->` in the doc) that gets uv, makes a
+throwaway environment and builds a PyInstaller `--onefile` EXE from a PEP 723 script, without the bootstrapper, without editing the user's
+header and without running the user's program. The script reads each recipe out of the doc (so the doc cannot drift from what CI ran),
+writes it to `~recipe.ps1` in a folder of its own and runs it under Windows PowerShell 5.1 (with the module path reset to the Windows folders,
+Item 127) against a fixture program in the shape the bootstrapper's write-back produces (CRLF, `requires-python`, three pinned packages, no VISA
+package). The program writes `RAN.sentinel` as its first action and prints one JSON line (Python minor, frozen flag, version of each package);
+the sentinel must not exist after the build (nothing ran it), the EXE the recipe leaves in `dist` must then print the minor and the package
+versions the recipe was supposed to install, the recipe must have ended with exit code 0 inside its time limit (the harness ends the recipe file
+with `exit $LASTEXITCODE`, so that is the code of its last native command) and the EXE must exit 0, the user's own files must be byte-identical afterwards, and nothing but `build`, `dist` and
+the spec file may be new. `self.uvrecipe.shape` runs on any host and holds every recipe to its shape (at most five command lines, a first line
+that gets uv, no bootstrapper, no `uv add` or autopep723, no hard-coded Python version, `pyinstaller` and `--onefile` present). The six build
+rows skip with `skip=true` off Windows. `self.uvrecipe.header` (recipe `header`: range `>=3.12,<3.14` in the header), `self.uvrecipe.pin`
+(the same recipe text on a `==3.12` header and a `==3.13` header must give 3.12 and 3.13), `self.uvrecipe.reqtxt` (recipe `reqtxt`: a script with no
+header and a requirements.txt), `self.uvrecipe.runtime` (recipe `runtime`: header `>=3.13` plus requirements.txt plus `runtime.txt` with
+`python-3.12.4` must build under 3.12, README REQ-004.3), `self.uvrecipe.badruntime` (recipe `runtime` on a `runtime.txt` that names no version
+(`latest`): the recipe must stop at its parse line, exit nonzero and say `runtime.txt names no Python version`, with no `.venv`, no `dist` or `build`,
+no `RAN.sentinel` and the user's files unchanged; the message text is the contract, because an old recipe's PowerShell error echoes its own source line,
+which names runtime.txt too), `self.uvrecipe.short` (recipe `short`: `uv run` in an ephemeral environment, no `.venv`
+folder left). Logs (`~recipe.ps1`, `~recipe.log`) are in the `test-logs` artifact.
+
+```
+self.uvrecipe.shape
+self.uvrecipe.header
+self.uvrecipe.pin
+self.uvrecipe.reqtxt
+self.uvrecipe.runtime
+self.uvrecipe.badruntime
+self.uvrecipe.short
+```
+
 ## selfapps-visa-present NDJSON rows (selfapps_visa_present.ps1, contract-uv lane only, GATING)
 
 Item 122, README REQ-008.2: an NI-VISA driver that is already installed is neither downloaded nor installed again. `run_setup.bat`
