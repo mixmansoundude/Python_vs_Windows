@@ -147,6 +147,31 @@ job limit is a change to the sum; `tests/test_pages_deploy_budget.py` adds it up
 
 ---
 
+## The diagnostics snapshot leaves scratch folders out at every depth (`Build public diagnostics tree`, PR 557)
+
+**Touch the step's copy block, its two exclusion lists, or what the scenarios leave in `tests/`, must understand the others.** Every matrix lane's
+"Build public diagnostics tree" step copies the post-test repository into `<RUNNER_TEMP>/public/repo`, and the "Upload diagnostics bundle" step uploads it
+as `diag-selftest-<lane>-<run>-<attempt>` (7 days). `publish_diag` then downloads EVERY artifact of the run into its own disk before it builds the Pages site, so
+the size of these artifacts is also disk and time on the job that must never be blocked. The exclusion lists (`$diagExcludeExact`: `.git`, `site`, `dist`, `build`,
+`.venv`, `.uv_env`, `~uv_bin`, `Miniconda3`; `$diagExcludePatterns`: `~embed_python*`, `*.zip`, `*.exe`) used to be applied to the top-level entries only and each kept
+folder was then copied whole, so `tests/` went through with every scenario work folder's own `.uv_env`, `dist` and `build` inside it: 1.69 of 1.84 GB under `tests/`
+in the contract-uv artifact of run `48799966570` (about 10 GB over the eight lanes; the logs and sources worth keeping are about 145 MB, and the nested `dist` and `build`
+held three small text files). The block is now a recursive `Copy-DiagTree` that applies both lists at every depth and copies each file with `-LiteralPath` (a folder
+named `[odd] dir` is a wildcard to `-Path`). Rules a change keeps:
+- **The walk can never stop the step.** GitHub's `pwsh` runs with `$ErrorActionPreference = 'stop'`, and the Pages publish must not be blocked by a diagnostics copy:
+  the top-level call sits in `try { Copy-DiagTree ... } catch { ... }`, each entry is copied inside its own `try`, and a file copy uses `-ErrorAction SilentlyContinue`.
+- **An exclusion is a name, so a tracked file with that name would be left out of the snapshot too.** `git ls-files` shows none today; a new tracked file or folder named
+  `dist`, `build` or `site` (at any depth) needs a decision, not a silent loss.
+- **`tests/test_diag_snapshot_copy.py` runs the real block** (cut by its first line, `$diagExcludeExact = `, and the `# derived requirement: run 19211170783-1` comment, each exactly
+  once) through `pwsh` over a scratch tree with every excluded name at the top and under three `tests/~selftest_*` folders and demands exactly the twelve wanted files; the old
+  top-level-only copy is the control that must leak, and each name or pattern removed from the list must bring its folder or files back. A new exclusion goes into both the list
+  and the test's `EXACT` or `PATTERN_FILES`.
+- Not changed on purpose: the two lists themselves. `*.zip`, `*.exe` and `~embed_python*` now also leave out a zip, an EXE or an extracted embedded Python found below
+  `tests/` (before, only the top level), no tracked file has such a name (`git ls-files`), the `index.md` "Repository snapshot" listing reads whatever arrived, and
+  the Pages site is built from `logs/` and `sources/`, not from `repo/`.
+
+---
+
 ## Expected-row baseline (Items 98, 103, 104): `tests/expected_rows/<lane>.txt`, `tests/expected_rows_post/<lane>.txt`, `tools/check_expected_rows.py` and the selftest-gate job
 
 **Touch the lists, the tool, the "Download lane NDJSON", "Download post-harness rows" or "Aggregate verdicts" step of
