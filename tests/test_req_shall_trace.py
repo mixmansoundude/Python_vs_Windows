@@ -47,9 +47,7 @@ SHALL_ID = re.compile(r"^REQ-\d{3}[a-z]?\.\d+(?:\.\d+)*$")
 PREFIXES = ("gap:", "unit:", "inspection:")
 
 # Shall id -> reason it has no tagged row. Delete an entry when a row is tagged with the shall's id.
-UNTRACED_SHALLS: Dict[str, str] = {
-    "REQ-007.12": "unit: tests/test_collect_submodules.py::GatingMatrix a curated package is collected only when the program uses it and the interpreter has it installed, so an unused library never enters the build",
-}
+UNTRACED_SHALLS: Dict[str, str] = {}
 
 
 def _read(path: Path) -> str:
