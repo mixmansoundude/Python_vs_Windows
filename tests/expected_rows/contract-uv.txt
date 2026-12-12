@@ -6,6 +6,7 @@
 # Item 130's seven self.stoppause.* rows (PR #546): true in 46086886716 (head 06024cf) and 46110709421 (head 369a250), both full green runs with a gate report of 0 missing; .unc ran (not skipped) in both
 # Item 133's self.entry.picker.wait and self.entry.picker.wait.control (PR #548, merged as 30b0e46): true in 46112397735 (head ffba788) and 46133352882 (main push run), both full green runs with a gate report of 0 missing; the control measured 2.1 s and the real wait 29.9 s and 30.1 s
 # Item 124's self.launch.cap.silent and self.launch.cap.output (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
+# Item 131's self.collect.unused (lane 2, PR #556): true with details problems [] in 48856904898 (head 2598b9f), a full green run with a gate report of 0 missing in both stages; the first run of the head that lists it is the second observation (a listed id the run lacks turns the gate red with the id named)
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -31,6 +32,7 @@ reqspec.translate.neq
 self.bootstrap.state
 self.caveat.runline
 self.caveat.sentences
+self.collect.unused
 self.conda.installfail.cascade
 self.consent.cancel.cascade
 self.consent.cancel.install

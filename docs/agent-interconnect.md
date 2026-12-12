@@ -2399,9 +2399,12 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   Miniconda is verified. The next run then depends on the folder: with the sources unchanged and the hash written the Miniconda EXE is
   still fresh and the cached-EXE fast path reuses it before any provider is chosen (`:write_fast_hash` is gated on
   `HP_FRESH_BUILD_OK`, not on the state, and writes only when `dist\<env>.exe` exists, `~fast_check.ps1` could be emitted and its
-  write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.`, a helper that cannot
-  be emitted returns without a line, and in both cases the next run rebuilds instead of reusing); after a source change the EXE is
-  stale, there is no record, and the run starts with uv again and meets the same failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
+  write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.` and a helper that
+  cannot be emitted returns without a line; in both cases the stored hash stays as it was, so the next run rebuilds only when that
+  hash is missing or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the EXE, so a hash an
+  earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither failure alone
+  guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
+  failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
   `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
   own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
   `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.

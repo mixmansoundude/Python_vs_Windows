@@ -100,6 +100,10 @@ LAUNCH_CLEARED = {
     "PVW_PROVIDER",
 }
 ROW_KEYS = ["problems", "packageLines", "controlPackageLines", "setupCollectLine", "exeOutput", "controlOutput"]
+# The workflow side: the step's own condition, the line that runs the script and the step whose path list uploads the files.
+STEP_IF = "if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}"
+RUN_LINE = "& tests\\selfapps_unused_pkg.ps1"
+UPLOAD_STEP = "      - name: Upload test logs"
 
 
 def lf(text):
@@ -654,6 +658,64 @@ def shall_list_problems(text):
     return []
 
 
+def upload_paths(text):
+    """The lines of the `path: |` list of the one step named "Upload test logs", stripped, or None when the step or its list is missing.
+
+    The list is read from that step only: a line of the same text anywhere else in the workflow (another step's list, a comment)
+    uploads nothing from this lane's `test-logs` artifact, so it must not count (review of PR 556, finding 8).
+    """
+    lines = norm(text).split("\n")
+    starts = [i for i, ln in enumerate(lines) if ln.rstrip() == UPLOAD_STEP]
+    if len(starts) != 1:
+        return None
+    paths, inside = [], False
+    for ln in lines[starts[0] + 1:]:
+        if re.match(r"^      - name:", ln):
+            break
+        if not inside:
+            inside = ln.strip() == "path: |"
+            continue
+        if not ln.strip():
+            continue
+        if not ln.startswith(" " * 12):
+            break
+        paths.append(ln.strip())
+    return paths if inside else None
+
+
+def workflow_problems(text):
+    """What is wrong with the one step that runs the script and with the upload of the files it writes (empty: nothing)."""
+    block = step_block(text, RUN_LINE)
+    if block is None:
+        return ["no step of batch-check.yml runs tests\\selfapps_unused_pkg.ps1"]
+    found = []
+    # step_block() ends a step at the next `- name:` line, so the comment above the next step is at the end of this one; it is the
+    # next step's, and a word in it (continue-on-error is in many) must not be taken for a key of this step.
+    lines = norm(block).split("\n")
+    while lines and (not lines[-1].strip() or lines[-1].startswith("      #")):
+        lines.pop()
+    own = "\n".join(lines)
+    # The step's own `if:` sits eight spaces in; a line inside the run block is further in and does not count. The whole line is
+    # compared, because a substring test took `matrix.mode == 'contract-uv' && false` for a step that runs (review of PR 556,
+    # finding 7), and a step with no `if:` at all runs on every lane.
+    own_ifs = [ln.strip() for ln in lines if re.match(r"^ {8}if:", ln)]
+    if own_ifs != [STEP_IF]:
+        found.append("the step's own if: line is %r and not exactly %r" % (own_ifs, STEP_IF))
+    if not re.search(r"(?m)^ {8}shell: pwsh\s*$", own):
+        found.append("the step does not use shell: pwsh")
+    if "continue-on-error" in own:
+        found.append("the step has continue-on-error, so a red row could not hold a pull request")
+    paths = upload_paths(text)
+    if paths is None:
+        found.append('batch-check.yml has no single step "Upload test logs" with a path list')
+    else:
+        for name in UPLOADED:
+            line = "tests/%s/%s" % (FOLDER, name)
+            if line not in paths:
+                found.append("the path list of the Upload test logs step has no line %s" % line)
+    return found
+
+
 # One mutation per comparison of the judges: (label, the case built for it, the text to find exactly once, what replaces it).
 MUTATIONS = [
     # Get-UnusedProblems
@@ -951,18 +1013,16 @@ class WorkflowAndRegistry(unittest.TestCase):
     def setUpClass(cls):
         cls.wf = norm(WORKFLOW.read_text(encoding="utf-8"))
 
-    def test_one_gating_step_runs_the_script_on_the_contract_uv_lane(self):
-        step = step_block(self.wf, "& tests\\selfapps_unused_pkg.ps1")
-        self.assertIsNotNone(step, "no step of batch-check.yml runs tests\\selfapps_unused_pkg.ps1")
-        self.assertTrue("matrix.mode == 'contract-uv'" in step, "the step does not run on the contract-uv lane")
-        self.assertFalse("continue-on-error" in step, "the step must not continue on error")
+    def test_one_gating_step_runs_the_script_on_the_contract_uv_lane_and_its_files_are_uploaded(self):
+        self.assertEqual(workflow_problems(self.wf), [])
         self.assertEqual(self.wf.count("selfapps_unused_pkg.ps1"), 1)
 
-    def test_every_file_the_row_writes_is_uploaded_with_the_test_logs(self):
-        stripped = set(ln.strip() for ln in self.wf.split("\n"))
-        for name in UPLOADED:
-            with self.subTest(name=name):
-                self.assertTrue("tests/%s/%s" % (FOLDER, name) in stripped, "batch-check.yml has no upload line for tests/%s/%s" % (FOLDER, name))
+    def test_the_upload_list_is_read_from_the_upload_step_only(self):
+        paths = upload_paths(self.wf)
+        self.assertIsNotNone(paths, 'no single step "Upload test logs" with a path list')
+        self.assertTrue(len(paths) > 200, "the list of the Upload test logs step is far shorter than the file's: %d lines" % len(paths))
+        self.assertTrue("tests/extracted/**" in paths, "the last line of the list is not read, so the list stops early")
+        self.assertFalse("if-no-files-found: ignore" in paths, "the list runs on into the next key of the step")
 
     def test_the_row_is_registered(self):
         ids = registry_ids(REGISTRY.read_text(encoding="utf-8"))
@@ -974,6 +1034,103 @@ class WorkflowAndRegistry(unittest.TestCase):
     def test_the_shall_list_check_can_fail(self):
         self.assertTrue(shall_list_problems('    "REQ-007.12": "unit: x",\n'))
         self.assertEqual(shall_list_problems('    "REQ-007.120": "unit: x",\n'), [])
+
+
+class WorkflowPinCanFail(unittest.TestCase):
+    """Each rule of workflow_problems, broken in its own copy of the workflow, is reported by name.
+
+    The first version of the pin searched the step for the substring `matrix.mode == 'contract-uv'` and every line of the whole file
+    for each upload path (CodeRabbit, review of PR 556, findings 7 and 8). The cases below say what that version let through: the
+    old checks are written out as old_step_check and old_upload_check, and each case that was a hole in them asserts that it was one.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wf = norm(WORKFLOW.read_text(encoding="utf-8"))
+        cls.block = step_block(cls.wf, RUN_LINE)
+        assert cls.block is not None and cls.wf.count(cls.block) == 1
+
+    @staticmethod
+    def old_step_check(text):
+        step = step_block(text, RUN_LINE)
+        return step is not None and "matrix.mode == 'contract-uv'" in step and "continue-on-error" not in step
+
+    @staticmethod
+    def old_upload_check(text):
+        stripped = set(ln.strip() for ln in norm(text).split("\n"))
+        return all("tests/%s/%s" % (FOLDER, name) in stripped for name in UPLOADED)
+
+    def with_block(self, new_block):
+        self.assertNotEqual(new_block, self.block, "the case changed nothing")
+        return self.wf.replace(self.block, new_block)
+
+    def named(self, problems, word):
+        self.assertTrue(any(word in p for p in problems), "no problem holds %r: %r" % (word, problems))
+
+    def test_a_step_for_another_lane_is_caught(self):
+        bad = self.with_block(self.block.replace("matrix.mode == 'contract-uv'", "matrix.mode == 'real'"))
+        self.named(workflow_problems(bad), "own if: line")
+
+    def test_a_condition_that_is_never_true_is_caught(self):
+        bad = self.with_block(self.block.replace("matrix.mode == 'contract-uv' }}", "matrix.mode == 'contract-uv' && false }}"))
+        self.assertTrue(self.old_step_check(bad), "this case is meant to be one the substring check of the first version let through, and it is not")
+        self.named(workflow_problems(bad), "own if: line")
+
+    def test_a_step_that_runs_on_every_lane_is_caught(self):
+        bad = self.with_block(self.block.replace("        " + STEP_IF + "\n", ""))
+        self.named(workflow_problems(bad), "own if: line")
+
+    def test_an_if_inside_the_run_block_does_not_stand_in_for_the_steps_own(self):
+        bad = self.with_block(self.block.replace("        " + STEP_IF + "\n", "").replace(
+            "          & tests\\selfapps_unused_pkg.ps1\n", "          & tests\\selfapps_unused_pkg.ps1\n          " + STEP_IF + "\n"))
+        self.named(workflow_problems(bad), "own if: line")
+
+    def test_a_step_that_cannot_fail_is_caught(self):
+        bad = self.with_block(self.block.replace("        shell: pwsh\n", "        shell: pwsh\n        continue-on-error: true\n", 1))
+        self.named(workflow_problems(bad), "continue-on-error")
+
+    def test_a_word_in_the_comment_of_the_next_step_is_not_a_key_of_this_one(self):
+        ok = self.with_block(self.block.rstrip("\n") + "\n      # a note about continue-on-error and if: and shell: bash for the step below\n")
+        self.assertEqual(workflow_problems(ok), [])
+
+    def test_a_step_with_another_shell_is_caught(self):
+        bad = self.with_block(self.block.replace("        shell: pwsh\n", "        shell: bash\n", 1))
+        self.named(workflow_problems(bad), "shell: pwsh")
+
+    def test_an_upload_line_that_is_gone_is_caught(self):
+        line = "            tests/%s/~unused_exe.out.txt\n" % FOLDER
+        bad = mutate(self.wf, line, "")
+        self.named(workflow_problems(bad), "tests/%s/~unused_exe.out.txt" % FOLDER)
+
+    def test_an_upload_line_that_stands_in_another_steps_list_is_caught(self):
+        wanted = "tests/%s/~unused_exe.out.txt" % FOLDER
+        bad = mutate(self.wf, "            %s\n" % wanted, "")
+        other = ("          name: post_harness_rows-${{ github.job }}-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}\n"
+                 "          path: tests/~test-results.ndjson\n")
+        bad = mutate(bad, other, other.replace("path: tests/~test-results.ndjson\n", "path: |\n            tests/~test-results.ndjson\n            %s\n" % wanted))
+        self.assertTrue(self.old_upload_check(bad), "this case is meant to be one the whole-file search of the first version let through, and it is not")
+        self.named(workflow_problems(bad), wanted)
+
+    def test_an_upload_line_that_stands_in_a_comment_of_the_list_is_caught(self):
+        wanted = "tests/%s/~unused_exe.out.txt" % FOLDER
+        bad = mutate(self.wf, "            %s\n" % wanted, "            # %s\n" % wanted)
+        self.named(workflow_problems(bad), wanted)
+
+    def test_a_renamed_or_missing_upload_step_is_caught(self):
+        bad = mutate(self.wf, UPLOAD_STEP + "\n", UPLOAD_STEP + " (renamed)\n")
+        self.named(workflow_problems(bad), "no single step")
+        twice = mutate(self.wf, UPLOAD_STEP + "\n", UPLOAD_STEP + "\n        if: ${{ !cancelled() }}\n        uses: actions/upload-artifact@v7\n"
+                       "        with:\n          name: x\n          path: x\n\n" + UPLOAD_STEP + "\n")
+        self.named(workflow_problems(twice), "no single step")
+
+    def test_a_list_that_ends_early_is_caught(self):
+        bad = mutate(self.wf, "            tests/%s/~unused_exe.out.txt\n" % FOLDER, "          if-no-files-found: ignore\n")
+        self.named(workflow_problems(bad), "~unused_control_exe.err.txt")
+
+    def test_a_missing_step_is_caught(self):
+        self.assertEqual(workflow_problems("name: x\n"), ["no step of batch-check.yml runs tests\\selfapps_unused_pkg.ps1"])
+        self.assertEqual(upload_paths("name: x\n"), None)
+        self.assertEqual(upload_paths(UPLOAD_STEP + "\n        if: x\n"), None)
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")

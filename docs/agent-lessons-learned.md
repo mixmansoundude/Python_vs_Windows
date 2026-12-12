@@ -1900,9 +1900,13 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
   EXE; a probe build of a program that uses the standard library only had 124 entries (PyInstaller 6.22.3, Linux). The listing names the EXE in its
   header, so no name it shows (the EXE's, the control's) may contain the package name, or "no line names plotly" can never be true.
 - **Build a control with the thing in it and require the instrument to see it.** The same program built by hand with `--collect-submodules=plotly`
-  had 1831 entries, 1522 of them plotly. A row that required "no plotly line" alone would pass on an empty listing, on the listing of another file or
-  on a viewer that failed to run; the floors (at least 40 entries and a `json` entry for the default listing, at least 100 package lines for the
-  control) turn each of those into a red row. When a later plotly or PyInstaller changes either build, the row says which half moved.
+  had 1831 entries, 1522 of them plotly. A row that required "no plotly line" alone would pass on an empty listing or on a viewer that failed to
+  run; the floors (at least 40 entries and a `json` entry for the default listing, at least 100 package lines for the control) turn both into a red
+  row, because they require the evidence a real listing holds. **The floors do not say which file was listed**: that is decided by the path the
+  script builds for the viewer (`dist\<env>.exe` of the program folder, its existence checked first, and the same file the row then starts), and
+  `Get-ListingFacts` takes only the listing text and the package name, so it never compares the archive name with the expected EXE. A listing of
+  some other stdlib-only EXE would pass the floors; the right file is the path's guarantee and the right content is the floors', and a change
+  to either one keeps the two apart. When a later plotly or PyInstaller changes either build, the row says which half moved.
 - **Ask the running EXE too.** The program asks `importlib.util.find_spec` for `json` and for the package, its name joined at run time so that no
   static scan sees an import; in a one-file EXE the answer is about what was frozen, so `unused=False` is the EXE saying it does not hold the
   package and the control's `unused=True` shows the question can say yes.

@@ -2379,25 +2379,17 @@ self.nivisa.scan.skips, self.nivisa.scan.lookalike
 ## selfapps-unused-pkg NDJSON rows (selfapps_unused_pkg.ps1, contract-uv lane only, GATING)
 
 CLAUDE.md Item 131, README REQ-007.12 (a curated dynamic-import package is collected only when the program uses it and the
-interpreter has it installed, so an unused library never enters the build). The unit test of the double gate
-(`tests/test_collect_submodules.py`, `GatingMatrix`) shows what `tools/collect_submodules.py` names; no row showed the build.
-`self.collect.unused` is one default bootstrap of a program that uses the standard library only, in a folder
-(`tests/~selftest_unused`, environment name `_selftest_unused`) whose `requirements.txt` names `plotly`, so plotly is installed
-and the program never imports it. The row passes only when the bootstrap ends with state `ok` and exit code 0 and builds
-`dist\_selftest_unused.exe`, the pip freeze of the run lists plotly, PyInstaller's own archive viewer (`-l -r -b`) lists at least 40
-entries and a `json` entry (so the listing is of a real EXE) and no line that names plotly in any letter case, the setup log holds no
-`Pre-build collect-submodules:` line with `--collect-submodules=plotly`, and the EXE, started by the row, prints
-`UNUSED_APP_RAN frozen=True items=[1, 2]` and `UNUSED_PROBE stdlib=True unused=False` (the program asks `importlib.util.find_spec` for
-`json` and for a name it joins at run time, so no static scan sees an import of plotly). The control is the premise: the same program is
-built by hand (`unusedctl.exe`, `--collect-submodules=plotly`, in the interpreter the console names on its `Interpreter:` line), its
-listing must name plotly at least 100 times and the EXE must print `UNUSED_PROBE stdlib=True unused=True`; without it a listing that
-cannot see the package would pass the row. When a later plotly or PyInstaller gives a control that does not hold the package, the row
-goes red and says so; the repair is another curated package or fixture, not a relaxed row. The judging functions
-(`Get-UnusedProblems`, `Get-ControlProblems`, `Get-ListingFacts`, `Test-PackageFrozen`, `Get-InterpreterPath`) take plain values;
-`tests/test_unused_pkg_row.py` runs them through real `pwsh` in strict mode on synthetic runs (one problem sentence for each comparison),
-runs the program text on the host with `-I`, and runs mutated copies of the judges and of the script, each of which must go red.
-Evidence: 14 files under `tests/~selftest_unused/` in the `test-logs` artifact (console, setup log, pip freeze, requirements.txt, the
-two listings and their error files, both EXE outputs and the control's build log). The row skips with `skip=true` off Windows.
+interpreter has it installed, so an unused library never enters the build). `self.collect.unused` is one default bootstrap of a
+program that uses the standard library only, in `tests/~selftest_unused` (environment name `_selftest_unused`), whose
+`requirements.txt` names `plotly`. It passes only when the bootstrap ends with state `ok` and exit code 0 and builds
+`dist\_selftest_unused.exe`, the pip freeze of the run lists plotly, PyInstaller's archive viewer (`-l -r -b`) lists at least 40
+entries and a `json` entry and no line that names plotly in any letter case, the setup log holds no `Pre-build collect-submodules:`
+line with `--collect-submodules=plotly`, the EXE the row starts prints `UNUSED_APP_RAN frozen=True items=[1, 2]` and
+`UNUSED_PROBE stdlib=True unused=False`, and the control (`unusedctl.exe`, the same program built by hand with
+`--collect-submodules=plotly`) lists plotly at least 100 times and prints `unused=True`. Evidence: 14 files under
+`tests/~selftest_unused/` in the `test-logs` artifact. The row skips with `skip=true` off Windows. The judging functions, the probe
+program, the launch table and the mutation tests are described in `docs/agent-interconnect.md`, "An installed package the program
+never imports stays out of the EXE: `self.collect.unused` reads the EXE's own listing (Item 131)".
 
 ```
 self.collect.unused
