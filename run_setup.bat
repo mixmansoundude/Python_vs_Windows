@@ -2225,17 +2225,19 @@ rem (uv/Miniconda/get-pip/embed) -- this call was the one exception, so a stalle
 rem (e.g. a captive-portal network that accepts the TCP handshake but never completes the HTTP
 rem response) could hang the whole bootstrap indefinitely. See "no-timeout audit" in
 rem docs/agent-lessons-learned.md.
-rem REQ-008.2 (maintainer field report, 2026-12-18): NI's full offline NI-VISA 23.5 installer, the one the July 2025 copy of
-rem this bootstrapper installed with these same arguments. The 21.5 online bootstrapper used from May 2026 has to reach NI's
-rem package feeds while it runs and ended with -125202/-125083 in every unattended install. The full installer is about a
-rem gigabyte, so both downloads allow 1800 s instead of the 120 s of the small downloads elsewhere in this file.
-curl -L --silent --fail --retry 3 --retry-delay 5 --max-time 1800 -o "%NIVISA_INSTALLER%" "https://download.ni.com/support/softlib/visa/NI-VISA/23.5/23.5.0/NIVISA2350full.exe" 2>> "%LOG%"
+rem REQ-008.2 (maintainer field report, 2026-12-18): the 21.5 online bootstrapper used from May 2026 carries a five-year-old
+rem NI Package Manager and ended its unattended install with -125202/-125083 within seconds every time. NI's full offline 23.5
+rem installer of the July 2025 copy (NIVISA2350full.exe) and the 24.0 runtime installer are no longer on NI's site (CI run
+rem 50222651046: both downloads failed within two seconds). NI publishes each release as an online bootstrapper only, so this
+rem downloads the current one, 26.5, the file the winget package NI.NI-VISA installs with these same quiet switches. Both
+rem downloads allow 1800 s: it costs nothing when the file arrives in seconds and keeps a slow line from cutting it off.
+curl -L --silent --fail --retry 3 --retry-delay 5 --max-time 1800 -o "%NIVISA_INSTALLER%" "https://download.ni.com/support/nipkg/products/ni-v/ni-visa/26.5/online/ni-visa_26.5_online.exe" 2>> "%LOG%"
 if errorlevel 1 (
   set "HP_VISA_DLVIA=powershell"
   rem derived requirement: curl can leave a partial file on failure; delete before fallback
   rem so PowerShell does not find a corrupt file and skip its own download attempt.
   if exist "%NIVISA_INSTALLER%" del "%NIVISA_INSTALLER%" >nul 2>&1
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://download.ni.com/support/nipkg/products/ni-v/ni-visa/24.0/runtime/ni-visa-runtime_24.0.0_windows.exe' -OutFile '%NIVISA_INSTALLER%' -UseBasicParsing -TimeoutSec 1800 -ErrorAction Stop } catch { exit 1 }" 2>> "%LOG%"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://download.ni.com/support/nipkg/products/ni-v/ni-visa/26.5/online/ni-visa_26.5_online.exe' -OutFile '%NIVISA_INSTALLER%' -UseBasicParsing -TimeoutSec 1800 -ErrorAction Stop } catch { exit 1 }" 2>> "%LOG%"
 )
 if not exist "%NIVISA_INSTALLER%" (
   call :log "[VISA] install_failed (download)"

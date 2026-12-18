@@ -1932,9 +1932,9 @@ gracefully regardless -- a failed NI-VISA install is never treated as a bootstra
 logged and surfaced; the user's own program still builds and runs.
 
 Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
-(6769400 bytes). The block now downloads NI's full offline NI-VISA 23.5 installer
-(`NIVISA2350full.exe`), the one the July 2025 copy of this bootstrapper installed with the same
-arguments, so the file size line will show a much larger file. Two more outcomes can follow the
+(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
+(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
+NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
 exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
 `[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
 -126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
