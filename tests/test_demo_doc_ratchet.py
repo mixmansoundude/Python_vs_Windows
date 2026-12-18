@@ -14,11 +14,18 @@ kept that number from growing with every new message. Three rules, all read from
      the number changing too, which a reviewer sees in the diff.
 
 What counts as a message and as quoted is tools/audit_console_messages.py (extract_records,
-is_covered, classify): an `echo` or `call :log` line that reaches the console, matched by the
-literal parts of its text against the whole doc. That is a heuristic substring match, not a
-semantic one. [DEBUG], [TRACE] and [INSTALL] lines (`:log` keeps them off the live console) and
-test-only scaffolding are not messages here. The synthetic cases below build a small batch
-file, doc and baseline in a temporary folder and show that each rule can fail.
+is_covered, classify): an `echo`, a `call :log` or tagged call, or a prompt (`set /p`, `choice /M`)
+that reaches the console, matched by the literal parts of its text against the whole doc. That is a
+heuristic substring match, not a semantic one. A [DEBUG], [TRACE] or [INSTALL] message that goes
+through `:log` (which keeps it off the live console) and test-only scaffolding are not messages
+here; the same tag in a direct `echo` or a prompt is. The synthetic cases below build a small
+batch file, doc and baseline in a temporary folder and show that each rule can fail.
+
+The baseline was widened once, in the pull request that merged this test: the first reader found
+only an `echo` that starts a line and the first `call :log` of a line, and cut a `call :log` text at
+an apostrophe, so it missed inline echoes, tagged calls and prompts (CodeRabbit, PR #559). The
+widened list (346 entries, 24 more than the 322 of the first reader) is the first list merged, so
+"the list only shrinks" holds from the day it exists.
 """
 import collections
 import functools
@@ -37,11 +44,13 @@ BASELINE = ROOT / "tests" / "demo_doc_baseline.txt"
 # The number of entries of tests/demo_doc_baseline.txt. Lower it by one for each line you
 # delete (a message the demo doc quotes now). Raise it only on purpose, with the reason in the
 # pull request: the list is meant to shrink, never to take in new text.
-BASELINE_ENTRIES = 322
+BASELINE_ENTRIES = 346
 
-# run_setup.bat has about 840 console-visible records. A floor far below that still catches an
-# extraction that silently reads nothing, which would leave both sides of the comparison empty.
-MIN_RECORDS = 700
+# run_setup.bat has about 890 console-visible records (555 `call :log` or tagged calls, 323 `echo`
+# and 13 prompts). A floor well below that still catches an extraction that silently reads nothing,
+# or the half of it that reads only the line-start `echo`, which would leave both sides of the
+# comparison empty or short.
+MIN_RECORDS = 800
 
 # run_setup.bat asks about a dozen questions with `set /p` or `choice /M`. The first reader read none of
 # them, because it looked only at an `echo` that starts a line and at `call :log`; a count of prompts far

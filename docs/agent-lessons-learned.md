@@ -1814,9 +1814,10 @@ which no test had ever shown. What made the rule usable and hard to cheat:
 
 ## A ratchet over existing debt is keyed on the text, has a stale rule and carries a count (Item 132)
 
-`tools/audit_console_messages.py` listed 388 console lines of `run_setup.bat` (366 distinct texts) that the demo doc never quotes, and every new
-message could add to that. "Quote everything" cannot go green on day one, so the debt is frozen and only new debt fails (`tests/demo_doc_baseline.txt`,
-`tests/test_demo_doc_ratchet.py`). What keeps a freeze like that honest:
+`tools/audit_console_messages.py` listed 388 console lines of `run_setup.bat` (366 distinct texts) that the demo doc never quotes (the first
+reader's count, see the last bullet for the widened one), and every new message could add to that. "Quote everything" cannot go green on day
+one, so the debt is frozen and only new debt fails (`tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py`). What keeps a freeze like
+that honest:
 - **Key it on the message text, never on a line number.** Every edit of the batch file moves line numbers, so a baseline of `line N` entries
   goes red on an unrelated change; a text changes only when someone rewords the message, which is the event to catch. The failure shows the line
   numbers to the reader, the baseline holds none.
@@ -1839,6 +1840,25 @@ message could add to that. "Quote everything" cannot go green on day one, so the
   (`normalize` drops the escape, `is_covered` flattens whitespace; `tests/test_audit_console_messages.py` has a case for each), and the
   baseline was generated after, so no entry on it is a message the doc already quotes. A frozen list built from a matcher with a flaw would
   start life with entries the stale rule asks to delete.
+- **A reader of cmd syntax follows the rules the product follows, and it is widened BEFORE the baseline is merged.** The first reader saw an
+  `echo` that starts a line and the first `call :log` of a line, with the text cut at the first quote of either kind. CodeRabbit's review of PR
+  #559 named three gaps and the real file confirmed each: a `call :log` text with an apostrophe in it was cut there (18 lines, `it's` and the
+  like; cmd's argument delimiter is the double quote, and no line uses a single-quoted form); the inline `if ... echo` and `|| echo`, the tagged
+  calls (`call :die "[ERROR] ..." 3`, `:handle_conda_failure`, `:warn_build_incomplete`, which echo their text) and the prompts (`set /p`,
+  `choice /M`) were not read at all, so a new `[ERROR]` line in a tagged call could have passed unquoted for good; and a log tag hid any message,
+  though only `:log` hides one, a direct `echo [DEBUG] ...` prints. The repository already had a reader that follows cmd's own rules for what
+  reaches the console (`tools/exe_wording.py`, Item 123), so the audit loads its `messages()` by path for the shapes the line reader cannot see
+  and keeps the line reader for what it did, instead of growing a second reader of its own; the two are one record per message. Widening took
+  the records from 842 to 891 (323 echo, 555 log, 13 prompt), kept every old record (18 of them now hold their full text), and the distinct
+  unquoted texts from 322 to 346 (7 old texts that were cut at an apostrophe are gone, 31 new ones appeared). **That is why the widening belongs in
+  the pull request that first merges the baseline**: afterwards the list may not take in new text, so a wider reader would have to add lines to a
+  list that is only allowed to shrink, and the "never add a line to get green" rule would need an exception. The reader got its red proof first,
+  too: the new cases (an apostrophe, an inline echo, a tagged call, a prompt, a second log call on one line, `2>>` on a log call, the kind of each
+  record, the real command line under `python -I`) were pushed alone and no code changed until the run had been read (run `50267444383`: `self.pytest.unit` red in every lane with 12 failed and no other row red). Two checks before
+  the order of merges was decided: a sentence in a docstring about how many lines a rule skips was counted against the file (16 redirected
+  line-start echo lines: 12 write to a file, 4 are piped into `findstr`; the first draft said all 16 write to a file), and the reader was run on each
+  of eight open pull requests at its head and at its merge base with main (the numbers are deltas): one of them adds six messages the doc does not
+  quote, the others none.
 
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 

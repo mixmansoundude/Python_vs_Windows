@@ -47,10 +47,11 @@ real-user-equivalent line, extrapolated from `run_setup.bat`'s own source and cl
 `[Extrapolated Branch]` if it isn't independently confirmed by a different real capture.
 
 **House rule -- every console message is quoted here:** each message that `run_setup.bat` prints to the
-console (an `echo` or `call :log` line, with the literal parts of its text matching a quote anywhere in this
-doc) is quoted in this doc or is on the frozen list `tests/demo_doc_baseline.txt`, which holds the messages this
-doc does not quote yet. `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines are never shown on the console (`:log` keeps
-them in `~setup.log`), and the test-only lines this doc already leaves out are not counted. The unit test
+console (an `echo`, a `call :log` or tagged call such as `call :die "[ERROR] ..."`, or a prompt, with the
+literal parts of its text matching a quote anywhere in this doc) is quoted in this doc or is on the frozen
+list `tests/demo_doc_baseline.txt`, which holds the messages this doc does not quote yet. A `[DEBUG]`,
+`[TRACE]` or `[INSTALL]` message that goes through `:log` is never shown on the console (`:log` keeps it in
+`~setup.log`), and the test-only lines this doc already leaves out are not counted. The unit test
 `tests/test_demo_doc_ratchet.py`, which every CI lane runs, fails when `run_setup.bat` gains or rewords a message
 that neither this doc nor the list has, and when a listed message becomes quoted here or is no longer printed, so
 the list only shrinks: quote a message in the scenario that shows it, then delete its line from the list and lower

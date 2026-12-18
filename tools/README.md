@@ -12,10 +12,11 @@ low-stakes without checking which category a given file falls into.
   used by CI"; `sanitize_iterate_payload.py` -- defines the current NDJSON contract;
   `exe_wording.py` -- the REQ-007.20 rule that `self.pytest.unit` applies to every console message of
   `run_setup.bat` and `self.sysbuild.wording` applies to the console of a real run;
-  `audit_console_messages.py` -- its record reader and `classify()` are what
-  `tests/test_demo_doc_ratchet.py` (also `self.pytest.unit`) applies to every console message of
-  `run_setup.bat`, so the demo doc quotes it or `tests/demo_doc_baseline.txt` lists it; only its
-  command line stays a by-hand report).
+  `audit_console_messages.py` -- its record reader (which loads `exe_wording.py`'s `messages()` by
+  path for the shapes a line reader cannot see: an inline `if ... echo`, a tagged call, a prompt)
+  and `classify()` are what `tests/test_demo_doc_ratchet.py` (also `self.pytest.unit`) applies to
+  every console message of `run_setup.bat`, so the demo doc quotes it or
+  `tests/demo_doc_baseline.txt` lists it; only its command line stays a by-hand report).
 - **Canonical sources for `run_setup.bat`'s embedded `HP_*` payloads** (e.g. `pyproj_deps.py`,
   `prep_requirements.py`, `collect_submodules.py`, `hidden_import_scan.py`, `dep_check.py`,
   `env_state.py`, `detect_python.py`, `detect_visa.py`, `find_entry.py`, `embed_extract.ps1`,

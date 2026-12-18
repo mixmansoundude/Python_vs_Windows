@@ -3,21 +3,43 @@
 
 The command line is not wired into CI -- run it by hand when re-reviewing
 docs/demo-bootstrapper-output.md for completeness (see that file's own "living demo
-report" header) or after a batch of new `echo`/`call :log` lines have landed in
+report" header) or after a batch of new console messages have landed in
 run_setup.bat. Its extraction and classify() functions ARE used in CI, by the demo-doc
 ratchet (tests/test_demo_doc_ratchet.py): the messages this tool reports as not found
 are frozen in tests/demo_doc_baseline.txt, and a new one fails the unit test.
 
 What it does:
-  1. Extracts every `echo <text>` and `call :log "<text>"` line from run_setup.bat
-     (case-insensitively, tolerating a leading `@`; skipping blank/`echo off`/
-     `echo on` control lines and lines redirected to a file with `>`/`>>` (caret-
-     escaped redirects and `>=` inside message text are not treated as redirects),
-     which never reach the live console) and normalizes `%VAR%`, `%~dp0`/`%~1`/`%*`-
-     style positional parameters, and `%%M`-style for-loop variables to a single
-     placeholder so lines differing only by runtime substitution match; a caret
-     escape (`^(`, `^)`, `^&`) is dropped, because the console shows the plain
-     character and the demo doc quotes what the user sees.
+  1. Extracts every console message of run_setup.bat. A message is one of three kinds
+     and each record carries its kind (`Record.kind`):
+       - `echo`: an `echo <text>` line (case-insensitively, tolerating a leading `@`;
+         skipping blank/`echo off`/`echo on` control lines and lines redirected to a
+         file with `>`/`>>`, which never reach the live console; caret-escaped
+         redirects and `>=` inside message text are not treated as redirects);
+       - `log`: a `call :log "<text>"` line, or a call of another subroutine that takes
+         a tagged message (`call :die "[ERROR] ..." 3`), which echoes it to the console
+         and the log (tools/exe_wording.py counts these as `log` too; `:die` echoes its
+         own text and does not go through `:log`'s tag hiding, and no `:die` call
+         carries a [DEBUG], [TRACE] or [INSTALL] tag today);
+       - `prompt`: `set /p "NAME=<text>"` or `choice ... /M "<text>"`.
+     An `echo` at the start of a line and the first `call :log "..."` of a line are
+     read line by line (the log text runs to the closing double quote, so an
+     apostrophe inside it is part of the message). Everything that reader cannot see
+     is read by tools/exe_wording.py's messages(), which follows cmd.exe's own rules
+     for what reaches the console: an inline `if ... echo` or `|| echo`, either branch
+     of a one-line if/else, a second log call or a prompt on the same line, a tagged
+     call, and a log call whose standard error alone is redirected
+     (`call :log "..." 2>> "%LOG%"` still prints). A message both readers see is one
+     record. One shape stays with the line reader's rule: an `echo` that starts a line
+     and has a `>` anywhere in it is read as redirected. In the real file that is 16
+     lines, read one by one when the reader was widened: 12 write to a file
+     (for example `echo {...}> "%HP_PREFLIGHT_STATUS%"`) and 4 are piped into `findstr`
+     (`echo "%~1"| findstr ... >nul`), so none of them prints. An echo piped into a
+     command with no `>` anywhere would be read as a message; none exists today.
+     The text is normalized: `%VAR%`, `%~dp0`/`%~1`/`%*`-style positional parameters
+     and `%%M`-style for-loop variables become a single placeholder so lines differing
+     only by runtime substitution match; a caret escape (`^(`, `^)`, `^&`) is dropped,
+     because the console shows the plain character and the demo doc quotes what the
+     user sees.
   2. Splits each normalized message on its placeholder tokens and checks whether
      every resulting literal segment (length >= 6, to skip noise) appears anywhere
      in the demo doc's text -- a heuristic substring match, not a semantic one. The
@@ -28,9 +50,11 @@ What it does:
      `corrupt_uv` in the text) -- these never reach a real user (see CLAUDE.md's
      "Env-var flags are scaffolding" rule, REQ-019) and are out of the demo doc's
      stated scope by design, not a documentation gap.
-  4. Separately buckets messages that start with `[DEBUG]`, `[TRACE]` or `[INSTALL]`:
-     `:log` keeps those off the live console unless HP_VERBOSE_CONSOLE=1 (they go to
-     ~setup.log only), so a real user never sees them either.
+  4. Separately buckets messages of kind `log` that start with `[DEBUG]`, `[TRACE]` or
+     `[INSTALL]`: `:log` keeps those off the live console unless HP_VERBOSE_CONSOLE=1
+     (they go to ~setup.log only), so a real user never sees them either. The same
+     text in a direct `echo` or a prompt does not pass through `:log`, so it reaches
+     the console and stays a message the doc has to quote.
 
 What it deliberately does NOT do (and why): it does not attempt semantic or
 paraphrase matching, and it does not distinguish a genuinely undocumented feature
@@ -44,6 +68,7 @@ already narrate it.
 """
 import argparse
 import functools
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -57,7 +82,9 @@ TEST_ONLY_RE = re.compile(
 # derived requirement: `:log` (run_setup.bat) suppresses a message whose first characters are
 # [DEBUG], [TRACE] or [INSTALL] from the live console unless HP_VERBOSE_CONSOLE=1, and only
 # writes it to ~setup.log; the demo doc shows the console, so such a message is not a gap
-# (tools/exe_wording.py HIDDEN_TAG treats the same three tags the same way).
+# (tools/exe_wording.py HIDDEN_TAG treats the same three tags the same way). Only a message that
+# goes through :log is hidden: a direct `echo [DEBUG] ...` or a prompt with the tag reaches the
+# console, so classify() applies this only to a record of kind `log` (CodeRabbit, PR #559).
 LOG_ONLY_RE = re.compile(r'^\[(DEBUG|TRACE|INSTALL)\]')
 
 # A candidate redirect token: one or two literal '>' not immediately followed by '=' (so a
@@ -69,6 +96,27 @@ _REDIRECT_TOKEN_RE = re.compile(r'>{1,2}(?!=)')
 
 # A candidate command separator (& / | / && / ||). Same caret-escape caveat as above.
 _SEGMENT_TOKEN_RE = re.compile(r'[&|]')
+
+# An `echo` that starts a line (after the whitespace and `@` the line reader strips), and the
+# `call :log` form with a double-quoted text. The quote is cmd.exe's own argument delimiter, so
+# the text runs to the closing double quote and an apostrophe inside it ("it's still running")
+# is part of the message; a single-quoted text is not a form cmd passes as one argument, and no
+# line of run_setup.bat or the tests uses it (tools/exe_wording.py reads the same form).
+_ECHO_LINE_RE = re.compile(r'^echo\s+(.*)$', re.IGNORECASE)
+_LOG_CALL_RE = re.compile(r'call :log\s+"([^"]*)"', re.IGNORECASE)
+
+
+class Record(tuple):
+    """One console message: the pair (line_no, normalized_text) that callers compare, hash
+    and unpack, plus `.kind`, how the message reaches the console: `log` (`call :log` or a
+    tagged call, which :log prints), `echo` or `prompt`. A plain pair in place of a Record
+    counts as kind `log` (classify() below), which is what the first version of this tool
+    produced for every record it read."""
+
+    def __new__(cls, line_no, text, kind='log'):
+        record = super().__new__(cls, (line_no, text))
+        record.kind = kind
+        return record
 
 
 # derived requirement: cmd.exe caret-escape parity is not a one-char lookaround -- ^X escapes
@@ -134,25 +182,41 @@ def normalize(text: str) -> str:
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def extract_records(bat_path: Path):
-    """Return a list of (line_no, normalized_text) for console-visible lines."""
+@functools.lru_cache(maxsize=1)
+def _wording():
+    """tools/exe_wording.py, loaded by its path next to this file. Its messages() is the one reader of
+    cmd.exe's rules for what reaches the console (a one-line group, an inline `if ... echo`, a prompt, a
+    tagged call, which stream a redirect takes), and the build-wording rule is already held to it; this
+    audit reuses it for the shapes the line reader below cannot see. Loaded by path so that the tool works
+    as `tools.audit_console_messages`, as a script and under `python -I`, none of which has the folder on
+    sys.path. A missing file raises an OSError, which main() reports as exit code 2."""
+    path = Path(__file__).resolve().with_name('exe_wording.py')
+    spec = importlib.util.spec_from_file_location('exe_wording_for_the_audit', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _line_records(lines):
+    """The line reader: an `echo` that starts a line and the first `call :log "..."` of a line."""
     records = []
-    for i, raw in enumerate(bat_path.read_text(encoding='ascii', errors='replace').splitlines(), 1):
+    for i, raw in enumerate(lines, 1):
         line = raw.strip().lstrip('@')
-        m = re.match(r'^echo\s+(.*)$', line, re.IGNORECASE)
+        m = _ECHO_LINE_RE.match(line)
         if m:
             body = m.group(1)
             if body.strip().lower() in ('.', 'off', 'on'):
                 continue
             # `echo`'s body is unquoted plain text, so a trailing redirect (`> file`, `>> file`)
             # is indistinguishable from message content by position alone -- scan the whole raw
-            # line. No current echo message contains a real (non-'>=', non-caret-escaped) '>',
-            # confirmed by a full-file sweep at the time this check was added.
+            # line. No current echo message contains a real (non-'>=', non-caret-escaped) '>':
+            # the 16 line-start echo lines that have one write to a file (12) or are piped into
+            # findstr (4), read one by one when the reader was widened, so none of them prints.
             if _has_unescaped_redirect(raw):
                 continue
-            records.append((i, normalize(body)))
+            records.append(Record(i, normalize(body), 'echo'))
             continue
-        m = re.search(r'call :log\s+["\']([^"\']*)["\']', line, re.IGNORECASE)
+        m = _LOG_CALL_RE.search(line)
         if m:
             # call :log's message is quote-delimited, so only the text AFTER the closing quote
             # can be a real redirect -- this correctly leaves a message that itself contains
@@ -162,7 +226,38 @@ def extract_records(bat_path: Path):
             # & echo hidden > file`) does not mean call :log itself was redirected.
             if _has_unescaped_redirect(_own_command_segment(line[m.end():])):
                 continue
-            records.append((i, normalize(m.group(1))))
+            records.append(Record(i, normalize(m.group(1)), 'log'))
+    return records
+
+
+def _wider_records(lines, text, records):
+    """The messages tools/exe_wording.py reads that the line reader did not: it skips an `echo` that
+    starts a line (the line reader owns those, and exe_wording joins consecutive ones into one block)
+    and any message the line reader already recorded for the same line."""
+    seen = {}
+    for record in records:
+        seen.setdefault(record[0], set()).add(record[1])
+    extra = []
+    for line_no, _label, kind, message in _wording().messages(text):
+        if kind == 'echo' and _ECHO_LINE_RE.match(lines[line_no - 1].strip().lstrip('@')):
+            continue
+        normalized = normalize(message)
+        known = seen.setdefault(line_no, set())
+        if not normalized or normalized in known:
+            continue
+        known.add(normalized)
+        extra.append(Record(line_no, normalized, kind))
+    return extra
+
+
+def extract_records(bat_path: Path):
+    """Return a list of Record (a (line_no, normalized_text) pair with a `.kind`) for the
+    console-visible messages, ordered by line number."""
+    text = bat_path.read_text(encoding='ascii', errors='replace')
+    lines = text.split('\n')
+    records = _line_records(lines)
+    records.extend(_wider_records(lines, text, records))
+    records.sort(key=lambda record: record[0])
     return records
 
 
@@ -187,16 +282,20 @@ def classify(records, corpus):
     """Split the records the demo doc does not quote into three lists of (line_no, text):
     (real_user_facing, test_only, log_only). A record the doc quotes is in none of them.
     Test-only wins over log-only when a message is both, so the three lists never overlap.
-    main() prints these lists and the demo-doc ratchet test reads the first one."""
+    A tag-hidden message is log-only only when it goes through :log (a Record of kind `log`,
+    which is also what a plain pair counts as). main() prints these lists and the demo-doc
+    ratchet test reads the first one."""
     missing = []
     test_only_missing = []
     log_only_missing = []
-    for lineno, normalized in records:
+    for record in records:
+        lineno, normalized = record
+        kind = getattr(record, 'kind', 'log')
         if is_covered(normalized, corpus):
             continue
         if TEST_ONLY_RE.search(normalized):
             test_only_missing.append((lineno, normalized))
-        elif LOG_ONLY_RE.search(normalized):
+        elif kind == 'log' and LOG_ONLY_RE.search(normalized):
             log_only_missing.append((lineno, normalized))
         else:
             missing.append((lineno, normalized))
