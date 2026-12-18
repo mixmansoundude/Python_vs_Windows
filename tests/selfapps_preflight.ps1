@@ -249,9 +249,10 @@ $pkgErrText = 'ImportError: attempted relative import with no known parent packa
 $pkgErrAt = $pkgConsole.IndexOf($pkgErrText, [System.StringComparison]::Ordinal)
 $pkgProgramRan = ($pkgErrAt -ge 0) -or ($pkgRunText -match [regex]::Escape($pkgErrText))
 # The program's own output goes to ~run.*.txt, so order is checked in the setup log, which gets both the note and the
-# command line written just before the program starts (CodeRabbit, PR #562).
+# command line written just before the program starts (CodeRabbit, PR #562). A default run starts the program first as
+# the built EXE, which writes no command line, so its own start line is one of the markers (run 50228346667).
 $pkgLogNoteAt = $pkgSetup.IndexOf($pkgNote, [System.StringComparison]::Ordinal)
-$pkgLogRunAt = @('Smoke command:', 'Fast path command:', 'Launching your program now via' | ForEach-Object { $pkgSetup.IndexOf($_, [System.StringComparison]::Ordinal) } | Where-Object { $_ -ge 0 } | Sort-Object)[0]
+$pkgLogRunAt = @('Running entry script smoke test via packaged EXE', 'Smoke command:', 'Fast path command:', 'Launching your program now via' | ForEach-Object { $pkgSetup.IndexOf($_, [System.StringComparison]::Ordinal) } | Where-Object { $_ -ge 0 } | Sort-Object)[0]
 $pkgNoteFirst = ($pkgLogNoteAt -ge 0) -and ($null -ne $pkgLogRunAt) -and ($pkgLogNoteAt -lt $pkgLogRunAt) -and (($pkgErrAt -lt 0) -or ($pkgNoteAt -lt $pkgErrAt))
 $pkgNotSyntax = -not ($pkgConsole -match [regex]::Escape('Your Python program has a syntax error'))
 $pkgPass = ($pkgNoteAt -ge 0) -and $pkgLauncherShown -and $pkgFileNamed -and $pkgInSetupLog -and $pkgProgramRan -and $pkgNoteFirst -and $pkgNotSyntax
@@ -268,6 +269,8 @@ Write-NdjsonRow ([ordered]@{
         inSetupLog     = $pkgInSetupLog
         programRan     = $pkgProgramRan
         noteBeforeError = $pkgNoteFirst
+        logNoteAt      = $pkgLogNoteAt
+        logFirstStartAt = $pkgLogRunAt
         notSyntaxError = $pkgNotSyntax
     }
 })
