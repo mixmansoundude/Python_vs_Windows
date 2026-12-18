@@ -39,8 +39,12 @@ NODE = shutil.which("node")
 
 
 def live(text):
-    """Drop comment-only lines so a rule cannot be satisfied (or tripped) by prose."""
-    return "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("#"))
+    """Drop comment-only lines (YAML `#` and JavaScript `//`) so a rule cannot be satisfied (or tripped) by prose.
+
+    The enable steps explain the PR #447 incident in `//` comments that name github.rest.pulls.merge(), so the
+    direct-merge rule must not read those lines.
+    """
+    return "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith(("#", "//")))
 
 
 def read_workflow():
