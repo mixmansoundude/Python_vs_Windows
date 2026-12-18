@@ -1931,6 +1931,16 @@ error code), not a new discrepancy worth a separate backlog entry. The bootstrap
 gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
 logged and surfaced; the user's own program still builds and runs.
 
+Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
+(6769400 bytes). The block now downloads NI's full offline NI-VISA 23.5 installer
+(`NIVISA2350full.exe`), the one the July 2025 copy of this bootstrapper installed with the same
+arguments, so the file size line will show a much larger file. Two more outcomes can follow the
+exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
+-126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
+restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
+shows the new installer's outcome.
+
 Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
 the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
 noInstallAttempt:true` -- the flag suppresses the install attempt outright even when pyvisa IS
