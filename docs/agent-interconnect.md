@@ -391,6 +391,16 @@ disarms: never an enable, never a merge (PR #447). A PR WITHOUT the label stays 
 fake `github` object; its mutation cases use anchors that must occur exactly once inside the guard step (`core.setFailed`,
 `if (!pr.auto_merge)`, and the others), so a comment in that step may not repeat them. Note: removing the label from an
 already clean PR arms nothing (the actor cannot enable), so a merge after that is made by hand.
+Two rules from the review of the PR itself. (1) The guard step uses the job's own token (`github-token: ${{ github.token }}`,
+the workflow declares `pull-requests: write`), never a secret: the enable steps recover from a PAT that fails
+authentication by falling back to the legacy one, so a guard that took the preferred PAT would fail at its first read on
+exactly those runs. (2) A `status` or `check_suite` event can name several PRs, so each is handled inside its own
+`try`/`catch`, every failure is collected and the step fails ONCE after the loop (the single `core.setFailed` is also the
+mutation anchor); a throw on the first PR must not leave the second armed. Limits that are accepted and stated, not hidden:
+the guard runs seconds after the label event, so a PR whose last check went green in that gap is merged by GitHub first
+(a PR that is clean cannot be armed at all, so the gap is only for a PR armed while checks were pending); and if the
+maintainer removes the label between the guard's read and its disable call, the PR is left unarmed (a `check_suite` or
+`status` run arms it again, or the merge is made by hand). The guard never enables, so it cannot close that second gap.
 
 ---
 

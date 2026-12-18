@@ -277,7 +277,9 @@ jobs:
         if: ${{ always() }}
         uses: actions/github-script@v9
         with:
-          github-token: ${{ secrets.AUTOMERGE_TOKEN_NONADMIN_NO_BYPASS || github.token }}
+          # The job's own token on purpose (the workflow declares pull-requests: write): the enable steps recover from a PAT that fails
+          # authentication by falling back to the legacy PAT, and a guard that took the preferred PAT would fail at its first read then.
+          github-token: ${{ github.token }}
           script: |
             const owner = context.repo.owner;
             const repo  = context.repo.repo;
@@ -289,23 +291,30 @@ jobs:
             `;
 
             // The label means a person must decide: a PR that carries it is never left armed. This step only ever
-            // disarms; it never enables and never merges (PR #447). A call that throws fails the step, which is
-            // what a person has to see when the label cannot be honored.
+            // disarms; it never enables and never merges (PR #447). Each PR is handled on its own, because a status or
+            // check_suite event can name several: a failure on one is collected and the next PR still gets its attempt.
+            // The step then fails once, which is what a person has to see when the label cannot be honored.
+            const failures = [];
             for (const number of nums) {
-              const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
-              const labels = (pr.labels || []).map(l => (l.name||'').toLowerCase());
-              if (pr.state !== 'open') { core.info(`#${number}: guard skip (not open)`); continue; }
-              if (!labels.includes('no-automerge')) { core.info(`#${number}: guard skip (no label)`); continue; }
-              if (!pr.auto_merge) { core.info(`#${number}: guard ok (label present, not armed)`); continue; }
+              try {
+                const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                const labels = (pr.labels || []).map(l => (l.name||'').toLowerCase());
+                if (pr.state !== 'open') { core.info(`#${number}: guard skip (not open)`); continue; }
+                if (!labels.includes('no-automerge')) { core.info(`#${number}: guard skip (no label)`); continue; }
+                if (!pr.auto_merge) { core.info(`#${number}: guard ok (label present, not armed)`); continue; }
 
-              await github.graphql(disable, { id: pr.node_id });
-              const { data: after } = await github.rest.pulls.get({ owner, repo, pull_number: number });
-              if (after.auto_merge) {
-                core.setFailed(`#${number}: carries the label but auto-merge is still armed after the disable call`);
-              } else {
-                core.info(`#${number}: carries the label, so armed auto-merge was disabled [OK]`);
+                await github.graphql(disable, { id: pr.node_id });
+                const { data: after } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                if (after.auto_merge) {
+                  failures.push(`#${number}: carries the label but auto-merge is still armed after the disable call`);
+                } else {
+                  core.info(`#${number}: carries the label, so armed auto-merge was disabled [OK]`);
+                }
+              } catch (e) {
+                failures.push(`#${number}: the guard could not finish: ${String(e && e.message || e)}`);
               }
             }
+            if (failures.length) { core.setFailed(failures.join(' | ')); }
         env:
           numbers: ${{ steps.prs.outputs.numbers }}
 
