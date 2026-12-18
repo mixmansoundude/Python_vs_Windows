@@ -24,6 +24,11 @@ chat one at a time; the later ones wait their turn.
    `HP_CI_LANE`), and a shall that says "every gate resolves in a non-interactive run" will not hold for
    the gates that read fewer signals. Which gates should read all three? Default: no code change until the
    no-flag default-run scenario (T12) shows how much it matters; word each shall per gate until then.
+   **Mostly settled (CLAUDE.md Item 135, PR #563):** the requestor asked for the no-prompt fix, so every
+   `pause` now reads one flag, `HP_NOPAUSE`, set once from all three signals, and the system Python,
+   system-build, cascade and corrupt conda gates read `NOINPUT` and `HP_NONINTERACTIVE` beside the CI
+   marker (REQ-007.19, REQ-014.4, REQ-016.8, REQ-020.3). Still open: the connectivity retry loop reads the
+   two user controls and not the CI marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer).
 
 ## From the Aug-Sep 2026 field report (`docs/plan-field-report-2026-10.md`, filed 2026-10-08)
 

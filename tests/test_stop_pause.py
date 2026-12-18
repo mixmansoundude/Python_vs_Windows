@@ -8,7 +8,9 @@ dragged file from another folder of REQ-011, and both `Workspace path invalid` e
 on a network share reaches; the two `errorlevel 11` returns of :determine_entry's callers are unreachable after that pre-flight and
 got the same pause for consistency). tests/selfapps_stop_pause.ps1 (seven rows, self.stoppause.success, .die, .usage, .req011, .sysdir, .unc and
 .marker; contract-uv lane, gating) runs run_setup.bat for real without HP_CI_LANE and with standard input held open, and judges what
-the console log and the process did.
+the console log and the process did. Item 135 widened the exception: the pauses read HP_NOPAUSE, which run_setup.bat sets once
+from the CI marker or either documented user control (NOINPUT, HP_NONINTERACTIVE), and two more rows (.noinput, .nonint) run the
+same six folders with one of those controls and no marker.
 
 What really happens is shown on Windows by that script. These rules read run_setup.bat, the script, batch-check.yml,
 docs/agent-ndjson.md and tests/test_req_shall_trace.py as text, and run the script's own judging function through a real pwsh on
@@ -107,12 +109,12 @@ def scenario_patterns(text):
 
 # --- the batch file: what the script assumes about the stops ------------------------------------------------------------------
 
-PAUSE_TAIL = re.compile(r"(?i)if\s+not\s+defined\s+HP_CI_LANE\s*(?:\(\s*)?pause\s*(?:\))?\s*$")
+PAUSE_TAIL = re.compile(r"(?i)if\s+not\s+defined\s+HP_NOPAUSE\s*(?:\(\s*)?pause\s*(?:\))?\s*$")
 
 
 def pause_site_problems(batch, sites):
     """For each (what, anchor, exit line): the first live `exit /b` line after the unique anchor line is the stop's exit, and the last
-    three live lines in front of it end with a pause that the CI marker switches off."""
+    three live lines in front of it end with a pause that HP_NOPAUSE (the CI marker, NOINPUT or HP_NONINTERACTIVE) switches off."""
     found = []
     live = [ln.strip() for ln in live_bat(lines_of(batch))]
     for site in sites:
@@ -132,7 +134,7 @@ def pause_site_problems(batch, sites):
                 continue
             window = " ".join(live[max(0, at - 3):at])
             if not PAUSE_TAIL.search(window):
-                found.append("%s: the window can close before the message is read, because no `if not defined HP_CI_LANE pause` stands "
+                found.append("%s: the window can close before the message is read, because no `if not defined HP_NOPAUSE pause` stands "
                              "directly in front of %r" % (what, exit_line))
     return found
 
@@ -567,37 +569,37 @@ class BatchRulesCanFail(unittest.TestCase):
 
     def test_a_control_that_loses_its_pause_is_reported(self):
         usage = norm(self.batch)
-        bad = mutate(usage, "call :release_lock\nif not defined HP_CI_LANE pause\nexit /b 1\n:entry_arg_checked", "call :release_lock\nexit /b 1\n:entry_arg_checked")
+        bad = mutate(usage, "call :release_lock\nif not defined HP_NOPAUSE pause\nexit /b 1\n:entry_arg_checked", "call :release_lock\nexit /b 1\n:entry_arg_checked")
         self.assertTrue(any("usage stop" in f and "can close before the message is read" in f for f in self.problems(bad)), self.problems(bad))
-        bad = mutate(usage, "rem REQ-016: retain terminal window on error so user can read the message.\nif not defined HP_CI_LANE (\n  pause\n)\nexit /b %RC%",
+        bad = mutate(usage, "rem REQ-016: retain terminal window on error so user can read the message.\nif not defined HP_NOPAUSE (\n  pause\n)\nexit /b %RC%",
                      "rem REQ-016: retain terminal window on error so user can read the message.\nexit /b %RC%")
         self.assertTrue(any(":die" in f and "can close before the message is read" in f for f in self.problems(bad)), self.problems(bad))
-        bad = mutate(usage, "rem REQ-016: retain terminal window on success so user can read the output.\nif not defined HP_CI_LANE (\n  pause\n)\nexit /b 0",
+        bad = mutate(usage, "rem REQ-016: retain terminal window on success so user can read the output.\nif not defined HP_NOPAUSE (\n  pause\n)\nexit /b 0",
                      "rem REQ-016: retain terminal window on success so user can read the output.\nexit /b 0")
         self.assertTrue(any(":success" in f and "can close before the message is read" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_pause_that_no_longer_depends_on_the_marker_is_reported(self):
-        bad = mutate(norm(self.batch), "call :release_lock\nif not defined HP_CI_LANE pause\nexit /b 1\n:entry_arg_checked", "call :release_lock\npause\nexit /b 1\n:entry_arg_checked")
+        bad = mutate(norm(self.batch), "call :release_lock\nif not defined HP_NOPAUSE pause\nexit /b 1\n:entry_arg_checked", "call :release_lock\npause\nexit /b 1\n:entry_arg_checked")
         self.assertTrue(any("usage stop" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_site_that_is_missing_or_that_has_a_different_exit_is_reported(self):
         gone = norm(self.batch).replace("\n:entry_arg_usage\n", "\n:entry_arg_usagex\n")
         self.assertTrue(any("expected exactly 1 live line" in f for f in self.problems(gone)), self.problems(gone))
-        other = mutate(norm(self.batch), "if not defined HP_CI_LANE pause\nexit /b 1\n:entry_arg_checked", "if not defined HP_CI_LANE pause\nexit /b 2\n:entry_arg_checked")
+        other = mutate(norm(self.batch), "if not defined HP_NOPAUSE pause\nexit /b 1\n:entry_arg_checked", "if not defined HP_NOPAUSE pause\nexit /b 2\n:entry_arg_checked")
         self.assertTrue(any("the first exit after" in f for f in self.problems(other)), self.problems(other))
 
     def test_a_stop_site_helper_accepts_the_one_line_and_the_block_form_and_refuses_a_pause_that_stands_further_away(self):
         sites = (("x", ":s", "exit /b 1"),)
-        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_CI_LANE pause\nexit /b 1\n", sites), [])
-        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_CI_LANE ( pause )\nexit /b 1\n", sites), [])
-        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_CI_LANE (\n  pause\n)\nexit /b 1\n", sites), [])
-        self.assertTrue(pause_site_problems("a\n:s\nif not defined HP_CI_LANE pause\necho a\necho b\necho c\nexit /b 1\n", sites))
+        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_NOPAUSE pause\nexit /b 1\n", sites), [])
+        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_NOPAUSE ( pause )\nexit /b 1\n", sites), [])
+        self.assertEqual(pause_site_problems("a\n:s\nif not defined HP_NOPAUSE (\n  pause\n)\nexit /b 1\n", sites), [])
+        self.assertTrue(pause_site_problems("a\n:s\nif not defined HP_NOPAUSE pause\necho a\necho b\necho c\nexit /b 1\n", sites))
         self.assertTrue(pause_site_problems("a\n:s\npause\nexit /b 1\n", sites))
         self.assertTrue(pause_site_problems("a\n:s\nexit /b 1\n", sites))
-        self.assertTrue(pause_site_problems("a\n:s\nrem if not defined HP_CI_LANE pause\nexit /b 1\n", sites))
+        self.assertTrue(pause_site_problems("a\n:s\nrem if not defined HP_NOPAUSE pause\nexit /b 1\n", sites))
 
     def test_a_pause_that_follows_the_exit_is_not_a_pause(self):
-        self.assertTrue(pause_site_problems("a\n:s\nexit /b 1\nif not defined HP_CI_LANE pause\n", (("x", ":s", "exit /b 1"),)))
+        self.assertTrue(pause_site_problems("a\n:s\nexit /b 1\nif not defined HP_NOPAUSE pause\n", (("x", ":s", "exit /b 1"),)))
 
     def fixed_problems(self, batch):
         return pause_site_problems(batch, FIXED_SITES)
@@ -607,7 +609,7 @@ class BatchRulesCanFail(unittest.TestCase):
         return mutate(norm(self.batch), old, new)
 
     def test_each_stop_that_lost_its_pause_is_reported_by_name(self):
-        PAUSE = "  if not defined HP_CI_LANE pause\n"
+        PAUSE = "  if not defined HP_NOPAUSE pause\n"
         cases = (
             ("Workspace path invalid stops", 'if not exist "%~dp0" (\n  echo [ERROR] Workspace path invalid: %~dp0\n' + PAUSE,
              'if not exist "%~dp0" (\n  echo [ERROR] Workspace path invalid: %~dp0\n'),
@@ -629,7 +631,7 @@ class BatchRulesCanFail(unittest.TestCase):
                 self.assertIn("can close before the message is read", bad[0])
 
     def test_a_stop_that_pauses_without_asking_for_the_marker_is_reported(self):
-        bad = self.fixed_problems(self.lose('aborting."\n  if not defined HP_CI_LANE pause\n', 'aborting."\n  pause\n'))
+        bad = self.fixed_problems(self.lose('aborting."\n  if not defined HP_NOPAUSE pause\n', 'aborting."\n  pause\n'))
         self.assertTrue(any("system-folder guard" in f for f in bad), bad)
 
     def test_a_stop_that_moved_or_that_has_a_new_twin_is_reported(self):

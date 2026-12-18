@@ -64,6 +64,13 @@ rem failure below, so a stale "ok" status from an earlier successful run in this
 rem same folder can never be misread as this run's result if this run's copy of
 rem the file cannot even get past its own preflight.
 set "HP_PREFLIGHT_STATUS=%~dp0~bootstrap.status.json"
+rem REQ-016.8, CLAUDE.md Item 135: the end-of-run pauses skip in a run that cannot answer a key, which is a run with the CI
+rem marker HP_CI_LANE or with either documented user control, NOINPUT or HP_NONINTERACTIVE. HP_NOPAUSE is built once, here,
+rem before the first pause, and every pause reads it. It is cleared first so an inherited value cannot skip a pause.
+set "HP_NOPAUSE="
+if defined HP_CI_LANE set "HP_NOPAUSE=1"
+if defined NOINPUT set "HP_NOPAUSE=1"
+if defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"
 where powershell >nul 2>&1
 if defined HP_TEST_FORCE_NO_POWERSHELL (
   rem derived requirement: force a nonzero errorlevel here without touching PATH,
@@ -78,7 +85,7 @@ if errorlevel 1 (
   echo *** repair or reinstall it, then run this script again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 if defined HP_TEST_FORCE_LF_ONLY (
@@ -104,7 +111,7 @@ if errorlevel 2 (
   echo *** or unblock PowerShell, then run this script again.
   echo ***
   echo {"state":"error","exitCode":2,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 2
 )
 if errorlevel 1 (
@@ -124,7 +131,7 @@ if errorlevel 1 (
   echo ***   line endings, then save and run this script again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 set "DEP_SOURCE=unknown"
@@ -160,13 +167,13 @@ if "%HP_SCRIPT_LAUNCH_DIR:~0,2%"=="\\" (
 )
 if not exist "%~dp0" (
   echo [ERROR] Workspace path invalid: %~dp0
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 cd /d "%~dp0"
 if errorlevel 1 (
   echo [ERROR] Workspace path invalid: %~dp0
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 rem derived requirement: writable-CWD preflight (CLAUDE.md Item 48) -- this is the first
@@ -201,7 +208,7 @@ if not exist "~wtest.tmp" (
   echo *** a folder you have write access to, then run it again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 del /f /q "~wtest.tmp" >nul 2>&1
@@ -250,7 +257,7 @@ if errorlevel 1 (
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
   del /f /q "%HP_PS_PROBE_FILE%" >nul 2>&1
   if exist "%HP_PS_PROBE_FILE%" rd /s /q "%HP_PS_PROBE_FILE%" >nul 2>&1
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 del /f /q "%HP_PS_PROBE_FILE%" >nul 2>&1
@@ -384,7 +391,7 @@ if defined HP_SYSDIR_HIT (
   echo *** Please move this script ^(and your .py files^) to a normal folder -- your Desktop
   echo *** or Documents folder both work well -- then run it again from there.
   call :log "[ERROR] System-directory guard: script root is under a Windows system folder; aborting."
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 set "HP_SYSDIR_HIT="
@@ -718,7 +725,7 @@ if not "%~1"=="" if /i not "%~dp1"=="%~dp0" (
   call :log "[ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder."
   call :write_status "error" 1 %PYCOUNT%
   call :release_lock
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 rem derived requirement: CLAUDE.md Item 67 -- the first argument, when given, must be an existing
@@ -750,7 +757,7 @@ echo ***   You can leave off the .py. Nothing was built, installed, or run.
 call :log "[ERROR] REQ-002: first argument is not an existing .py file in this folder; stopping before any build or run."
 call :write_status "error" 1 %PYCOUNT%
 call :release_lock
-if not defined HP_CI_LANE pause
+if not defined HP_NOPAUSE pause
 exit /b 1
 :entry_arg_checked
 set "HP_CONDA_PROBE_STATUS=skipped"
@@ -1567,7 +1574,7 @@ if exist "%PEP723_REQ%" del "%PEP723_REQ%" >nul 2>&1
 call :determine_entry "%HP_ENTRY_FILE_ARG%"
 if errorlevel 11 (
   call :write_status "error" 1 %PYCOUNT%
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 if errorlevel 1 (
@@ -2425,7 +2432,7 @@ if defined HP_CI_SKIP_ENV goto :after_env_skip
 call :determine_entry "%HP_ENTRY_FILE_ARG%"
 if errorlevel 11 (
   call :write_status "error" 1 %PYCOUNT%
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 if errorlevel 1 call :die "[ERROR] Could not determine entry point"
@@ -2511,7 +2518,7 @@ rem CLAUDE.md Item 89: record the dependency lists as this run left them, so the
 call :dep_merge_snapshot
 call :release_lock
 rem REQ-016: retain terminal window on success so user can read the output.
-if not defined HP_CI_LANE (
+if not defined HP_NOPAUSE (
   pause
 )
 exit /b 0
@@ -4787,6 +4794,10 @@ if defined HP_TEST_SYSBUILD_ANSWER (
   set "HP_SYSBUILD_RAW=%HP_TEST_SYSBUILD_ANSWER%"
 ) else if defined HP_CI_LANE (
   set "HP_SYSBUILD_RAW=n"
+) else if defined NOINPUT (
+  set "HP_SYSBUILD_RAW=n"
+) else if defined HP_NONINTERACTIVE (
+  set "HP_SYSBUILD_RAW=n"
 ) else (
   set /p "HP_SYSBUILD_RAW=  Build the standalone EXE now? [Y/N] "
 )
@@ -5061,6 +5072,9 @@ echo.
 set "HP_CASCADE_CHOICE="
 if defined HP_TEST_CASCADE_ANSWER goto :cascade_consent_from_override
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_CASCADE goto :cascade_consent_ci_decline
+rem CLAUDE.md Item 135: a run with either documented user control declines without the timed prompt, like the CI marker.
+if defined NOINPUT goto :cascade_consent_ci_decline
+if defined HP_NONINTERACTIVE goto :cascade_consent_ci_decline
 goto :cascade_consent_interactive
 
 :cascade_consent_from_override
@@ -6723,8 +6737,14 @@ if defined HP_TEST_HEAL_ANSWER goto :heal_prompt
 if defined HP_CI_LANE goto :corrupt_ci_exit
 :heal_prompt
 set "HP_HEAL_RAW="
+rem CLAUDE.md Item 135: a run with either documented user control takes the answer no without asking, which stops with
+rem exit code 2 and keeps the installation, as REQ-020.3 says of any answer other than Y.
 if defined HP_TEST_HEAL_ANSWER (
   set "HP_HEAL_RAW=%HP_TEST_HEAL_ANSWER%"
+) else if defined NOINPUT (
+  set "HP_HEAL_RAW=n"
+) else if defined HP_NONINTERACTIVE (
+  set "HP_HEAL_RAW=n"
 ) else (
   set /p "HP_HEAL_RAW=  Would you like to delete it and rebuild? [Y/N] "
 )
@@ -6938,7 +6958,7 @@ set "HP_BOOTSTRAP_STATE=error"
 call :write_status "error" %RC% %PYCOUNT%
 call :release_lock
 rem REQ-016: retain terminal window on error so user can read the message.
-if not defined HP_CI_LANE (
+if not defined HP_NOPAUSE (
   pause
 )
 exit /b %RC%
@@ -6982,7 +7002,7 @@ echo *** delete the "~bootstrap.lock" folder next to this script and run it agai
 echo ***
 if exist "%HP_LOCK_DIR%\owner.txt" type "%HP_LOCK_DIR%\owner.txt"
 call :log "[WARN] REQ-024: setup already running (lock held, not stale); this instance is exiting."
-if not defined HP_CI_LANE pause
+if not defined HP_NOPAUSE pause
 exit /b 1
 :lock_indeterminate
 rem derived requirement: CLAUDE.md Item 49 -- an indeterminate staleness result (neither
@@ -7651,6 +7671,10 @@ set "HP_SYSCON_CHOICE="
 if defined HP_TEST_SYSCON_ANSWER (
   set "HP_SYSCON_CHOICE=%HP_TEST_SYSCON_ANSWER%"
 ) else if defined HP_CI_LANE (
+  set "HP_SYSCON_CHOICE=n"
+) else if defined NOINPUT (
+  set "HP_SYSCON_CHOICE=n"
+) else if defined HP_NONINTERACTIVE (
   set "HP_SYSCON_CHOICE=n"
 ) else (
   set /p "HP_SYSCON_CHOICE=Your choice [y/n]: "

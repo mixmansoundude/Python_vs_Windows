@@ -748,8 +748,8 @@ conditional on the process actually exceeding its short classification window (c
 here via real CI capture of the same forced-interactive mechanism failing fast in an unrelated
 scenario) -- omitted above since "nothing changed, app still runs fine" implies a normal-speed
 exit. `Press any key to continue . . .` is `cmd.exe`'s own native output from a `pause` at the
-very end of the main line, gated on `HP_CI_LANE` being unset -- real end-user only, never appears
-in any CI log.
+very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE`, `NOINPUT` or
+`HP_NONINTERACTIVE`) -- real end-user only, never appears in any CI log.
 
 **Why it's fast -- everything this run skips entirely, not just runs faster:** once `:try_fast_exe`
 succeeds, the bootstrap jumps to `:success` before any of the following ever execute: the
@@ -1038,7 +1038,7 @@ bootstrapper root folder.`)
 
 Since Item 130 (README REQ-016.8) the window stays open after that message: the next line a person sees is
 `Press any key to continue . . .` (`cmd.exe`'s own `pause`), and the run ends when a key is pressed. With the CI marker
-`HP_CI_LANE` set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
+`HP_CI_LANE`, or with `NOINPUT` or `HP_NONINTERACTIVE` (Item 135), set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
 reads this stop on a real run.
 
 A same-directory file succeeds and prints the filename (a historical bug that once printed this
@@ -1545,8 +1545,8 @@ Press any key to continue . . .
 ```
 
 The last line is `cmd.exe`'s own `pause`, added by Item 130 (README REQ-016.8): before it, a double-click on a script in a
-system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`.
-`self.stoppause.sysdir` reads this stop on a real run without the marker.
+system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`,
+`NOINPUT` or `HP_NONINTERACTIVE`. `self.stoppause.sysdir` reads this stop on a real run without the marker.
 
 **Workspace path invalid** (a hard stop at the very top of the file, before the lock, the log or any write; the second form is what a
 person who double-clicks the script on a network share sees, because `cmd.exe` cannot make a `\\server\share` folder its current
@@ -2338,7 +2338,8 @@ none of them touch a shared, uncontrolled Python installation):
 ```
 
 CI auto-declines (same CI-safe pattern as every other consent gate in this file: `HP_TEST_
-SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then a real, unbounded
+SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then (Item 135) the same decline
+for `NOINPUT` or `HP_NONINTERACTIVE`, then a real, unbounded
 `set /p` for an interactive user). On decline, dependency install and environment setup are left
 completely intact -- only the PyInstaller packaging step is skipped:
 

@@ -166,7 +166,7 @@ function Get-StopPauseProblems {
         }
     } else {
         if ($pauseAt -ge 0) {
-            [void]$out.Add("${tag}: the console holds 'Press any key to continue' although the run carries the CI marker")
+            [void]$out.Add("${tag}: the console holds 'Press any key to continue' although the run carries the CI marker or a no-prompts setting (NOINPUT or HP_NONINTERACTIVE)")
         }
         if (-not $Finished) {
             [void]$out.Add("${tag}: the run did not end by itself within the limit")
