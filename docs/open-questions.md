@@ -61,3 +61,40 @@ Q1-Q11 are decided or retired. No field-report question is open.
    and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
    Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
    once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
+
+## Real-world programs in CI (CLAUDE.md Item 136, filed 2026-12-18)
+
+1. **Real-world programs: what a red row should mean.** `tests/selfapps_realworld_programs.ps1` runs eight programs from
+   outside the repository (`tests/fixtures/realworld/SOURCES.md`). Each row asserts that a beginner gets a working EXE, so a
+   program the bootstrapper cannot handle yet turns the contract-uv lane red, and because every lane's rows reach the
+   "Aggregate self-test verdicts" check, merging the scenario with a red row would leave main red. Two of the programs may
+   be beyond any bootstrapper: `ascii_art_opencv` pins `opencv-python==4.3.0.36` and `numpy==1.19.1`, which have no wheels for
+   a current Python, and `notepad_ansi` is saved in cp1252, which Python 3 refuses to read. Which do you want?
+   (a) keep every row asserting full success and fix the bootstrapper for each red row before merging (red first, one fix per
+   change); (b) carry each red row as a known issue: the row passes only while the run fails in the recorded way (a
+   pattern of the log line or error that names the reason), names the backlog item that will fix it, and turns red when the
+   run starts to succeed or fails another way (AGENTS.md "No false green"); (c) for the two programs no bootstrapper can
+   make run, assert the message the bootstrapper should give instead (for example that the pins are too old for the Python
+   it installs, or that the file is not saved as UTF-8). Default meanwhile: (a), the rows stay red and the PR waits; the
+   first run's findings are listed in the PR description.
+
+   First run (run 50218579852, contract-uv, 2026-12-18; about 2.5 minutes for all eight): four pass (`xml_to_json`,
+   `cli_todo_click`, `random_digit_spaces`, `progress_bar_unicode`). The four red rows, each read from the row's details
+   and the uploaded logs:
+   - `pyjokes_repo`: the bootstrapper exits 0 with state `no_python_files`, because the package sits in a subfolder and
+     REQ-002 only scans its own folder; it prints the hint to move the scripts up. No EXE. By design today; the question
+     is whether a downloaded repository with a `pyproject.toml` and a package folder should be supported.
+   - `ascii_art_opencv`: `uv pip install -r requirements.txt` fails on the old pins (Python 3.15 was installed) and the
+     run carries on; the scan found only `numpy`, not `cv2`; the missing-module repair then tries to install `opencv`
+     (the import name) instead of `opencv-python` and fails; the EXE is built without cv2 and its verification run stops
+     with `ModuleNotFoundError: No module named 'cv2'`, yet the run ends with exit 0 and state `ok` (EXE unverified).
+     Points at: no fallback to the unpinned names when pinned requirements fail, and the cv2 to opencv-python mapping.
+   - `guessing_game_input`: answers piped into the bootstrapper's standard input did not reach the EXE's verification
+     run; the program printed its first prompt and stopped with `EOFError`. The uv lane's
+     `self.interactive.stdin.roundtrip` passed again tonight (run 50212870655) with the same plumbing, but that test sets
+     `HP_SKIP_PIPREQS=1`, and this run does the full dependency discovery. Inferred, not proven: a helper started during
+     discovery reads the shared standard input to its end before the EXE runs (the same kind of problem as the `fsutil`
+     call that now gets `<nul`). A rerun with `HP_SKIP_PIPREQS=1` would confirm it.
+   - `notepad_ansi`: the syntax pre-check (REQ-021) stops the run and says the program "has a syntax error", while
+     Python's own message is that the file is not UTF-8 and has no coding line (PEP 263); the run ends with exit 0 and
+     state `error`. Points at a clearer message for a file saved in the ANSI code page.
