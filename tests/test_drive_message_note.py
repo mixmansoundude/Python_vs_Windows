@@ -31,7 +31,9 @@ def _live_lines(path):
 
 
 def _note_lines():
-    return [ln for ln in _live_lines(BAT) if "drive" in ln.lower() and ":log" in ln and "Windows" in ln]
+    # the whole word: the NI-VISA lines of REQ-008 say "driver", which is not this note
+    return [ln for ln in _live_lines(BAT)
+            if re.search(r"\bdrive\b", ln, re.IGNORECASE) and ":log" in ln and "Windows" in ln]
 
 
 def _fenced_blocks(text):
