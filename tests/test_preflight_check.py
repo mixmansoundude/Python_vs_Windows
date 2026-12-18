@@ -190,6 +190,152 @@ class CouldNotDecide(Fixture):
         self.assertEqual(run_check(str(self.dir)).returncode, 3)
 
 
+class PackageHint(Fixture):
+    """Change 6 (maintainer, 2026-12-17): an entry file with a module-level dot import (markitdown's
+    `from .__about__ import __version__`) belongs to a package. Run as a loose script, Python stops it with
+    "attempted relative import with no known parent package". `--package <entry>` exits 2 and prints a plain
+    note with a two-line launcher; any other file exits 0 and prints nothing; 3 means it could not decide."""
+
+    def package(self, folder, files):
+        pkg = self.dir / folder
+        pkg.mkdir()
+        for name, text in files.items():
+            (pkg / name).write_text(text, encoding="utf-8")
+        return pkg
+
+    def test_markitdown_shape_exits_2_with_the_two_line_launcher(self):
+        pkg = self.package("markitdown", {
+            "__init__.py": "",
+            "__about__.py": "__version__ = '0.1.0'\n",
+            "__main__.py": "import sys\nfrom .__about__ import __version__\n\n"
+                           "def main():\n    print(__version__)\n\n"
+                           "if __name__ == '__main__':\n    main()\n",
+        })
+        r = run_check("--package", str(pkg / "__main__.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        out = r.stdout
+        self.assertIn("belongs to a Python package", out)
+        self.assertIn("from .__about__ import __version__", out)
+        self.assertIn("attempted relative import with no known parent package", out)
+        self.assertIn("run_markitdown.py", out)
+        self.assertIn('"markitdown" folder', out)
+        lines = [ln.strip() for ln in out.splitlines()]
+        launcher = lines.index("from markitdown.__main__ import main")
+        self.assertEqual(lines[launcher + 1], "main()")
+        self.assertIn("run_setup.bat run_markitdown.py", out)
+
+    def test_launcher_works_when_written_as_shown(self):
+        # The advice itself is checked: the two lines, saved one folder up, run the package.
+        pkg = self.package("mypkg", {
+            "__init__.py": "",
+            "__about__.py": "__version__ = '9.8.7'\n",
+            "__main__.py": "from .__about__ import __version__\n\n"
+                           "def main():\n    print('PKG_OK', __version__)\n",
+        })
+        r = run_check("--package", str(pkg / "__main__.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        lines = [ln.strip() for ln in r.stdout.splitlines()]
+        start = lines.index("from mypkg.__main__ import main")
+        launcher = self.dir / "run_mypkg.py"
+        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("PKG_OK 9.8.7", ran.stdout)
+        # Control: the same file run as a loose script fails with the error the note names.
+        loose = subprocess.run([sys.executable, str(pkg / "__main__.py")], capture_output=True, text=True,
+                               cwd=str(pkg))
+        self.assertNotEqual(loose.returncode, 0)
+        self.assertIn("attempted relative import with no known parent package", loose.stderr)
+
+    def test_module_without_main_gets_a_runpy_launcher_that_works(self):
+        pkg = self.package("tool", {
+            "__init__.py": "",
+            "helpers.py": "VALUE = 5\n",
+            "cli.py": "from . import helpers\nprint('CLI_OK', helpers.VALUE)\n",
+        })
+        r = run_check("--package", str(pkg / "cli.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        lines = [ln.strip() for ln in r.stdout.splitlines()]
+        start = lines.index("import runpy")
+        self.assertEqual(lines[start + 1], 'runpy.run_module("tool.cli", run_name="__main__")')
+        launcher = self.dir / "run_tool.py"
+        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("CLI_OK 5", ran.stdout)
+
+    def test_folder_name_that_is_not_a_package_name_is_named_for_renaming(self):
+        pkg = self.package("my-app", {"__init__.py": "", "util.py": "", "main.py": "from .util import x\n"})
+        r = run_check("--package", str(pkg / "main.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn('Rename the folder "my-app"', r.stdout)
+        self.assertNotIn("from my-app", r.stdout)
+
+    def test_plain_script_exits_0_and_prints_nothing(self):
+        entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")
+        r = run_check("--package", str(entry))
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def test_guarded_dot_import_is_not_reported(self):
+        # A file that falls back to a plain import runs as a script, so it is left alone.
+        entry = self.write("entry.py", "try:\n    from .x import y\nexcept ImportError:\n    from x import y\n")
+        r = run_check("--package", str(entry))
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def test_dot_import_inside_a_function_is_not_reported(self):
+        entry = self.write("entry.py", "def f():\n    from . import x\n    return x\nprint(1)\n")
+        r = run_check("--package", str(entry))
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def test_syntax_error_or_missing_file_is_exit_3(self):
+        bad = self.write("bad.py", "def f(:\n")
+        self.assertEqual(run_check("--package", str(bad)).returncode, 3)
+        self.assertEqual(run_check("--package", str(self.dir / "nope.py")).returncode, 3)
+
+    def test_user_code_is_never_executed(self):
+        marker = self.dir / "ran.txt"
+        pkg = self.package("pk", {"__init__.py": "", "a.py": "",
+                                  "m.py": "from . import a\nopen(%r, 'w').write('x')\n" % str(marker)})
+        self.assertEqual(run_check("--package", str(pkg / "m.py")).returncode, 2)
+        self.assertFalse(marker.exists())
+
+    def test_output_is_ascii(self):
+        pkg = self.package("caf\u00e9", {"__init__.py": "", "a.py": "", "m.py": "from . import a\n"})
+        r = subprocess.run([sys.executable, str(SOURCE), "--package", str(pkg / "m.py")], capture_output=True)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        r.stdout.decode("ascii")
+
+
+class PackageHintCallSite(unittest.TestCase):
+    """:preflight_compile runs the package check only after the syntax check passed, shows its text on the
+    console and in the setup log, and goes on with the run (REQ-021.4: a valid program is never stopped)."""
+
+    @classmethod
+    def setUpClass(cls):
+        bat = (REPO / "run_setup.bat").read_text(encoding="ascii", errors="replace")
+        start = bat.index("\n:preflight_package_hint\n")
+        end = bat.index("\n:preflight_package_done\n", start)
+        cls.body = bat[start:end]
+        pre = bat[bat.index("\n:preflight_compile\n"):bat.index("\n:preflight_no_helper\n")]
+        cls.valid_branch = pre[pre.index('if "%HP_PREFLIGHT_RC%"=="0" ('):pre.index('if not "%HP_PREFLIGHT_RC%"=="1"')]
+
+    def test_called_from_the_valid_syntax_branch(self):
+        self.assertIn("call :preflight_package_hint", self.valid_branch)
+
+    def test_runs_the_helper_in_package_mode(self):
+        self.assertIn('"%HP_PY%" "~preflight_check.py" --package "%HP_ENTRY%" > "~package_hint.txt"', self.body)
+
+    def test_text_goes_to_console_and_log_and_never_stops_the_run(self):
+        self.assertIn('type "~package_hint.txt"', self.body)
+        self.assertIn('type "~package_hint.txt" >> "%LOG%"', self.body)
+        self.assertNotIn("HP_PREFLIGHT_FAILED=1", self.body)
+        self.assertNotIn("HP_BOOTSTRAP_STATE", self.body)
+
+    def test_shown_once_per_run(self):
+        self.assertIn("if defined HP_PKG_HINT_SHOWN", self.body)
+        self.assertIn('set "HP_PKG_HINT_SHOWN=1"', self.body)
+
+
 class BatchCallSite(unittest.TestCase):
     """Pins how :preflight_compile uses the helper: no py_compile, and a helper that cannot
     decide never blocks a program (REQ-021.4)."""

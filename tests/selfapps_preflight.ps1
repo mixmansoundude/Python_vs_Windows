@@ -45,6 +45,15 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
         desc    = 'REQ-021 pre-flight: the report says the mistake is in the own program (skipped on non-Windows)'
         details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
     })
+    foreach ($skipId in @('self.preflight.package', 'self.preflight.package.launcher')) {
+        Write-NdjsonRow ([ordered]@{
+            id      = $skipId
+            req     = 'REQ-021.4'
+            pass    = $true
+            desc    = 'Change 6 package note (skipped on non-Windows)'
+            details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+        })
+    }
     exit 0
 }
 
@@ -179,5 +188,111 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not ($pass -and $attrPass)) { exit 1 }
+
+# Change 6 (maintainer, 2026-12-17): an entry file with a module-level dot import belongs to a package (markitdown's
+# __main__.py has `from .__about__ import __version__`). Run as a loose script, Python stops it with "attempted relative
+# import with no known parent package". After a valid syntax check the bootstrapper prints a plain note with a two-line
+# launcher, then goes on with the run (REQ-021.4: a valid program is never stopped).
+#
+# self.preflight.package          the note and both launcher lines are on the console and in the setup log, before the
+#                                 program's own import error, and the run went on (the program was started)
+# self.preflight.package.launcher the advice works: run_setup.bat one folder up, with the two lines saved as
+#                                 run_mypkg.py, runs the package and ends ok
+$pkgRoot = Join-Path $here '~selftest_pkgentry'
+if (Test-Path $pkgRoot) { Remove-Item -Recurse -Force $pkgRoot }
+$pkgDir = Join-Path $pkgRoot 'mypkg'
+New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+Copy-Item -Path $batchPath -Destination $pkgDir -Force
+Set-Content -Path (Join-Path $pkgDir '__init__.py') -Value '' -Encoding ASCII
+Set-Content -Path (Join-Path $pkgDir '__about__.py') -Value '__version__ = "4.5.6"' -Encoding ASCII
+Set-Content -Path (Join-Path $pkgDir '__main__.py') -Value @'
+from .__about__ import __version__
+
+
+def main():
+    print("PKG_LAUNCHER_OK " + __version__)
+
+
+if __name__ == "__main__":
+    main()
+'@ -Encoding ASCII
+
+function Invoke-PkgSetup {
+    param([string]$Dir, [string]$LogName, [string]$EntryArg)
+    $prevSkip = if (Test-Path Env:HP_SKIP_PIPREQS) { $env:HP_SKIP_PIPREQS } else { $null }
+    $env:HP_SKIP_PIPREQS = '1'
+    Push-Location $Dir
+    try {
+        if ($EntryArg) { cmd /c "call run_setup.bat $EntryArg > $LogName 2>&1" } else { cmd /c "call run_setup.bat > $LogName 2>&1" }
+        return $LASTEXITCODE
+    } finally {
+        if ($null -eq $prevSkip) { Remove-Item Env:HP_SKIP_PIPREQS -ErrorAction SilentlyContinue } else { $env:HP_SKIP_PIPREQS = $prevSkip }
+        Pop-Location
+    }
+}
+function Read-Text([string]$Path) { if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw } else { '' } }
+
+$pkgExit = Invoke-PkgSetup -Dir $pkgDir -LogName '~pkg_bootstrap.log'
+$pkgConsole = Read-Text (Join-Path $pkgDir '~pkg_bootstrap.log')
+$pkgSetup = Read-Text (Join-Path $pkgDir '~setup.log')
+$pkgRunText = (Read-Text (Join-Path $pkgDir '~run.out.txt')) + "`n" + (Read-Text (Join-Path $pkgDir '~run.err.txt'))
+$pkgNote = 'belongs to a Python package'
+$pkgNoteAt = $pkgConsole.IndexOf($pkgNote, [System.StringComparison]::Ordinal)
+$pkgLines = @($pkgConsole -split "`r?`n" | ForEach-Object { $_.Trim() })
+$pkgL1 = [Array]::IndexOf($pkgLines, 'from mypkg.__main__ import main')
+$pkgLauncherShown = ($pkgL1 -ge 0) -and ($pkgL1 + 1 -lt $pkgLines.Count) -and ($pkgLines[$pkgL1 + 1] -eq 'main()')
+$pkgFileNamed = $pkgConsole -match [regex]::Escape('run_mypkg.py')
+$pkgInSetupLog = ($pkgSetup -match [regex]::Escape($pkgNote)) -and ($pkgSetup -match [regex]::Escape('from mypkg.__main__ import main'))
+$pkgErrText = 'attempted relative import with no known parent package'
+$pkgErrAt = $pkgConsole.IndexOf($pkgErrText, [System.StringComparison]::Ordinal)
+$pkgProgramRan = ($pkgErrAt -ge 0) -or ($pkgRunText -match [regex]::Escape($pkgErrText)) -or ($pkgSetup -match [regex]::Escape($pkgErrText))
+$pkgNoteFirst = ($pkgNoteAt -ge 0) -and (($pkgErrAt -lt 0) -or ($pkgNoteAt -lt $pkgErrAt))
+$pkgNotSyntax = -not ($pkgConsole -match [regex]::Escape('Your Python program has a syntax error'))
+$pkgPass = ($pkgNoteAt -ge 0) -and $pkgLauncherShown -and $pkgFileNamed -and $pkgInSetupLog -and $pkgProgramRan -and $pkgNoteFirst -and $pkgNotSyntax
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.package'
+    req     = 'REQ-021.4'
+    pass    = $pkgPass
+    desc    = 'Change 6: an entry with a dot import gets a plain package note and a two-line launcher, and the run goes on'
+    details = [ordered]@{
+        bootstrapExit  = $pkgExit
+        noteShown      = ($pkgNoteAt -ge 0)
+        launcherShown  = $pkgLauncherShown
+        launcherFile   = $pkgFileNamed
+        inSetupLog     = $pkgInSetupLog
+        programRan     = $pkgProgramRan
+        noteBeforeError = $pkgNoteFirst
+        notSyntaxError = $pkgNotSyntax
+    }
+})
+
+# Follow the advice exactly as printed: run_setup.bat one folder up, the two printed lines saved as run_mypkg.py.
+$lnPass = $false
+$lnDetails = [ordered]@{ launcherFromConsole = $pkgLauncherShown }
+if ($pkgLauncherShown) {
+    Copy-Item -Path $batchPath -Destination $pkgRoot -Force
+    Set-Content -Path (Join-Path $pkgRoot 'run_mypkg.py') -Value @($pkgLines[$pkgL1], $pkgLines[$pkgL1 + 1]) -Encoding ASCII
+    $lnExit = Invoke-PkgSetup -Dir $pkgRoot -LogName '~pkg_launcher_bootstrap.log' -EntryArg 'run_mypkg.py'
+    $lnConsole = Read-Text (Join-Path $pkgRoot '~pkg_launcher_bootstrap.log')
+    $lnRunText = (Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole
+    $lnState = ''
+    $lnStatusF = Join-Path $pkgRoot '~bootstrap.status.json'
+    if (Test-Path $lnStatusF) { try { $lnState = (Get-Content -LiteralPath $lnStatusF -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { $lnState = 'unparseable' } }
+    $lnRan = $lnRunText -match [regex]::Escape('PKG_LAUNCHER_OK 4.5.6')
+    $lnNoNote = -not ($lnConsole -match [regex]::Escape($pkgNote))
+    $lnPass = ($lnState -eq 'ok') -and $lnRan -and $lnNoNote
+    $lnDetails['bootstrapExit'] = $lnExit
+    $lnDetails['state'] = $lnState
+    $lnDetails['programRan'] = $lnRan
+    $lnDetails['noPackageNote'] = $lnNoNote
+}
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.package.launcher'
+    req     = 'REQ-021.4'
+    pass    = $lnPass
+    desc    = 'Change 6: the printed two-line launcher, saved one folder up, runs the package and the bootstrap ends ok'
+    details = $lnDetails
+})
+
+if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass)) { exit 1 }
 exit 0
