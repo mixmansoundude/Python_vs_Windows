@@ -1,4 +1,22 @@
+import subprocess
+import sys
+from pathlib import Path
+
 from tools import audit_console_messages as acm
+
+TOOL = Path(__file__).resolve().parents[1] / 'tools' / 'audit_console_messages.py'
+
+
+def read_batch(tmp_path, *lines):
+    """The records the tool reads from a batch file made of these lines."""
+    bat = tmp_path / 'run_setup.bat'
+    bat.write_text('\n'.join(lines) + '\n', encoding='ascii')
+    return acm.extract_records(bat)
+
+
+def with_kinds(records):
+    """(line, text, kind) of each record: kind is 'log', 'echo' or 'prompt'."""
+    return [(record[0], record[1], record.kind) for record in records]
 
 
 def test_normalize_env_var():
@@ -268,3 +286,144 @@ def test_main_prints_the_count_of_each_bucket(tmp_path, capsys):
     assert 'Real-user-facing, not found (worth a manual look): 1' in out
     assert 'line 2: [WARN] A line the doc does not quote' in out
     assert 'line 3:' not in out and 'line 4:' not in out
+
+
+# ---------------------------------------------------------------------------------------------
+# What the reader sees (CodeRabbit review of PR 559): a message with an apostrophe, an echo that
+# is not at the start of its line, a tagged call, a prompt and a second call on one line.
+# ---------------------------------------------------------------------------------------------
+
+def test_extract_records_keeps_an_apostrophe_inside_a_double_quoted_call_log(tmp_path):
+    # The first pattern ended the text at the apostrophe of "it's", so the baseline listed a message cut in half.
+    records = read_batch(tmp_path, 'call :log "[WARN] The program it\'s still running after 30 seconds"')
+    assert records == [(1, "[WARN] The program it's still running after 30 seconds")]
+
+
+def test_extract_records_reads_an_echo_that_is_not_at_the_start_of_its_line(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'if exist "x.txt" echo [INFO] found the file again',
+        'if errorlevel 1 (echo [WARN] first branch text) else (echo [INFO] second branch text)',
+        'call :thing || echo [WARN] thing failed to run',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] found the file again', 'echo'),
+        (2, '[WARN] first branch text', 'echo'),
+        (2, '[INFO] second branch text', 'echo'),
+        (3, '[WARN] thing failed to run', 'echo'),
+    ]
+
+
+def test_extract_records_skips_an_inline_echo_that_goes_to_a_file(tmp_path):
+    assert read_batch(tmp_path, 'if exist x (echo hidden > log.txt)') == []
+
+
+def test_extract_records_reads_the_text_of_a_tagged_call(tmp_path):
+    # `call :die "[ERROR] ..." 3` and the other calls that take a tagged text print it on the console.
+    records = read_batch(
+        tmp_path,
+        'call :die "[ERROR] Something fatal happened here" 3',
+        'call :handle_conda_failure "[ERROR] conda bulk install failed"',
+        'call :warn_build_incomplete "[WARN] build did not finish"',
+    )
+    assert with_kinds(records) == [
+        (1, '[ERROR] Something fatal happened here', 'log'),
+        (2, '[ERROR] conda bulk install failed', 'log'),
+        (3, '[WARN] build did not finish', 'log'),
+    ]
+
+
+def test_extract_records_reads_a_prompt(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'set /p "ANSWER=Build the standalone EXE now? [Y/N] "',
+        'choice /C YN /M "Install it now?"',
+    )
+    assert with_kinds(records) == [
+        (1, 'Build the standalone EXE now? [Y/N]', 'prompt'),
+        (2, 'Install it now?', 'prompt'),
+    ]
+
+
+def test_extract_records_reads_a_second_call_log_on_one_line(tmp_path):
+    records = read_batch(tmp_path, 'call :log "[INFO] first one" & call :log "[INFO] second one"')
+    assert with_kinds(records) == [(1, '[INFO] first one', 'log'), (1, '[INFO] second one', 'log')]
+
+
+def test_extract_records_keeps_a_call_log_whose_standard_error_is_redirected(tmp_path):
+    # `2>>` sends the error stream to the file and leaves the text on the console.
+    records = read_batch(tmp_path, 'call :log "[INFO] stderr only" 2>> log.txt')
+    assert with_kinds(records) == [(1, '[INFO] stderr only', 'log')]
+
+
+def test_a_line_that_two_readers_see_is_one_record(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] a plain echo line',
+        'call :log "[INFO] a plain log line"',
+        'for /f %%P in (x) do call :log "[INFO] Value: %%P"',
+    )
+    assert [tuple(record) for record in records] == [
+        (1, '[INFO] a plain echo line'),
+        (2, '[INFO] a plain log line'),
+        (3, '[INFO] Value: <V>'),
+    ]
+
+
+def test_each_record_says_whether_it_is_an_echo_a_log_call_or_a_prompt(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] a plain echo line',
+        'call :log "[INFO] a plain log line"',
+        'for /f %%P in (x) do call :log "[INFO] Value: %%P"',
+        'set /p "ANSWER=Build the standalone EXE now? [Y/N] "',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] a plain echo line', 'echo'),
+        (2, '[INFO] a plain log line', 'log'),
+        (3, '[INFO] Value: <V>', 'log'),
+        (4, 'Build the standalone EXE now? [Y/N]', 'prompt'),
+    ]
+
+
+def test_a_record_is_a_pair_with_a_kind():
+    record = acm.Record(3, 'text', 'echo')
+    assert record == (3, 'text') and hash(record) == hash((3, 'text'))
+    line_no, text = record
+    assert (line_no, text, record.kind) == (3, 'text', 'echo')
+    assert acm.Record(1, 'x').kind == 'log'
+
+
+def test_classify_hides_a_log_tag_only_for_a_message_that_goes_through_call_log():
+    # :log keeps a [DEBUG], [TRACE] or [INSTALL] text off the console; a direct echo or a prompt prints it.
+    records = [
+        acm.Record(1, '[DEBUG] a detail for the log', 'log'),
+        acm.Record(2, '[DEBUG] a detail that a direct echo prints', 'echo'),
+        acm.Record(3, '[TRACE] a prompt that shows a tag', 'prompt'),
+        acm.Record(4, '[TEST] HP_TEST_FORCE_FAIL is simulating a failure', 'echo'),
+    ]
+    missing, test_only, log_only = acm.classify(records, '')
+    assert log_only == [(1, '[DEBUG] a detail for the log')]
+    assert missing == [(2, '[DEBUG] a detail that a direct echo prints'), (3, '[TRACE] a prompt that shows a tag')]
+    assert test_only == [(4, '[TEST] HP_TEST_FORCE_FAIL is simulating a failure')]
+
+
+def test_the_command_line_runs_under_isolated_mode_and_counts_every_kind(tmp_path):
+    # `python -I` puts neither the script's folder nor the current folder on the path: the tool finds the
+    # reader of tools/exe_wording.py by its file name, and a plain import of it would fail here.
+    bat = tmp_path / 'run_setup.bat'
+    bat.write_text(
+        'call :log "[WARN] The program it\'s still running"\n'
+        'if exist x.txt echo [INFO] found it again\n'
+        'set /p "ANSWER=Build the standalone EXE now? [Y/N] "\n',
+        encoding='ascii',
+    )
+    doc = tmp_path / 'demo.md'
+    doc.write_text('nothing is quoted here', encoding='utf-8')
+    done = subprocess.run(
+        [sys.executable, '-I', str(TOOL), '--file', str(bat), '--demo-doc', str(doc)],
+        cwd=str(tmp_path), capture_output=True, text=True, timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert 'Total console-visible records scanned: 3' in done.stdout, done.stdout
+    assert "line 1: [WARN] The program it's still running" in done.stdout, done.stdout

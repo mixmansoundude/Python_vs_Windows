@@ -20,6 +20,7 @@ semantic one. [DEBUG], [TRACE] and [INSTALL] lines (`:log` keeps them off the li
 test-only scaffolding are not messages here. The synthetic cases below build a small batch
 file, doc and baseline in a temporary folder and show that each rule can fail.
 """
+import collections
 import functools
 import sys
 from pathlib import Path
@@ -41,6 +42,12 @@ BASELINE_ENTRIES = 322
 # run_setup.bat has about 840 console-visible records. A floor far below that still catches an
 # extraction that silently reads nothing, which would leave both sides of the comparison empty.
 MIN_RECORDS = 700
+
+# run_setup.bat asks about a dozen questions with `set /p` or `choice /M`. The first reader read none of
+# them, because it looked only at an `echo` that starts a line and at `call :log`; a count of prompts far
+# below the real one shows the part of the reader that finds them stopped working, which the total alone
+# would not (the other kinds still add up to more than MIN_RECORDS).
+MIN_PROMPTS = 8
 
 HOW_TO_FIX = (
     "How to fix: docs/demo-bootstrapper-output.md is where the console text is reviewed. A message that is\n"
@@ -165,6 +172,11 @@ def test_every_console_message_is_quoted_in_the_demo_doc_or_listed_on_the_baseli
         raise AssertionError(failure_text(problems))
 
 
+def test_the_real_scan_reads_the_prompts_and_not_only_the_echo_and_log_lines():
+    kinds = collections.Counter(getattr(record, "kind", "log") for record in acm.extract_records(BATCH))
+    assert kinds["prompt"] >= MIN_PROMPTS, "only {} prompts were read from run_setup.bat: {}".format(kinds["prompt"], dict(kinds))
+
+
 def test_the_baseline_file_is_clean():
     problems = baseline_hygiene_problems(BASELINE.read_bytes())
     if problems:
@@ -269,7 +281,7 @@ def test_the_same_new_message_on_two_lines_is_one_problem_naming_both(tmp_path):
 
 def test_hidden_and_test_only_lines_need_no_quote(tmp_path):
     batch = [
-        "echo [DEBUG] a detail for the log",
+        'call :log "[DEBUG] a detail for the log"',
         'call :log "[TRACE] a trace line for the log"',
         'call :log "[INSTALL] pip output goes to the log"',
         "echo [TEST] HP_TEST_FORCE_FAIL is simulating a failure",
@@ -277,6 +289,13 @@ def test_hidden_and_test_only_lines_need_no_quote(tmp_path):
     count, found, corpus = synthetic(tmp_path, batch, QUOTED_DOC)
     assert count == 4 and found == {}
     assert ratchet_problems(found, [], corpus, 0) == []
+
+
+def test_a_log_tag_hides_a_message_only_when_it_goes_through_call_log(tmp_path):
+    # `:log` keeps [DEBUG], [TRACE] and [INSTALL] texts off the live console. A direct echo prints them, so the
+    # same text in an echo is a message the doc has to quote (CodeRabbit, PR 559).
+    count, found, corpus = synthetic(tmp_path, ["echo [DEBUG] a detail that a direct echo prints"], QUOTED_DOC)
+    assert found == {"[DEBUG] a detail that a direct echo prints": [1]}
 
 
 def test_a_diagnostic_tag_inside_a_message_does_not_hide_it(tmp_path):
