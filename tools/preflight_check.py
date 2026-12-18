@@ -1,12 +1,16 @@
 """preflight_check (HP_PREFLIGHT_CHECK) -- REQ-021 static syntax check of the entry file.
 
 Usage: python preflight_check.py <entry.py>
+       python preflight_check.py --package <entry.py>
 
 Exit codes:
   0 - the entry file's syntax is valid
   1 - the entry file has a syntax error; the interpreter's own message goes to stderr
   3 - the check could not decide (unreadable file, wrong arguments, internal error); the
       caller logs a warning and carries on, so a broken check never blocks a valid program
+  2 - (--package only) the entry has an unguarded module-level dot import, so it belongs to a
+      package; a plain note with a two-line launcher goes to stdout (change 6). The caller shows
+      it and carries on (REQ-021.4). --package exits 0 with no output for any other file.
 
 Why not `python -m py_compile`: py_compile writes a .pyc into __pycache__ next to the entry.
 It exits 1 for a perfectly valid file when it cannot write there (a read-only __pycache__,
@@ -24,7 +28,54 @@ import sys
 import traceback
 import warnings
 
+
+
+def package_note(path):
+    import ast
+    import keyword
+    import os
+    import re
+    with open(path, 'rb') as f:
+        data = f.read()
+    tree = ast.parse(data)
+    # Only a top-level dot import stops a loose script; one under try/if or in a function is left alone.
+    hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
+    if not hit:
+        return 0
+    text = data.decode('utf-8', 'replace').splitlines()[hit[0].lineno - 1].strip()
+    folder = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    mod = os.path.splitext(os.path.basename(path))[0]
+    pkg = folder
+    if not (pkg.isidentifier() and not keyword.iskeyword(pkg) and all(ord(c) < 128 for c in pkg)):
+        pkg = re.sub(r'\W|[^\x00-\x7f]', '_', pkg)
+        if not pkg or pkg[0].isdigit() or keyword.iskeyword(pkg):
+            pkg = 'pkg_' + pkg
+    has_main = any(isinstance(n, ast.FunctionDef) and n.name == 'main' for n in tree.body)
+    calls_main = any(isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+                     and getattr(n.value.func, 'id', '') == 'main' for n in tree.body)
+    if has_main and not calls_main:
+        lines = ['from %s.%s import main' % (pkg, mod), 'main()']
+    else:
+        lines = ['import runpy', 'runpy.run_module("%s.%s", run_name="__main__")' % (pkg, mod)]
+    name = 'run_%s.py' % pkg
+    out = ['',
+           'Note: %s in the "%s" folder belongs to a Python package.' % (os.path.basename(path), folder),
+           '  Line %d: %s' % (hit[0].lineno, text),
+           '  A dot import like this only works when the folder is loaded as a package. Run as a loose',
+           '  script, Python stops with "attempted relative import with no known parent package".']
+    if pkg != folder:
+        out.append('  Rename the folder "%s" to "%s" first: a package name may hold only letters,' % (folder, pkg))
+        out.append('  digits and underscores.')
+    out += ['  To run it, save these two lines as %s in the folder above the package folder:' % name,
+            '      ' + lines[0], '      ' + lines[1],
+            '  Then copy run_setup.bat next to %s and run: run_setup.bat %s' % (name, name), '']
+    sys.stdout.write('\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii') + '\n')
+    return 2
+
+
 try:
+    if len(sys.argv) == 3 and sys.argv[1] == '--package':
+        sys.exit(package_note(sys.argv[2]))
     if len(sys.argv) != 2:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:

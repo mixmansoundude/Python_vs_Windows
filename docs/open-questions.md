@@ -61,3 +61,17 @@ Q1-Q11 are decided or retired. No field-report question is open.
    and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
    Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
    once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
+
+## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
+
+1. **Should an entry file that belongs to a package stop the run instead of warning?** When the entry has an
+   unguarded module-level dot import (markitdown's `from .__about__ import __version__`), the bootstrapper now
+   prints a note with a two-line launcher and carries on, so Python then stops the program with "attempted
+   relative import with no known parent package" and the run reports that failure. README REQ-021.4 says a file
+   whose syntax is valid is never stopped at the pre-check, which is why it only warns. Options: (A) warn and
+   continue, as built; (B) stop before the environment and EXE steps with the same note, which saves the time
+   of a run that cannot work but needs a carve-out in REQ-021.4 and a new state for the status file; (C) write
+   the launcher file itself next to the package folder and run that, which changes the user's folder and needs a
+   new shall. Default: A. Blocks nothing; the text is pinned by `tests/test_preflight_check.py` and the
+   `self.preflight.package` row.
+
