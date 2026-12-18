@@ -4162,8 +4162,12 @@ Note: __main__.py in the "markitdown" folder belongs to a Python package.
 [INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
 ```
 
-When the file has no top-level `main()` function, the two lines are `import runpy` and
-`runpy.run_module("<package>.<module>", run_name="__main__")` instead. When the folder name is not a valid
-package name (for example `my-app`), the note first says `Rename the folder "my-app" to "my_app" first`.
-A dot import inside `try:` or inside a function prints nothing, because the file still runs as a script.
+The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments and its
+`if __name__ == "__main__":` block, if any, does nothing but call `main()`. Otherwise the two lines are
+`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
+startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. When a folder or file name
+cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
+(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
+inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
 Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).

@@ -606,7 +606,7 @@ Write-Result 'batch.smoke.kill_warn' 'REQ-016: scoped force-stop-at-30s warning 
 # ~preflight_check.py helper, not py_compile: py_compile writes a .pyc and failed valid programs (Item 83).
 $pfSub     = $AllText -match [regex]::Escape('REQ-021: static pre-flight -- check the entry syntax')
 $pfCall    = $AllText -match 'call :preflight_compile'
-$pfCompile = $AllText -match [regex]::Escape('"%HP_PY%" "~preflight_check.py" "%HP_ENTRY%"')
+$pfCompile = $AllText -match [regex]::Escape('"%HP_PY%" -I "~preflight_check.py" "%HP_ENTRY%"')
 $pfMsg     = $AllText -match [regex]::Escape('[ERROR] REQ-021:')
 $pfGuard   = $AllText -match [regex]::Escape('if defined HP_PREFLIGHT_FAILED')
 $hasPreflight = $pfSub -and $pfCall -and $pfCompile -and $pfMsg -and $pfGuard

@@ -75,3 +75,12 @@ Q1-Q11 are decided or retired. No field-report question is open.
    new shall. Default: A. Blocks nothing; the text is pinned by `tests/test_preflight_check.py` and the
    `self.preflight.package` row.
 
+2. **Should the `runpy` launcher carry its target into the EXE?** When the note offers `import runpy` plus
+   `runpy.run_module("pkg.mod", run_name="__main__")` (no simple `main()`), the launcher works under Python, but
+   PyInstaller cannot see a module named only in a string, so the EXE may not hold it, and runpy's error is a
+   plain ImportError that the hidden-import repair does not read (CodeRabbit, PR #562). Options: (A) leave it, as
+   built, since the run under Python works and the EXE failure is reported; (B) add a launcher line that names
+   the module in a way PyInstaller's analysis sees without running it twice, which changes the two-line wording
+   the maintainer approved; (C) say in the note that the EXE may need
+   `--hidden-import pkg.mod`. Default: A. Blocks nothing.
+

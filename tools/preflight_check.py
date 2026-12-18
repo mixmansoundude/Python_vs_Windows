@@ -35,38 +35,69 @@ def package_note(path):
     import keyword
     import os
     import re
+
+    def ident(name):
+        # A name an import statement can hold: ASCII letters, digits and _, not a keyword.
+        fixed = re.sub(r'[^A-Za-z0-9_]', '_', name)
+        if not fixed or fixed[0].isdigit() or keyword.iskeyword(fixed):
+            fixed = 'pkg_' + fixed
+        return fixed
+
     with open(path, 'rb') as f:
         data = f.read()
     tree = ast.parse(data)
-    # Only a top-level dot import stops a loose script; one under try/if or in a function is left alone.
+    # Only a top-level dot import is checked; one under try/if or in a function is outside this check.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
     if not hit:
         return 0
     text = data.decode('utf-8', 'replace').splitlines()[hit[0].lineno - 1].strip()
-    folder = os.path.basename(os.path.dirname(os.path.abspath(path)))
-    mod = os.path.splitext(os.path.basename(path))[0]
-    pkg = folder
-    if not (pkg.isidentifier() and not keyword.iskeyword(pkg) and all(ord(c) < 128 for c in pkg)):
-        pkg = re.sub(r'\W|[^\x00-\x7f]', '_', pkg)
-        if not pkg or pkg[0].isdigit() or keyword.iskeyword(pkg):
-            pkg = 'pkg_' + pkg
-    has_main = any(isinstance(n, ast.FunctionDef) and n.name == 'main' for n in tree.body)
-    calls_main = any(isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
-                     and getattr(n.value.func, 'id', '') == 'main' for n in tree.body)
-    if has_main and not calls_main:
-        lines = ['from %s.%s import main' % (pkg, mod), 'main()']
+    path = os.path.abspath(path)
+    fname = os.path.basename(path)
+    folder = os.path.dirname(path)
+    # The package runs from its top: every folder above that holds __init__.py, and at least as many as the
+    # deepest dot import climbs (from ..x needs two).
+    parts = []
+    d = folder
+    need = max(n.level for n in hit)
+    while len(parts) < need or os.path.isfile(os.path.join(d, '__init__.py')):
+        if os.path.dirname(d) == d:
+            break
+        parts.insert(0, os.path.basename(d))
+        d = os.path.dirname(d)
+    mod = os.path.splitext(fname)[0]
+    names = [ident(x) for x in parts] + [ident(mod)]
+    target = '.'.join(names)
+
+    def is_main_call(n):
+        return (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and not n.value.args
+                and not n.value.keywords and getattr(n.value.func, 'id', '') == 'main')
+    mains = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main']
+    simple = bool(mains) and not (mains[-1].args.args or getattr(mains[-1].args, 'posonlyargs', None)
+                                  or mains[-1].args.kwonlyargs)
+    guards = [n for n in tree.body if isinstance(n, ast.If) and '__main__' in ast.dump(n.test)]
+    if any(isinstance(n, ast.Expr) and getattr(getattr(n, 'value', None), 'func', None) is not None
+           and getattr(n.value.func, 'id', '') == 'main' for n in tree.body):
+        simple = False
+    for g in guards:
+        if g.orelse or not all(is_main_call(n) for n in g.body):
+            simple = False
+    if simple:
+        lines = ['from %s import main' % target, 'main()']
     else:
-        lines = ['import runpy', 'runpy.run_module("%s.%s", run_name="__main__")' % (pkg, mod)]
-    name = 'run_%s.py' % pkg
+        lines = ['import runpy', 'runpy.run_module("%s", run_name="__main__")' % target]
+    name = 'run_%s.py' % names[0]
     out = ['',
-           'Note: %s in the "%s" folder belongs to a Python package.' % (os.path.basename(path), folder),
+           'Note: %s in the "%s" folder belongs to a Python package.' % (fname, os.path.basename(folder)),
            '  Line %d: %s' % (hit[0].lineno, text),
            '  A dot import like this only works when the folder is loaded as a package. Run as a loose',
            '  script, Python stops with "attempted relative import with no known parent package".']
-    if pkg != folder:
-        out.append('  Rename the folder "%s" to "%s" first: a package name may hold only letters,' % (folder, pkg))
-        out.append('  digits and underscores.')
-    out += ['  To run it, save these two lines as %s in the folder above the package folder:' % name,
+    for old, new in zip(parts, names):
+        if old != new:
+            out.append('  Rename the folder "%s" to "%s" first: a package name may hold only letters,' % (old, new))
+            out.append('  digits and underscores.')
+    if names[-1] != mod:
+        out.append('  Rename the file "%s" to "%s.py" first, for the same reason.' % (fname, names[-1]))
+    out += ['  To run it, save these two lines as %s in the folder above the "%s" folder:' % (name, parts[0]),
             '      ' + lines[0], '      ' + lines[1],
             '  Then copy run_setup.bat next to %s and run: run_setup.bat %s' % (name, name), '']
     sys.stdout.write('\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii') + '\n')

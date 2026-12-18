@@ -243,9 +243,11 @@ $pkgL1 = [Array]::IndexOf($pkgLines, 'from mypkg.__main__ import main')
 $pkgLauncherShown = ($pkgL1 -ge 0) -and ($pkgL1 + 1 -lt $pkgLines.Count) -and ($pkgLines[$pkgL1 + 1] -eq 'main()')
 $pkgFileNamed = $pkgConsole -match [regex]::Escape('run_mypkg.py')
 $pkgInSetupLog = ($pkgSetup -match [regex]::Escape($pkgNote)) -and ($pkgSetup -match [regex]::Escape('from mypkg.__main__ import main'))
-$pkgErrText = 'attempted relative import with no known parent package'
+# The note quotes Python's message without its 'ImportError:' prefix, so only the program's own traceback can match
+# here: the note alone never counts as the program having run (CodeRabbit, PR #562).
+$pkgErrText = 'ImportError: attempted relative import with no known parent package'
 $pkgErrAt = $pkgConsole.IndexOf($pkgErrText, [System.StringComparison]::Ordinal)
-$pkgProgramRan = ($pkgErrAt -ge 0) -or ($pkgRunText -match [regex]::Escape($pkgErrText)) -or ($pkgSetup -match [regex]::Escape($pkgErrText))
+$pkgProgramRan = ($pkgErrAt -ge 0) -or ($pkgRunText -match [regex]::Escape($pkgErrText))
 $pkgNoteFirst = ($pkgNoteAt -ge 0) -and (($pkgErrAt -lt 0) -or ($pkgNoteAt -lt $pkgErrAt))
 $pkgNotSyntax = -not ($pkgConsole -match [regex]::Escape('Your Python program has a syntax error'))
 $pkgPass = ($pkgNoteAt -ge 0) -and $pkgLauncherShown -and $pkgFileNamed -and $pkgInSetupLog -and $pkgProgramRan -and $pkgNoteFirst -and $pkgNotSyntax

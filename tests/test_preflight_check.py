@@ -271,6 +271,60 @@ class PackageHint(Fixture):
         self.assertIn('Rename the folder "my-app"', r.stdout)
         self.assertNotIn("from my-app", r.stdout)
 
+    def test_note_never_quotes_the_traceback_prefix(self):
+        # selfapps_preflight.ps1 counts the program as run only when "ImportError: attempted relative import" shows,
+        # so the note itself must not carry that prefix (CodeRabbit, PR #562).
+        pkg = self.package("np", {"__init__.py": "", "a.py": "", "m.py": "from . import a\n"})
+        self.assertNotIn("ImportError:", run_check("--package", str(pkg / "m.py")).stdout)
+
+    def test_nested_package_launcher_names_the_top_package(self):
+        # CodeRabbit, PR #562: outer/inner/cli.py with `from ..shared import` needs outer.inner.cli, run from above outer.
+        outer = self.package("outer", {"__init__.py": "", "shared.py": "VALUE = 7\n"})
+        (outer / "inner").mkdir()
+        (outer / "inner" / "__init__.py").write_text("", encoding="utf-8")
+        (outer / "inner" / "cli.py").write_text("from ..shared import VALUE\nprint('NESTED_OK', VALUE)\n",
+                                                encoding="utf-8")
+        r = run_check("--package", str(outer / "inner" / "cli.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("run_outer.py", r.stdout)
+        self.assertIn('"outer" folder', r.stdout)
+        lines = [ln.strip() for ln in r.stdout.splitlines()]
+        start = lines.index("import runpy")
+        self.assertEqual(lines[start + 1], 'runpy.run_module("outer.inner.cli", run_name="__main__")')
+        launcher = self.dir / "run_outer.py"
+        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("NESTED_OK 7", ran.stdout)
+
+    def test_file_name_that_is_not_a_module_name_is_named_for_renaming(self):
+        # CodeRabbit, PR #562: my-app.py or a.b.py cannot appear in an import statement.
+        for name, fixed in (("my-app.py", "my_app"), ("a.b.py", "a_b")):
+            with self.subTest(name=name):
+                pkg = self.package("t" + fixed, {"__init__.py": "", "u.py": "",
+                                                  name: "from . import u\ndef main():\n    pass\n"})
+                r = run_check("--package", str(pkg / name))
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn('Rename the file "%s" to "%s.py"' % (name, fixed), r.stdout)
+                self.assertIn("t%s.%s" % (fixed, fixed), r.stdout)
+                self.assertNotIn(name[:-3] + " import", r.stdout)
+
+    def test_guard_that_passes_arguments_keeps_the_guard(self):
+        # CodeRabbit, PR #562: `if __name__ == "__main__": main([])` must still run its own guard, so runpy is used.
+        pkg = self.package("gpkg", {"__init__.py": "", "v.py": "X = 3\n",
+                                    "app.py": "from .v import X\ndef main(argv):\n    print('GUARD_OK', X, argv)\n"
+                                              "if __name__ == '__main__':\n    main([])\n"})
+        r = run_check("--package", str(pkg / "app.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        lines = [ln.strip() for ln in r.stdout.splitlines()]
+        start = lines.index("import runpy")
+        self.assertEqual(lines[start + 1], 'runpy.run_module("gpkg.app", run_name="__main__")')
+        launcher = self.dir / "run_gpkg.py"
+        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("GUARD_OK 3 []", ran.stdout)
+
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")
         r = run_check("--package", str(entry))
@@ -323,7 +377,9 @@ class PackageHintCallSite(unittest.TestCase):
         self.assertIn("call :preflight_package_hint", self.valid_branch)
 
     def test_runs_the_helper_in_package_mode(self):
-        self.assertIn('"%HP_PY%" "~preflight_check.py" --package "%HP_ENTRY%" > "~package_hint.txt"', self.body)
+        # -I: the helper runs from the program's folder, so a user ast.py or keyword.py there must not be imported
+        # in place of the standard library (CodeRabbit, PR #562).
+        self.assertIn('"%HP_PY%" -I "~preflight_check.py" --package "%HP_ENTRY%" > "~package_hint.txt"', self.body)
 
     def test_text_goes_to_console_and_log_and_never_stops_the_run(self):
         self.assertIn('type "~package_hint.txt"', self.body)
@@ -355,7 +411,7 @@ class BatchCallSite(unittest.TestCase):
 
     def test_helper_is_emitted_and_run_on_the_entry(self):
         self.assertIn('call :emit_from_base64 "~preflight_check.py" HP_PREFLIGHT_CHECK', self.body)
-        self.assertIn('"%HP_PY%" "~preflight_check.py" "%HP_ENTRY%"', self.body)
+        self.assertIn('"%HP_PY%" -I "~preflight_check.py" "%HP_ENTRY%"', self.body)
 
     def test_only_exit_1_reports_a_syntax_error(self):
         # The error panel must sit behind an exit-code-1 test; any other nonzero code only warns.
