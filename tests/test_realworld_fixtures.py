@@ -1,0 +1,228 @@
+"""Item 136: the real-world programs under tests/fixtures/realworld stay what SOURCES.md says they are.
+
+tests/selfapps_realworld_programs.ps1 (contract-uv lane, gating) runs each folder through the bootstrapper. This file
+pins the parts that a Windows run cannot check for itself:
+  - every folder in PROGRAMS exists and holds the files the scenario copies (a program file, and for a few the data
+    file the program reads);
+  - SOURCES.md has a row for every folder, every copied row names a commit and a license file that exists in licenses/,
+    and no row names a folder that is not there;
+  - the cp1252 program is really cp1252 (not valid UTF-8, decodes as cp1252 to accented letters) and .gitattributes
+    keeps git from rewriting its bytes;
+  - the scenario names every folder and writes every row id literally, ends with its own exit, and the workflow runs
+    it in the contract-uv lane without continue-on-error and uploads its logs;
+  - docs/agent-ndjson.md registers every row id.
+Synthetic trees prove each rule about the folder can fail.
+"""
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "tests" / "fixtures" / "realworld"
+SCRIPT = ROOT / "tests" / "selfapps_realworld_programs.ps1"
+WORKFLOW = ROOT / ".github" / "workflows" / "batch-check.yml"
+REGISTRY = ROOT / "docs" / "agent-ndjson.md"
+
+# folder -> files that must be present (the program and anything it reads)
+PROGRAMS = {
+    "pyjokes_repo": {"pyproject.toml", "pyjokes/__init__.py", "pyjokes/pyjokes.py", "pyjokes/cli/__init__.py"},
+    "xml_to_json": {"converter.py", "input.xml", "requirements.txt"},
+    "ascii_art_opencv": {"make_art.py", "sample_image.png", "requirements.txt"},
+    "cli_todo_click": {"todo.py", "todo.txt", "requirements.txt"},
+    "guessing_game_input": {"Guessing_Game.py"},
+    "random_digit_spaces": {"Generate a random number between 0 to 9.py"},
+    "progress_bar_unicode": {"progress.py"},
+    "notepad_ansi": {"moyenne.py.cp1252"},
+}
+CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
+
+
+def _sources_rows(text):
+    """Folder -> the cells of its row in the SOURCES.md table."""
+    rows = {}
+    for line in text.splitlines():
+        m = re.match(r"^\|\s*`([^`]+)`\s*\|(.*)\|\s*$", line)
+        if m:
+            rows[m.group(1)] = [c.strip() for c in m.group(2).split("|")]
+    return rows
+
+
+def check_tree(root):
+    problems = []
+    for name, files in PROGRAMS.items():
+        folder = root / name
+        if not folder.is_dir():
+            problems.append("%s: folder is missing" % name)
+            continue
+        for rel in sorted(files):
+            if not (folder / rel).is_file():
+                problems.append("%s: %s is missing" % (name, rel))
+    sources = root / "SOURCES.md"
+    if not sources.is_file():
+        return problems + ["SOURCES.md is missing"]
+    text = sources.read_bytes().decode("utf-8")
+    try:
+        text.encode("ascii")
+    except UnicodeEncodeError:
+        problems.append("SOURCES.md: not ASCII")
+    rows = _sources_rows(text)
+    for name in PROGRAMS:
+        if name not in rows:
+            problems.append("SOURCES.md has no row for %s" % name)
+            continue
+        cells = rows[name]
+        kind = cells[0] if cells else ""
+        if kind == "copied":
+            commit = cells[2] if len(cells) > 2 else ""
+            if not re.search(r"`[0-9a-f]{40}`", commit):
+                problems.append("SOURCES.md: %s is copied but names no 40-character commit" % name)
+            lic = cells[3] if len(cells) > 3 else ""
+            m = re.search(r"`licenses/([^`]+)`", lic)
+            if not m:
+                problems.append("SOURCES.md: %s is copied but names no file in licenses/" % name)
+            elif not (root / "licenses" / m.group(1)).is_file():
+                problems.append("SOURCES.md: %s names licenses/%s, which is missing" % (name, m.group(1)))
+        elif kind != "written in style":
+            problems.append("SOURCES.md: %s has kind %r (copied or written in style)" % (name, kind))
+    for name in rows:
+        if name not in PROGRAMS:
+            problems.append("SOURCES.md names %s, which is not a program folder here" % name)
+    cp = root / CP1252_FILE
+    if cp.is_file():
+        data = cp.read_bytes()
+        try:
+            data.decode("utf-8")
+            problems.append("%s decodes as UTF-8, so it no longer shows a Notepad ANSI file" % CP1252_FILE)
+        except UnicodeDecodeError:
+            pass
+        if "\u00e9" not in data.decode("cp1252", errors="replace"):
+            problems.append("%s has no accented letter in cp1252" % CP1252_FILE)
+    return problems
+
+
+GOOD_SOURCES = (
+    "| Folder | Kind | Source | Commit | License | Changes | What |\n|---|---|---|---|---|---|---|\n"
+    + "".join(
+        "| `%s` | copied | x | `%s` | MIT (`licenses/a.txt`) | none | x |\n" % (n, "a" * 40) for n in PROGRAMS
+    )
+)
+
+
+def build_tree(root, sources=GOOD_SOURCES, drop=(), cp1252_bytes=None):
+    for name, files in PROGRAMS.items():
+        for rel in files:
+            if "%s/%s" % (name, rel) in drop:
+                continue
+            p = root / name / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"x = 1\n")
+    (root / CP1252_FILE).write_bytes(
+        cp1252_bytes if cp1252_bytes is not None else "print('termin\u00e9')\r\n".encode("cp1252")
+    )
+    (root / "licenses").mkdir(exist_ok=True)
+    (root / "licenses" / "a.txt").write_text("MIT\n", encoding="ascii")
+    (root / "SOURCES.md").write_bytes(sources.encode("utf-8"))
+    return root
+
+
+class RealTreeIsHonest(unittest.TestCase):
+    def test_realworld_folder_matches_sources(self):
+        self.assertEqual(check_tree(FIXTURES), [])
+
+    def test_gitattributes_keeps_the_cp1252_bytes(self):
+        text = (FIXTURES / ".gitattributes").read_text(encoding="ascii")
+        self.assertRegex(text, r"(?m)^notepad_ansi/\*\.cp1252\s+-text\s*$")
+
+    def test_no_program_folder_holds_a_tilde_file_or_pycache(self):
+        # A ~file is something a run left behind; the scenario copies the folder whole.
+        for p in FIXTURES.rglob("*"):
+            self.assertFalse(p.name.startswith("~"), p)
+            self.assertNotEqual(p.name, "__pycache__", p)
+
+
+class CheckerCanFail(unittest.TestCase):
+    def _problems(self, **kw):
+        with tempfile.TemporaryDirectory() as tmp:
+            return check_tree(build_tree(Path(tmp), **kw))
+
+    def test_good_synthetic_tree_has_no_problems(self):
+        self.assertEqual(self._problems(), [])
+
+    def test_missing_program_file_is_reported(self):
+        out = self._problems(drop=["xml_to_json/input.xml"])
+        self.assertTrue(any("input.xml is missing" in p for p in out), out)
+
+    def test_missing_sources_row_is_reported(self):
+        sources = "\n".join(l for l in GOOD_SOURCES.splitlines() if "`cli_todo_click`" not in l) + "\n"
+        out = self._problems(sources=sources)
+        self.assertTrue(any("no row for cli_todo_click" in p for p in out), out)
+
+    def test_copied_row_without_commit_is_reported(self):
+        out = self._problems(sources=GOOD_SOURCES.replace("`%s`" % ("a" * 40), "main", 1))
+        self.assertTrue(any("no 40-character commit" in p for p in out), out)
+
+    def test_missing_license_file_is_reported(self):
+        out = self._problems(sources=GOOD_SOURCES.replace("licenses/a.txt", "licenses/b.txt", 1))
+        self.assertTrue(any("licenses/b.txt, which is missing" in p for p in out), out)
+
+    def test_unknown_kind_is_reported(self):
+        out = self._problems(sources=GOOD_SOURCES.replace("| copied |", "| borrowed |", 1))
+        self.assertTrue(any("has kind 'borrowed'" in p for p in out), out)
+
+    def test_row_for_a_folder_that_is_not_here_is_reported(self):
+        out = self._problems(sources=GOOD_SOURCES + "| `ghost` | written in style | x | n/a | x | n/a | x |\n")
+        self.assertTrue(any("names ghost" in p for p in out), out)
+
+    def test_cp1252_file_saved_as_utf8_is_reported(self):
+        out = self._problems(cp1252_bytes="print('termin\u00e9')\n".encode("utf-8"))
+        self.assertTrue(any("decodes as UTF-8" in p for p in out), out)
+
+    def test_non_ascii_sources_is_reported(self):
+        out = self._problems(sources=GOOD_SOURCES + "caf\u00e9\n")
+        self.assertTrue(any("SOURCES.md: not ASCII" in p for p in out), out)
+
+
+class ScenarioReadsTheFolder(unittest.TestCase):
+    def _script(self):
+        return SCRIPT.read_text(encoding="utf-8")
+
+    def test_script_is_ascii(self):
+        SCRIPT.read_bytes().decode("ascii")
+
+    def test_script_runs_every_folder_and_writes_every_row_literally(self):
+        text = self._script()
+        self.assertIn("'realworld'", text)
+        for name in PROGRAMS:
+            self.assertRegex(text, r"-Name '%s'" % re.escape(name))
+            # one literal id in the skip list and one at the real row
+            self.assertGreaterEqual(len(re.findall(r"id = 'self\.realworld\.%s'" % re.escape(name), text)), 2, name)
+
+    def test_script_renames_the_cp1252_file_and_types_the_game_answers(self):
+        text = self._script()
+        self.assertIn("'moyenne.py.cp1252' = 'moyenne.py'", text)
+        self.assertRegex(text, r"-Name 'guessing_game_input'[^\n]*-Answers ")
+
+    def test_script_sets_its_own_exit_code(self):
+        text = self._script().rstrip()
+        self.assertTrue(text.endswith("exit 0"), text[-80:])
+        self.assertIn("exit 1", text)
+
+    def test_workflow_runs_the_script_in_contract_uv_and_uploads_its_logs(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        idx = text.index("tests\\selfapps_realworld_programs.ps1")
+        step = text[text.rfind("- name:", 0, idx):idx]
+        self.assertIn("matrix.mode == 'contract-uv'", step)
+        self.assertNotIn("continue-on-error", step, "a new test gates from its first run")
+        for name in ("~realworld_boot.log", "~setup.log", "~run.out.txt", "~run.err.txt", "~bootstrap.status.json"):
+            self.assertIn("tests/~selftest_realworld_*/" + name, text)
+            self.assertIn("tests\\~selftest_realworld_*\\" + name, text)
+
+    def test_registry_names_every_row(self):
+        text = REGISTRY.read_text(encoding="utf-8")
+        for name in PROGRAMS:
+            self.assertIn("self.realworld.%s" % name, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

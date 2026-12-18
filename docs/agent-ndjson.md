@@ -1387,6 +1387,32 @@ self.examples.multifile_sibling
 self.examples.gui_exits
 ```
 
+## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
+
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds eight programs nobody wrote for the bootstrapper:
+six copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and two written in forum and classroom style;
+`tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
+`tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
+variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
+`~answers.txt` on standard input, every other run a closed one. A row passes only when every named detail holds:
+`fixtureFound`, `timedOut` false (15-minute limit), bootstrapper exit 0, `statusState` `ok`, an EXE in `dist`,
+`entrySmokeExit0`, and where the program names them `entryOk` (`Chosen entry:`), `outputOk` (a pattern in `~run.out.txt`) and
+`fileOk` (`xml_to_json` writes `output.json` instead of printing; `fileWhere` says whether it landed next to the program or in
+`dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
+`bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code: it is recorded in
+`docs/open-questions.md`, not fixed by changing the program. Skips on non-Windows.
+
+```
+self.realworld.pyjokes_repo
+self.realworld.xml_to_json
+self.realworld.ascii_art_opencv
+self.realworld.cli_todo_click
+self.realworld.guessing_game_input
+self.realworld.random_digit_spaces
+self.realworld.progress_bar_unicode
+self.realworld.notepad_ansi
+```
+
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
 
 CLAUDE.md Item 87 (README REQ-018.3 and REQ-018.5). A `dist\<env>.exe` that Windows cannot start (a text file, a
