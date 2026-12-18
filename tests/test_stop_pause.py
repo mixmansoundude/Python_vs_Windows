@@ -37,6 +37,7 @@ HARD_TIMEOUT = 120  # seconds, for pwsh start-up on a busy runner
 ROW_IDS = (
     "self.stoppause.success", "self.stoppause.die", "self.stoppause.usage", "self.stoppause.req011",
     "self.stoppause.sysdir", "self.stoppause.unc", "self.stoppause.marker",
+    "self.stoppause.noinput", "self.stoppause.nonint",
 )
 ROW_REQ = "REQ-016.8"
 GAP_SHALL = "REQ-016.8"
@@ -214,7 +215,7 @@ def script_problems(text):
     if call not in flat:
         found.append("the verdict no longer comes from Get-StopPauseProblems")
     else:
-        for need in ("-ExpectPause (-not $Marker)", "-StopPattern $Scenario.Pattern", "-ConsoleText $run.Console", "-LaneText $run.Lane",
+        for need in ("-ExpectPause (-not $quiet)", "-StopPattern $Scenario.Pattern", "-ConsoleText $run.Console", "-LaneText $run.Lane",
                      "-WantLane $wantLane", "-Finished ([bool]$run.Finished)", "-PauseSeen ([bool]$run.PauseSeen)",
                      "-AliveAfterPause ([bool]$run.AliveAfterPause)", "-ExitCode $run.ExitCode", "-WantExit ([int]$Scenario.WantExit)"):
             if need not in flat:
@@ -520,7 +521,7 @@ class RealFiles(unittest.TestCase):
         self.assertEqual(len(judge_cases()), 16)
         self.assertEqual(len(scenario_patterns(self.script)), 6)
         self.assertEqual(sum(site[3] if len(site) > 3 else 1 for site in FIXED_SITES), 6)
-        self.assertEqual(len(registry_ids(REGISTRY.read_text(encoding="utf-8")) & set(ROW_IDS)), 7)
+        self.assertEqual(len(registry_ids(REGISTRY.read_text(encoding="utf-8")) & set(ROW_IDS)), 9)
         self.assertGreater(len(live_bat(lines_of(self.batch))), 1000)
 
     def test_every_judge_the_driver_is_asked_for_is_a_function_of_the_script(self):

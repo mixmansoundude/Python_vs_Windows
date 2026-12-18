@@ -40,7 +40,12 @@
 #
 # Lane: contract-uv (the stops come before any provider work, so every lane would do and no download is made). Gating from its
 # first run (AGENTS.md "New tests gate immediately"): a red row holds the aggregate check.
-# Emits: self.stoppause.success, .die, .usage, .req011, .sysdir, .unc, .marker
+# Item 135 (open question 2): two more rows run the same six folders as the six rows above, without HP_CI_LANE and with standard
+# input held open, but with NOINPUT (self.stoppause.noinput) or HP_NONINTERACTIVE (self.stoppause.nonint) set: these are the two
+# documented user controls of a non-interactive run (README Terms), so none may print the prompt and each must end by itself with
+# the exit code of its stop. A run that prints the prompt is sent a key after five seconds, so a red row does not hang the job.
+# The launch file records which of the two the run saw (~stop_signal.txt).
+# Emits: self.stoppause.success, .die, .usage, .req011, .sysdir, .unc, .marker, .noinput, .nonint
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -69,6 +74,8 @@ function Write-AllRows {
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.sysdir'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.unc'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.marker'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.noinput'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.nonint'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
@@ -201,11 +208,12 @@ $scenarios = @(
 # One run of run_setup.bat in a folder of its own. Marker $false: no HP_CI_LANE, standard input open, a key is sent when the prompt
 # has been seen and five seconds have passed. Marker $true: HP_CI_LANE set, standard input closed at once, nothing is sent.
 function Invoke-StopRun {
-    param($Scenario, [bool]$Marker)
+    param($Scenario, [bool]$Marker, [string]$Signal = '')
     $res = [ordered]@{ Dir = ''; Console = ''; Lane = ''; Finished = $false; PauseSeen = $false; AliveAfterPause = $false; ExitCode = -1; Seconds = 0; Error = ''
-        Skipped = $false; SkipReason = ''; UncDir = '' }
+        Skipped = $false; SkipReason = ''; UncDir = ''; Signal = '' }
     try {
         $suffix = if ($Marker) { '_ci' } else { '' }
+        if ($Signal) { $suffix = '_' + $Signal.ToLower() }
         if ($Scenario.Kind -eq 'sysdir') {
             if (-not $winTemp) { throw 'WINDIR is not set, so there is no system folder to run from' }
             $dir = Join-Path $winTemp ('~selftest_stoppause_sysdir' + $suffix)
@@ -252,6 +260,10 @@ function Invoke-StopRun {
             'set "STOP_LANE=undefined"',
             'if defined HP_CI_LANE set "STOP_LANE=defined"',
             '>"~stop_lane.txt" echo %STOP_LANE%',
+            'set "STOP_SIG=none"',
+            'if defined NOINPUT set "STOP_SIG=NOINPUT"',
+            'if defined HP_NONINTERACTIVE set "STOP_SIG=HP_NONINTERACTIVE"',
+            '>"~stop_signal.txt" echo %STOP_SIG%',
             ('call ' + $batchCall + $argText + ' > ~stop_console.txt 2>&1'),
             'exit /b %ERRORLEVEL%'
         )
@@ -269,6 +281,7 @@ function Invoke-StopRun {
             if (($n -like 'HP_*') -or ($n -like 'PVW_*') -or ($n -eq 'NOINPUT')) { $psi.EnvironmentVariables.Remove($n) }
         }
         if ($Marker) { $psi.EnvironmentVariables['HP_CI_LANE'] = 'test' }
+        if ($Signal) { $psi.EnvironmentVariables[$Signal] = '1' }
         foreach ($k in $Scenario.Extra.Keys) { $psi.EnvironmentVariables[[string]$k] = [string]$Scenario.Extra[$k] }
         $consolePath = Join-Path $dir '~stop_console.txt'
         $started = Get-Date
@@ -304,6 +317,7 @@ function Invoke-StopRun {
         $res.Seconds = [int]((Get-Date) - $started).TotalSeconds
         $res.Console = Read-SharedText -Path $consolePath
         $res.Lane = Read-SharedText -Path (Join-Path $dir '~stop_lane.txt')
+        $res.Signal = Read-SharedText -Path (Join-Path $dir '~stop_signal.txt')
     } catch {
         $res.Error = [string]$_.Exception.Message
     }
@@ -312,21 +326,26 @@ function Invoke-StopRun {
 
 # One scenario in one mode: the run, its problems and the details of the row.
 function Get-StopResult {
-    param($Scenario, [bool]$Marker)
-    $run = Invoke-StopRun -Scenario $Scenario -Marker $Marker
+    param($Scenario, [bool]$Marker, [string]$Signal = '')
+    $run = Invoke-StopRun -Scenario $Scenario -Marker $Marker -Signal $Signal
+    $quiet = $Marker -or [bool]$Signal
+    $label = if ($Marker) { ' (marker)' } elseif ($Signal) { ' (' + $Signal + ')' } else { '' }
     if ($run.Skipped) {
-        $skipDetails = [ordered]@{ scenario = $Scenario.Name; marker = $Marker; skip = $true; reason = [string]$run.SkipReason; uncPath = [string]$run.UncDir }
+        $skipDetails = [ordered]@{ scenario = $Scenario.Name; marker = $Marker; signal = $Signal; skip = $true; reason = [string]$run.SkipReason; uncPath = [string]$run.UncDir }
         return [pscustomobject]@{ Problems = @(); Details = $skipDetails; Dir = $run.Dir; Skipped = $true }
     }
     $wantLane = if ($Marker) { 'defined' } else { 'undefined' }
-    $problems = @(Get-StopPauseProblems -Name ($Scenario.Name + $(if ($Marker) { ' (marker)' } else { '' })) -ExpectPause (-not $Marker) `
+    $problems = @(Get-StopPauseProblems -Name ($Scenario.Name + $label) -ExpectPause (-not $quiet) `
         -StopPattern $Scenario.Pattern -ConsoleText $run.Console -LaneText $run.Lane -WantLane $wantLane `
         -Finished ([bool]$run.Finished) -PauseSeen ([bool]$run.PauseSeen) -AliveAfterPause ([bool]$run.AliveAfterPause) `
         -ExitCode $run.ExitCode -WantExit ([int]$Scenario.WantExit))
     if ($run.Error) { $problems += ('the run could not be started or read: ' + $run.Error) }
-    Add-Evidence -Title ($Scenario.Name + $(if ($Marker) { ' with the marker' } else { ' without the marker' }) + ' (' + $run.Seconds + ' s, exit ' + $run.ExitCode + ')') -Text $run.Console
+    $seenSignal = ([string]$run.Signal).Trim()
+    $wantSignal = if ($Signal) { $Signal } else { 'none' }
+    if ($seenSignal -ne $wantSignal) { $problems += ($Scenario.Name + $label + ": the run saw the signal as '" + $seenSignal + "', expected '" + $wantSignal + "', so the run is not the one the row means") }
+    Add-Evidence -Title ($Scenario.Name + $(if ($Marker) { ' with the marker' } elseif ($Signal) { ' with ' + $Signal } else { ' without the marker' }) + ' (' + $run.Seconds + ' s, exit ' + $run.ExitCode + ')') -Text $run.Console
     $details = [ordered]@{
-        scenario = $Scenario.Name; marker = $Marker; finished = [bool]$run.Finished; pauseSeen = [bool]$run.PauseSeen
+        scenario = $Scenario.Name; marker = $Marker; signal = $Signal; signalSeen = $seenSignal; finished = [bool]$run.Finished; pauseSeen = [bool]$run.PauseSeen
         aliveAfterPause = [bool]$run.AliveAfterPause; exitCode = $run.ExitCode; seconds = $run.Seconds; laneSeen = ([string]$run.Lane).Trim()
     }
     if ($problems.Count -gt 0) {
@@ -405,7 +424,49 @@ if (-not $pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.marker'; req = 'REQ-016.8'; pass = $pass
     desc = 'With HP_CI_LANE set none of the six runs prints the key prompt and each ends by itself with the exit code of its stop (the exception of the shall)'; details = $markerDetails })
 
-foreach ($d in @($sysdir.Dir, $markerRuns[4].Dir)) {
+# Item 135 (open question 2): the same six folders with one documented user signal each, no marker, standard input held open.
+# Each run must print no prompt and end by itself with the exit code of its stop; the launch file records the signal it saw.
+function Get-SignalGroup {
+    param([string]$Signal)
+    $runs = @()
+    foreach ($s in $scenarios) { $runs += , (Get-StopResult -Scenario $s -Marker $false -Signal $Signal) }
+    $groupProblems = @()
+    $list = New-Object System.Collections.ArrayList
+    foreach ($m in $runs) {
+        $groupProblems += @($m.Problems)
+        if ($m.Skipped) {
+            [void]$list.Add([ordered]@{ scenario = $m.Details.scenario; skip = $true; reason = $m.Details.reason })
+        } else {
+            [void]$list.Add([ordered]@{
+                scenario = $m.Details.scenario; finished = $m.Details.finished; pauseSeen = $m.Details.pauseSeen; exitCode = $m.Details.exitCode
+                laneSeen = $m.Details.laneSeen; signalSeen = $m.Details.signalSeen
+            })
+        }
+    }
+    $groupDetails = [ordered]@{ signal = $Signal; runs = $list.ToArray() }
+    $groupSkipped = @($runs | Where-Object { $_.Skipped })
+    if ($groupSkipped.Count -gt 0) {
+        $groupDetails['skip'] = $true
+        $groupDetails['reason'] = [string]$groupSkipped[0].Details.reason
+        $groupDetails['skippedScenarios'] = @($groupSkipped | ForEach-Object { [string]$_.Details.scenario })
+    }
+    if ($groupProblems.Count -gt 0) { $groupDetails['problems'] = @($groupProblems) }
+    return [pscustomobject]@{ Problems = $groupProblems; Details = $groupDetails; Runs = $runs }
+}
+$noinputGroup = Get-SignalGroup -Signal 'NOINPUT'
+$nonintGroup  = Get-SignalGroup -Signal 'HP_NONINTERACTIVE'
+
+$pass = [bool](@($noinputGroup.Problems).Count -eq 0)
+if (-not $pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.noinput'; req = 'REQ-016.8'; pass = $pass
+    desc = 'With NOINPUT set and no CI marker none of the six runs prints the key prompt and each ends by itself with the exit code of its stop'; details = $noinputGroup.Details })
+
+$pass = [bool](@($nonintGroup.Problems).Count -eq 0)
+if (-not $pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.nonint'; req = 'REQ-016.8'; pass = $pass
+    desc = 'With HP_NONINTERACTIVE set and no CI marker none of the six runs prints the key prompt and each ends by itself with the exit code of its stop'; details = $nonintGroup.Details })
+
+foreach ($d in @($sysdir.Dir, $markerRuns[4].Dir, $noinputGroup.Runs[4].Dir, $nonintGroup.Runs[4].Dir)) {
     if ($d -and ($d -like '*~selftest_stoppause_sysdir*')) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
