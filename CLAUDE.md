@@ -843,7 +843,8 @@ but several represent real gaps worth closing before calling the path fully rele
   `pyjokes_repo` (package in a subfolder, REQ-002 scans one folder), `ascii_art_opencv` (old pins fail, repair installs
   `opencv` not `opencv-python`, state ok with an unverified EXE), `guessing_game_input` (piped answers never reached the
   EXE run, EOFError; likely read by a discovery helper) and `notepad_ansi` (cp1252 file reported as a syntax error)
-  are red; details in the open question.
+  are red; details in the open question. Once the eight rows are green in this lane, list their ids in
+  `tests/expected_rows/contract-uv.txt` (Item 98), so a run that stops before writing them turns the gate red.
 
 ### Items 64-78: Aug-Sep 2026 real-user field report (filed 2026-10-08; Items 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80 and 81 shipped, see `docs/agent-closed-backlog.md`)
 
