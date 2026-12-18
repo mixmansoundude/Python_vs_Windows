@@ -77,3 +77,24 @@ Q1-Q11 are decided or retired. No field-report question is open.
    make run, assert the message the bootstrapper should give instead (for example that the pins are too old for the Python
    it installs, or that the file is not saved as UTF-8). Default meanwhile: (a), the rows stay red and the PR waits; the
    first run's findings are listed in the PR description.
+
+   First run (run 50218579852, contract-uv, 2026-12-18; about 2.5 minutes for all eight): four pass (`xml_to_json`,
+   `cli_todo_click`, `random_digit_spaces`, `progress_bar_unicode`). The four red rows, each read from the row's details
+   and the uploaded logs:
+   - `pyjokes_repo`: the bootstrapper exits 0 with state `no_python_files`, because the package sits in a subfolder and
+     REQ-002 only scans its own folder; it prints the hint to move the scripts up. No EXE. By design today; the question
+     is whether a downloaded repository with a `pyproject.toml` and a package folder should be supported.
+   - `ascii_art_opencv`: `uv pip install -r requirements.txt` fails on the old pins (Python 3.15 was installed) and the
+     run carries on; the scan found only `numpy`, not `cv2`; the missing-module repair then tries to install `opencv`
+     (the import name) instead of `opencv-python` and fails; the EXE is built without cv2 and its verification run stops
+     with `ModuleNotFoundError: No module named 'cv2'`, yet the run ends with exit 0 and state `ok` (EXE unverified).
+     Points at: no fallback to the unpinned names when pinned requirements fail, and the cv2 to opencv-python mapping.
+   - `guessing_game_input`: answers piped into the bootstrapper's standard input did not reach the EXE's verification
+     run; the program printed its first prompt and stopped with `EOFError`. The uv lane's
+     `self.interactive.stdin.roundtrip` passed again tonight (run 50212870655) with the same plumbing, but that test sets
+     `HP_SKIP_PIPREQS=1`, and this run does the full dependency discovery. Inferred, not proven: a helper started during
+     discovery reads the shared standard input to its end before the EXE runs (the same kind of problem as the `fsutil`
+     call that now gets `<nul`). A rerun with `HP_SKIP_PIPREQS=1` would confirm it.
+   - `notepad_ansi`: the syntax pre-check (REQ-021) stops the run and says the program "has a syntax error", while
+     Python's own message is that the file is not UTF-8 and has no coding line (PEP 263); the run ends with exit 0 and
+     state `error`. Points at a clearer message for a file saved in the ANSI code page.

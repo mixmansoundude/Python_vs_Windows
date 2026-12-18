@@ -839,6 +839,11 @@ but several represent real gaps worth closing before calling the path fully rele
   `docs/open-questions.md` ("Real-world programs: what a red row should mean") with the fix it points to; until the
   maintainer answers, the rows assert full success and stay red, which holds the merge. Not built: a way to carry a known
   failure (a row that asserts the expected failure and its reason, AGENTS.md "No false green"), proposed in that question.
+  First run 50218579852: `xml_to_json`, `cli_todo_click`, `random_digit_spaces` and `progress_bar_unicode` pass;
+  `pyjokes_repo` (package in a subfolder, REQ-002 scans one folder), `ascii_art_opencv` (old pins fail, repair installs
+  `opencv` not `opencv-python`, state ok with an unverified EXE), `guessing_game_input` (piped answers never reached the
+  EXE run, EOFError; likely read by a discovery helper) and `notepad_ansi` (cp1252 file reported as a syntax error)
+  are red; details in the open question.
 
 ### Items 64-78: Aug-Sep 2026 real-user field report (filed 2026-10-08; Items 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80 and 81 shipped, see `docs/agent-closed-backlog.md`)
 
