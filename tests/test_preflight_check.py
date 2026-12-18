@@ -325,6 +325,37 @@ class PackageHint(Fixture):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("GUARD_OK 3 []", ran.stdout)
 
+    def test_guard_with_an_extra_condition_keeps_the_guard(self):
+        # CodeRabbit, PR #562: `if __name__ == "__main__" and os.getenv(...)` must keep its extra check, so runpy is
+        # used. With the variable unset, main() must not run.
+        pkg = self.package("cpkg", {"__init__.py": "", "v.py": "X = 4\n",
+                                    "app.py": "import os\nfrom .v import X\ndef main():\n    print('COND_RAN', X)\n"
+                                              "if __name__ == '__main__' and os.getenv('HP_TEST_UNSET_VAR'):\n"
+                                              "    main()\nprint('COND_LOADED')\n"})
+        r = run_check("--package", str(pkg / "app.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        lines = [ln.strip() for ln in r.stdout.splitlines()]
+        start = lines.index("import runpy")
+        self.assertEqual(lines[start + 1], 'runpy.run_module("cpkg.app", run_name="__main__")')
+        launcher = self.dir / "run_cpkg.py"
+        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        env = dict(os.environ)
+        env.pop("HP_TEST_UNSET_VAR", None)
+        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir),
+                             env=env)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("COND_LOADED", ran.stdout)
+        self.assertNotIn("COND_RAN", ran.stdout)
+
+    def test_reversed_exact_guard_still_gets_the_direct_launcher(self):
+        # `if "__main__" == __name__:` is the same exact check, so the short launcher stays.
+        pkg = self.package("rpkg", {"__init__.py": "", "v.py": "X = 5\n",
+                                    "app.py": "from .v import X\ndef main():\n    print('REV_OK', X)\n"
+                                              "if '__main__' == __name__:\n    main()\n"})
+        r = run_check("--package", str(pkg / "app.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("from rpkg.app import main", r.stdout)
+
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")
         r = run_check("--package", str(entry))

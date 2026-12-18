@@ -8,9 +8,8 @@ Exit codes:
   1 - the entry file has a syntax error; the interpreter's own message goes to stderr
   3 - the check could not decide (unreadable file, wrong arguments, internal error); the
       caller logs a warning and carries on, so a broken check never blocks a valid program
-  2 - (--package only) the entry has an unguarded module-level dot import, so it belongs to a
-      package; a plain note with a two-line launcher goes to stdout (change 6). The caller shows
-      it and carries on (REQ-021.4). --package exits 0 with no output for any other file.
+  2 - (--package) a module-level dot import: a launcher note goes to stdout (change 6), and the
+      caller shows it and carries on (REQ-021.4). Any other file: exit 0, no output.
 
 Why not `python -m py_compile`: py_compile writes a .pyc into __pycache__ next to the entry.
 It exits 1 for a perfectly valid file when it cannot write there (a read-only __pycache__,
@@ -54,8 +53,7 @@ def package_note(path):
     path = os.path.abspath(path)
     fname = os.path.basename(path)
     folder = os.path.dirname(path)
-    # The package runs from its top: every folder above that holds __init__.py, and at least as many as the
-    # deepest dot import climbs (from ..x needs two).
+    # Climb every __init__.py folder, and at least as many as the deepest dot import needs.
     parts = []
     d = folder
     need = max(n.level for n in hit)
@@ -78,8 +76,10 @@ def package_note(path):
     if any(isinstance(n, ast.Expr) and getattr(getattr(n, 'value', None), 'func', None) is not None
            and getattr(n.value.func, 'id', '') == 'main' for n in tree.body):
         simple = False
+    # Only an exact __name__ == '__main__' guard may become a bare main() call.
+    ok = [ast.dump(ast.parse(e, mode='eval').body) for e in ("__name__=='__main__'", "'__main__'==__name__")]
     for g in guards:
-        if g.orelse or not all(is_main_call(n) for n in g.body):
+        if g.orelse or ast.dump(g.test) not in ok or not all(is_main_call(n) for n in g.body):
             simple = False
     if simple:
         lines = ['from %s import main' % target, 'main()']
