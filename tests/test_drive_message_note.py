@@ -34,6 +34,21 @@ def _note_lines():
     return [ln for ln in _live_lines(BAT) if "drive" in ln.lower() and ":log" in ln and "Windows" in ln]
 
 
+def _fenced_blocks(text):
+    """Yield (prose since the previous fenced block, block body) for each ``` block."""
+    lead_in, block, inside = [], [], False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            if inside:
+                yield "\n".join(lead_in), "\n".join(block)
+                lead_in, block = [], []
+            inside = not inside
+        elif inside:
+            block.append(line)
+        else:
+            lead_in.append(line)
+
+
 class NoteWording(unittest.TestCase):
     def test_exactly_one_note_and_it_is_the_new_wording(self):
         found = _note_lines()
@@ -77,14 +92,12 @@ class DemoDocShowsTheNote(unittest.TestCase):
     def test_the_old_note_stays_only_in_blocks_captured_before_the_change(self):
         # The doc never edits later wording into a captured block, so the older note may stay
         # there; anywhere else (a source excerpt or an extrapolated walkthrough) it must be gone.
-        scenario = ""
-        for line in DEMO.read_text(encoding="utf-8").splitlines():
-            if line.startswith("### Scenario"):
-                scenario = ""
-            scenario += line + "\n"
-            if "one-line Windows message about a missing drive" in line:
-                self.assertRegex(scenario, r"REAL CI CAPTURE|Real CI capture \(run",
-                                 "old drive note outside a captured block: " + scenario.splitlines()[0])
+        # Each fenced block is judged by the prose since the previous block, so a source excerpt
+        # that follows a capture does not borrow the capture's label (CodeRabbit, PR #560).
+        for lead_in, block in _fenced_blocks(DEMO.read_text(encoding="utf-8")):
+            if "one-line Windows message about a missing drive" in block:
+                self.assertRegex(lead_in, r"REAL CI CAPTURE|Real CI capture \(run",
+                                 "old drive note in a block not labeled as a capture:\n" + block[:200])
 
 
 if __name__ == "__main__":
