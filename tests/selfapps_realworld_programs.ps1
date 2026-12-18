@@ -16,7 +16,8 @@
 # What a pass asserts for each program (every sub-check is a named detail):
 #   fixtureFound  the folder exists under tests/fixtures/realworld
 #   exit 0        the bootstrapper exited 0 and ~bootstrap.status.json says state ok
-#   exe built     dist\<env>.exe exists and the log says "Entry smoke exit=0" (the EXE's own verification run)
+#   exe built     dist\<env>.exe exists and the log says "EXE smokerun: exited 0 (ok)" (the EXE's own verification run;
+#                 "Entry smoke exit=0" alone is not enough, the interpreter fallback logs it too)
 #   entry         when the program names one, the log chose that file ("Chosen entry: <file>")
 #   output        when the program prints something fixed, that pattern is in ~run.out.txt (stdout of the verification run)
 #   file          when the program writes a file instead of printing, the file appears (next to the program or in dist)
@@ -163,7 +164,8 @@ function Invoke-RealworldRun {
         }
         $distDir = Join-Path $work 'dist'
         if (Test-Path -LiteralPath $distDir) { $d.exeFiles = @(Get-ChildItem -LiteralPath $distDir -Filter '*.exe' -File | ForEach-Object { $_.Name }) }
-        $d.entrySmokeExit0 = [bool]($combined -match 'Entry smoke exit=0')
+        # The EXE's own success line: "Entry smoke exit=0" is also logged after the interpreter fallback ran in its place.
+        $d.entrySmokeExit0 = [bool]($combined -match 'EXE smokerun: exited 0 \(ok\)')
         $m = [regex]::Match($boot, '(?m)^Chosen entry: (.+?)\s*$')
         if ($m.Success) { $d.chosenEntry = ($m.Groups[1].Value -replace '[^\x20-\x7E]', '?') }
         if ($Entry -ne '') { $d.entryOk = [bool]($d.chosenEntry -match ('(?i)(^|[\\/])' + [regex]::Escape($Entry) + '$')) }

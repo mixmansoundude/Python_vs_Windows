@@ -14,6 +14,7 @@ pins the parts that a Windows run cannot check for itself:
 Synthetic trees prove each rule about the folder can fail.
 """
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,6 +84,15 @@ def check_tree(root):
                 problems.append("SOURCES.md: %s is copied but names no file in licenses/" % name)
             elif not (root / "licenses" / m.group(1)).is_file():
                 problems.append("SOURCES.md: %s names licenses/%s, which is missing" % (name, m.group(1)))
+            # Some files of a permissively licensed repository carry their own notice (pyjokes' joke lists are
+            # CC BY-SA 3.0 material); the row has to say so, not only the repository's license.
+            noticed = [
+                p.name for p in sorted((root / name).rglob("*.py"))
+                if "__pycache__" not in p.parts and "CC BY-SA" in p.read_text(encoding="utf-8", errors="replace")
+            ]
+            if noticed and "CC BY-SA" not in lic:
+                problems.append("SOURCES.md: %s has CC BY-SA files (%s) but its license column does not say so"
+                                % (name, ", ".join(noticed)))
         elif kind != "written in style":
             problems.append("SOURCES.md: %s has kind %r (copied or written in style)" % (name, kind))
     for name in rows:
@@ -135,10 +145,18 @@ class RealTreeIsHonest(unittest.TestCase):
         self.assertRegex(text, r"(?m)^notepad_ansi/\*\.cp1252\s+-text\s*$")
 
     def test_no_program_folder_holds_a_tilde_file_or_pycache(self):
-        # A ~file is something a run left behind; the scenario copies the folder whole.
+        # A ~file is something a run left behind; the scenario copies the folder whole. A __pycache__ that
+        # the sanity sweep's compileall writes is ignored (as tests/test_example_fixtures.py does); a cache
+        # committed to git is not.
         for p in FIXTURES.rglob("*"):
+            if "__pycache__" in p.relative_to(FIXTURES).parts:
+                continue
             self.assertFalse(p.name.startswith("~"), p)
-            self.assertNotEqual(p.name, "__pycache__", p)
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", str(FIXTURES)], capture_output=True, text=True, cwd=str(FIXTURES)
+        )
+        if tracked.returncode == 0:
+            self.assertNotIn("__pycache__", tracked.stdout)
 
 
 class CheckerCanFail(unittest.TestCase):
@@ -183,6 +201,19 @@ class CheckerCanFail(unittest.TestCase):
         self.assertTrue(any("SOURCES.md: not ASCII" in p for p in out), out)
 
 
+class CcBySaNoticeMustBeRecorded(unittest.TestCase):
+    def test_a_cc_by_sa_notice_in_a_copied_folder_needs_the_license_column_to_say_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = build_tree(Path(d))
+            name = next(iter(PROGRAMS))
+            (root / name / "jokes.py").write_text("# provided under CC BY-SA 3.0\n", encoding="ascii")
+            self.assertTrue(any("CC BY-SA" in p for p in check_tree(root)), check_tree(root))
+            text = (root / "SOURCES.md").read_text(encoding="utf-8")
+            row = "| `%s` | copied | x | `%s` | MIT (`licenses/a.txt`)" % (name, "a" * 40)
+            (root / "SOURCES.md").write_text(text.replace(row, row + "; parts CC BY-SA 3.0"), encoding="utf-8")
+            self.assertEqual(check_tree(root), [])
+
+
 class ScenarioReadsTheFolder(unittest.TestCase):
     def _script(self):
         return SCRIPT.read_text(encoding="utf-8")
@@ -202,6 +233,13 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         text = self._script()
         self.assertIn("'moyenne.py.cp1252' = 'moyenne.py'", text)
         self.assertRegex(text, r"-Name 'guessing_game_input'[^\n]*-Answers ")
+
+    def test_pass_needs_the_packaged_exe_marker(self):
+        # "Entry smoke exit=0" is also logged when the interpreter fallback ran instead of the EXE
+        # (CodeRabbit on PR 566), so only the EXE's own success line counts as a verified EXE.
+        text = self._script()
+        self.assertIn(r"'EXE smokerun: exited 0 \(ok\)'", text)
+        self.assertNotIn("'Entry smoke exit=0'", text)
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
