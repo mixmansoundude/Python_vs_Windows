@@ -15,7 +15,7 @@ def read_batch(tmp_path, *lines):
 
 
 def with_kinds(records):
-    """(line, text, kind) of each record: kind is 'log', 'echo' or 'prompt'."""
+    """(line, text, kind) of each record: kind is 'log', 'tagged', 'echo' or 'prompt'."""
     return [(record[0], record[1], record.kind) for record in records]
 
 
@@ -326,10 +326,11 @@ def test_extract_records_reads_the_text_of_a_tagged_call(tmp_path):
         'call :handle_conda_failure "[ERROR] conda bulk install failed"',
         'call :warn_build_incomplete "[WARN] build did not finish"',
     )
+    # Their kind is `tagged`, not `log`: they do not pass through :log, so :log's tag hiding does not apply.
     assert with_kinds(records) == [
-        (1, '[ERROR] Something fatal happened here', 'log'),
-        (2, '[ERROR] conda bulk install failed', 'log'),
-        (3, '[WARN] build did not finish', 'log'),
+        (1, '[ERROR] Something fatal happened here', 'tagged'),
+        (2, '[ERROR] conda bulk install failed', 'tagged'),
+        (3, '[WARN] build did not finish', 'tagged'),
     ]
 
 
@@ -427,3 +428,127 @@ def test_the_command_line_runs_under_isolated_mode_and_counts_every_kind(tmp_pat
     assert done.returncode == 0, done.stderr
     assert 'Total console-visible records scanned: 3' in done.stdout, done.stdout
     assert "line 1: [WARN] The program it's still running" in done.stdout, done.stdout
+
+
+# ---------------------------------------------------------------------------------------------
+# What the second CodeRabbit review of PR 559 found: a caret decoded twice, a message dropped
+# because another kind of message on the same line had the same text, a tagged call that the
+# log-tag rule hid, and a line-start echo that prints although it redirects only the error stream.
+# ---------------------------------------------------------------------------------------------
+
+def test_a_caret_in_an_inline_echo_is_decoded_once(tmp_path):
+    # tools/exe_wording.py already turns `^^` into `^` in the text of an echo it reads, and normalize() then
+    # removed the one caret that was left: the message came out as `23`. cmd.exe prints `2^3`.
+    records = read_batch(tmp_path, 'if exist x echo [WARN] Use 2^^3 as the value')
+    assert with_kinds(records) == [(1, '[WARN] Use 2^3 as the value', 'echo')]
+
+
+def test_a_caret_in_a_prompt_is_decoded_once(tmp_path):
+    # An unquoted prompt is decoded once by tools/exe_wording.py (`^^` is one caret). A quoted prompt is not
+    # decoded at all, because cmd.exe takes a caret between double quotes literally.
+    records = read_batch(
+        tmp_path,
+        'set /p A=Use 2^^3 now?',
+        'set /p "A=Use 2^3 now? "',
+        'choice /C YN /M "Use 2^3 now?"',
+    )
+    assert with_kinds(records) == [
+        (1, 'Use 2^3 now?', 'prompt'),
+        (2, 'Use 2^3 now?', 'prompt'),
+        (3, 'Use 2^3 now?', 'prompt'),
+    ]
+
+
+def test_a_caret_in_a_log_call_or_a_tagged_call_is_still_decoded_once(tmp_path):
+    # tools/exe_wording.py leaves the text between the double quotes as written. `:log` and `:die` echo it
+    # unquoted, where cmd.exe reads `^&` as `&`, so normalize() is the one place that decodes it.
+    records = read_batch(
+        tmp_path,
+        'call :log "[INFO] first" & call :log "[INFO] a ^& b"',
+        'call :die "[ERROR] a ^& b" 3',
+    )
+    assert [tuple(record) for record in records] == [
+        (1, '[INFO] first'),
+        (1, '[INFO] a & b'),
+        (2, '[ERROR] a & b'),
+    ]
+
+
+def test_a_log_call_and_an_echo_with_the_same_text_on_one_line_are_two_records(tmp_path):
+    # The echo was dropped as "already seen" because only the text of each record was remembered: the visible
+    # echo vanished behind a log call whose [DEBUG] text :log keeps off the console.
+    records = read_batch(tmp_path, 'call :log "[DEBUG] shared detail" & echo [DEBUG] shared detail')
+    assert with_kinds(records) == [
+        (1, '[DEBUG] shared detail', 'log'),
+        (1, '[DEBUG] shared detail', 'echo'),
+    ]
+    missing, test_only, log_only = acm.classify(records, '')
+    assert missing == [(1, '[DEBUG] shared detail')]
+    assert log_only == [(1, '[DEBUG] shared detail')]
+    assert test_only == []
+
+
+def test_a_log_call_and_a_tagged_call_with_the_same_text_on_one_line_are_two_records(tmp_path):
+    records = read_batch(tmp_path, 'call :log "[INFO] same words" & call :die "[INFO] same words" 3')
+    assert with_kinds(records) == [
+        (1, '[INFO] same words', 'log'),
+        (1, '[INFO] same words', 'tagged'),
+    ]
+
+
+def test_a_tagged_call_is_not_hidden_by_the_log_tag_rule(tmp_path):
+    # :die echoes its text itself (`echo %date% %time% %MSG%`), so a [DEBUG] text in `call :die` is printed,
+    # unlike the same text in `call :log`.
+    records = read_batch(tmp_path, 'call :die "[DEBUG] probe" 3', 'call :log "[DEBUG] probe too"')
+    assert with_kinds(records) == [
+        (1, '[DEBUG] probe', 'tagged'),
+        (2, '[DEBUG] probe too', 'log'),
+    ]
+    missing, test_only, log_only = acm.classify(records, '')
+    assert missing == [(1, '[DEBUG] probe')]
+    assert log_only == [(2, '[DEBUG] probe too')]
+    assert test_only == []
+
+
+def test_classify_keeps_a_tagged_record_with_a_log_tag_as_a_message():
+    record = acm.Record(5, '[TRACE] a tagged call prints it', 'tagged')
+    assert acm.classify([record], '') == ([(5, '[TRACE] a tagged call prints it')], [], [])
+
+
+def test_a_line_start_echo_that_redirects_only_the_error_stream_is_a_message(tmp_path):
+    # `2>nul`, `2>> file` and `>&2` leave the text on the console, so the echo prints. The line reader dropped
+    # every line-start echo that has an unescaped `>` anywhere in it.
+    records = read_batch(
+        tmp_path,
+        'echo [WARN] this still prints 2>nul',
+        'echo [INFO] this one too 2>> log.txt',
+        'echo [WARN] to the error stream >&2',
+    )
+    assert with_kinds(records) == [
+        (1, '[WARN] this still prints', 'echo'),
+        (2, '[INFO] this one too', 'echo'),
+        (3, '[WARN] to the error stream', 'echo'),
+    ]
+
+
+def test_a_line_start_echo_chained_before_a_redirected_one_is_a_message(tmp_path):
+    records = read_batch(tmp_path, 'echo [INFO] visible & echo hidden > log.txt')
+    assert with_kinds(records) == [(1, '[INFO] visible', 'echo')]
+
+
+def test_a_line_start_echo_keeps_an_arrow_between_double_quotes(tmp_path):
+    # A `>` between double quotes is text and not a redirect: cmd.exe prints the quotes and the arrow.
+    records = read_batch(tmp_path, 'echo "[INFO] a > b is quoted"')
+    assert with_kinds(records) == [(1, '"[INFO] a > b is quoted"', 'echo')]
+
+
+def test_a_line_start_echo_that_writes_to_a_file_or_a_pipe_is_still_not_a_message(tmp_path):
+    # The redirected line-start echoes of the real file (12 write to a file, 4 are piped into findstr) stay out.
+    records = read_batch(
+        tmp_path,
+        'echo {"state":"ok"}> "status.json"',
+        'echo "%~1"| findstr /l /c:"x" >nul',
+        'echo text 1>> log.txt',
+        'echo more text >log.txt 2>&1',
+    )
+    assert records == []

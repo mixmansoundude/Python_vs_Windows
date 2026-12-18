@@ -307,6 +307,19 @@ def test_a_log_tag_hides_a_message_only_when_it_goes_through_call_log(tmp_path):
     assert found == {"[DEBUG] a detail that a direct echo prints": [1]}
 
 
+def test_a_tagged_call_with_a_log_tag_is_a_message_the_doc_has_to_quote(tmp_path):
+    # `:die` echoes its text itself, so a [DEBUG] text in `call :die` reaches the console like a direct echo;
+    # only `call :log` keeps the tag off it (CodeRabbit, second review of PR 559).
+    count, found, corpus = synthetic(tmp_path, ['call :die "[DEBUG] a tagged call prints it" 3'], QUOTED_DOC)
+    assert found == {"[DEBUG] a tagged call prints it": [1]}
+
+
+def test_a_visible_echo_is_not_hidden_by_a_log_call_with_the_same_text_on_its_line(tmp_path):
+    batch = ['call :log "[DEBUG] shared detail" & echo [DEBUG] shared detail']
+    count, found, corpus = synthetic(tmp_path, batch, QUOTED_DOC)
+    assert count == 2 and found == {"[DEBUG] shared detail": [1]}
+
+
 def test_a_diagnostic_tag_inside_a_message_does_not_hide_it(tmp_path):
     # Only a message that STARTS with the tag is kept off the console by :log.
     count, found, corpus = synthetic(tmp_path, ["echo [INFO] Details are in the [DEBUG] section of the log."], QUOTED_DOC)
