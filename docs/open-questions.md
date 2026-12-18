@@ -84,7 +84,7 @@ Q1-Q11 are decided or retired. No field-report question is open.
    the maintainer approved; (C) say in the note that the EXE may need
    `--hidden-import pkg.mod`. Default: A. Blocks nothing.
 
-3. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder such as `café` is a
+3. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder whose name has an accented letter (`cafe` with an accent on the e) is a
    valid Python package name, but the note is written in ASCII so it shows the same way in every console code
    page, and today it tells the user to rename the folder to `caf_` (and shows the old name as `caf\xe9`)
    (CodeRabbit, PR #562). Options: (A) keep the rename advice, as built, since an ASCII name also avoids code-page
