@@ -8,6 +8,14 @@ while it runs. The copy of the bootstrapper that last installed the driver (July
 for NI-VISA 23.5 (NIVISA2350full.exe) and ran it with the same arguments. The first version in this repo (September 2025) also
 used an offline installer.
 
+That full installer is no longer on NI's site: on CI (run 50222651046, conda-full lane) the download of NIVISA2350full.exe and of
+the 24.0 runtime installer each failed within two seconds, while the 21.5 online bootstrapper still downloads from the same
+runner. NI now publishes each NI-VISA release as an online bootstrapper only (an offline copy is an .iso image). The winget
+package NI.NI-VISA ships the current one, ni-visa_26.5_online.exe, with the switches "--quiet --accept-eulas --prevent-reboot"
+as NI's declared silent install. The 21.5 bootstrapper carries a five-year-old NI Package Manager, and it ends its unattended
+install within seconds with -125202. So the block now downloads the 26.5 online bootstrapper (curl first, PowerShell second,
+same file) and never the 21.5 one or the removed full installer.
+
 NI documents three exit codes for an unattended install (ni.com, "Automating an installer"):
   0        success;
   -125071  success, but Windows has to restart before the software can be used;
@@ -16,9 +24,9 @@ Before this change both non-zero success codes ended as "install_failed (post_ch
 thing: after -125071 the driver may well be there after a restart, and after -126300 a restart and a second run finish it.
 
 What is pinned here:
-  * static: the curl line downloads the full offline 23.5 installer from NI's softlib folder, never an /online/ bootstrapper,
-    and both downloads (curl and the PowerShell second method) allow at least 1800 s, because the full installer is about a
-    gigabyte and 120 s cut it off;
+  * static: curl and the PowerShell second method both download NI's 26.5 online bootstrapper, never the 21.5 one and never
+    the removed full installer, and both allow at least 1800 s (generous for a small file; it costs nothing when the file
+    arrives in seconds and keeps a slow line from cutting it off);
   * static: the block names both restart outcomes in its log;
   * runtime (Windows only, through cmd): the real block cut out of run_setup.bat, with stubs for the registry, the downloads,
     the installer and ping, run once for each installer exit code. The ledger must show the outcome NI documents for that code.
@@ -40,7 +48,12 @@ from judge_support import cut_block, live_bat  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 BATCH = REPO / "run_setup.bat"
-FULL_URL = "https://download.ni.com/support/softlib/visa/NI-VISA/23.5/23.5.0/NIVISA2350full.exe"
+CURRENT_URL = "https://download.ni.com/support/nipkg/products/ni-v/ni-visa/26.5/online/ni-visa_26.5_online.exe"
+GONE_URLS = (
+    "https://download.ni.com/support/softlib/visa/NI-VISA/23.5/23.5.0/NIVISA2350full.exe",
+    "https://download.ni.com/support/nipkg/products/ni-v/ni-visa/24.0/runtime/ni-visa-runtime_24.0.0_windows.exe",
+)
+OLD_BOOTSTRAPPER = "ni-visa/21.5/online/ni-visa_21.5_online.exe"
 MIN_DOWNLOAD_SECS = 1800
 
 
@@ -61,20 +74,26 @@ def _psdl_lines(block):
 
 
 class InstallerDownload(unittest.TestCase):
-    """REQ-008.2: the driver is installed from NI's full offline installer, downloaded with time to finish."""
+    """REQ-008.2: the driver is installed from NI's current online bootstrapper, downloaded with time to finish."""
 
     def setUp(self):
         self.block = _block()
 
-    def test_curl_downloads_the_full_offline_installer(self):
+    def test_curl_downloads_the_current_bootstrapper(self):
         curl = _curl_lines(self.block)
         self.assertEqual(len(curl), 1, curl)
-        self.assertIn('"' + FULL_URL + '"', curl[0])
+        self.assertIn('"' + CURRENT_URL + '"', curl[0])
 
-    def test_no_download_is_an_online_bootstrapper(self):
+    def test_powershell_downloads_the_same_bootstrapper(self):
+        ps = _psdl_lines(self.block)
+        self.assertEqual(len(ps), 1, ps)
+        self.assertIn("'" + CURRENT_URL + "'", ps[0])
+
+    def test_no_download_is_the_old_or_a_removed_installer(self):
         for ln in _curl_lines(self.block) + _psdl_lines(self.block):
-            self.assertNotIn("/online/", ln)
-            self.assertNotIn("_online.exe", ln)
+            self.assertNotIn(OLD_BOOTSTRAPPER, ln)
+            for gone in GONE_URLS:
+                self.assertNotIn(gone, ln)
 
     def test_curl_allows_the_full_installer_time_to_arrive(self):
         curl = _curl_lines(self.block)
