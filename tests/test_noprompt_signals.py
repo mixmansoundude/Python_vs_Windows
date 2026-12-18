@@ -130,12 +130,32 @@ def pause_problems(text):
     return out
 
 
+def without_early_return_helper(script_text):
+    """The script with its Write-AllRows function removed: that helper writes every row at once for a skip or a missing
+    input, so an id written only there would never be judged on a real run."""
+    out, skipping = [], False
+    for ln in lines_of(script_text):
+        if re.match(r"(?i)^\s*function\s+Write-AllRows\b", ln):
+            skipping = True
+            continue
+        if skipping:
+            if ln.rstrip() == "}":
+                skipping = False
+            continue
+        out.append(ln)
+    return "\n".join(out)
+
+
 def row_problems(script_text, ids, baselines):
-    """Ids missing from a script's own Write-NdjsonRow calls, and baseline files that do not list them."""
+    """Ids the script does not write on its judged path, and baseline files that do not list them.
+
+    A row is written on the judged path when its id stands as an `id = '...'` literal (a Write-NdjsonRow call or the
+    table entry a loop writes from) outside the Write-AllRows helper; a bare id in a skip list does not count."""
     out = []
+    judged = without_early_return_helper(script_text)
     for rid in ids:
-        if ("'%s'" % rid) not in script_text:
-            out.append("%s is not named as a quoted id in the script" % rid)
+        if not re.search(r"\bid\s*=\s*'%s'" % re.escape(rid), judged):
+            out.append("%s is not written as an `id = '...'` literal outside Write-AllRows, so the real run never writes it" % rid)
     for name, text in baselines.items():
         listed = set(ln.strip() for ln in lines_of(text))
         for rid in ids:
@@ -279,6 +299,30 @@ class Synthetic(unittest.TestCase):
         self.assertEqual([], row_problems(script, ("self.a.one",), {"x.txt": "self.a.one\n"}))
         self.assertTrue(row_problems(script, ("self.a.two",), {}))
         self.assertTrue(row_problems(script, ("self.a.one",), {"x.txt": "self.other\n"}))
+
+    def test_a_row_written_only_by_the_early_return_helper_fails(self):
+        helper = "\n".join([
+            "function Write-AllRows {",
+            "    Write-NdjsonRow ([ordered]@{ id = 'self.a.one'; pass = $Pass })",
+            "}",
+        ])
+        both = helper + "\nWrite-NdjsonRow ([ordered]@{ id = 'self.a.one'; pass = $pass })"
+        self.assertEqual([], row_problems(both, ("self.a.one",), {"x.txt": "self.a.one\n"}))
+        self.assertTrue(row_problems(helper, ("self.a.one",), {"x.txt": "self.a.one\n"}))
+
+    def test_a_row_named_only_in_a_skip_list_fails(self):
+        skip = "foreach ($id in @('self.a.one')) { Write-NdjsonRow ([ordered]@{ id = $id; pass = $true }) }"
+        self.assertTrue(row_problems(skip, ("self.a.one",), {"x.txt": "self.a.one\n"}))
+        table = skip + "\nforeach ($sig in @(@{ id = 'self.a.one'; Name = 'NOINPUT' })) { }"
+        self.assertEqual([], row_problems(table, ("self.a.one",), {"x.txt": "self.a.one\n"}))
+
+    def test_the_real_stop_pause_script_without_its_judged_rows_fails(self):
+        text = (TESTS / "selfapps_stop_pause.ps1").read_text(encoding="ascii")
+        mutated = "\n".join(ln for ln in lines_of(text)
+                             if not (ln.startswith("Write-NdjsonRow") and "'self.stoppause.noinput'" in ln))
+        self.assertNotEqual(text.count("'self.stoppause.noinput'"), mutated.count("'self.stoppause.noinput'"))
+        problems = row_problems(mutated, ("self.stoppause.noinput",), {"x.txt": "self.stoppause.noinput\n"})
+        self.assertTrue(any("self.stoppause.noinput" in p for p in problems), problems)
 
 
 if __name__ == "__main__":

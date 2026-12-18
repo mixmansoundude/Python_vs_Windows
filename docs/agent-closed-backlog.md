@@ -8531,8 +8531,8 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
 
 ### Item 135 (filed 2026-12-18, PR #563; REQ-007.19, REQ-014.4, REQ-016.8 and REQ-020.3, NOINPUT and HP_NONINTERACTIVE still met the end-of-run pause and the four consent questions)
 
-- **Finding.** README Terms names three non-interactivity signals: `NOINPUT` and `HP_NONINTERACTIVE`, which a person or a scheduler sets, and the CI marker `HP_CI_LANE`. REQ-016.8 and the four consent gates (the System Python question of REQ-007.19,
-  the system-Python build question of REQ-014.4, the cascade question of REQ-020.2/.3 and the damaged-conda question) read only the CI marker. So a run started with `NOINPUT=1` or `HP_NONINTERACTIVE=1` and no console still stopped at
+- **Finding.** README Terms names three non-interactivity signals: `NOINPUT` and `HP_NONINTERACTIVE`, which a person or a scheduler sets, and the CI marker `HP_CI_LANE`. REQ-016.8 and the four consent gates (the System Python question of REQ-014.4,
+  the system-Python build question of REQ-007.19, the cascade question of REQ-009 and the damaged-conda question of REQ-020.2/.3) read only the CI marker. So a run started with `NOINPUT=1` or `HP_NONINTERACTIVE=1` and no console still stopped at
   `Press any key to continue` on all 15 pauses, and still read the keyboard at each of the four questions (a closed input answered for it, an open one waited). Every other question of the bootstrapper (the picker, the NI-VISA gate, the hidden-import and repair gates and others) already honoured them.
 - **Red first.** PR #563 went up with the tests alone (head `8fb6b2e`): ten Windows rows that clear `HP_CI_LANE` and set one signal each, `self.stoppause.noinput|nonint` (the six stops of Item 130 must end with no prompt and by themselves),
   `self.ux.system.gate.noinput|nonint`, `self.sysbuild.noinput|nonint`, `self.cascade.noinput|nonint` and `self.corrupt.conda.real_noinput|real_nonint` (each question must take its existing no-answer path and print neither its prompt text nor
@@ -8540,6 +8540,6 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
 - **The fix.** `run_setup.bat` clears `HP_NOPAUSE` once and sets it from each of the three signals (one line each) before the first pause; the 15 pauses read `if not defined HP_NOPAUSE`. The System Python and build gates gained an
   `else if defined NOINPUT` and an `else if defined HP_NONINTERACTIVE` branch that set the answer `n` after the CI branch; the cascade gate goes to its CI decline label on either signal; the damaged-conda question takes `n` the same way.
   No new log line and no new prompt text: the rows tell a read from a skip by the prompt text that only a real read prints.
-- **Rules and places that changed together.** README REQ-007.19, REQ-014.4 and REQ-016.8 name the three signals, REQ-020.3 says the cascade takes no without asking under `NOINPUT` or `HP_NONINTERACTIVE`, and their notes; the
+- **Rules and places that changed together.** README REQ-007.19, REQ-014.4 and REQ-016.8 name the three signals, REQ-020.3 says the damaged-conda question takes no without asking under `NOINPUT` or `HP_NONINTERACTIVE` (the README note on the provider cascade says the same of its question), and their notes; the
   `batch.ux.pause.gated` row of `tests/harness.ps1`; the pins of `tests/test_stop_pause.py`, `tests/test_sysbuild_accept.py` and `tests/test_choice_cancel.py`; the ten ids in `docs/agent-ndjson.md` and in every baseline that lists
   their CI-marker sibling (listed with the fix commit, citing the red run, as PR #526 did); CLAUDE.md's test table; `docs/open-questions.md` Q2 (the connectivity retry stays open).

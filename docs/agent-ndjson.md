@@ -2272,7 +2272,7 @@ self.nivisa.signals.control
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
 
 Item 130, README REQ-016.8: the terminal window stays open at the end of a run, whether the run succeeded or failed, until the user
-presses a key, except in a run that carries the CI marker `HP_CI_LANE`. Every CI lane carries the marker, so no row ever reached a
+presses a key, except in a run that carries the CI marker `HP_CI_LANE` or (since Item 135) `NOINPUT` or `HP_NONINTERACTIVE`. Every CI lane carries the marker, so no row ever reached a
 `pause` and `tests/test_req_shall_trace.py` listed the shall as read from the code; reading the code found three stops that ended with
 `exit /b 1` and no pause (the system-folder guard, the stop for a dragged file from another folder, REQ-011, and the second
 `Workspace path invalid` exit, which a double-click on a script that sits on a network share reaches). Fourteen real runs of

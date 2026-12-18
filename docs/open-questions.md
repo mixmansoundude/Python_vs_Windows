@@ -16,19 +16,13 @@ chat one at a time; the later ones wait their turn.
    message tiering, the `PVW_PYTHON_EXE` and `PVW_WORKSPACE` overrides, the PVW QuickStart workflow, the
    progress heartbeat during long conda and pip steps, and pyserial detection. Which become shalls?
    Default: leave them as unspecified rows in the coverage map until each requirement section is worked.
-2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the optional offers
-   auto-decline on `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE`; the system-build, cascade and corrupt
-   conda gates on `HP_CI_LANE` only; the connectivity retry loop on `NOINPUT` or `HP_NONINTERACTIVE`
-   only; `pause` on `HP_CI_LANE` only. The README Terms now define a non-interactive run as any of the
-   three set (the documented user controls `NOINPUT` and `HP_NONINTERACTIVE`, plus the CI marker
-   `HP_CI_LANE`), and a shall that says "every gate resolves in a non-interactive run" will not hold for
-   the gates that read fewer signals. Which gates should read all three? Default: no code change until the
-   no-flag default-run scenario (T12) shows how much it matters; word each shall per gate until then.
-   **Mostly settled (CLAUDE.md Item 135, PR #563):** the requestor asked for the no-prompt fix, so every
-   `pause` now reads one flag, `HP_NOPAUSE`, set once from all three signals, and the system Python,
-   system-build, cascade and corrupt conda gates read `NOINPUT` and `HP_NONINTERACTIVE` beside the CI
-   marker (REQ-007.19, REQ-014.4, REQ-016.8, REQ-020.3). Still open: the connectivity retry loop reads the
-   two user controls and not the CI marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer).
+2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the README Terms define a
+   non-interactive run as one with any of `NOINPUT`, `HP_NONINTERACTIVE` (the documented user controls) or
+   the CI marker `HP_CI_LANE` set. Since CLAUDE.md Item 135 (PR #563) the optional offers, every `pause`
+   (through `HP_NOPAUSE`) and the system Python, system-build, cascade and corrupt conda gates read all
+   three. One reader still differs: the connectivity retry loop reads the two user controls and not the CI
+   marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer). Should it read the CI marker too?
+   Default: no code change, since no CI lane reaches the loop without an answer.
 
 ## From the Aug-Sep 2026 field report (`docs/plan-field-report-2026-10.md`, filed 2026-10-08)
 
