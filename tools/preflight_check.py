@@ -36,7 +36,7 @@ def package_note(path):
     import re
 
     def ident(name):
-        # A name an import statement can hold: ASCII letters, digits and _, not a keyword.
+        # ASCII letters, digits and _, not a keyword.
         fixed = re.sub(r'[^A-Za-z0-9_]', '_', name)
         if not fixed or fixed[0].isdigit() or keyword.iskeyword(fixed):
             fixed = 'pkg_' + fixed
@@ -45,11 +45,14 @@ def package_note(path):
     with open(path, 'rb') as f:
         data = f.read()
     tree = ast.parse(data)
-    # Only a top-level dot import is checked; one under try/if or in a function is outside this check.
+    # Top-level dot imports only, not under try/if or in a function.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
     if not hit:
         return 0
-    text = data.decode('utf-8', 'replace').splitlines()[hit[0].lineno - 1].strip()
+    # The parsed import, not the line: no comment or other code goes to the log.
+    h = hit[0]
+    text = 'from %s%s import %s' % ('.' * h.level, h.module or '', ', '.join(
+        x.name + (' as ' + x.asname if x.asname else '') for x in h.names))
     path = os.path.abspath(path)
     fname = os.path.basename(path)
     folder = os.path.dirname(path)
@@ -66,21 +69,19 @@ def package_note(path):
     names = [ident(x) for x in parts] + [ident(mod)]
     target = '.'.join(names)
 
-    def is_main_call(n):
-        return (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and not n.value.args
-                and not n.value.keywords and getattr(n.value.func, 'id', '') == 'main')
-    mains = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main']
-    simple = bool(mains) and not (mains[-1].args.args or getattr(mains[-1].args, 'posonlyargs', None)
-                                  or mains[-1].args.kwonlyargs)
-    guards = [n for n in tree.body if isinstance(n, ast.If) and '__main__' in ast.dump(n.test)]
-    if any(isinstance(n, ast.Expr) and getattr(getattr(n, 'value', None), 'func', None) is not None
-           and getattr(n.value.func, 'id', '') == 'main' for n in tree.body):
-        simple = False
-    # Only an exact __name__ == '__main__' guard may become a bare main() call.
     ok = [ast.dump(ast.parse(e, mode='eval').body) for e in ("__name__=='__main__'", "'__main__'==__name__")]
-    for g in guards:
-        if g.orelse or ast.dump(g.test) not in ok or not all(is_main_call(n) for n in g.body):
-            simple = False
+    g = tree.body[-1]
+    c = getattr(g, 'body', [None])[0]
+    rest = tree.body
+    if (isinstance(g, ast.If) and not g.orelse and ast.dump(g.test) in ok and len(g.body) == 1
+            and ast.dump(c) == ast.dump(ast.parse('main()').body[0])):
+        rest = rest[:-1]
+    m = [n.args for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main']
+    # main() alone, only if main takes no arguments and, beyond one final exact
+    # `if __name__ == '__main__': main()`, nothing calls main() or tests __name__.
+    simple = m and not (m[-1].args or getattr(m[-1], 'posonlyargs', 0) or m[-1].kwonlyargs) and not any(
+        getattr(getattr(x, 'func', 0), 'id', 0) == 'main' or isinstance(n, ast.If) and '__name__' in ast.dump(n.test)
+        for n in rest if not isinstance(n, (ast.FunctionDef, ast.ClassDef)) for x in ast.walk(n))
     if simple:
         lines = ['from %s import main' % target, 'main()']
     else:
