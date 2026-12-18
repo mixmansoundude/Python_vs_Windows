@@ -126,6 +126,38 @@ class VisaDetection(unittest.TestCase):
             _run({"app.py": "from pyvisa.constants import StatusCode\n"}), "1")
 
 
+class CommaImportList(unittest.TestCase):
+    """REQ-008.1 / REQ-008.5: a plain import statement can name several modules separated by commas
+    ("import sys, os, pyvisa, csv"). A field run (maintainer, 2026-12-16) had exactly that line: the scan
+    printed 0, so the NI-VISA step was skipped as not required and the built program then failed with
+    pyvisa's "Could not locate a VISA implementation". pyvisa (or visa) anywhere in the list is an import."""
+
+    def test_pyvisa_inside_a_comma_list_returns_1(self):
+        self.assertEqual(_run({"temp_daq_psu.py": "import sys, os, pyvisa, csv\n"}), "1")
+
+    def test_pyvisa_last_in_a_comma_list_returns_1(self):
+        self.assertEqual(_run({"app.py": "import os,pyvisa\n"}), "1")
+
+    def test_visa_with_alias_inside_a_comma_list_returns_1(self):
+        self.assertEqual(_run({"app.py": "import time, visa as v, csv\n"}), "1")
+
+    def test_comma_list_below_a_subfolder_returns_2(self):
+        self.assertEqual(_run({"main.py": "print(1)\n", "tools/bench.py": "    import os, pyvisa\n"}), "2")
+
+    def test_lookalikes_inside_a_comma_list_are_not_matches(self):
+        for line in ("import os, pyvista", "import os, vision, csv", "import os, visas", "import os, pyvisa_extra",
+                     "import os, my.pyvisa"):
+            with self.subTest(line=line):
+                self.assertEqual(_run({"app.py": line + "\n"}), "0")
+
+    def test_from_import_of_a_name_called_visa_is_not_a_match(self):
+        # "from somepkg import a, visa" imports a NAME from another package, not the visa module.
+        self.assertEqual(_run({"app.py": "from somepkg import a, visa\n"}), "0")
+
+    def test_comment_after_the_import_is_not_read_as_a_module(self):
+        self.assertEqual(_run({"app.py": "import os  # , pyvisa later\n"}), "0")
+
+
 class SubfolderOnly(unittest.TestCase):
     """Item 78 slice 2: 0 nothing, 1 a match next to run_setup.bat, 2 matches only below a subfolder.
     The scanner logs up to three matching paths on stderr (the batch appends it to the setup log) and
