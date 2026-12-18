@@ -11,6 +11,11 @@ The rule these tests pin: every run of the workflow ends with a guard step that,
 armed, and does nothing else (a PR without the label that is armed must stay armed: that is the whole feature). The
 guard fails its step when the PR is still armed afterwards, and it runs after the three enable steps (so a race between
 an enable and a label is closed by the same run) and before the diagnostics step, even when an enable step failed.
+Two more rules came from the review of PR #568. One PR that fails must not stop the others the same event names (a
+`status` or `check_suite` event can name several): each PR is handled on its own, every failure is collected and the step
+fails once at the end. And the guard uses the job's own token (`${{ github.token }}`, the workflow declares
+`pull-requests: write`), never a secret: the enable steps recover from a PAT that fails authentication by falling back to the
+legacy PAT, a guard that took the same preferred PAT would fail at its first read on exactly those runs.
 
 The workflow is read as text (the pytest step installs no YAML library, same style as test_aggregate_gate.py). The guard's
 `script:` body is run through real `node` against a fake `github`, `context` and `core` object, so the behavior is shown and
@@ -111,6 +116,10 @@ def structure_problems(text):
         problems.append("the diagnostics step is gone")
     elif idx > names.index(DIAG_NAME):
         problems.append("the guard step stands after the diagnostics step; it must run before it")
+    token = re.search(r"^\s+github-token: (.*)$", step, re.M)
+    if not token or token.group(1).strip() != "${{ github.token }}":
+        problems.append("the guard step must use `github-token: ${{ github.token }}` (a secret that failed authentication "
+                        "would fail the guard on a run where the enable steps recovered)")
     cond = re.search(r"^\s+if: (.*)$", step, re.M)
     if not cond or "always()" not in cond.group(1):
         problems.append("the guard step has no `if: ... always() ...`: a failed enable step would skip it")
@@ -136,12 +145,23 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const body = fs.readFileSync(process.argv[2], 'utf8');
 const scenario = JSON.parse(process.argv[3]);
 const calls = [], logs = [], failed = [];
-const pr = scenario.pr;
+const prs = scenario.prs || [scenario.pr];
+const byNumber = {}, disabled = {};
+prs.forEach((p) => { byNumber[p.number] = p; });
 const github = {
-  rest: { pulls: { get: async () => ({ data: JSON.parse(JSON.stringify(pr)) }) } },
+  rest: { pulls: { get: async (args) => {
+    const n = args.pull_number;
+    if (disabled[n] && (scenario.verifyThrows || []).includes(n)) { throw new Error('verify failed for ' + n); }
+    return { data: JSON.parse(JSON.stringify(byNumber[n])) };
+  } } },
   graphql: async (query, vars) => {
     calls.push({ query: String(query).replace(/\s+/g, ' ').trim(), vars: vars });
-    if (/disablePullRequestAutoMerge/.test(query) && !scenario.stuck) { pr.auto_merge = null; }
+    if (/disablePullRequestAutoMerge/.test(query)) {
+      const p = prs.find((x) => x.node_id === vars.id);
+      if ((scenario.graphqlThrows || []).includes(p.number)) { throw new Error('graphql failed for ' + p.number); }
+      disabled[p.number] = true;
+      if (!scenario.stuck) { p.auto_merge = null; }
+    }
     return {};
   },
 };
@@ -151,18 +171,19 @@ const core = {
   warning: (m) => logs.push('WARN ' + String(m)),
   setFailed: (m) => failed.push(String(m)),
 };
-process.env.numbers = JSON.stringify([pr.number]);
+process.env.numbers = JSON.stringify(prs.map((p) => p.number));
+const armedBy = () => { const o = {}; prs.forEach((p) => { o[p.number] = !!p.auto_merge; }); return o; };
 const fn = new AsyncFunction('github', 'context', 'core', body);
 fn(github, context, core).then(
-  () => console.log(JSON.stringify({ calls: calls, logs: logs, failed: failed, armed: !!pr.auto_merge, threw: null })),
-  (e) => console.log(JSON.stringify({ calls: calls, logs: logs, failed: failed, armed: !!pr.auto_merge, threw: String(e) })));
+  () => console.log(JSON.stringify({ calls: calls, logs: logs, failed: failed, armed: !!prs[0].auto_merge, armedBy: armedBy(), threw: null })),
+  (e) => console.log(JSON.stringify({ calls: calls, logs: logs, failed: failed, armed: !!prs[0].auto_merge, armedBy: armedBy(), threw: String(e) })));
 """
 
 ARMED = {"enabled_by": {"login": "owner"}, "merge_method": "squash"}
 
 
-def pr_state(labels, armed, state="open", draft=False):
-    return {"number": 7, "node_id": "PR_node_7", "state": state, "draft": draft,
+def pr_state(labels, armed, state="open", draft=False, number=7):
+    return {"number": number, "node_id": "PR_node_%d" % number, "state": state, "draft": draft,
             "labels": [{"name": n} for n in labels], "auto_merge": dict(ARMED) if armed else None}
 
 
@@ -219,6 +240,36 @@ def behaviour_problems(text):
     return problems
 
 
+# (scenario name, PRs, graphql throws for, verification read throws for): one PR that fails must not stop the next one
+MULTI_SCENARIOS = [
+    ("disable_fails_for_the_first_pr", [pr_state([LABEL], True, number=7), pr_state([LABEL], True, number=8)], [7], []),
+    ("verification_read_fails_for_the_first_pr", [pr_state([LABEL], True, number=7), pr_state([LABEL], True, number=8)], [], [7]),
+]
+
+
+def multi_problems(text):
+    found = guard_steps(text)
+    if len(found) != 1:
+        return ["no single step calls %s, so there is nothing to run" % MUTATION]
+    body = script_of(found[0][1])
+    if not body:
+        return ["the guard step has no script block"]
+    problems = []
+    for name, prs, throws, verify_throws in MULTI_SCENARIOS:
+        res = run_scenario(body, {"prs": json.loads(json.dumps(prs)), "graphqlThrows": throws, "verifyThrows": verify_throws})
+        if res.get("threw"):
+            problems.append("%s: the script threw instead of collecting the failure: %s" % (name, res["threw"]))
+            continue
+        disables = [c for c in res["calls"] if MUTATION in c["query"]]
+        if len(disables) != 2:
+            problems.append("%s: %d disable calls, wanted 2 (the second PR must still get its attempt)" % (name, len(disables)))
+        if res["armedBy"].get("8") is not False:
+            problems.append("%s: PR 8 is still armed after the guard ran" % name)
+        if len(res["failed"]) != 1 or "#7" not in res["failed"][0]:
+            problems.append("%s: wanted exactly one setFailed call that names #7, got %r" % (name, res["failed"]))
+    return problems
+
+
 def mutate(text, old, new, step_name=None):
     """Replace `old` exactly once (inside one step when step_name is given); the anchor must be unique there."""
     if step_name is None:
@@ -241,6 +292,11 @@ class RealWorkflow(unittest.TestCase):
     def test_the_guard_script_behaves_as_the_rule_says(self):
         self.assertIsNotNone(NODE, "node is missing on a CI runner, so the behavior cases cannot run")
         self.assertEqual(behaviour_problems(read_workflow()), [])
+
+    @unittest.skipUnless(NODE or os.environ.get("GITHUB_ACTIONS"), "node is not installed here")
+    def test_one_failing_pr_does_not_stop_the_others_the_event_names(self):
+        self.assertIsNotNone(NODE, "node is missing on a CI runner, so the behavior cases cannot run")
+        self.assertEqual(multi_problems(read_workflow()), [])
 
     def test_the_guard_is_not_a_second_enable_path(self):
         found = guard_steps(read_workflow())
@@ -307,6 +363,17 @@ class EachRuleCanFail(unittest.TestCase):
         problems = behaviour_problems(bad)
         self.assertTrue(any("disable_does_not_stick_fails_the_step" in p for p in problems), problems)
         self.assertTrue(any("never fails the step" in p for p in structure_problems(bad)))
+
+    def test_a_guard_that_rethrows_stops_the_remaining_prs(self):
+        bad = mutate(self._text(), "} catch (e) {", "} catch (e) { throw e;", GUARD_NAME)
+        problems = multi_problems(bad)
+        self.assertTrue(any("disable_fails_for_the_first_pr" in p for p in problems), problems)
+        self.assertTrue(any("verification_read_fails_for_the_first_pr" in p for p in problems), problems)
+
+    def test_a_guard_that_takes_the_preferred_pat_is_reported(self):
+        bad = mutate(self._text(), "github-token: ${{ github.token }}",
+                     "github-token: ${{ secrets.AUTOMERGE_TOKEN_NONADMIN_NO_BYPASS || github.token }}", GUARD_NAME)
+        self.assertTrue(any("github-token: ${{ github.token }}" in p for p in structure_problems(bad)))
 
     def test_a_guard_that_always_disarms_is_reported(self):
         bad = mutate(self._text(), "if (!pr.auto_merge)", "if (false)", GUARD_NAME)
