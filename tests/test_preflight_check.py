@@ -465,6 +465,30 @@ class PackageHintCallSite(unittest.TestCase):
         self.assertIn('set "HP_PKG_HINT_SHOWN=1"', self.body)
 
 
+class PackageScenarioOrder(unittest.TestCase):
+    """selfapps_preflight.ps1 checks that the package note is in the setup log before the first start of the
+    program. The first start is whichever marker comes first; a default run builds an EXE, so the EXE path's
+    marker must be one of them, or the order check finds nothing and the row is red (run 50228346667)."""
+
+    EXE_MARKER = "Running entry script smoke test via packaged EXE"
+
+    @classmethod
+    def setUpClass(cls):
+        ps1 = (REPO / "tests" / "selfapps_preflight.ps1").read_text(encoding="ascii")
+        line = next(l for l in ps1.splitlines() if l.startswith("$pkgLogRunAt = "))
+        cls.markers = re.findall(r"'([^']+)'", line.split("ForEach-Object")[0])
+        cls.bat = (REPO / "run_setup.bat").read_text(encoding="ascii", errors="replace")
+
+    def test_the_exe_path_marker_is_listed(self):
+        self.assertIn(self.EXE_MARKER, self.markers)
+
+    def test_every_marker_is_written_by_a_live_log_line(self):
+        live = [l for l in self.bat.splitlines() if not l.lstrip().lower().startswith("rem ")]
+        for m in self.markers:
+            self.assertTrue(any(m in l and ("call :log" in l or '"%LOG%"' in l) for l in live),
+                            "%s is not written to the setup log by run_setup.bat" % m)
+
+
 class BatchCallSite(unittest.TestCase):
     """Pins how :preflight_compile uses the helper: no py_compile, and a helper that cannot
     decide never blocks a program (REQ-021.4)."""
