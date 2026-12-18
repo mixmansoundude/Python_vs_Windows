@@ -28,6 +28,8 @@ of this file is more likely to already be looking at; reach for the internal `do
 engineering docs only for detail that has no README/source equivalent (implementation-level
 CMD/PowerShell quirks, cross-component interconnects, and similar maintainer-facing reasoning).
 
+**See also:** `docs/lessons-uv-pyinstaller-recipe.md` shows, in five commented PowerShell lines per recipe, how to get a one-file EXE from a single PEP 723 script with uv alone, with no bootstrapper, and what those lines leave out compared with everything described below.
+
 **House rule -- minimum context per scenario:** every scenario (each numbered "Scenario N" or
 equivalent standalone walkthrough entry) shows at least 5 distinct user-visible-output quotes
 (lines drawn from the actual bootstrapper console/log output shown in the fenced blocks below it),
@@ -81,6 +83,10 @@ choice of the last-chance offer says what it does and what it leaves unchanged (
 differently (Scenario 31). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
 Scenario 34 carry the new checkpoint line, Scenario 31 shows the new note after its two captures, and the captured blocks of
 the other scenarios were taken before the change and show the older checkpoint line.
+On 2026-12-18 the note before the EXE build about the drive message was reworded after field feedback that
+it called two lines one line and named a missing drive, a source excerpt: `[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.`
+Scenario 4 shows it after its capture and the extrapolated walkthrough of Scenario 32 carries it; the
+captured blocks of Scenarios 4 and 37 were taken before the change and show the older note.
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
@@ -454,9 +460,10 @@ alongside their actual dependencies, not a CI artifact.
 **What's tested:** `self.stub.fastpath` (`tests/selftest.ps1`, real lane), a genuine first-run
 (non-cached) build of a trivial one-line stub app (`hello_stub.py` = `print("hello-from-stub")`).
 Chosen over Scenario 3's `colorama`-importing app for this piece specifically because it produces
-a single, fully self-consistent, real capture spanning build through the final status panel with
-no lines needing a source-level touch-up -- unlike the similar block quoted in Scenario 37
-(Part VIII), where two lines had to be patched to current wording.
+a single, fully self-consistent, real capture spanning build through the final status panel,
+quoted unmodified -- unlike the similar block quoted in Scenario 37 (Part VIII), where two lines
+had to be patched to current wording. The note before the drive lines is the older wording, and
+the current one follows the block.
 
 **Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` ("real" lane),
 `tests/~selftest_stub/~stub_bootstrap.log`:
@@ -478,6 +485,13 @@ hello-from-stub
 Tue 07/28/2026  4:55:59.87 [INFO] EXE smokerun: exited 0 (ok)
 Tue 07/28/2026  4:55:59.88 [INFO] Entry smoke exit=0
 Tue 07/28/2026  4:55:59.88 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+```
+
+The note before the two drive lines was reworded after this capture. Its current wording, a source
+excerpt from `run_setup.bat`, printed in the same place:
+
+```
+[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.
 ```
 
 Build took ~10.5s wall-clock here (this run has effectively zero dependencies, so it's near the
@@ -2529,7 +2543,7 @@ Chosen entry: app.py
 [INFO] Environment snapshot written: ~environment.lock.txt
 [INFO] REQ-005.11: PEP 723 header write-back succeeded via uv add --script.
 [INFO] Building standalone executable -- this may take a minute or two...
-[INFO] (A stray one-line Windows message about a missing drive may appear next -- that is a known side effect from an unrelated background process, unrelated to your app; safe to ignore.)
+[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.
 The system cannot find the drive specified.
 The system cannot find the drive specified.
 [INFO] PyInstaller produced dist\<env>.exe

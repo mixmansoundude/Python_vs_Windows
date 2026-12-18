@@ -4393,16 +4393,17 @@ if not defined HP_BUILD_OK (
     rem output for an unresolved-native-DLL warning, never a stale one left over from an
     rem earlier run in the same persistent log file.
     for %%Z in ("%LOG%") do set "HP_LOG_SIZE_BEFORE=%%~zZ"
-    rem derived requirement: on many machines, a benign one-line Windows message about a
-    rem missing drive prints here from an unrelated background process around this same
-    rem window, confirmed harmless and already tolerated by tests/selfapps_envsmoke.ps1's
-    rem unexpectedSystemErrorIgnored allowlist -- not from this build command itself, whose
-    rem own stdout/stderr are fully redirected to %LOG% below. A beginner watching the console
-    rem could mistake it for a real error, so name it explicitly -- worded to avoid literally
-    rem reproducing the trigger phrase, so this reassurance line itself is never mistaken by
-    rem selfapps_envsmoke.ps1's Get-LineSnippet substring search for the real system line it
-    rem allowlists -- which would misfire on the FIRST matching line, not necessarily this one.
-    call :log "[INFO] (A stray one-line Windows message about a missing drive may appear next -- that is a known side effect from an unrelated background process, unrelated to your app; safe to ignore.)"
+    rem derived requirement: on many machines, Windows prints The system cannot find the drive
+    rem specified. here, often twice, CI run 30328748330, around this same window. It is
+    rem harmless and already tolerated by tests/selfapps_envsmoke.ps1's unexpectedSystemErrorIgnored
+    rem allowlist; its source is unconfirmed, and it is not this build command itself, whose own
+    rem stdout/stderr are fully redirected to %LOG% below. A beginner watching the console could
+    rem mistake it for a real error, so the note names it with the words Windows uses and says it
+    rem may be more than one line. It leaves out the words The system on purpose: selfapps_envsmoke.ps1's
+    rem Get-LineSnippet substring search for The system cannot find returns the FIRST matching line,
+    rem so a note holding that phrase would be caught instead of the real line and fail the allowlist.
+    rem tests/test_drive_message_note.py pins the wording and reads that search from the script.
+    call :log "[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore."
     :: derived requirement: ~parse_warn.py was written against PyInstaller 5.x and 6.x warn-file formats.
     :: Version is intentionally unpinned so future PyInstaller releases are adopted automatically.
     :: If CI starts failing parse_warn tests after a PyInstaller update, review ~parse_warn.py
