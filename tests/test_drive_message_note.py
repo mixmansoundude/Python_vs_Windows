@@ -70,10 +70,21 @@ class NoteStaysOutOfTheSmokeSearch(unittest.TestCase):
 
 
 class DemoDocShowsTheNote(unittest.TestCase):
-    def test_the_demo_doc_shows_the_new_note_and_not_the_old_one(self):
+    def test_the_demo_doc_shows_the_new_note(self):
         text = re.sub(r"\s+", " ", DEMO.read_text(encoding="utf-8"))
         self.assertIn("[INFO] " + NOTE, text)
-        self.assertNotIn("one-line Windows message about a missing drive", text)
+
+    def test_the_old_note_stays_only_in_blocks_captured_before_the_change(self):
+        # The doc never edits later wording into a captured block, so the older note may stay
+        # there; anywhere else (a source excerpt or an extrapolated walkthrough) it must be gone.
+        scenario = ""
+        for line in DEMO.read_text(encoding="utf-8").splitlines():
+            if line.startswith("### Scenario"):
+                scenario = ""
+            scenario += line + "\n"
+            if "one-line Windows message about a missing drive" in line:
+                self.assertRegex(scenario, r"REAL CI CAPTURE|Real CI capture \(run",
+                                 "old drive note outside a captured block: " + scenario.splitlines()[0])
 
 
 if __name__ == "__main__":
