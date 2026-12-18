@@ -2168,14 +2168,20 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
   `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
   the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
-- **`W` and `N` are one outcome for a person, and the offer says so.** `W` logs `Last chance: you said it worked; keeping this
-  build. Pass type: user_confirmed.` and sets `HP_LC_STATE` and `HP_LC_PASS`, which only the NDJSON row reads; it never sets
-  `HP_PM_PASS`, so it writes no `~provider.state.json` and changes no later run. `N`, a bare Enter or any other answer logs
-  `Last chance: neither; keeping this build.` Only `C` changes anything (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
+- **`W` ends this run without the warning and changes no later run; `R` runs the program once more and asks again (decided
+  2026-12-17, README REQ-018.40 and REQ-018.41).** `W` logs `Last chance: you said it worked; keeping this build. Pass type:
+  user_confirmed.`, sets `HP_LC_STATE` and `HP_LC_PASS` for the NDJSON row, clears `HP_EXE_VERIFY_FAILED` and
+  `HP_NOEXE_VERIFY_FAILED` so `:print_postflight_briefing` and `:print_no_exe_briefing` take their plain branch, and sets
+  `HP_LC_WORKED_EXIT`, which only those two plain branches read (the note of the exit code); it never sets `HP_PM_PASS`, so it
+  writes no `~provider.state.json`. `R` (`:lc_rerun`) runs the program through `:run_failfast_probe lastchance` the way the
+  accepted checkpoint does, restores `HP_SMOKE_RC` and `HP_PROBE_EXCEEDED` so the first run stays the outcome, writes its output to
+  `~lastchance_run.out.txt`/`.err.txt`, and goes back to `:lc_ask`; `HP_LC_ASK` counts the questions so the test answer
+  `HP_TEST_LASTCHANCE_ANSWER` gives one letter per question. The console read first discards pending keys (REQ-018.42). `N`, a
+  bare Enter or any other answer logs `Last chance: neither; keeping this build.` and keeps the caveat panel. Only `C` changes a later run (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
   a pass there in a run whose state is still `ok` is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
-  (W and N log and nothing else, only C approves the cascade, only a pass under Miniconda gives `HP_PM_PASS` a value), so a
-  change that makes `W` remember something (a record file, a rule for the next run) turns it red until `LC_W` and `LC_N`,
-  README REQ-018.23, the demo doc and the open question in `docs/open-questions.md` about what `W` should do change together.
+  (W only logs and clears the warning, N only logs, R decides nothing, only C approves the cascade, only a pass under Miniconda
+  gives `HP_PM_PASS` a value), so a change that makes `W` remember something (a record file, a rule for the next run) turns it red
+  until `LC_W` and `LC_N`, README REQ-018.23 and REQ-018.40 and the demo doc change together.
 - **The `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two lines (`:hint_packaging`, README REQ-007.9)**: an EXE and the
   interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the
   program, and the usual causes (a data file or module the EXE does not contain, a dependency problem in the environment). It

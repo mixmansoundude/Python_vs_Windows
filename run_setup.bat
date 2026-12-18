@@ -776,6 +776,9 @@ rem [REQ-027] P2 honest messaging: mirrors HP_EXE_VERIFY_FAILED above, but for t
 rem interpreter path -- :verify_no_exe_interpreter sets this only on a real non-zero
 rem interpreter exit, so :print_no_exe_briefing can stop unconditionally claiming success.
 set "HP_NOEXE_VERIFY_FAILED="
+rem README REQ-018.40 (decided 2026-12-17): set only by the W answer of :last_chance_offer, so the plain panel can
+rem say the verification run exited with an error and the user said it worked. Nothing keeps it between runs.
+set "HP_LC_WORKED_EXIT="
 rem REQ-012: HP_EXE_SKIPPED records that EXE verification was skipped by request
 rem (HP_SKIP_EXE_SMOKERUN) -- distinct from "failed" -- for the post-flight note.
 set "HP_EXE_SKIPPED="
@@ -6236,10 +6239,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 exit /b 0
 :last_chance_offer
 rem CLAUDE.md Item 82 slice 1 (README REQ-018 and REQ-009, decided 2026-10-11, option A): after a fresh build whose
-rem verification run ended with a real non-zero exit under uv, ask ONE untimed question. W means it actually worked
-rem and keeps the build; it changes nothing but one setup log line and the NDJSON row, because this offer is made
-rem under uv and the provider memory of Item 66 is written only for a pass under conda. The question says so, and
-rem tests/test_prompt_clarity.py pins that W and N record nothing. C approves the same provider cascade the
+rem verification run ended with a real non-zero exit under uv, ask ONE untimed question. W means it worked and keeps
+rem the build; since 2026-12-17 (README REQ-018.40) it also clears the verify-failed flags, so the run ends with the
+rem plain panel and a note of the exit code. It records nothing a later run reads, because this offer is made under
+rem uv and the provider memory of Item 66 is written only for a pass under conda; tests/test_prompt_clarity.py pins
+rem that. R (REQ-018.41) runs the program once more through the environment's Python with :run_failfast_probe, the
+rem same never-kill launcher as the post-execution checkpoint, says how it ended and asks the same question again;
+rem the first run's result stays the outcome. The console read first discards keys pressed while the program ran
+rem (REQ-018.42), so a stray Enter cannot answer it. C approves the same provider cascade the
 rem early prompt offers, uv to conda only, by setting HP_CASCADE_APPROVED, which the main line reads right after
 rem :run_entry_smoke returns, so the cascade code itself is untouched. N, an empty answer and every automated run
 rem keep the build. Inputs: HP_LC_EXIT and HP_LC_SITE from the verification run, HP_LC_CKPT_RC from the checkpoint.
@@ -6260,6 +6267,7 @@ if not defined HP_LC_REASON if defined HP_CASCADE_APPROVED set "HP_LC_REASON=cas
 if not defined HP_LC_REASON if defined HP_RTI_OFFERED set "HP_LC_REASON=runtime_install"
 if not defined HP_LC_REASON if "%HP_LC_CKPT_RC%"=="0" set "HP_LC_REASON=checkpoint_ok"
 if defined HP_LC_REASON goto :lc_not_offered
+set "HP_LC_ASK=0"
 call :lc_last_line
 echo.
 echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***
@@ -6268,12 +6276,14 @@ if defined HP_LC_HAVE_LINE type "~last_error_line.txt"
 if defined HP_LC_HAVE_LINE call :log "[INFO] Last chance: the last line of the error output follows."
 if defined HP_LC_HAVE_LINE type "~last_error_line.txt" >> "%LOG%"
 echo *** It may still have worked, or it may need a different Python provider. ***
-echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+echo ***   [W] It worked. Finish normally, without the warning. ***
+echo ***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
 echo ***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
-echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+echo ***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
 set "HP_LC_CHOICE="
+:lc_ask
 if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override
 if defined HP_TEST_FORCE_INTERACTIVE_LASTCHANCE goto :lc_gate_interactive
 if defined HP_CI_LANE goto :lc_gate_auto
@@ -6282,7 +6292,8 @@ if defined HP_NONINTERACTIVE goto :lc_gate_auto
 goto :lc_gate_interactive
 :lc_gate_override
 set "HP_LC_RAW=%HP_TEST_LASTCHANCE_ANSWER%"
-set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
+rem one letter per question: after R the next letter answers the question asked again; none left means neither
+call set "HP_LC_CHOICE=%%HP_LC_RAW:~%HP_LC_ASK%,1%%"
 goto :lc_gate_resolve
 :lc_gate_auto
 set "HP_LC_STATE=automated"
@@ -6290,11 +6301,14 @@ call :log "[INFO] Last chance: automated run, no question asked; keeping this bu
 call :lc_row
 goto :lc_cleanup
 :lc_gate_interactive
+rem README REQ-018.42: discard keys pressed while the program ran; reads nothing when the input is redirected
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
-set /p "HP_LC_RAW=  Your choice, W or C or N [N]: "
+set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
 :lc_gate_resolve
 if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked
+if /I "%HP_LC_CHOICE%"=="R" goto :lc_rerun
 if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade
 set "HP_LC_STATE=neither"
 call :log "[INFO] Last chance: neither; keeping this build."
@@ -6303,6 +6317,9 @@ goto :lc_cleanup
 :lc_worked
 set "HP_LC_STATE=worked"
 set "HP_LC_PASS=user_confirmed"
+set "HP_EXE_VERIFY_FAILED="
+set "HP_NOEXE_VERIFY_FAILED="
+set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"
 call :log "[INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed."
 call :lc_row
 goto :lc_cleanup
@@ -6312,6 +6329,35 @@ set "HP_CASCADE_APPROVED=1"
 call :log "[INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda."
 call :lc_row
 goto :lc_cleanup
+:lc_rerun
+rem README REQ-018.41: run the program once more through the environment's Python, the same way the accepted
+rem post-execution checkpoint does, then ask the same question again. HP_SMOKE_RC and HP_PROBE_EXCEEDED belong to
+rem the first run and are restored, so its result stays the outcome; separate output files keep ~run.out.txt intact.
+set "HP_LC_STATE=rerun"
+call :log "[INFO] Last chance: running your program once more with Python, as you asked."
+call :lc_row
+set "HP_LC_SAVED_SMOKE_RC=%HP_SMOKE_RC%"
+set "HP_LC_SAVED_PROBE_EXCEEDED=%HP_PROBE_EXCEEDED%"
+set "HP_PROBE_EXE=%HP_PY%"
+set "HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%"
+set "HP_PROBE_CWD=%CD%"
+set "HP_PROBE_OUT=~lastchance_run.out.txt"
+set "HP_PROBE_ERR=~lastchance_run.err.txt"
+call :run_failfast_probe lastchance
+set "HP_LC_RERUN_RC=%HP_SMOKE_RC%"
+set "HP_PROBE_OUT="
+set "HP_PROBE_ERR="
+set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"
+set "HP_PROBE_EXCEEDED=%HP_LC_SAVED_PROBE_EXCEEDED%"
+set "HP_LC_SAVED_SMOKE_RC="
+set "HP_LC_SAVED_PROBE_EXCEEDED="
+call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."
+echo.
+echo *** Your program ran with Python and exited with code %HP_LC_RERUN_RC%. Choose from the list above. ***
+set "HP_LC_RERUN_RC="
+set /a HP_LC_ASK+=1
+set "HP_LC_CHOICE="
+goto :lc_ask
 :lc_window
 rem Item 82 slice 2 (README REQ-018, decided 2026-10-11, Q10 option a): exit -1 is a program the runner stopped, which is
 rem what a window app looks like, because it prints nothing. On the conda tier the cascade reached there is no later
@@ -6377,6 +6423,7 @@ set "HP_LC_CHOICE="
 set "HP_LC_RAW="
 set "HP_LC_PASS="
 set "HP_LC_HAVE_LINE="
+set "HP_LC_ASK="
 exit /b 0
 :lc_last_line
 rem Item 82 slice 1: write the last line of the failed run's stderr to ~last_error_line.txt, two spaces in front,
@@ -7296,6 +7343,7 @@ echo ============================================================
 echo  Your standalone application is ready:
 echo    dist\%ENVNAME%.exe
 if defined HP_EXE_SKIPPED echo    Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
+if defined HP_LC_WORKED_EXIT echo    Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked.
 goto :pfb_runapp
 :pfb_caveat
 echo  SETUP COMPLETE -- WITH A CAVEAT
@@ -7445,6 +7493,7 @@ echo  We could not package your app into a double-clickable .exe
 echo  (see the ERROR message above for why), but your code ran
 echo  successfully just now using the prepared Python environment.
 echo  Your environment and dependencies ARE installed correctly.
+if defined HP_LC_WORKED_EXIT echo    Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked.
 goto :noexe_runapp
 :noexe_caveat
 echo  NO STANDALONE .EXE -- AND WE CAN'T CONFIRM YOUR CODE RAN CLEANLY

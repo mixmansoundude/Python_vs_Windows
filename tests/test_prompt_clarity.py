@@ -1078,7 +1078,7 @@ class BatchSideWording(unittest.TestCase):
             self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)), line)
 
     def test_last_chance_lines_in_another_order_are_reported(self):
-        a, b = "echo " + LC_W + "\n", "echo " + LC_C + "\n"
+        a, b = "echo " + LC_W + "\n", "echo " + LC_R + "\n"
         bad = mutate(self.text, a + b, b + a)
         self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)))
 
@@ -1104,7 +1104,7 @@ class BatchSideWording(unittest.TestCase):
 
     # --- what the choices really do, so that the lines stay true ---
     def test_a_w_branch_that_remembers_something_is_reported(self):
-        old = 'set "HP_LC_PASS=user_confirmed"\ncall :log "[INFO] Last chance: you said it worked;'
+        old = 'set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"\ncall :log "[INFO] Last chance: you said it worked;'
         bad = mutate(self.text, old, old.replace("\ncall", '\nset "HP_PM_PASS=user_confirmed"\ncall'))
         found = lastchance_claim_problems(bad)
         self.assertTrue(any("W (:lc_worked)" in f and "HP_PM_PASS" in f for f in found), found)
@@ -1151,8 +1151,9 @@ class BatchSideWording(unittest.TestCase):
 
     # --- W ends without the warning, R runs once more and asks again, pending keys are cleared (decided 2026-12-17) ---
     def test_a_w_branch_that_keeps_the_warning_is_reported(self):
+        block = 'set "HP_LC_PASS=user_confirmed"\n' + "".join(ln + "\n" for ln in LC_W_ENDING)
         for ln in LC_W_ENDING:
-            found = lastchance_claim_problems(mutate(self.text, "\n" + ln + "\n", "\n"))
+            found = lastchance_claim_problems(mutate(self.text, block, block.replace(ln + "\n", "")))
             self.assertTrue(any("must hold the line once" in f and ln in f for f in found), (ln, found))
 
     def test_a_neither_branch_that_drops_the_warning_is_reported(self):
