@@ -58,7 +58,7 @@ LC_W = "***   [W] It worked. Finish normally, without the warning. ***"
 LC_R = ("***   [R] Run your program once more with Python, then choose again. "
         "Skip it if running it twice could cause harm. ***")
 LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
-LC_C_LATER = "***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***"
+LC_C_LATER = "***       If it works there, later runs that set up the environment again start with Miniconda. ***"
 LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
 LC_N = "***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***"
 LC_LINES = [LC_LEAD, LC_W, LC_R, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
@@ -323,8 +323,9 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
     def test_the_wordings_say_what_the_field_feedback_asked_for(self):
         # W and N (decided 2026-12-17): W ends normally without the warning, N keeps the build and shows the warning; R runs the
         # program once more with Python and asks again, and names the risk; the line of C says what a pass under Miniconda changes
-        # in later runs, and the two conditions the batch file has (a run with no other error, and a run that sets up the
-        # environment again)
+        # in later runs, and the condition the batch file has (a run that sets up the environment again). Since open question 2
+        # was answered B (README REQ-009.9 and REQ-009.26) an earlier error under uv no longer stops the record, so the line no
+        # longer names it.
         self.assertIn("without the warning", LC_W)
         self.assertIn("show the warning", LC_N)
         self.assertIn("This is the default", LC_N)
@@ -333,7 +334,7 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
         self.assertIn("running it twice could cause harm", LC_R)
         self.assertIn("later runs", LC_C_LATER)
         self.assertIn("Miniconda", LC_C_LATER)
-        self.assertIn("no other error", LC_C_LATER)
+        self.assertNotIn("no other error", LC_C_LATER)
         self.assertIn("set up the environment again", LC_C_LATER)
         # the hint: an EXE and the interpreter often differ, so the failure alone blames neither the bootstrapper nor the program
         self.assertIn("often behave differently", HINT_LINES[0])

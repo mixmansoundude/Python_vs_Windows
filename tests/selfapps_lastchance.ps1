@@ -142,7 +142,7 @@ function Get-WindowQuestionProblems {
 # The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, R,
 # C and N does and what it changes now and in later runs. Decided 2026-12-17: W finishes the run normally, without the warning; N
 # (the default) keeps the build and shows the warning; R runs the program once more with Python and asks again. Only C can change
-# a later run, and only a pass under Miniconda in a run with no other error makes a later run that sets up the environment again
+# a later run, and only a pass under Miniconda makes a later run that sets up the environment again
 # start with Miniconda (a still fresh cached EXE is reused without reading the memory). An apostrophe is written twice inside a
 # single-quoted string. Each line must be a line of its own, exactly once, in this order and directly one after the
 # other, so a reworded or dropped line, or a choice that moved, turns the row red (tests/test_prompt_clarity.py compares
@@ -154,7 +154,7 @@ function Get-LastChanceChoiceProblems {
         '***   [W] It worked. Finish normally, without the warning. ***',
         '***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***',
         '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
-        '***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***',
+        '***       If it works there, later runs that set up the environment again start with Miniconda. ***',
         '***       Do not choose it if running it twice could cause harm. ***',
         '***   [N] It didn''t work, or I''m not sure. Keep the build and show the warning. This is the default. ***'
     )
@@ -528,7 +528,7 @@ if ($runReal) {
         id      = 'self.lastchance.choices'
         req     = 'REQ-018.23, REQ-018.39'
         pass    = $chPass
-        desc    = 'the last-chance offer says what each choice does: W finishes without the warning, R runs the program once more with Python and asks again, N keeps the build and the warning, C downloads Miniconda if needed, runs the program once more and, if it works there and this run had no other error, makes a later run that sets up the environment again start with Miniconda'
+        desc    = 'the last-chance offer says what each choice does: W finishes without the warning, R runs the program once more with Python and asks again, N keeps the build and the warning, C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{
             workedProblems  = $wChoices
             errlineProblems = $eChoices

@@ -40,7 +40,7 @@ provider | [WARN] REQ-009: cascade target venv unavailable; keeping current buil
 provider | [WARN] REQ-009: cascade target system Python unavailable; keeping current build.
 provider | [INFO] REQ-009: cascade declined; keeping current build.
 provider | [INFO] REQ-009: cascade approved; skipping the post-verification offers for this build.
-provider | It may still have worked, or it may need a different Python provider. [W] It worked. Finish normally, without the warning. [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. [C] Try again with Miniconda. This downloads it if needed and runs your program once more. If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. Do not choose it if running it twice could cause harm. [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default.
+provider | It may still have worked, or it may need a different Python provider. [W] It worked. Finish normally, without the warning. [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. [C] Try again with Miniconda. This downloads it if needed and runs your program once more. If it works there, later runs that set up the environment again start with Miniconda. Do not choose it if running it twice could cause harm. [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default.
 provider | [INFO] Last chance: automated run, no question asked; keeping this build.
 provider | [INFO] Last chance: neither; keeping this build.
 provider | [INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed.

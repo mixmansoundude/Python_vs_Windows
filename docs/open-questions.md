@@ -33,25 +33,9 @@ Q1-Q11 are decided or retired. No field-report question is open.
 
 ## From the field feedback of 2026-12-03 (the last-chance offer, README REQ-018.23)
 
-Question 1 (what `[W]` should do) was decided on 2026-12-17: W finishes without the warning and a new `[R]` runs the
-program once more with Python (README REQ-018.40 to REQ-018.42). Question 2 keeps its number because README REQ-009.9 cites it.
-
-2. **Should a verified pass under Miniconda be remembered when an earlier step already left the run in state `error`?**
-   (README REQ-009.9; found by CodeRabbit on the pull request that reworded the offer.) `~provider.state.json` is
-   written only while the state of the run is still `ok`. When both the PyInstaller build and the Nuitka fallback
-   failed under uv, the state is `error`, the last-chance offer can still follow, and a pass under Miniconda after
-   answer `C` then writes no record and the run still ends with status `error`. What the next run does depends on the
-   folder: with the sources unchanged the cached Miniconda EXE is still fresh (the hash of the sources is written whenever
-   a build passed, whatever the state) and is reused before any provider is chosen, so that run does not start with uv;
-   once a source file changes the cached EXE is stale, there is no record, and the run starts with uv again and meets
-   the same failure. README REQ-009.9 names the state condition (the state of the run is still `ok` when the run ends), so the shall and the batch agree and a run that ends in this corner records nothing.
-   Options: (A) keep the guard and make the offer's `[C]` line say what the batch does (`If it works there and this run
-   had no other error, ...`), as built, which is reversible and touches no behavior; (B) write the record after any
-   verified pass under Miniconda that a cascade reached, whatever an earlier tier recorded, which changes
-   `:provider_memory_write`, README REQ-009.9 (the state clause it names today), the `self.provider.*` rows and the `[C]` line,
-   and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
-   Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
-   once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
+Both questions of this feedback are decided and built: what `[W]` does and the new `[R]` (README REQ-018.40 to REQ-018.42,
+decided 2026-12-17), and the record after an earlier error (option B, README REQ-009.9 and REQ-009.26). No question from
+this feedback is open.
 
 ## From the last-chance changes of 2026-12-17 (README REQ-018.40 to REQ-018.42)
 

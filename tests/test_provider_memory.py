@@ -38,6 +38,7 @@ PHRASES = [
     "Provider memory: conda was remembered, but Miniconda is no longer installed",
     "Provider memory: ~provider.state.json is not in a form this bootstrapper reads",
     "Provider memory: conda worked for this program after uv did not",
+    "This run had an error under uv, and your program works under Miniconda, so the run ends as a success",
     "delete ~provider.state.json",
     "runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote",
     "PVW_PROVIDER=conda is set, so no other provider was tried",
@@ -203,6 +204,77 @@ class MemoryWrite(unittest.TestCase):
         self.assertIn('"passType":"%HP_PM_PASS%"', body)
         self.assertIn("Provider memory: conda worked for this program after uv did not", body)
         self.assertIn("delete ~provider.state.json", body)
+
+
+def _cascade_from_uv():
+    m = re.search(r"(?m)^:cascade_from_uv\n", BAT)
+    assert m, ":cascade_from_uv is missing from run_setup.bat"
+    return BAT[m.start():BAT.index("goto :try_conda_create", m.start())]
+
+
+class PassAfterEarlierError(unittest.TestCase):
+    """README REQ-009.9, open question 2 answered B (maintainer, 2026-12-17): a verified pass on Miniconda that a
+    cascade from uv reached is remembered even when an earlier uv step left the run in state error, and that run
+    ends as a success with a note. The Miniconda tier starts from state ok, the uv tier's state is carried aside, and
+    it comes back unless the Miniconda tier itself ended ok with a verified pass. self.provider.remember_after_error
+    (tests/selfapps_provider_memory.ps1, uv lane) proves the behavior on Windows."""
+
+    def test_the_carried_state_starts_empty_with_the_run(self):
+        i = BAT.index('set "HP_BOOTSTRAP_STATE=ok"')
+        self.assertIn('set "HP_PM_CARRIED_STATE="', BAT[i:i + 200])
+
+    def test_the_cascade_to_conda_carries_the_uv_state_aside_and_starts_conda_from_ok(self):
+        body = _cascade_from_uv()
+        carry = 'if /i not "%HP_BOOTSTRAP_STATE%"=="ok" set "HP_PM_CARRIED_STATE=%HP_BOOTSTRAP_STATE%"'
+        self.assertIn(carry, body)
+        self.assertIn('set "HP_BOOTSTRAP_STATE=ok"', body)
+        # only once Miniconda is there: an unavailable Miniconda keeps the uv state as it is
+        self.assertLess(body.index("if not defined CONDA_BAT goto :cascade_conda_unavailable"), body.index(carry))
+        self.assertLess(body.index(carry), body.index('set "HP_BOOTSTRAP_STATE=ok"'))
+
+    def test_a_uv_pass_never_counts_for_conda(self):
+        # a uv attempt that exited 0 sets HP_PM_PASS; if the conda create then fails, the mode reads conda and the old
+        # pass would be taken for a conda pass. The cascade clears it; only the conda tier's own verification sets it.
+        self.assertIn('set "HP_PM_PASS="', _cascade_from_uv())
+
+    def test_the_uv_only_build_failure_hooks_end_at_the_cascade(self):
+        body = _cascade_from_uv()
+        self.assertIn('if /i "%HP_TEST_FORCE_PYINSTALLER_FAIL%"=="uv" set "HP_TEST_FORCE_PYINSTALLER_FAIL="', body)
+        self.assertIn('if /i "%HP_TEST_FORCE_NUITKA_FAIL%"=="uv" set "HP_TEST_FORCE_NUITKA_FAIL="', body)
+
+    def test_the_end_of_the_cascade_settles_the_state_before_the_status_is_written(self):
+        i = BAT.index("\n:after_cascade_decision\n")
+        body = BAT[i:BAT.index("goto :success", i)]
+        call = "if defined HP_PM_CARRIED_STATE call :pm_carried_resolve"
+        self.assertIn(call, body)
+        self.assertLess(body.index(call), body.index('if /i "%HP_BOOTSTRAP_STATE%"=="ok" ('))
+
+    def test_only_a_verified_conda_pass_with_its_own_state_ok_ends_as_success(self):
+        body = _sub(":pm_carried_resolve")
+        for guard in (
+            'if /i not "%HP_BOOTSTRAP_STATE%"=="ok" goto :pm_carried_restore',
+            "if not defined HP_PM_PASS goto :pm_carried_restore",
+            'if /i not "%HP_ENV_MODE%"=="conda" goto :pm_carried_restore',
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, body)
+        self.assertIn(NOTE, body)
+        m = re.search(r"(?m)^:pm_carried_restore\n", BAT)
+        self.assertIsNotNone(m)
+        restore = BAT[m.start():BAT.index("\nexit /b", m.start())]
+        self.assertIn('set "HP_BOOTSTRAP_STATE=%HP_PM_CARRIED_STATE%"', restore)
+        self.assertIn('set "HP_PM_CARRIED_STATE="', restore)
+
+    def test_the_write_keeps_its_state_guard_so_the_conda_tier_s_own_error_still_records_nothing(self):
+        self.assertIn('if /i not "%HP_BOOTSTRAP_STATE%"=="ok" exit /b 0', _sub(":provider_memory_write"))
+
+    def test_the_row_checks_the_note_and_the_record(self):
+        self.assertIn("self.provider.remember_after_error", PS1)
+        self.assertIn(NOTE_ROW, PS1)
+
+
+NOTE = 'call :log "[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log."'
+NOTE_ROW = "This run had an error under uv, and your program works under Miniconda, so the run ends as a success"
 
 
 class StaleExactPin(unittest.TestCase):
