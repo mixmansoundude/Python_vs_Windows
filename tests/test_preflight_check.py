@@ -356,6 +356,48 @@ class PackageHint(Fixture):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("from rpkg.app import main", r.stdout)
 
+    def assert_runpy_launcher(self, files, target):
+        pkg = self.package(target.split(".")[0], files)
+        r = run_check("--package", str(pkg / (target.split(".")[-1] + ".py")))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("import main", r.stdout)
+        self.assertIn('runpy.run_module("%s", run_name="__main__")' % target, r.stdout)
+
+    def test_guard_that_calls_main_twice_gets_runpy(self):
+        # CodeRabbit, PR #562: a bare main() launcher would call main() once, not twice.
+        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+                                    "app.py": "from .v import X\ndef main():\n    pass\n"
+                                              "if __name__ == '__main__':\n    main()\n    main()\n"}, "tpkg.app")
+
+    def test_statement_after_the_guard_gets_runpy(self):
+        # CodeRabbit, PR #562: importing the module would run the trailing print before main(), not after.
+        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+                                    "app.py": "from .v import X\ndef main():\n    pass\n"
+                                              "if __name__ == '__main__':\n    main()\nprint('after')\n"}, "apkg.app")
+
+    def test_main_called_inside_an_assignment_gets_runpy(self):
+        # CodeRabbit, PR #562: `result = main()` already runs main() on import, so a launcher call would repeat it.
+        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+                                    "app.py": "from .v import X\ndef main():\n    return 1\nresult = main()\n"},
+                                   "spkg.app")
+
+    def test_guard_on_a_named_constant_gets_runpy(self):
+        # CodeRabbit, PR #562: a guard that compares __name__ with a constant is still a startup decision.
+        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+                                    "app.py": "import os\nfrom .v import X\nMAIN = '__main__'\ndef main():\n"
+                                              "    pass\nif __name__ == MAIN and os.getenv('RUN'):\n    main()\n"},
+                                   "npkg.app")
+
+    def test_note_shows_the_import_not_the_rest_of_the_line(self):
+        # CodeRabbit, PR #562: the note goes to the setup log, so it must not copy a comment or another
+        # statement from the same source line.
+        pkg = self.package("lpkg", {"__init__.py": "", "v.py": "X = 1\n",
+                                    "app.py": "from .v import X; TOKEN = 'hide-me'  # note hide-me too\nprint(X)\n"})
+        r = run_check("--package", str(pkg / "app.py"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("Line 1: from .v import X", r.stdout)
+        self.assertNotIn("hide-me", r.stdout)
+
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")
         r = run_check("--package", str(entry))
