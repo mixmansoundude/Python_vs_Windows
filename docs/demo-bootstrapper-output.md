@@ -452,16 +452,17 @@ alongside their actual dependencies, not a CI artifact.
 **What's tested:** `self.stub.fastpath` (`tests/selftest.ps1`, real lane), a genuine first-run
 (non-cached) build of a trivial one-line stub app (`hello_stub.py` = `print("hello-from-stub")`).
 Chosen over Scenario 3's `colorama`-importing app for this piece specifically because it produces
-a single, fully self-consistent, real capture spanning build through the final status panel with
-no lines needing a source-level touch-up -- unlike the similar block quoted in Scenario 37
-(Part VIII), where two lines had to be patched to current wording.
+a single, self-consistent, real capture spanning build through the final status panel, with one
+line updated in place to current source: the note just before the two drive lines, reworded after
+this capture to say one or more lines and to use the words Windows prints. The similar block quoted
+in Scenario 37 (Part VIII) has more lines patched to current wording.
 
 **Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` ("real" lane),
 `tests/~selftest_stub/~stub_bootstrap.log`:
 
 ```
 Tue 07/28/2026  4:55:47.55 [INFO] Building standalone executable -- this may take a minute or two...
-Tue 07/28/2026  4:55:47.55 [INFO] (A stray one-line Windows message about a missing drive may appear next -- that is a known side effect from an unrelated background process, unrelated to your app; safe to ignore.)
+Tue 07/28/2026  4:55:47.55 [INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.
 The system cannot find the drive specified.
 The system cannot find the drive specified.
 Tue 07/28/2026  4:55:58.01 [INFO] PyInstaller produced dist\_selftest_stub.exe
@@ -2527,7 +2528,7 @@ Chosen entry: app.py
 [INFO] Environment snapshot written: ~environment.lock.txt
 [INFO] REQ-005.11: PEP 723 header write-back succeeded via uv add --script.
 [INFO] Building standalone executable -- this may take a minute or two...
-[INFO] (A stray one-line Windows message about a missing drive may appear next -- that is a known side effect from an unrelated background process, unrelated to your app; safe to ignore.)
+[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.
 The system cannot find the drive specified.
 The system cannot find the drive specified.
 [INFO] PyInstaller produced dist\<env>.exe
@@ -3151,8 +3152,9 @@ the Nuitka fallback (`:try_nuitka_tier_a`) then runs for real -- a genuine compi
 **What appears on screen**, from the moment PyInstaller's build is attempted through to the final
 summary -- a mix of real CI capture and lines updated to reflect current source, not a single
 uniform capture. Real CI capture (run `29788624195`, job `88506013149`): the
-"(fallback build system)" verification line and the drive-message reassurance line, exactly as
-captured. Updated to reflect current source (`docs/plan-cli-interactive-verification.md`
+"(fallback build system)" verification line, exactly as captured. Updated to reflect current
+source: the drive-message note, reworded after this run to say one or more lines and to use the
+words Windows prints. Also updated to reflect current source (`docs/plan-cli-interactive-verification.md`
 requirement 3's activity-aware kill, REQ-026's argv passthrough, and `docs/agent-closed-backlog.md`'s
 Item 20 postflight briefing change, all of which shipped after this specific run): the "Verifying the
 built standalone EXE" line, the "You can also run it directly via the interpreter" line, and the
@@ -3161,7 +3163,7 @@ unmodified:
 
 ```
 [INFO] Building standalone executable -- this may take a minute or two...
-[INFO] (A stray one-line Windows message about a missing drive may appear next -- that is a known side effect from an unrelated background process, unrelated to your app; safe to ignore.)
+[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.
 The system cannot find the drive specified.
 The system cannot find the drive specified.
 [INFO] Standard build did not complete; attempting a fallback build (this may take a minute or two).
