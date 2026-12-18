@@ -426,6 +426,8 @@ rem (env creation, downloads, EXE fast path) so two double-clicks in this folder
 call :acquire_lock
 if errorlevel 1 exit /b 1
 set "HP_BOOTSTRAP_STATE=ok"
+rem README REQ-009.9 and REQ-009.26: the state an earlier uv tier left, carried aside while a cascade tries conda.
+set "HP_PM_CARRIED_STATE="
 rem REQ-010: nullify host-system Python path variables to prevent library interference
 set "PYTHONPATH="
 set "PYTHONHOME="
@@ -2455,6 +2457,7 @@ rem exhaustion/decline branches (not the direct fall-through when no cascade was
 rem is exactly "keeping current build" -- restore what :provider_cascade saved on entry.
 if defined HP_CASCADE_SAVED_PY set "HP_PY=%HP_CASCADE_SAVED_PY%"
 set "HP_CASCADE_SAVED_PY="
+if defined HP_PM_CARRIED_STATE call :pm_carried_resolve
 if /i "%HP_BOOTSTRAP_STATE%"=="ok" (
   call :write_status ok 0 %PYCOUNT%
 ) else (
@@ -2555,6 +2558,20 @@ set "HP_PM_PASS=exe_ok"
 if "%HP_LC_SITE%"=="interpreter" set "HP_PM_PASS=interpreter_ok"
 exit /b 0
 
+rem README REQ-009.26: the end of a cascade that carried an earlier uv error aside. A conda tier that ended ok with a
+rem verified pass ends the run as a success and says why; any other end puts the carried state back. Goto-based.
+:pm_carried_resolve
+if /i not "%HP_BOOTSTRAP_STATE%"=="ok" goto :pm_carried_restore
+if not defined HP_PM_PASS goto :pm_carried_restore
+if /i not "%HP_ENV_MODE%"=="conda" goto :pm_carried_restore
+call :log "[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log."
+set "HP_PM_CARRIED_STATE="
+exit /b 0
+:pm_carried_restore
+set "HP_BOOTSTRAP_STATE=%HP_PM_CARRIED_STATE%"
+set "HP_PM_CARRIED_STATE="
+exit /b 0
+
 rem Writes the memory file at the end of a run. Only a verified pass on conda that the cascade reached counts: the run
 rem ended ok, uv was tried and left (HP_CASCADE_TRIED_UV), and neither the switch nor conda-only CI mode was in force.
 :provider_memory_write
@@ -2621,6 +2638,15 @@ call :log "[INFO] REQ-009: cascading provider uv to conda; re-attempting depende
 echo *** [INFO] Trying the next Python provider (conda) to resolve dependencies...
 call :cascade_acquire_conda
 if not defined CONDA_BAT goto :cascade_conda_unavailable
+rem README REQ-009.9 and REQ-009.26 (open question 2 answered B, 2026-12-17): the conda tier starts from state ok, so its
+rem own result decides; the state the uv tier left is carried aside and :pm_carried_resolve puts it back unless conda
+rem ends ok with a verified pass. A pass the uv attempt noted is never a conda pass. The two build-failure test hooks
+rem set to uv end here, so a CI scenario can fail both builds under uv and build normally under conda.
+set "HP_PM_PASS="
+if /i not "%HP_BOOTSTRAP_STATE%"=="ok" set "HP_PM_CARRIED_STATE=%HP_BOOTSTRAP_STATE%"
+set "HP_BOOTSTRAP_STATE=ok"
+if /i "%HP_TEST_FORCE_PYINSTALLER_FAIL%"=="uv" set "HP_TEST_FORCE_PYINSTALLER_FAIL="
+if /i "%HP_TEST_FORCE_NUITKA_FAIL%"=="uv" set "HP_TEST_FORCE_NUITKA_FAIL="
 set "HP_UV_PROVIDING_PYTHON="
 set "HP_ENV_MODE=conda"
 set "ENV_PATH=%MINICONDA_ROOT%\envs\%ENVNAME%"
@@ -6270,7 +6296,7 @@ if defined HP_LC_HAVE_LINE type "~last_error_line.txt" >> "%LOG%"
 echo *** It may still have worked, or it may need a different Python provider. ***
 echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-echo ***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+echo ***       If it works there, later runs that set up the environment again start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
 echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
 set "HP_LC_CHOICE="

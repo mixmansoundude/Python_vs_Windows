@@ -336,10 +336,10 @@ if ($runUv) {
     $e = Invoke-Provider -Name 'rememberafter' -AppCode $appCondaOnly -EnvVars @{
             HP_TEST_FORCE_PYINSTALLER_FAIL = 'uv'; HP_TEST_FORCE_NUITKA_FAIL = 'uv'
             HP_TEST_LASTCHANCE_ANSWER = 'C'; HP_TEST_SYSCON_ANSWER = 'N' } -Tag 'remerr'
-    # The uv tier's builds fail by hook exactly once (the hooks end at the cascade), its run of the program exits 3, and
-    # the cascade to conda builds and passes.
+    # The uv tier's builds fail by hook exactly once (the hooks end at the cascade), its run of the program fails and
+    # the answer C is taken, and the cascade to conda builds and passes.
     $eHookUvOnly = ([regex]::Matches($e.SetupText, 'HP_TEST_FORCE_PYINSTALLER_FAIL: simulating')).Count -eq 1
-    $ePrecond = $eHookUvOnly -and ($e.SetupText -match 'Entry smoke exit=3') -and ($e.SetupText -match 'cascading provider uv to conda') `
+    $ePrecond = $eHookUvOnly -and ($e.SetupText -match 'Last chance: cascade approved') -and ($e.SetupText -match 'cascading provider uv to conda') `
                 -and ($e.SetupText -match 'Entry smoke exit=0') -and $e.ExeBuilt
     $eWrote = ($e.StateFile -match '"provider":"conda"') -and ($e.StateFile -match '"passType":"exe_ok"')
     $eNote = $e.Console -match 'This run had an error under uv, and your program works under Miniconda, so the run ends as a success'
