@@ -28,6 +28,8 @@ of this file is more likely to already be looking at; reach for the internal `do
 engineering docs only for detail that has no README/source equivalent (implementation-level
 CMD/PowerShell quirks, cross-component interconnects, and similar maintainer-facing reasoning).
 
+**See also:** `docs/lessons-uv-pyinstaller-recipe.md` shows, in five commented PowerShell lines per recipe, how to get a one-file EXE from a single PEP 723 script with uv alone, with no bootstrapper, and what those lines leave out compared with everything described below.
+
 **House rule -- minimum context per scenario:** every scenario (each numbered "Scenario N" or
 equivalent standalone walkthrough entry) shows at least 5 distinct user-visible-output quotes
 (lines drawn from the actual bootstrapper console/log output shown in the fenced blocks below it),
