@@ -24,7 +24,7 @@
 # candidate is detected, exactly like selfapps_cascade.ps1's own app -- but this test never lets
 # the cascade proceed, so it never reaches conda/embed/venv/system and stays fast.
 #
-# Emits: self.cascade.timed
+# Emits: self.cascade.timed, self.cascade.noinput, self.cascade.nonint (Item 135)
 #
 # Lane: conda-full only (one real bootstrap; HP_FORCE_CONDA_ONLY keeps the provider deterministic
 # and this test needs only ONE warnfix/cascade-candidate cycle, not a full multi-tier walk).
@@ -47,25 +47,29 @@ function Write-NdjsonRow {
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    Write-NdjsonRow ([ordered]@{
-        id      = 'self.cascade.timed'
-        req     = 'REQ-009'
-        pass    = $true
-        desc    = 'Cascade consent timed prompt (skipped on non-Windows)'
-        details = [ordered]@{ skip = $true; reason = 'non-windows-host' }
-    })
+    foreach ($skipId in @('self.cascade.timed', 'self.cascade.noinput', 'self.cascade.nonint')) {
+        Write-NdjsonRow ([ordered]@{
+            id      = $skipId
+            req     = 'REQ-009'
+            pass    = $true
+            desc    = 'Cascade consent timed prompt (skipped on non-Windows)'
+            details = [ordered]@{ skip = $true; reason = 'non-windows-host' }
+        })
+    }
     exit 0
 }
 
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    Write-NdjsonRow ([ordered]@{
-        id      = 'self.cascade.timed'
-        req     = 'REQ-009'
-        pass    = $false
-        desc    = 'run_setup.bat not found'
-        details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath }
-    })
+    foreach ($missId in @('self.cascade.timed', 'self.cascade.noinput', 'self.cascade.nonint')) {
+        Write-NdjsonRow ([ordered]@{
+            id      = $missId
+            req     = 'REQ-009'
+            pass    = $false
+            desc    = 'run_setup.bat not found'
+            details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath }
+        })
+    }
     exit 1
 }
 
@@ -148,5 +152,68 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not $pass) { exit 1 }
+# Item 135, README REQ-009 and REQ-016.8: NOINPUT, or HP_NONINTERACTIVE, with no CI marker and no test override, declines the
+# question the same way the CI marker does, with no prompt and no wait. Before the fix the question took the real-user branch,
+# printed the timed prompt and waited for its timeout, so the prompt text tells the two apart. A launcher .cmd clears the CI
+# marker, the force flag and both user signals in the launched shell and sets only the one under test, because a variable the
+# job set is not reliably removed from a child by the environment API (docs/agent-lessons-learned.md). Standard input is
+# closed so a read that did happen cannot wait for a key, and the run is killed after ten minutes so a hang fails the row.
+function Invoke-CascadeSignalRun {
+    param([string]$Suffix, [string]$RowId, [string]$Signal)
+    $dir = Join-Path $here ('~selftest_cascade_' + $Suffix)
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Copy-Item -LiteralPath $batchPath -Destination $dir -Force
+    Set-Content -LiteralPath (Join-Path $dir 'app.py') -Value $appCode -Encoding ASCII
+    $wrapperLines = @(
+        '@echo off',
+        'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="',
+        'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_TEST_CASCADE_ANSWER="',
+        'set "HP_SKIP_PIPREQS=1"', 'set "HP_DISABLE_HEURISTICS=1"',
+        ('set "' + $Signal + '=1"'),
+        'call run_setup.bat > ~cascade_signal_bootstrap.log 2>&1 < nul',
+        'exit /b %ERRORLEVEL%'
+    )
+    Set-Content -LiteralPath (Join-Path $dir '~cascade_signal_launch.cmd') -Value $wrapperLines -Encoding Ascii
+    $started = Get-Date
+    $proc = Start-Process -FilePath $env:ComSpec -ArgumentList @('/c', 'call ~cascade_signal_launch.cmd') -WorkingDirectory $dir -NoNewWindow -PassThru
+    $finished = $proc.WaitForExit(600000)
+    if (-not $finished) {
+        & taskkill.exe /F /T /PID $proc.Id 2>&1 | Out-Null
+        $null = $proc.WaitForExit(30000)
+    }
+    $logText   = ''
+    $consolePath = Join-Path $dir '~cascade_signal_bootstrap.log'
+    if (Test-Path -LiteralPath $consolePath) { $logText = Get-Content -LiteralPath $consolePath -Raw -Encoding ASCII }
+    $setupPathS = Join-Path $dir '~setup.log'
+    $setupTextS = ''
+    if (Test-Path -LiteralPath $setupPathS) { $setupTextS = Get-Content -LiteralPath $setupPathS -Raw -Encoding ASCII }
+    $text = $logText + "`n" + $setupTextS
+    $state = $null
+    $statePathS = Join-Path $dir '~bootstrap.status.json'
+    if (Test-Path -LiteralPath $statePathS) {
+        try { $state = [string]((Get-Content -LiteralPath $statePathS -Raw | ConvertFrom-Json).state) } catch { $state = 'unparseable' }
+    }
+    $promptShownS = $text -match [regex]::Escape('Try the next Python provider to resolve them?')
+    # choice.exe that cannot read a closed input says so; either that or the prompt shows the real-user branch was taken.
+    $choiceErrorS = $text -match [regex]::Escape('The handle is invalid')
+    $declinedS    = $text -match [regex]::Escape('[INFO] REQ-009: cascade consent: declined.')
+    $acceptedS    = $text -match [regex]::Escape('[INFO] REQ-009: cascade consent: accepted.')
+    $passS = $finished -and $declinedS -and (-not $acceptedS) -and (-not $promptShownS) -and (-not $choiceErrorS) -and ($state -eq 'ok')
+    Write-NdjsonRow ([ordered]@{
+        id      = $RowId
+        req     = 'REQ-009'
+        pass    = [bool]$passS
+        desc    = ('Cascade consent gate: with only ' + $Signal + ' set the question declines without the timed prompt, like the CI marker')
+        details = [ordered]@{ signal = $Signal; finished = [bool]$finished; seconds = [int]((Get-Date) - $started).TotalSeconds; promptShown = $promptShownS; choiceError = $choiceErrorS; consentDeclined = $declinedS; consentAccepted = $acceptedS; statusState = $state }
+    })
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    return [bool]$passS
+}
+$signalPass = $true
+foreach ($sig in @(@{ id = 'self.cascade.noinput'; Dir = 'noinput'; Name = 'NOINPUT' }, @{ id = 'self.cascade.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
+    if (-not (Invoke-CascadeSignalRun -Suffix $sig.Dir -RowId $sig.id -Signal $sig.Name)) { $signalPass = $false }
+}
+
+if (-not ($pass -and $signalPass)) { exit 1 }
 exit 0

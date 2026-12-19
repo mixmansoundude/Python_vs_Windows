@@ -764,8 +764,8 @@ conditional on the process actually exceeding its short classification window (c
 here via real CI capture of the same forced-interactive mechanism failing fast in an unrelated
 scenario) -- omitted above since "nothing changed, app still runs fine" implies a normal-speed
 exit. `Press any key to continue . . .` is `cmd.exe`'s own native output from a `pause` at the
-very end of the main line, gated on `HP_CI_LANE` being unset -- real end-user only, never appears
-in any CI log.
+very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE`, `NOINPUT` or
+`HP_NONINTERACTIVE`) -- real end-user only, never appears in any CI log.
 
 **Why it's fast -- everything this run skips entirely, not just runs faster:** once `:try_fast_exe`
 succeeds, the bootstrap jumps to `:success` before any of the following ever execute: the
@@ -1054,7 +1054,7 @@ bootstrapper root folder.`)
 
 Since Item 130 (README REQ-016.8) the window stays open after that message: the next line a person sees is
 `Press any key to continue . . .` (`cmd.exe`'s own `pause`), and the run ends when a key is pressed. With the CI marker
-`HP_CI_LANE` set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
+`HP_CI_LANE`, or with `NOINPUT` or `HP_NONINTERACTIVE` (Item 135), set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
 reads this stop on a real run.
 
 A same-directory file succeeds and prints the filename (a historical bug that once printed this
@@ -1561,8 +1561,8 @@ Press any key to continue . . .
 ```
 
 The last line is `cmd.exe`'s own `pause`, added by Item 130 (README REQ-016.8): before it, a double-click on a script in a
-system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`.
-`self.stoppause.sysdir` reads this stop on a real run without the marker.
+system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`,
+`NOINPUT` or `HP_NONINTERACTIVE`. `self.stoppause.sysdir` reads this stop on a real run without the marker.
 
 **Workspace path invalid** (a hard stop at the very top of the file, before the lock, the log or any write; the second form is what a
 person who double-clicks the script on a network share sees, because `cmd.exe` cannot make a `\\server\share` folder its current
@@ -2354,7 +2354,8 @@ none of them touch a shared, uncontrolled Python installation):
 ```
 
 CI auto-declines (same CI-safe pattern as every other consent gate in this file: `HP_TEST_
-SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then a real, unbounded
+SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then (Item 135) the same decline
+for `NOINPUT` or `HP_NONINTERACTIVE`, then a real, unbounded
 `set /p` for an interactive user). On decline, dependency install and environment setup are left
 completely intact -- only the PyInstaller packaging step is skipped:
 
@@ -3900,7 +3901,8 @@ lines of the offer below appear exactly once, in order, directly one after the o
 `.exit0` (no offer when there is nothing left to ask). On the `uv` lane: `.timeout`, `.cascade`,
 `.cascade_again` and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
 itself). The memory that a pass under Miniconda leaves behind is `self.provider.remember`
-(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10).
+(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10), and the same pass after
+both builds failed under uv is `self.provider.remember_after_error` (README REQ-009.26).
 
 **Source:** source excerpts of `:last_chance_offer`, `:provider_cascade`, `:exe_smokerun_hints` and the
 provider-memory subroutines in `run_setup.bat`, in the order the batch file prints them -- not job logs. Every
@@ -3944,51 +3946,91 @@ of the program's error output in the middle of it:
   RuntimeError: the instrument is not connected
 [INFO] Last chance: the last line of the error output follows.
 *** It may still have worked, or it may need a different Python provider. ***
-***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+***   [W] It worked. Finish normally, without the warning. ***
+***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+***       If it works there, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
-  Your choice, W or C or N [N]: _
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+  Your choice, W or R or C or N [N]: _
 ```
 
 The `[INFO] Last chance: the last line of the error output follows.` line is printed after the error line it
 announces. The error line is the last non-blank line of the program's own error output, cut at 200
 characters, with every character that is not printable ASCII shown as `?` (README REQ-018.24); when the
 program printed no error text, the offer is shown without the lines about it. The offer has no time limit:
-it waits for an answer, and only the first letter of the answer is read.
+it waits for an answer, and only the first letter of the answer is read. Keys pressed while the program ran
+are discarded just before the question is read, so a stray Enter cannot answer it (README REQ-018.42).
 
-**What each answer does** (README REQ-018.23, REQ-018.25 and REQ-018.27):
+**What each answer does** (README REQ-018.23, REQ-018.25, REQ-018.27, REQ-018.40 and REQ-018.41):
 
-- `W` keeps this build and changes nothing else. The console and the setup log get one line saying you told
-  the bootstrapper it worked, and no setting or file is written, so the next run behaves as it would after
-  `N`.
-- `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
+- `W` keeps this build and finishes the run normally: the closing panel is the plain `SETUP COMPLETE` one,
+  with a note of the exit code and that you said it worked, instead of `SETUP COMPLETE -- WITH A CAVEAT`. No
+  setting or file is written, so the next run asks again if the program fails again.
+- `R` runs your program once more through the environment's Python, with no time limit, so you can watch
+  it, then says how that run ended and asks the same question again. The first run's exit code stays the
+  result of the check. Like the checkpoint, it repeats whatever your program does.
+- `C` is the only answer that changes a later run. It runs your program once more, so it is not for a program
   that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
-  new build passes and the run had no other error, a later run in this folder that sets up the environment
+  new build passes there, a later run in this folder that sets up the environment
   again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
   a second time.
-- `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
+- `N`, a bare Enter or any other answer keeps this build, ends with the `SETUP COMPLETE -- WITH A CAVEAT`
+  panel and is the default.
 
 **Answer W** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: w
+  Your choice, W or R or C or N [N]: w
 [INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed.
 ```
+
+The run then ends with the plain panel, which carries the note (source excerpt; `myapp` stands for the
+folder's name):
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\myapp.exe
+   Note: the verification run exited with code 1, and you said it worked.
+```
+
+When the build made no EXE and the program was checked through Python instead, the plain no-EXE panel
+(`YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`) carries the same note.
+
+**Answer R, then N** (source excerpt, the typed answers are `[Extrapolated Branch]`; the program's own output
+of the second run, printed live above the `Entry smoke exit=` line, is left out). The two lines in the middle are
+the same run report as after the checkpoint's run (Scenario 5):
+
+```
+  Your choice, W or R or C or N [N]: r
+[INFO] Last chance: running your program once more with Python, as you asked.
+[INFO] Entry smoke exit=0
+[STATUS] Run Status: SUCCESS (Exit Code: 0)
+[INFO] Last chance: the run with Python exited with code 0.
+
+*** Your program ran with Python and exited with code 0. Choose from the list above. ***
+  Your choice, W or R or C or N [N]: n
+[INFO] Last chance: neither; keeping this build.
+```
+
+A run with Python that ends cleanly after the EXE failed usually points at the packaging, for example a data
+file the EXE does not contain, rather than at your program.
 
 **Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: n
+  Your choice, W or R or C or N [N]: n
 [INFO] Last chance: neither; keeping this build.
 ```
 
 **Answer C** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: c
+  Your choice, W or R or C or N [N]: c
 [INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda.
 [INFO] REQ-009: cascading provider uv to conda; re-attempting dependencies.
 *** [INFO] Trying the next Python provider (conda) to resolve dependencies...
@@ -4012,7 +4054,7 @@ offer, and then resolves the offer to neither without waiting:
 
 ```
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
 [INFO] Last chance: automated run, no question asked; keeping this build.
 ```
 
@@ -4034,19 +4076,26 @@ environment); README REQ-018.26.
 [INFO] Last chance: not offered (checkpoint_ok).
 ```
 
-**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, and the run has had no
-other error, a small file named `~provider.state.json` is written in the program's folder and the run says
-so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
+**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, a small file named
+`~provider.state.json` is written in the program's folder and the run says so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
 with Miniconda and says so at its beginning (README REQ-009.10 and REQ-009.11), with the way back in both
 lines: delete that file. A run that only reuses a still fresh cached EXE sets nothing up, so it neither
-reads the file nor prints either line. The file is written only while the state of the run is still `ok`,
-so a run in which an earlier step already recorded an error, for example a build that failed under uv
-before the offer, leaves it unwritten even when the build under Miniconda passes.
+reads the file nor prints either line. An error that an earlier step under uv recorded, for example both
+builds failing before the offer, does not stop the file: when the build under Miniconda passes, the file is
+written and the run ends as a success, with one more line that says why (README REQ-009.26). An error on the
+Miniconda attempt itself still leaves the file unwritten, and the run then ends with the error uv left.
 
 **After a pass under Miniconda** (source excerpt):
 
 ```
 [INFO] Provider memory: conda worked for this program after uv did not, so the next run will start with conda. To go back to the normal order, delete ~provider.state.json in this folder.
+```
+
+**After a pass under Miniconda in a run that had an error under uv** (source excerpt; the second line comes
+just before the memory line above):
+
+```
+[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log.
 ```
 
 **The next run in that folder** (source excerpt):

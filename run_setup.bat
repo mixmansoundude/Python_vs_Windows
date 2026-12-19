@@ -64,6 +64,13 @@ rem failure below, so a stale "ok" status from an earlier successful run in this
 rem same folder can never be misread as this run's result if this run's copy of
 rem the file cannot even get past its own preflight.
 set "HP_PREFLIGHT_STATUS=%~dp0~bootstrap.status.json"
+rem REQ-016.8, CLAUDE.md Item 135: the end-of-run pauses skip in a run that cannot answer a key, which is a run with the CI
+rem marker HP_CI_LANE or with either documented user control, NOINPUT or HP_NONINTERACTIVE. HP_NOPAUSE is built once, here,
+rem before the first pause, and every pause reads it. It is cleared first so an inherited value cannot skip a pause.
+set "HP_NOPAUSE="
+if defined HP_CI_LANE set "HP_NOPAUSE=1"
+if defined NOINPUT set "HP_NOPAUSE=1"
+if defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"
 where powershell >nul 2>&1
 if defined HP_TEST_FORCE_NO_POWERSHELL (
   rem derived requirement: force a nonzero errorlevel here without touching PATH,
@@ -78,7 +85,7 @@ if errorlevel 1 (
   echo *** repair or reinstall it, then run this script again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 if defined HP_TEST_FORCE_LF_ONLY (
@@ -104,7 +111,7 @@ if errorlevel 2 (
   echo *** or unblock PowerShell, then run this script again.
   echo ***
   echo {"state":"error","exitCode":2,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 2
 )
 if errorlevel 1 (
@@ -124,7 +131,7 @@ if errorlevel 1 (
   echo ***   line endings, then save and run this script again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 set "DEP_SOURCE=unknown"
@@ -160,13 +167,13 @@ if "%HP_SCRIPT_LAUNCH_DIR:~0,2%"=="\\" (
 )
 if not exist "%~dp0" (
   echo [ERROR] Workspace path invalid: %~dp0
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 cd /d "%~dp0"
 if errorlevel 1 (
   echo [ERROR] Workspace path invalid: %~dp0
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 rem derived requirement: writable-CWD preflight (CLAUDE.md Item 48) -- this is the first
@@ -201,7 +208,7 @@ if not exist "~wtest.tmp" (
   echo *** a folder you have write access to, then run it again.
   echo ***
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 del /f /q "~wtest.tmp" >nul 2>&1
@@ -250,7 +257,7 @@ if errorlevel 1 (
   echo {"state":"error","exitCode":1,"pyFiles":0}> "%HP_PREFLIGHT_STATUS%"
   del /f /q "%HP_PS_PROBE_FILE%" >nul 2>&1
   if exist "%HP_PS_PROBE_FILE%" rd /s /q "%HP_PS_PROBE_FILE%" >nul 2>&1
-  if not defined HP_CI_LANE ( pause )
+  if not defined HP_NOPAUSE ( pause )
   exit /b 1
 )
 del /f /q "%HP_PS_PROBE_FILE%" >nul 2>&1
@@ -386,7 +393,7 @@ if defined HP_SYSDIR_HIT (
   echo *** Please move this script ^(and your .py files^) to a normal folder -- your Desktop
   echo *** or Documents folder both work well -- then run it again from there.
   call :log "[ERROR] System-directory guard: script root is under a Windows system folder; aborting."
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 set "HP_SYSDIR_HIT="
@@ -428,6 +435,8 @@ rem (env creation, downloads, EXE fast path) so two double-clicks in this folder
 call :acquire_lock
 if errorlevel 1 exit /b 1
 set "HP_BOOTSTRAP_STATE=ok"
+rem README REQ-009.9 and REQ-009.26: the state an earlier uv tier left, carried aside while a cascade tries conda.
+set "HP_PM_CARRIED_STATE="
 rem REQ-010: nullify host-system Python path variables to prevent library interference
 set "PYTHONPATH="
 set "PYTHONHOME="
@@ -720,7 +729,7 @@ if not "%~1"=="" if /i not "%~dp1"=="%~dp0" (
   call :log "[ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder."
   call :write_status "error" 1 %PYCOUNT%
   call :release_lock
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 rem derived requirement: CLAUDE.md Item 67 -- the first argument, when given, must be an existing
@@ -752,7 +761,7 @@ echo ***   You can leave off the .py. Nothing was built, installed, or run.
 call :log "[ERROR] REQ-002: first argument is not an existing .py file in this folder; stopping before any build or run."
 call :write_status "error" 1 %PYCOUNT%
 call :release_lock
-if not defined HP_CI_LANE pause
+if not defined HP_NOPAUSE pause
 exit /b 1
 :entry_arg_checked
 set "HP_CONDA_PROBE_STATUS=skipped"
@@ -778,6 +787,9 @@ rem [REQ-027] P2 honest messaging: mirrors HP_EXE_VERIFY_FAILED above, but for t
 rem interpreter path -- :verify_no_exe_interpreter sets this only on a real non-zero
 rem interpreter exit, so :print_no_exe_briefing can stop unconditionally claiming success.
 set "HP_NOEXE_VERIFY_FAILED="
+rem README REQ-018.40 (decided 2026-12-17): set only by the W answer of :last_chance_offer, so the plain panel can
+rem say the verification run exited with an error and the user said it worked. Nothing keeps it between runs.
+set "HP_LC_WORKED_EXIT="
 rem REQ-012: HP_EXE_SKIPPED records that EXE verification was skipped by request
 rem (HP_SKIP_EXE_SMOKERUN) -- distinct from "failed" -- for the post-flight note.
 set "HP_EXE_SKIPPED="
@@ -1570,7 +1582,7 @@ if exist "%PEP723_REQ%" del "%PEP723_REQ%" >nul 2>&1
 call :determine_entry "%HP_ENTRY_FILE_ARG%"
 if errorlevel 11 (
   call :write_status "error" 1 %PYCOUNT%
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 if errorlevel 1 (
@@ -2428,7 +2440,7 @@ if defined HP_CI_SKIP_ENV goto :after_env_skip
 call :determine_entry "%HP_ENTRY_FILE_ARG%"
 if errorlevel 11 (
   call :write_status "error" 1 %PYCOUNT%
-  if not defined HP_CI_LANE pause
+  if not defined HP_NOPAUSE pause
   exit /b 1
 )
 if errorlevel 1 call :die "[ERROR] Could not determine entry point"
@@ -2458,6 +2470,7 @@ rem exhaustion/decline branches (not the direct fall-through when no cascade was
 rem is exactly "keeping current build" -- restore what :provider_cascade saved on entry.
 if defined HP_CASCADE_SAVED_PY set "HP_PY=%HP_CASCADE_SAVED_PY%"
 set "HP_CASCADE_SAVED_PY="
+if defined HP_PM_CARRIED_STATE call :pm_carried_resolve
 if /i "%HP_BOOTSTRAP_STATE%"=="ok" (
   call :write_status ok 0 %PYCOUNT%
 ) else (
@@ -2514,7 +2527,7 @@ rem CLAUDE.md Item 89: record the dependency lists as this run left them, so the
 call :dep_merge_snapshot
 call :release_lock
 rem REQ-016: retain terminal window on success so user can read the output.
-if not defined HP_CI_LANE (
+if not defined HP_NOPAUSE (
   pause
 )
 exit /b 0
@@ -2556,6 +2569,20 @@ rem of every attempt in :run_entry_smoke and set to user_confirmed by :lc_window
 :provider_memory_note_pass
 set "HP_PM_PASS=exe_ok"
 if "%HP_LC_SITE%"=="interpreter" set "HP_PM_PASS=interpreter_ok"
+exit /b 0
+
+rem README REQ-009.26: the end of a cascade that carried an earlier uv error aside. A conda tier that ended ok with a
+rem verified pass ends the run as a success and says why; any other end puts the carried state back. Goto-based.
+:pm_carried_resolve
+if /i not "%HP_BOOTSTRAP_STATE%"=="ok" goto :pm_carried_restore
+if not defined HP_PM_PASS goto :pm_carried_restore
+if /i not "%HP_ENV_MODE%"=="conda" goto :pm_carried_restore
+call :log "[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log."
+set "HP_PM_CARRIED_STATE="
+exit /b 0
+:pm_carried_restore
+set "HP_BOOTSTRAP_STATE=%HP_PM_CARRIED_STATE%"
+set "HP_PM_CARRIED_STATE="
 exit /b 0
 
 rem Writes the memory file at the end of a run. Only a verified pass on conda that the cascade reached counts: the run
@@ -2624,6 +2651,15 @@ call :log "[INFO] REQ-009: cascading provider uv to conda; re-attempting depende
 echo *** [INFO] Trying the next Python provider (conda) to resolve dependencies...
 call :cascade_acquire_conda
 if not defined CONDA_BAT goto :cascade_conda_unavailable
+rem README REQ-009.9 and REQ-009.26 (open question 2 answered B, 2026-12-17): the conda tier starts from state ok, so its
+rem own result decides; the state the uv tier left is carried aside and :pm_carried_resolve puts it back unless conda
+rem ends ok with a verified pass. A pass the uv attempt noted is never a conda pass. The two build-failure test hooks
+rem set to uv end here, so a CI scenario can fail both builds under uv and build normally under conda.
+set "HP_PM_PASS="
+if /i not "%HP_BOOTSTRAP_STATE%"=="ok" set "HP_PM_CARRIED_STATE=%HP_BOOTSTRAP_STATE%"
+set "HP_BOOTSTRAP_STATE=ok"
+if /i "%HP_TEST_FORCE_PYINSTALLER_FAIL%"=="uv" set "HP_TEST_FORCE_PYINSTALLER_FAIL="
+if /i "%HP_TEST_FORCE_NUITKA_FAIL%"=="uv" set "HP_TEST_FORCE_NUITKA_FAIL="
 set "HP_UV_PROVIDING_PYTHON="
 set "HP_ENV_MODE=conda"
 set "ENV_PATH=%MINICONDA_ROOT%\envs\%ENVNAME%"
@@ -4881,6 +4917,10 @@ if defined HP_TEST_SYSBUILD_ANSWER (
   set "HP_SYSBUILD_RAW=%HP_TEST_SYSBUILD_ANSWER%"
 ) else if defined HP_CI_LANE (
   set "HP_SYSBUILD_RAW=n"
+) else if defined NOINPUT (
+  set "HP_SYSBUILD_RAW=n"
+) else if defined HP_NONINTERACTIVE (
+  set "HP_SYSBUILD_RAW=n"
 ) else (
   set /p "HP_SYSBUILD_RAW=  Build the standalone EXE now? [Y/N] "
 )
@@ -5155,6 +5195,9 @@ echo.
 set "HP_CASCADE_CHOICE="
 if defined HP_TEST_CASCADE_ANSWER goto :cascade_consent_from_override
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_CASCADE goto :cascade_consent_ci_decline
+rem CLAUDE.md Item 135: a run with either documented user control declines without the timed prompt, like the CI marker.
+if defined NOINPUT goto :cascade_consent_ci_decline
+if defined HP_NONINTERACTIVE goto :cascade_consent_ci_decline
 goto :cascade_consent_interactive
 
 :cascade_consent_from_override
@@ -6330,10 +6373,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 exit /b 0
 :last_chance_offer
 rem CLAUDE.md Item 82 slice 1 (README REQ-018 and REQ-009, decided 2026-10-11, option A): after a fresh build whose
-rem verification run ended with a real non-zero exit under uv, ask ONE untimed question. W means it actually worked
-rem and keeps the build; it changes nothing but one setup log line and the NDJSON row, because this offer is made
-rem under uv and the provider memory of Item 66 is written only for a pass under conda. The question says so, and
-rem tests/test_prompt_clarity.py pins that W and N record nothing. C approves the same provider cascade the
+rem verification run ended with a real non-zero exit under uv, ask ONE untimed question. W means it worked and keeps
+rem the build; since 2026-12-17 (README REQ-018.40) it also clears the verify-failed flags, so the run ends with the
+rem plain panel and a note of the exit code. It records nothing a later run reads, because this offer is made under
+rem uv and the provider memory of Item 66 is written only for a pass under conda; tests/test_prompt_clarity.py pins
+rem that. R (REQ-018.41) runs the program once more through the environment's Python with :run_failfast_probe, the
+rem same never-kill launcher as the post-execution checkpoint, says how it ended and asks the same question again;
+rem the first run's result stays the outcome. The console read first discards keys pressed while the program ran
+rem (REQ-018.42), so a stray Enter cannot answer it. C approves the same provider cascade the
 rem early prompt offers, uv to conda only, by setting HP_CASCADE_APPROVED, which the main line reads right after
 rem :run_entry_smoke returns, so the cascade code itself is untouched. N, an empty answer and every automated run
 rem keep the build. Inputs: HP_LC_EXIT and HP_LC_SITE from the verification run, HP_LC_CKPT_RC from the checkpoint.
@@ -6354,6 +6401,7 @@ if not defined HP_LC_REASON if defined HP_CASCADE_APPROVED set "HP_LC_REASON=cas
 if not defined HP_LC_REASON if defined HP_RTI_OFFERED set "HP_LC_REASON=runtime_install"
 if not defined HP_LC_REASON if "%HP_LC_CKPT_RC%"=="0" set "HP_LC_REASON=checkpoint_ok"
 if defined HP_LC_REASON goto :lc_not_offered
+set "HP_LC_ASK=0"
 call :lc_last_line
 echo.
 echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***
@@ -6362,12 +6410,14 @@ if defined HP_LC_HAVE_LINE type "~last_error_line.txt"
 if defined HP_LC_HAVE_LINE call :log "[INFO] Last chance: the last line of the error output follows."
 if defined HP_LC_HAVE_LINE type "~last_error_line.txt" >> "%LOG%"
 echo *** It may still have worked, or it may need a different Python provider. ***
-echo ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+echo ***   [W] It worked. Finish normally, without the warning. ***
+echo ***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-echo ***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+echo ***       If it works there, later runs that set up the environment again start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
-echo ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+echo ***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
 set "HP_LC_CHOICE="
+:lc_ask
 if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override
 if defined HP_TEST_FORCE_INTERACTIVE_LASTCHANCE goto :lc_gate_interactive
 if defined HP_CI_LANE goto :lc_gate_auto
@@ -6376,7 +6426,8 @@ if defined HP_NONINTERACTIVE goto :lc_gate_auto
 goto :lc_gate_interactive
 :lc_gate_override
 set "HP_LC_RAW=%HP_TEST_LASTCHANCE_ANSWER%"
-set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
+rem one letter per question: after R the next letter answers the question asked again; none left means neither
+call set "HP_LC_CHOICE=%%HP_LC_RAW:~%HP_LC_ASK%,1%%"
 goto :lc_gate_resolve
 :lc_gate_auto
 set "HP_LC_STATE=automated"
@@ -6384,11 +6435,14 @@ call :log "[INFO] Last chance: automated run, no question asked; keeping this bu
 call :lc_row
 goto :lc_cleanup
 :lc_gate_interactive
+rem README REQ-018.42: discard keys pressed while the program ran; reads nothing when the input is redirected
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
-set /p "HP_LC_RAW=  Your choice, W or C or N [N]: "
+set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
 :lc_gate_resolve
 if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked
+if /I "%HP_LC_CHOICE%"=="R" goto :lc_rerun
 if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade
 set "HP_LC_STATE=neither"
 call :log "[INFO] Last chance: neither; keeping this build."
@@ -6397,6 +6451,9 @@ goto :lc_cleanup
 :lc_worked
 set "HP_LC_STATE=worked"
 set "HP_LC_PASS=user_confirmed"
+set "HP_EXE_VERIFY_FAILED="
+set "HP_NOEXE_VERIFY_FAILED="
+set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"
 call :log "[INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed."
 call :lc_row
 goto :lc_cleanup
@@ -6406,6 +6463,35 @@ set "HP_CASCADE_APPROVED=1"
 call :log "[INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda."
 call :lc_row
 goto :lc_cleanup
+:lc_rerun
+rem README REQ-018.41: run the program once more through the environment's Python, the same way the accepted
+rem post-execution checkpoint does, then ask the same question again. HP_SMOKE_RC and HP_PROBE_EXCEEDED belong to
+rem the first run and are restored, so its result stays the outcome; separate output files keep ~run.out.txt intact.
+set "HP_LC_STATE=rerun"
+call :log "[INFO] Last chance: running your program once more with Python, as you asked."
+call :lc_row
+set "HP_LC_SAVED_SMOKE_RC=%HP_SMOKE_RC%"
+set "HP_LC_SAVED_PROBE_EXCEEDED=%HP_PROBE_EXCEEDED%"
+set "HP_PROBE_EXE=%HP_PY%"
+set "HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%"
+set "HP_PROBE_CWD=%CD%"
+set "HP_PROBE_OUT=~lastchance_run.out.txt"
+set "HP_PROBE_ERR=~lastchance_run.err.txt"
+call :run_failfast_probe lastchance
+set "HP_LC_RERUN_RC=%HP_SMOKE_RC%"
+set "HP_PROBE_OUT="
+set "HP_PROBE_ERR="
+set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"
+set "HP_PROBE_EXCEEDED=%HP_LC_SAVED_PROBE_EXCEEDED%"
+set "HP_LC_SAVED_SMOKE_RC="
+set "HP_LC_SAVED_PROBE_EXCEEDED="
+call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."
+echo.
+echo *** Your program ran with Python and exited with code %HP_LC_RERUN_RC%. Choose from the list above. ***
+set "HP_LC_RERUN_RC="
+set /a HP_LC_ASK+=1
+set "HP_LC_CHOICE="
+goto :lc_ask
 :lc_window
 rem Item 82 slice 2 (README REQ-018, decided 2026-10-11, Q10 option a): exit -1 is a program the runner stopped, which is
 rem what a window app looks like, because it prints nothing. On the conda tier the cascade reached there is no later
@@ -6471,6 +6557,7 @@ set "HP_LC_CHOICE="
 set "HP_LC_RAW="
 set "HP_LC_PASS="
 set "HP_LC_HAVE_LINE="
+set "HP_LC_ASK="
 exit /b 0
 :lc_last_line
 rem Item 82 slice 1: write the last line of the failed run's stderr to ~last_error_line.txt, two spaces in front,
@@ -6817,8 +6904,14 @@ if defined HP_TEST_HEAL_ANSWER goto :heal_prompt
 if defined HP_CI_LANE goto :corrupt_ci_exit
 :heal_prompt
 set "HP_HEAL_RAW="
+rem CLAUDE.md Item 135: a run with either documented user control takes the answer no without asking, which stops with
+rem exit code 2 and keeps the installation, as REQ-020.3 says of any answer other than Y.
 if defined HP_TEST_HEAL_ANSWER (
   set "HP_HEAL_RAW=%HP_TEST_HEAL_ANSWER%"
+) else if defined NOINPUT (
+  set "HP_HEAL_RAW=n"
+) else if defined HP_NONINTERACTIVE (
+  set "HP_HEAL_RAW=n"
 ) else (
   set /p "HP_HEAL_RAW=  Would you like to delete it and rebuild? [Y/N] "
 )
@@ -7032,7 +7125,7 @@ set "HP_BOOTSTRAP_STATE=error"
 call :write_status "error" %RC% %PYCOUNT%
 call :release_lock
 rem REQ-016: retain terminal window on error so user can read the message.
-if not defined HP_CI_LANE (
+if not defined HP_NOPAUSE (
   pause
 )
 exit /b %RC%
@@ -7076,7 +7169,7 @@ echo *** delete the "~bootstrap.lock" folder next to this script and run it agai
 echo ***
 if exist "%HP_LOCK_DIR%\owner.txt" type "%HP_LOCK_DIR%\owner.txt"
 call :log "[WARN] REQ-024: setup already running (lock held, not stale); this instance is exiting."
-if not defined HP_CI_LANE pause
+if not defined HP_NOPAUSE pause
 exit /b 1
 :lock_indeterminate
 rem derived requirement: CLAUDE.md Item 49 -- an indeterminate staleness result (neither
@@ -7390,6 +7483,7 @@ echo ============================================================
 echo  Your standalone application is ready:
 echo    dist\%ENVNAME%.exe
 if defined HP_EXE_SKIPPED echo    Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
+if defined HP_LC_WORKED_EXIT echo    Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked.
 goto :pfb_runapp
 :pfb_caveat
 echo  SETUP COMPLETE -- WITH A CAVEAT
@@ -7539,6 +7633,7 @@ echo  We could not package your app into a double-clickable .exe
 echo  (see the ERROR message above for why), but your code ran
 echo  successfully just now using the prepared Python environment.
 echo  Your environment and dependencies ARE installed correctly.
+if defined HP_LC_WORKED_EXIT echo    Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked.
 goto :noexe_runapp
 :noexe_caveat
 echo  NO STANDALONE .EXE -- AND WE CAN'T CONFIRM YOUR CODE RAN CLEANLY
@@ -7745,6 +7840,10 @@ set "HP_SYSCON_CHOICE="
 if defined HP_TEST_SYSCON_ANSWER (
   set "HP_SYSCON_CHOICE=%HP_TEST_SYSCON_ANSWER%"
 ) else if defined HP_CI_LANE (
+  set "HP_SYSCON_CHOICE=n"
+) else if defined NOINPUT (
+  set "HP_SYSCON_CHOICE=n"
+) else if defined HP_NONINTERACTIVE (
   set "HP_SYSCON_CHOICE=n"
 ) else (
   set /p "HP_SYSCON_CHOICE=Your choice [y/n]: "
