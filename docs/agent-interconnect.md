@@ -733,6 +733,94 @@ unchanged until Tier B matures (`docs/prd-av-safe-build-path.md`).
 
 ---
 
+## Every console message is quoted in the demo doc or listed on a frozen baseline (Item 132)
+
+**Touch a console message of `run_setup.bat` (a `call :log` or tagged-call text, an `echo` run, a prompt), `docs/demo-bootstrapper-output.md`,
+`tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py`, `tools/audit_console_messages.py` or `messages()` in `tools/exe_wording.py`, must understand the others.**
+The demo doc is the one place where the console wording gets read by a person (the maintainer cannot test on Windows by hand), and
+`python tools/audit_console_messages.py` found 388 console lines of the batch file (366 distinct texts) that it does not quote, with nothing
+to keep that number from growing with every new message. The ratchet freezes that debt and refuses new debt. The first quoting slice (the
+start-up guards, the elevation line, the usage stops, the rebuild notice and the system-directory, UNC and path-length stops, in Scenarios 2, 6, 7, 10
+and 18) took it from 366 to 322 entries (344 console lines). **Those numbers are the first reader's.** It saw only an `echo` that starts a line
+and the first `call :log` of a line, and cut a log text at an apostrophe, so it missed the inline echoes, the tagged calls and the prompts
+(CodeRabbit, PR #559); the reader was widened in that pull request, before the baseline was merged, and the list that merged is the widened one:
+345 entries (372 console lines of 898 records), 23 more than the first reader's 322 (the last bullet says why the fourth review took one entry off). That is why "the list only shrinks" has no exception: the
+first merged list already held everything the widened reader sees. Every later slice only lowers `BASELINE_ENTRIES` further:
+- **Three rules, read from the real files** (`tests/test_demo_doc_ratchet.py`, inside `self.pytest.unit`, so on every lane): a console message
+  that the doc does not quote and the baseline does not list fails, with its `run_setup.bat` line numbers; a baseline entry that the doc quotes
+  now, or that no console line reads any more, fails (the list only shrinks: delete the line); and `BASELINE_ENTRIES` in the test equals the
+  number of entries, so a line cannot come or go without the number changing in the same diff. A scan that reads fewer than `MIN_RECORDS` (800)
+  console lines, or fewer than `MIN_PROMPTS` (8) prompts, fails too, because an extraction that silently read nothing, or only the half that
+  reads an `echo` that starts a line, would leave both sides empty or short and pass (the real file has 898 records, 13 of them prompts).
+- **Touched means documented.** A new message is quoted in the demo doc, in the scenario that shows it, in the same commit. A reworded message
+  that was on the baseline is a NEW message: quote the new wording, delete the old text's baseline line and lower `BASELINE_ENTRIES`. Never add a
+  line to the baseline to get green; the file can only get shorter. To undo the whole policy, delete the test and the baseline (nothing else
+  reads either of them).
+- **What counts as a message and as quoted is the audit tool's rule, not the test's.** `extract_records` returns each console message as a
+  `Record`, a `(line, text)` pair that unpacks, compares and hashes like the pair of the first version, plus `.kind` (`log`, `tagged`, `echo` or `prompt`; a tagged call such as `call :die "[ERROR] ..." 3` is `tagged`, because only a
+  `call :log` keeps a tag off the console).
+  Two readers make them: a line reader for an `echo text` or `echo.text` that starts a line (both spellings, the last bullet says why) and the first `call :log "..."` of a line (the text runs to the closing
+  double quote, so an apostrophe is part of it), and `tools/exe_wording.py`'s `messages()`, loaded by its path next to the tool (so the tool works
+  as a module, as a script and under `python -I`), for what the line reader cannot see: an inline `if ... echo` or `|| echo`, either branch of a
+  one-line if/else, a second log call or a prompt on the same line, a tagged call (`call :die "[ERROR] ..." 3`, `:handle_conda_failure`,
+  `:warn_build_incomplete`, which echo their text) and a log call whose standard error alone is redirected (`call :log "..." 2>> "%LOG%"`
+  still prints). A message both readers see is one record, by kind and text: `call :log "[DEBUG] x" & echo [DEBUG] x` is two records, because
+  the echo prints whatever `:log` does with the other (a text of the wrong kind was taken for a repeat and the echo was lost; CodeRabbit,
+  second review of PR #559). `messages()` reports a log call and a tagged call both as `log`, so the audit pairs each such message with a
+  `call :log` text of its source line (`_log_call_texts`, which uses the sibling module's own pattern, masking and redirect rules) and calls
+  the rest `tagged`. **A caret escape is decoded once, by whoever reads the text last**: `messages()` has already decoded an echo and an
+  unquoted prompt, so those go through `normalize(..., decode_carets=False)`; a quoted prompt keeps its caret, as cmd.exe does inside
+  double quotes; the quoted text of a log or a tagged call arrives as written and `normalize` decodes it (a second decode turned `2^^3`,
+  which prints `2^3`, into `23`). **`messages()` is now a second input of this ratchet**: a change to its rules for
+  what reaches the console moves the records and can make the first rule fail, so it is changed together with `tests/test_exe_wording.py`
+  and this entry. `normalize` turns each `%VAR%`, `%1`/`%~dp0`/`%*` and `%%X` into one placeholder (written `<V>` in the baseline),
+  `is_covered` requires every literal segment of at least 6 characters to occur somewhere in the demo doc (a caret escape such as `^(` is
+  dropped from the message, because the console prints the plain character, and the doc is read with every run of whitespace as one
+  space, as a message is, so a quote may keep the console's own indentation or wrap over a line break; a message with no such segment, `ERROR`, `[OK]` or `done <V> of <V>`, is judged piece by piece instead: each piece that
+  holds a letter or a digit has to be in the doc and a piece of decoration only, `***` or the brackets around a placeholder, is free, so a short
+  message is not covered by being short), and `classify` puts what is not
+  covered into one of three buckets (not found, test-only scaffolding, log-only). Log-only is a message of kind `log` that starts with `[DEBUG]`,
+  `[TRACE]` or `[INSTALL]`: `:log` keeps those off the live console unless `HP_VERBOSE_CONSOLE=1`, so a user never sees them and the doc does
+  not need them (`tools/exe_wording.py`'s `HIDDEN_TAG` makes the same call). **Only `:log` hides a tag**: a direct `echo [DEBUG] ...`, a prompt
+  or a tagged call (`call :die "[DEBUG] ..." 3`: `:die` echoes its text with no tag test) that starts with one reaches the console and
+  stays a message the doc has to quote (no such line exists today, so the bucket is the same 17 messages). A plain `(line, text)` pair counts as kind `log`. The match is a substring heuristic, so a short or generic message can be
+  "quoted" by accident, and one can stop being quoted when the doc text around it is edited; then the first rule fails and the fix is to quote it
+  again, never to list it. A change to the tool's functions is a change to CI now; its command line is still a by-hand report.
+- **The baseline format is part of the contract**: `#` lines at the top are the header (a `#` line after the first entry is an entry), then one
+  normalized text per line, ASCII, LF, sorted and unique, with no blank line; `test_the_baseline_file_is_clean` names each flaw. To shrink it,
+  quote the message, run the test and delete the line it names; no generator is committed, because the file must not grow.
+- **The doc's own header names the rule** (its "House rule -- every console message is quoted here" paragraph names the three files and
+  `test_the_demo_doc_header_names_the_rule` holds it there), so a person who edits the doc sees what the test will ask for.
+- **Not covered**: the output of the user's program, the lines the embedded helper scripts print themselves (the audit reads only the batch
+  file), and whether a quote is the RIGHT wording; that is the review of the doc, which this rule makes happen. **What the line reader does with
+  a redirect**: an `echo` that starts a line and holds an unescaped `>` is not read by the line reader; it goes to `messages()` on its own,
+  one line at a time, because only that reader knows which stream is redirected (`echo text 2>nul`, `echo text 2>> log.txt` and
+  `echo text >&2` still print and are records, `echo a & echo b > f.txt` prints the first echo, `echo {...}> "%HP_PREFLIGHT_STATUS%"` and
+  `echo "%~1"| findstr ... >nul` print nothing). The line reader used to drop every such line, the ones that print too (CodeRabbit, second
+  review of PR #559). In the real file the line-start echoes with a `>` are 16 lines, 12 that write to a file and 4 that are piped into
+  `findstr`, so none is a message and the record set is the same as before. **The same goes for a command separator** (third review of
+  PR #559): a line-start echo with an unescaped `&`, `&&`, `||` or `|` also goes to `messages()` one line at a time, so a chained line
+  (`echo a & echo b`) is one record per echo, the command after the separator (`echo done & set X=1`) is no part of the text, and an echo
+  piped into a command with no `>` anywhere (`echo x| findstr y`), which the first reader took for a message, is none. A separator behind
+  a caret or between double quotes is text for cmd.exe, and `messages()` applies that rule, so such a line stays one record. The real file
+  has no line-start echo with a separator and no redirect (every line with a separator already went to `messages()` for its redirect), so
+  that change left the record set as it was (the real file reads 898 records, 372 console lines and 345 distinct texts now). What the change prevents is a new line of that
+  shape: a test-only text chained in front of a message (`echo [TEST] x & echo [WARN] y`) used to be one record that `classify()` put
+  in the test-only bucket, which hid the message after it.
+- **The two readers own the same echo lines, and a short message is not covered by being short** (fourth review of PR #559). `tools/exe_wording.py` reads
+  `echo.text` like `echo text` (its pattern is `^@?echo(?:\.|\s+)(.*)$`), so the line reader's `_ECHO_LINE_RE` takes both spellings too. With `echo text` alone,
+  `echo [INFO] documented message` followed by `echo.[WARN] newly visible message` was one block of `messages()` named for its first line, which `_wider_records`
+  dropped as line-reader-owned, and the line reader's own pass skipped the dotted line, so the second message was never a record and the ratchet could not ask for its
+  quote. A blank `echo.`, `echo off` and `echo on` carry no text and are no message (the guard in `_line_records`); `echo(` and `echo:` are read by neither reader and
+  the file has none (its 60 `echo.` lines are 59 blank ones and `echo.>>"~dll_bundle_tried.txt"`, which writes to a file).
+  `test_the_line_reader_and_exe_wording_own_the_same_echo_lines` runs both patterns over every spelling and over every line of the real file and demands the same answer,
+  so a change to either reader fails there. The other half is in `is_covered`: the first version called a message whose text, placeholders dropped, was shorter than 6
+  characters covered (a new `echo ERROR` needed neither a quote nor a baseline line), and asked a longer message with no 6-character piece to occur in the doc as one string
+  (`dist\<V>.exe` stayed on the baseline for want of the string `dist\.exe`, although the doc quotes `dist\` and `.exe` around a value); the piecewise rule above answers both.
+  On the real file and the real doc the stricter rule flipped one message to covered (`dist\<V>.exe`, its baseline line deleted) and none to uncovered.
+
+---
+
 ## Console messages about the build: the ratchet, the exempt list, the console judge and the accept scenario read the same text (Item 123)
 
 **Touch a `call :log`, `echo` or prompt line of `run_setup.bat` that says build, rebuild, package, bundle, smoke or verify,
