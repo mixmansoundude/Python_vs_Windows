@@ -377,8 +377,12 @@ name.
 
   - **REQ-009.9** [major] The bootstrapper **shall**, after a fresh build is verified on the Miniconda provider
     reached through a provider cascade from uv, or after the user confirmed that the program opened and worked
-    (REQ-018.29), record that provider in `~provider.state.json` in the program folder, but only when the state
-    of the run is still `ok` when the run ends; a run that an earlier step left in state `error` records nothing.
+    (REQ-018.29), record that provider in `~provider.state.json` in the program folder when the Miniconda tier
+    itself ended in state `ok`, whatever state an earlier uv step left; an error on the Miniconda tier records nothing.
+  - **REQ-009.26** [major] The bootstrapper **shall**, when an earlier uv step left the run in state `error` and a
+    cascade from uv then reaches a pass under REQ-009.9 on the Miniconda provider, end the run with state `ok` and
+    say on the console that the run had an error under uv and the program works under Miniconda; when the
+    Miniconda tier does not reach such a pass, the run ends with the state the uv step left.
   - **REQ-009.10** [major] The bootstrapper **shall**, when `~provider.state.json` names Miniconda and Miniconda
     is installed, start with Miniconda and not acquire uv, except in a run that reuses a still fresh cached EXE
     (REQ-007.3), which chooses no provider and so reads no record.
@@ -403,11 +407,14 @@ name.
   >   have no effect on it (the same holds for the first-argument checks of REQ-026); REQ-009.10 names that
   >   exception. `self.provider.fastpath` (`tests/selfapps_provider_memory.ps1`) and the order test in
   >   `tests/test_provider_memory.py` hold it.
-  > - REQ-009.9 names the state condition because the batch writes the record only while the state of the run is
-  >   `ok`: a build that was verified on Miniconda after an earlier step set the state to `error` (both builds
-  >   failed under uv, then the user chose the Miniconda attempt) records nothing, and the next run, if its EXE is
-  >   stale, starts with uv again. Whether such a verified pass should be remembered is open question 2 in
-  >   `docs/open-questions.md`; the requirement follows the batch until it is decided.
+  > - REQ-009.9 and REQ-009.26 (maintainer decision, 2026-12-17, option B of the former field-feedback open question 2): a program
+  >   that only works under Miniconda should stop failing under uv every time it is edited. Before the decision a
+  >   build verified on Miniconda after an earlier step set the state to `error` (both builds failed under uv, then
+  >   the user chose the Miniconda attempt) recorded nothing, the run reported `error`, and the next run with a stale
+  >   EXE started with uv again. The cascade now carries the uv state aside and starts the Miniconda tier from `ok`
+  >   (`:cascade_from_uv`); `:pm_carried_resolve` keeps `ok` only for a verified pass on that tier and otherwise puts
+  >   the carried state back. `self.provider.remember_after_error` (`tests/selfapps_provider_memory.ps1`, uv lane)
+  >   and `PassAfterEarlierError` in `tests/test_provider_memory.py` hold it.
 
   **Acquiring uv.** When uv is not installed in `~uv_bin`, the bootstrapper downloads the uv archive (REQ-013.1)
   and unpacks it there. A run that downloaded the whole archive and then has no `uv.exe` loses the provider the
@@ -1024,9 +1031,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   install, naming the package that provides a module from a small table (`cv2` is `opencv-python`, `PIL` is
   `pillow`) and using any other module name as the package name.
 - **REQ-018.23** [major] The bootstrapper **shall**, when the verification run of a fresh build under the uv
-  provider ends with an exit code that is neither 0 nor -1, ask the user once, with no time limit and before the
-  build is finished, to choose "it actually worked", "try again with Miniconda" or "neither", with "neither" as
-  the default.
+  provider ends with an exit code that is neither 0 nor -1, ask the user, with no time limit and before the
+  build is finished, to choose "it worked", "run it again with Python", "try again with Miniconda" or "it didn't
+  work, or I'm not sure", with "it didn't work, or I'm not sure" as the default.
 - **REQ-018.24** [major] The bootstrapper **shall** show, before the question of REQ-018.23, the last non-blank
   line of the program's error output, with every character outside printable ASCII replaced by `?` and cut at
   200 characters.
@@ -1072,9 +1079,21 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.38** [major] The bootstrapper **shall**, in the offer of REQ-018.8, state in its first words, before
   the warning about side effects, that the second run is an optional extra diagnostic check.
 - **REQ-018.39** [major] The bootstrapper **shall**, in the question of REQ-018.23, state beside each choice what
-  it changes: "it actually worked" and "neither" leave the build and the provider as they are, and "try again with
+  it changes: "it worked" finishes the run without the warning, "run it again with Python" runs the program once
+  more and asks again, "it didn't work, or I'm not sure" keeps the build and shows the warning, and "try again with
   Miniconda" makes later runs that set up the environment again start with Miniconda when the program works there
-  and the run had no other error (REQ-009.9).
+  (REQ-009.9).
+- **REQ-018.40** [major] The bootstrapper **shall**, when the user chooses "it worked" in the question of
+  REQ-018.23, end the run with the summary of a verified build instead of the warning that the build could not be
+  verified, with a note that the verification run exited with its exit code and that the user said it worked, and
+  **shall not** remember the answer for a later run.
+- **REQ-018.41** [major] The bootstrapper **shall**, when the user chooses "run it again with Python" in the
+  question of REQ-018.23, run the program once more through the environment's Python interpreter without a time
+  limit, say the exit code of that run and ask the question again, keeping the first run's exit code as the
+  outcome of the verification.
+- **REQ-018.42** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.23 from
+  the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
+  input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1086,12 +1105,18 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   of REQ-018.7 exists only to confirm that one specific repair worked.
 > - REQ-018.38 and REQ-018.39: a reader of a prompt reads the line directly above the question first, so the reason
 >   comes first and the risk sentence follows unchanged (`self.checkpoint.reason`, `tests/selfapps_postexec_checkpoint.ps1`,
->   `real` and `conda-full` lanes), and the offer's six lines are judged line for line in a real run
+>   `real` and `conda-full` lanes), and the offer's seven lines are judged line for line in a real run
 >   (`self.lastchance.choices`, `tests/selfapps_lastchance.ps1`, `real` lane); `tests/test_prompt_clarity.py` pins the
->   wording and holds each claim against the batch. "It actually worked" and "neither" are the same outcome today
->   (the answer is only noted in the setup log, and no record is written); whether "it actually worked" should
->   remember anything is open question 1 in `docs/open-questions.md`. "Later runs that set up the environment again"
+>   wording and holds each claim against the batch. "Later runs that set up the environment again"
 >   means a run that reaches provider selection: a run that reuses a still fresh cached EXE does not (REQ-009.10).
+> - REQ-018.40 to REQ-018.42 (decided 2026-12-17, the answer to open question 1 of the field feedback of 2026-12-03):
+>   "it worked" is the user's word that the program did what it should, so the run ends like a verified one; nothing
+>   is remembered between runs, so the next fresh build asks again. "Run it again with Python" lets a user who
+>   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
+>   come from the EXE. A key pressed while the program ran, for example Enter, could answer the question before it
+>   was read. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
+>   (`tests/selfapps_lastchance.ps1`, `real` lane); the discarded keys can be seen only at a real console, so
+>   `tests/test_prompt_clarity.py` pins the line that discards them and that it reads nothing from redirected input.
 > - REQ-018.8 and REQ-018.2: the second-run prompts (the post-execution checkpoint and the optimized build, whose
 >   prompt says that building starts the program once more for up to 30 seconds to check it works, so the user
 >   should say no if running it twice could cause harm) are the consent prompts of REQ-018.2.

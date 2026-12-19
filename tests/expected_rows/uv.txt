@@ -112,6 +112,7 @@ self.prime.spaced-path
 self.provider.forced
 self.provider.forced_stop
 self.provider.remember
+self.provider.remember_after_error
 self.pvw.python_exe.invalid
 self.pvw.python_exe.valid
 self.pvw.workspace.invalid
