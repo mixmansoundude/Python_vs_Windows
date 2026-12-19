@@ -2237,9 +2237,9 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
   automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
   reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
-  The `[C]` continuation promises only what the batch does: `If it works there and this run had no other error, later runs that set
-  up the environment again start with Miniconda`. `had no other error` is the state-ok guard of `:provider_memory_write` and `set up
-  the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
+  The `[C]` continuation promises only what the batch does: `If it works there, later runs that set up the environment again start
+  with Miniconda`. `If it works there` is the state-ok guard of `:provider_memory_write` on the conda tier (README REQ-009.26: an
+  earlier uv error no longer counts) and `set up the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
   a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
   `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
   the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
@@ -2491,25 +2491,22 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).
 - **Known limits**: a memory-start run whose conda step fails follows the existing conda-failure chain (embed, venv,
   system), uv is not retried; the file is per program folder; nothing remembers `embed`/`venv`/`system`.
-- **Known limit: a state that is already `error` blocks the write (found by CodeRabbit on PR #552, wording only so far).**
-  `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and only ever moves to another value afterwards.
-  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
-  that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
-  `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
-  Miniconda is verified. The next run then depends on the folder: with the sources unchanged and the hash written the Miniconda EXE is
-  still fresh and the cached-EXE fast path reuses it before any provider is chosen (`:write_fast_hash` is gated on
-  `HP_FRESH_BUILD_OK`, not on the state, and writes only when `dist\<env>.exe` exists, `~fast_check.ps1` could be emitted and its
-  write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.` and a helper that
-  cannot be emitted returns without a line; in both cases the new hash is not stored and the old file may remain unchanged (a write
-  that dies after `WriteAllText` truncated it leaves it cut short, which only makes the next run rebuild), so the next run rebuilds
-  only when that hash is missing, cut short or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the
-  EXE, so a hash an earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither
-  failure alone guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
-  failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
-  `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
-  own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
-  `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
+- **An earlier uv error no longer blocks the write (README REQ-009.9 and REQ-009.26, former field-feedback open question 2 answered B on
+  2026-12-17; first found by CodeRabbit on PR #552).** `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and
+  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv; the last-chance
+  answer `C` can still follow. `:cascade_from_uv`, once Miniconda is there, carries a non-`ok` state aside in
+  `HP_PM_CARRIED_STATE` (cleared next to the first `set "HP_BOOTSTRAP_STATE=ok"`), sets the state back to `ok` and clears
+  `HP_PM_PASS`, so the conda tier is judged by its own result and a pass the uv attempt noted can never count for conda (a failed
+  conda create sets the mode to conda first). `:after_cascade_decision` calls `:pm_carried_resolve` before the status write: state
+  `ok`, `HP_PM_PASS` set and mode `conda` keep `ok` and log `This run had an error under uv, and your program works under
+  Miniconda, so the run ends as a success`; anything else (a conda error, no verified pass, a cascade that went past conda) puts the
+  carried state back. `:provider_memory_write` keeps its own state guard, so an error on the conda tier itself still records
+  nothing. Side effect, by design: a recovered run is `ok` at `:dep_merge_snapshot` too, so it records the dependency lists like
+  any other run that ended ok. The `[C]` continuation is now `If it works there, later runs that set up the environment again
+  start with Miniconda`. The two build-failure hooks accept the value `uv` (`HP_TEST_FORCE_PYINSTALLER_FAIL=uv`,
+  `HP_TEST_FORCE_NUITKA_FAIL=uv`): `:cascade_from_uv` clears them, so `self.provider.remember_after_error` fails both builds under
+  uv and builds normally under conda.
 - Rows: `tests/selfapps_provider_memory.ps1` (`self.provider.*`; `unset`, `invalid`, `miniconda_gone`, `unreadable`,
-  `fastpath` gate on `real`; `forced`, `remember`, `forced_stop` are uv-lane, non-gating because they download Miniconda,
+  `fastpath` gate on `real`; `forced`, `remember`, `forced_stop`, `remember_after_error` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and
   `tests/test_provider_memory.py` (order and shape of the pieces).
