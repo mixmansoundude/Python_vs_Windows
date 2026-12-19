@@ -171,6 +171,8 @@ conflate:
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
   - [Scenario 45: The last-chance offer after a failed run, and the window question](#scenario-45-the-last-chance-offer-after-a-failed-run-and-the-window-question)
+- [Part XII: A project laid out as a package (change 6)](#part-xii-a-project-laid-out-as-a-package-change-6)
+  - [Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package](#scenario-46-a-__main__py-further-down-and-an-entry-file-that-belongs-to-a-package)
 
 ---
 
@@ -4173,3 +4175,64 @@ stores something. Whether `W` should also remember a confirmed failure, so that 
 behavior, is an open question (`docs/open-questions.md`); today it does not.
 
 ---
+
+## Part XII: A project laid out as a package (change 6)
+
+### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
+
+**What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
+(`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
+(`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
+
+**Source:** source excerpts of `:check_deep_main_hint`, `:preflight_package_hint` and
+`tools/preflight_check.py --package`, with the text the tests above pin. Not yet replaced by a real CI
+capture; swap in the capture once the rows have run green.
+
+**46a. No Python files at the top, a `__main__.py` further down.** A markitdown checkout keeps its entry
+at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the root there are no
+top-level `.py` files, so the run still ends gracefully with `no_python_files` and exit code 0, and now
+names the shallowest `__main__.py` up to five folders down. It skips `.git`, `dist`, `build`, folders that
+start with `~` or `.`, `venv`, `env`, `node_modules`, `__pycache__` and any folder holding `pyvenv.cfg` or
+`conda-meta`:
+
+```
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: found a file named __main__.py further down, at: packages\markitdown\src\markitdown\__main__.py
+A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+[INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint.
+```
+
+When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
+subfolder, ...`) prints first and this one follows it.
+
+**46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
+`__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
+goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console
+and in `~setup.log`:
+
+```
+
+Note: __main__.py in the "markitdown" folder belongs to a Python package.
+  Line 4: from .__about__ import __version__
+  A dot import like this only works when the folder is loaded as a package. Run as a loose
+  script, Python stops with "attempted relative import with no known parent package".
+  To run it, save these two lines as run_markitdown.py in the folder above the package folder:
+      from markitdown.__main__ import main
+      main()
+  Then copy run_setup.bat next to run_markitdown.py and run: run_setup.bat run_markitdown.py
+
+[INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
+```
+
+The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments, nothing
+else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
+exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the two lines are
+`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
+startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the
+import as Python reads it, not the whole source line, so a comment on that line stays out of the log. When a folder or file name
+cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
+(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
+inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
+Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).
