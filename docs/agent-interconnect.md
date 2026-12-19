@@ -379,6 +379,29 @@ label from the file is the switch that lets Dependabot's pull requests merge the
 (2026-10-31) to keep the label while a session reads the runs of the first few Dependabot pull requests, then to delete it
 (the repository is meant to run without an AI agent in the critical path, CLAUDE.md's GitHub Actions entry).
 
+**The label has to disarm, not only refuse to arm (PR #568, after PR #560 merged itself).** The three enable steps skip a PR
+that carries the label, which only stops a FUTURE arming. A `check_suite` or `status` run reads no 10 minute wait (only the
+`opened` run does) and arms a PR within seconds of its first check starting; native auto-merge, once armed, survives the
+label, a push and a re-added label, so #560 was armed at 02:19Z, labeled at 02:45Z and merged by GitHub at 07:52Z when its
+checks went green. The workflow therefore runs on `labeled` and ends with one guard step (`Disarm auto-merge on a PR labeled
+no-automerge`, after the enable steps and before the diagnostics, `if: ${{ always() }}`) that disarms an open, armed PR that
+carries the label (letter case ignored, like the enable steps) and fails the step if it is still armed afterwards. It only
+disarms: never an enable, never a merge (PR #447). A PR WITHOUT the label stays armed, which is the feature.
+`tests/test_automerge_label_guard.py` reads the structure as text and runs the guard's script through real `node` against a
+fake `github` object; its mutation cases use anchors that must occur exactly once inside the guard step (`core.setFailed`,
+`if (!pr.auto_merge)`, and the others), so a comment in that step may not repeat them. Note: removing the label from an
+already clean PR arms nothing (the actor cannot enable), so a merge after that is made by hand.
+Two rules from the review of the PR itself. (1) The guard step uses the job's own token (`github-token: ${{ github.token }}`,
+the workflow declares `pull-requests: write`), never a secret: the enable steps recover from a PAT that fails
+authentication by falling back to the legacy one, so a guard that took the preferred PAT would fail at its first read on
+exactly those runs. (2) A `status` or `check_suite` event can name several PRs, so each is handled inside its own
+`try`/`catch`, every failure is collected and the step fails ONCE after the loop (the single `core.setFailed` is also the
+mutation anchor); a throw on the first PR must not leave the second armed. Limits that are accepted and stated, not hidden:
+the guard runs seconds after the label event, so a PR whose last check went green in that gap is merged by GitHub first
+(a PR that is clean cannot be armed at all, so the gap is only for a PR armed while checks were pending); and if the
+maintainer removes the label between the guard's read and its disable call, the PR is left unarmed (a `check_suite` or
+`status` run arms it again, or the merge is made by hand). The guard never enables, so it cannot close that second gap.
+
 ---
 
 ## Requirement tags on rows: four readers must agree on the format
