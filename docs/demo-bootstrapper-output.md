@@ -321,10 +321,14 @@ Sat 12/12/2026  0:51:38.64 [INFO] Elevated: no
 Sat 12/12/2026  0:51:38.68 [INFO] Python file count: 1
 ```
 
-**A folder name that gives no usable environment name** (README REQ-004.7 to REQ-004.12). The environment is named after the
-folder, with every character other than letters, digits, `_` and `-` written as `_`; when nothing but `_` and `-` is left, the
-name `env` is used and a `[WARN]` line says so before the name is logged. `self.guardrail.g1` (`tests/selftest.ps1`) bootstraps a
-folder named `~@~`, which holds no Python file, so the run stops right after counting them (Scenario 1):
+**How the environment name is made from the folder name, and a folder name that gives no usable one** (README REQ-004.7 to REQ-004.12).
+The environment is named after the folder, and that name is the one `conda create -n` uses and the name of `dist\<name>.exe`. The batch
+file applies the rules in this order: every `&` is first written as the word `and` (`Sales & Marketing` becomes `Sales_and_Marketing`, not
+`Sales___Marketing`); then every character other than letters, digits, `_` and `-` (spaces and dots included) is written as `_`; a run of
+hyphens at the start is replaced by one `_`, because a name that starts with `-` would be read as an option; a name longer than 64
+characters is cut to 64 and any `_` or `-` the cut leaves at its end is removed; and when nothing but `_` and `-` is left, the name `env`
+is used and a `[WARN]` line says so before the name is logged. `self.guardrail.g1` (`tests/selftest.ps1`) bootstraps a folder named
+`~@~`, which holds no Python file, so the run stops right after counting them (Scenario 1); it shows the last rule only:
 
 **Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
 `tests/~selftest_guardrail_g1/~@~/~g1_bootstrap.log`:
@@ -1185,9 +1189,9 @@ goto-based on purpose" entry -- is long fixed; the current, correct text is show
 *** Using drag-and-drop file: <filename>
 ```
 
-**A name typed without `.py` works too (README REQ-002.5).** `run_setup.bat entry` runs `entry.py`, even with a `main.py` in the
-folder that plain auto-detection would prefer. `self.entryarg.noext` (`tests/selfapps_entryarg.ps1`) is that run; the console shows
-how the argument was read:
+**A name typed without `.py` works too (README REQ-002.5).** In a folder with no up-to-date build, `run_setup.bat entry` runs
+`entry.py`, even with a `main.py` in the folder that plain auto-detection would prefer. `self.entryarg.noext`
+(`tests/selfapps_entryarg.ps1`) is that run, in a fresh folder; the console shows how the argument was read:
 
 **Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
 `tests/~selftest_entryarg/~entryarg_run1.log` (lines 7 and 8):
@@ -1196,6 +1200,11 @@ how the argument was read:
 Sat 12/12/2026  1:36:50.02 [INFO] Python file count: 2
 Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; using the .py file of that name.
 ```
+
+**One limit of the argument, read from the code and not shown by a CI row.** The check for a cached `dist\<name>.exe` runs after the
+argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (no
+`.py` file, `requirements.txt`, `pyproject.toml` or `runtime.txt` has changed since it was built) the cached program runs, the one it was
+built from, whatever file the argument names. Delete `dist\<name>.exe`, or change one of those files, to make the argument decide again.
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the

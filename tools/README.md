@@ -13,7 +13,7 @@ low-stakes without checking which category a given file falls into.
   `exe_wording.py` -- the REQ-007.20 rule that `self.pytest.unit` applies to every console message of
   `run_setup.bat` and `self.sysbuild.wording` applies to the console of a real run;
   `audit_console_messages.py` -- its record reader (which loads `exe_wording.py`'s `messages()` by
-  path for the shapes a line reader cannot see: an inline `if ... echo`, a tagged call, a prompt)
+  path for the shapes a line reader cannot see: an inline `if ... echo`, a tagged call, a prompt, what a redirect on a line-start `echo` does)
   and `classify()` are what `tests/test_demo_doc_ratchet.py` (also `self.pytest.unit`) applies to
   every console message of `run_setup.bat`, so the demo doc quotes it or
   `tests/demo_doc_baseline.txt` lists it; only its command line stays a by-hand report).

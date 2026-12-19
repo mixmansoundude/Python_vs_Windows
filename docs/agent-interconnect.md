@@ -757,13 +757,21 @@ first merged list already held everything the widened reader sees. Every later s
   line to the baseline to get green; the file can only get shorter. To undo the whole policy, delete the test and the baseline (nothing else
   reads either of them).
 - **What counts as a message and as quoted is the audit tool's rule, not the test's.** `extract_records` returns each console message as a
-  `Record`, a `(line, text)` pair that unpacks, compares and hashes like the pair of the first version, plus `.kind` (`log`, `echo` or `prompt`).
+  `Record`, a `(line, text)` pair that unpacks, compares and hashes like the pair of the first version, plus `.kind` (`log`, `tagged`, `echo` or `prompt`; a tagged call such as `call :die "[ERROR] ..." 3` is `tagged`, because only a
+  `call :log` keeps a tag off the console).
   Two readers make them: a line reader for an `echo` that starts a line and the first `call :log "..."` of a line (the text runs to the closing
   double quote, so an apostrophe is part of it), and `tools/exe_wording.py`'s `messages()`, loaded by its path next to the tool (so the tool works
   as a module, as a script and under `python -I`), for what the line reader cannot see: an inline `if ... echo` or `|| echo`, either branch of a
   one-line if/else, a second log call or a prompt on the same line, a tagged call (`call :die "[ERROR] ..." 3`, `:handle_conda_failure`,
   `:warn_build_incomplete`, which echo their text) and a log call whose standard error alone is redirected (`call :log "..." 2>> "%LOG%"`
-  still prints). A message both readers see is one record. **`messages()` is now a second input of this ratchet**: a change to its rules for
+  still prints). A message both readers see is one record, by kind and text: `call :log "[DEBUG] x" & echo [DEBUG] x` is two records, because
+  the echo prints whatever `:log` does with the other (a text of the wrong kind was taken for a repeat and the echo was lost; CodeRabbit,
+  second review of PR #559). `messages()` reports a log call and a tagged call both as `log`, so the audit pairs each such message with a
+  `call :log` text of its source line (`_log_call_texts`, which uses the sibling module's own pattern, masking and redirect rules) and calls
+  the rest `tagged`. **A caret escape is decoded once, by whoever reads the text last**: `messages()` has already decoded an echo and an
+  unquoted prompt, so those go through `normalize(..., decode_carets=False)`; a quoted prompt keeps its caret, as cmd.exe does inside
+  double quotes; the quoted text of a log or a tagged call arrives as written and `normalize` decodes it (a second decode turned `2^^3`,
+  which prints `2^3`, into `23`). **`messages()` is now a second input of this ratchet**: a change to its rules for
   what reaches the console moves the records and can make the first rule fail, so it is changed together with `tests/test_exe_wording.py`
   and this entry. `normalize` turns each `%VAR%`, `%1`/`%~dp0`/`%*` and `%%X` into one placeholder (written `<V>` in the baseline),
   `is_covered` requires every literal segment of at least 6 characters to occur somewhere in the demo doc (a caret escape such as `^(` is
@@ -771,9 +779,9 @@ first merged list already held everything the widened reader sees. Every later s
   space, as a message is, so a quote may keep the console's own indentation or wrap over a line break), and `classify` puts what is not
   covered into one of three buckets (not found, test-only scaffolding, log-only). Log-only is a message of kind `log` that starts with `[DEBUG]`,
   `[TRACE]` or `[INSTALL]`: `:log` keeps those off the live console unless `HP_VERBOSE_CONSOLE=1`, so a user never sees them and the doc does
-  not need them (`tools/exe_wording.py`'s `HIDDEN_TAG` makes the same call). **Only `:log` hides a tag**: a direct `echo [DEBUG] ...` or a prompt
-  that starts with one reaches the console and stays a message the doc has to quote (no such line exists today, so the bucket is the same
-  17 messages). A plain `(line, text)` pair counts as kind `log`. The match is a substring heuristic, so a short or generic message can be
+  not need them (`tools/exe_wording.py`'s `HIDDEN_TAG` makes the same call). **Only `:log` hides a tag**: a direct `echo [DEBUG] ...`, a prompt
+  or a tagged call (`call :die "[DEBUG] ..." 3`: `:die` echoes its text with no tag test) that starts with one reaches the console and
+  stays a message the doc has to quote (no such line exists today, so the bucket is the same 17 messages). A plain `(line, text)` pair counts as kind `log`. The match is a substring heuristic, so a short or generic message can be
   "quoted" by accident, and one can stop being quoted when the doc text around it is edited; then the first rule fails and the fix is to quote it
   again, never to list it. A change to the tool's functions is a change to CI now; its command line is still a by-hand report.
 - **The baseline format is part of the contract**: `#` lines at the top are the header (a `#` line after the first entry is an entry), then one
@@ -782,11 +790,14 @@ first merged list already held everything the widened reader sees. Every later s
 - **The doc's own header names the rule** (its "House rule -- every console message is quoted here" paragraph names the three files and
   `test_the_demo_doc_header_names_the_rule` holds it there), so a person who edits the doc sees what the test will ask for.
 - **Not covered**: the output of the user's program, the lines the embedded helper scripts print themselves (the audit reads only the batch
-  file), and whether a quote is the RIGHT wording; that is the review of the doc, which this rule makes happen. **One stated limit of the line
-  reader**: an `echo` that starts a line and has a `>` anywhere in it is read as redirected and skipped. In the real file that is 16 lines, each
-  read when the reader was widened: 12 write to a file (for example `echo {...}> "%HP_PREFLIGHT_STATUS%"`) and 4 are piped into `findstr`
-  (`echo "%~1"| findstr ... >nul`), so none of them prints; an echo piped into a command with no `>` anywhere would be read as a message, and
-  none exists today.
+  file), and whether a quote is the RIGHT wording; that is the review of the doc, which this rule makes happen. **What the line reader does with
+  a redirect**: an `echo` that starts a line and holds an unescaped `>` is not read by the line reader; it goes to `messages()` on its own,
+  one line at a time, because only that reader knows which stream is redirected (`echo text 2>nul`, `echo text 2>> log.txt` and
+  `echo text >&2` still print and are records, `echo a & echo b > f.txt` prints the first echo, `echo {...}> "%HP_PREFLIGHT_STATUS%"` and
+  `echo "%~1"| findstr ... >nul` print nothing). The line reader used to drop every such line, the ones that print too (CodeRabbit, second
+  review of PR #559). In the real file the line-start echoes with a `>` are 16 lines, 12 that write to a file and 4 that are piped into
+  `findstr`, so none is a message and the record set is the same as before. **One stated limit that remains**: an echo piped into a command
+  with no `>` anywhere (`echo x| findstr y`) is not sent to `messages()` and would be read as a message; none exists today.
 
 ---
 

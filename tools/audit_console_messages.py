@@ -9,17 +9,20 @@ ratchet (tests/test_demo_doc_ratchet.py): the messages this tool reports as not 
 are frozen in tests/demo_doc_baseline.txt, and a new one fails the unit test.
 
 What it does:
-  1. Extracts every console message of run_setup.bat. A message is one of three kinds
+  1. Extracts every console message of run_setup.bat. A message is one of four kinds
      and each record carries its kind (`Record.kind`):
        - `echo`: an `echo <text>` line (case-insensitively, tolerating a leading `@`;
-         skipping blank/`echo off`/`echo on` control lines and lines redirected to a
-         file with `>`/`>>`, which never reach the live console; caret-escaped
-         redirects and `>=` inside message text are not treated as redirects);
-       - `log`: a `call :log "<text>"` line, or a call of another subroutine that takes
-         a tagged message (`call :die "[ERROR] ..." 3`), which echoes it to the console
-         and the log (tools/exe_wording.py counts these as `log` too; `:die` echoes its
-         own text and does not go through `:log`'s tag hiding, and no `:die` call
-         carries a [DEBUG], [TRACE] or [INSTALL] tag today);
+         skipping blank/`echo off`/`echo on` control lines and lines whose standard
+         output goes to a file or a pipe, which never reach the live console;
+         caret-escaped redirects and `>=` inside message text are not treated as
+         redirects);
+       - `log`: a `call :log "<text>"` line, which prints the text and writes it to the
+         setup log (`:log` keeps a [DEBUG], [TRACE] or [INSTALL] text off the console);
+       - `tagged`: a call of another subroutine that takes a tagged message
+         (`call :die "[ERROR] ..." 3`), which echoes the text itself. tools/exe_wording.py
+         reports these as `log` too; the audit tells them apart because only :log hides a
+         tag, so a [DEBUG] text in a tagged call reaches the console (no `:die` call
+         carries one today);
        - `prompt`: `set /p "NAME=<text>"` or `choice ... /M "<text>"`.
      An `echo` at the start of a line and the first `call :log "..."` of a line are
      read line by line (the log text runs to the closing double quote, so an
@@ -29,17 +32,24 @@ What it does:
      of a one-line if/else, a second log call or a prompt on the same line, a tagged
      call, and a log call whose standard error alone is redirected
      (`call :log "..." 2>> "%LOG%"` still prints). A message both readers see is one
-     record. One shape stays with the line reader's rule: an `echo` that starts a line
-     and has a `>` anywhere in it is read as redirected. In the real file that is 16
-     lines, read one by one when the reader was widened: 12 write to a file
+     record: the same text of the same kind on one line is counted once, and the same
+     text of two kinds (`call :log "[DEBUG] x" & echo [DEBUG] x`) is two records,
+     because the echo prints it whatever :log does with the other.
+     An `echo` that starts a line and has a `>` anywhere in it goes to the same reader,
+     one line at a time, to learn whether it prints: standard output to a file or a
+     pipe keeps the text off the console, a redirect of standard error alone
+     (`echo text 2>nul`) or `>&2` does not. In the real file 16 lines are of that
+     shape, read one by one when the reader was widened: 12 write to a file
      (for example `echo {...}> "%HP_PREFLIGHT_STATUS%"`) and 4 are piped into `findstr`
-     (`echo "%~1"| findstr ... >nul`), so none of them prints. An echo piped into a
-     command with no `>` anywhere would be read as a message; none exists today.
+     (`echo "%~1"| findstr ... >nul`), so none of them prints and none is a record.
      The text is normalized: `%VAR%`, `%~dp0`/`%~1`/`%*`-style positional parameters
      and `%%M`-style for-loop variables become a single placeholder so lines differing
-     only by runtime substitution match; a caret escape (`^(`, `^)`, `^&`) is dropped,
-     because the console shows the plain character and the demo doc quotes what the
-     user sees.
+     only by runtime substitution match; a caret escape (`^(`, `^)`, `^&`) is dropped
+     once, because the console shows the plain character and the demo doc quotes what
+     the user sees (tools/exe_wording.py has already dropped it from the text of an echo
+     and of an unquoted prompt; the texts it leaves as written, the quoted text of a
+     log or a tagged call, are decoded here, and a quoted prompt keeps its caret, as
+     cmd.exe does inside double quotes).
   2. Splits each normalized message on its placeholder tokens and checks whether
      every resulting literal segment (length >= 6, to skip noise) appears anywhere
      in the demo doc's text -- a heuristic substring match, not a semantic one. The
@@ -53,8 +63,9 @@ What it does:
   4. Separately buckets messages of kind `log` that start with `[DEBUG]`, `[TRACE]` or
      `[INSTALL]`: `:log` keeps those off the live console unless HP_VERBOSE_CONSOLE=1
      (they go to ~setup.log only), so a real user never sees them either. The same
-     text in a direct `echo` or a prompt does not pass through `:log`, so it reaches
-     the console and stays a message the doc has to quote.
+     text in a direct `echo`, a prompt or a tagged call (`call :die "[DEBUG] ..." 3`)
+     does not pass through `:log`, so it reaches the console and stays a message the
+     doc has to quote.
 
 What it deliberately does NOT do (and why): it does not attempt semantic or
 paraphrase matching, and it does not distinguish a genuinely undocumented feature
@@ -108,10 +119,11 @@ _LOG_CALL_RE = re.compile(r'call :log\s+"([^"]*)"', re.IGNORECASE)
 
 class Record(tuple):
     """One console message: the pair (line_no, normalized_text) that callers compare, hash
-    and unpack, plus `.kind`, how the message reaches the console: `log` (`call :log` or a
-    tagged call, which :log prints), `echo` or `prompt`. A plain pair in place of a Record
-    counts as kind `log` (classify() below), which is what the first version of this tool
-    produced for every record it read."""
+    and unpack, plus `.kind`, how the message reaches the console: `log` (`call :log`, which
+    keeps a [DEBUG], [TRACE] or [INSTALL] text off it), `tagged` (a call of another
+    subroutine that echoes its tagged text itself, `call :die "[ERROR] ..." 3`), `echo` or
+    `prompt`. A plain pair in place of a Record counts as kind `log` (classify() below),
+    which is what the first version of this tool produced for every record it read."""
 
     def __new__(cls, line_no, text, kind='log'):
         record = super().__new__(cls, (line_no, text))
@@ -161,7 +173,11 @@ def _own_command_segment(tail: str) -> str:
     return tail[:m.start()] if m else tail
 
 
-def normalize(text: str) -> str:
+def normalize(text: str, decode_carets: bool = True) -> str:
+    """The comparison form of a message: variable references as `<V>`, a caret escape dropped, whitespace squashed.
+    `decode_carets=False` is for a text that tools/exe_wording.py has already decoded (the text of an echo and of an
+    unquoted prompt) or that cmd.exe leaves as written (a quoted prompt: a caret between double quotes is a plain
+    caret); decoding such a text a second time would turn `2^^3` (printed as `2^3`) into `23`."""
     # %%VAR / %%~zS -style for-loop variable references -- must run before the single-percent
     # patterns below, since %% would otherwise look like an empty %...% pair to them.
     text = re.sub(r'%%~?[A-Za-z][A-Za-z0-9]*', '<V>', text)
@@ -177,8 +193,9 @@ def normalize(text: str) -> str:
     text = re.sub(r'%[^%\s]+%', '<V>', text)
     # A caret escapes the next character, so ^( ^) ^& ^| ^< ^> ^^ reach the console as the plain character
     # (echo and :log's own unquoted echo both parse them that way); the demo doc quotes what the user sees.
-    # After the %VAR% patterns, so the escape can never hide a variable reference.
-    text = re.sub(r'\^(.)', r'\1', text)
+    # After the %VAR% patterns, so the escape can never hide a variable reference. Once only: see the docstring.
+    if decode_carets:
+        text = re.sub(r'\^(.)', r'\1', text)
     return re.sub(r'\s+', ' ', text).strip()
 
 
@@ -213,6 +230,13 @@ def _line_records(lines):
             # the 16 line-start echo lines that have one write to a file (12) or are piped into
             # findstr (4), read one by one when the reader was widened, so none of them prints.
             if _has_unescaped_redirect(raw):
+                # Only a redirect of standard output (to a file or a pipe) keeps the text off the console;
+                # `echo text 2>nul`, `echo text 2>> log.txt` and `echo text >&2` still print it, and in
+                # `echo a & echo b > f.txt` the first echo does. tools/exe_wording.py knows which, so it
+                # decides here; its text is already decoded (CodeRabbit, second review of PR 559).
+                for _line_no, _label, kind, message in _wording().messages(raw):
+                    if kind == 'echo':
+                        records.append(Record(i, normalize(message, decode_carets=False), 'echo'))
                 continue
             records.append(Record(i, normalize(body), 'echo'))
             continue
@@ -230,22 +254,49 @@ def _line_records(lines):
     return records
 
 
+def _log_call_texts(source):
+    """The texts of the `call :log` messages that tools/exe_wording.py reads on one source line, in the form it gives
+    them (whitespace squashed). Its own pattern, masking and redirect rules are used, so a log call it does not read
+    (inside a group whose output goes to a file, or redirected itself) is not in the list. A tagged call is not a log
+    call: it echoes its text itself, so :log's hiding of a [DEBUG], [TRACE] or [INSTALL] tag does not apply to it, and
+    exe_wording reports both as kind `log`."""
+    wording = _wording()
+    line = wording._mask_redirected_groups(source.strip())
+    return [wording._norm_quoted(m.group(1)) for m in wording._LOG.finditer(line)
+            if not wording._hidden_after(line, m.end())]
+
+
 def _wider_records(lines, text, records):
     """The messages tools/exe_wording.py reads that the line reader did not: it skips an `echo` that
     starts a line (the line reader owns those, and exe_wording joins consecutive ones into one block)
-    and any message the line reader already recorded for the same line."""
+    and any message the line reader already recorded for the same line.
+
+    A message is the same one only when its kind is the same too: `call :log "[DEBUG] x" & echo [DEBUG] x`
+    prints the echo whatever :log does with the other, so both are records (a text of the wrong kind was
+    taken for a repeat, and the echo was lost). exe_wording reports a log call and a tagged call both as `log`;
+    each message is paired with a `call :log` of its source line by its text, and what finds no such call is a
+    tagged call (kind `tagged`). The caret of an echo and of an unquoted prompt is already decoded by
+    exe_wording, so only the quoted text of a log or a tagged call is decoded here."""
     seen = {}
     for record in records:
-        seen.setdefault(record[0], set()).add(record[1])
+        seen.setdefault(record[0], set()).add((getattr(record, 'kind', 'log'), record[1]))
+    pending = {}
     extra = []
     for line_no, _label, kind, message in _wording().messages(text):
-        if kind == 'echo' and _ECHO_LINE_RE.match(lines[line_no - 1].strip().lstrip('@')):
+        source = lines[line_no - 1]
+        if kind == 'echo' and _ECHO_LINE_RE.match(source.strip().lstrip('@')):
             continue
-        normalized = normalize(message)
+        if kind == 'log':
+            log_calls = pending.setdefault(line_no, _log_call_texts(source))
+            if message in log_calls:
+                log_calls.remove(message)
+            else:
+                kind = 'tagged'
+        normalized = normalize(message, decode_carets=kind in ('log', 'tagged'))
         known = seen.setdefault(line_no, set())
-        if not normalized or normalized in known:
+        if not normalized or (kind, normalized) in known:
             continue
-        known.add(normalized)
+        known.add((kind, normalized))
         extra.append(Record(line_no, normalized, kind))
     return extra
 

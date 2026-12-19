@@ -61,3 +61,26 @@ Q1-Q11 are decided or retired. No field-report question is open.
    and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
    Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
    once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
+
+## From the review of the demo-doc ratchet (CodeRabbit, PR #559, 2026-12-18)
+
+1. **Should `run_setup.bat <file>` run `<file>` while a fresh cached EXE of another program stands in the folder?**
+   (README REQ-002.3 to REQ-002.5; found by CodeRabbit reading the demo doc's entry-argument scenario, Scenario 10.)
+   The first argument is validated near the top of `run_setup.bat` (`HP_ENTRY_FILE_ARG`, lines 730-741), and then the
+   cached-EXE fast path runs, still before any entry file is chosen (`call :try_fast_exe`, line 789). `:try_fast_exe`
+   looks at `dist\<folder name>.exe` and at one hash of the `.py` files, `requirements.txt`, `pyproject.toml` and
+   `runtime.txt`; it never reads the argument. A folder with `main.py` and `entry.py` that was bootstrapped once (the
+   EXE is built from the auto-detected `main.py`) and has not changed since, run again as `run_setup.bat entry`, therefore
+   runs the cached `main.py` program and says `Fast path: reusing dist\<name>.exe`, although REQ-002.3 says the named
+   file is the entry. Every `self.entryarg.*` row bootstraps a fresh folder, so no row shows it. It matters for a folder that
+   holds several scripts, which is who passes an argument.
+   Options: (A) keep the behavior and say so, as built in PR #559: the demo doc now says "In a folder with no up-to-date
+   build" and describes the limit under the captured block ("One limit of the argument"); the way out is to delete
+   `dist\<name>.exe` or change a source file. Nothing in `run_setup.bat` changes. (B) make the argument decide: with a
+   first argument that names a `.py` file, skip the fast path unless the EXE is known to have been built from that file.
+   The EXE is named after the folder, not the entry, so that needs a record of the entry the EXE was built from
+   (a tilde file next to `~fast_check.hash.txt`), a change to `:try_fast_exe` and `:write_fast_hash`, a sentence in README
+   REQ-002.3 that names the cached EXE, and rows with a second program in the folder (a run with the argument after a run
+   without it, both orders).
+   Default: A, which is built and reversible. B is the better behavior for a folder with several programs. Blocks nothing;
+   the paragraph in Scenario 10 and README REQ-002.3 change with the answer, and the REQ-002.x rows belong to the README lane.

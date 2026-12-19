@@ -1859,6 +1859,20 @@ that honest:
   line-start echo lines: 12 write to a file, 4 are piped into `findstr`; the first draft said all 16 write to a file), and the reader was run on each
   of eight open pull requests at its head and at its merge base with main (the numbers are deltas): one of them adds six messages the doc does not
   quote, the others none.
+- **A reader that decodes, dedupes and classifies must do each of the three once, and by the key that decides what the user sees** (CodeRabbit,
+  second review of PR #559: six findings, all real, four of them with no line of the real file to show them today, which is why the real-file
+  counts stayed 891 records and 346 entries). (1) Two readers each applied the caret rule to the same text, and a doubled caret
+  (`2^^3`, printed `2^3`) became `23`: give each transformation one owner, and let the owner of the text's last step say which texts are
+  already decoded (`normalize(..., decode_carets=False)` for what `exe_wording.messages()` has decoded). (2) The dedupe key was the text, so
+  `call :log "[DEBUG] x" & echo [DEBUG] x` lost its visible echo and `classify()` then hid the remaining log call: the key is `(kind, text)`,
+  because the kind is what decides whether `:log` may hide it. (3) An exemption must follow the mechanism that hides a message, not a property
+  of its text: `:die` echoes `[DEBUG] ...` without any tag test, so a tagged call is its own kind and is never log-only. The sibling reader
+  reports a log call and a tagged call both as `log`; the audit tells them apart by pairing each message with a `call :log` text of its
+  source line (consume-once, by text), using the sibling's own patterns so the two cannot drift. (4) A skip rule keyed on a character (`>`)
+  throws away what the character does not mean: `echo text 2>nul` prints; a line-start echo with a redirect goes to the reader that knows
+  streams. For each, the red tests were synthetic lines (eleven of them failed against the unchanged tool, each for the reason it names), and
+  the proof that no real line changed is the record dump of the real file before and after (identical lines and texts, 29 records re-kinded
+  from `log` to `tagged`, the same 374 lines and 346 distinct texts).
 
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 
