@@ -145,7 +145,7 @@ function Get-LastChanceChoiceProblems {
         '*** It may still have worked, or it may need a different Python provider. ***',
         '***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***',
         '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
-        '***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***',
+        '***       If it works there, later runs that set up the environment again start with Miniconda. ***',
         '***       Do not choose it if running it twice could cause harm. ***',
         '***   [N] Neither. Nothing is changed, same as W. This is the default. ***'
     )
@@ -480,7 +480,7 @@ if ($runReal) {
         id      = 'self.lastchance.choices'
         req     = 'REQ-018.23, REQ-018.39'
         pass    = $chPass
-        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there and this run had no other error, makes a later run that sets up the environment again start with Miniconda'
+        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{
             workedProblems  = $wChoices
             errlineProblems = $eChoices

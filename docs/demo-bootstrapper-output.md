@@ -3898,7 +3898,8 @@ lines of the offer below appear exactly once, in order, directly one after the o
 `.exit0` (no offer when there is nothing left to ask). On the `uv` lane: `.timeout`, `.cascade`,
 `.cascade_again` and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
 itself). The memory that a pass under Miniconda leaves behind is `self.provider.remember`
-(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10).
+(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10), and the same pass after
+both builds failed under uv is `self.provider.remember_after_error` (README REQ-009.26).
 
 **Source:** source excerpts of `:last_chance_offer`, `:provider_cascade`, `:exe_smokerun_hints` and the
 provider-memory subroutines in `run_setup.bat`, in the order the batch file prints them -- not job logs. Every
@@ -3944,7 +3945,7 @@ of the program's error output in the middle of it:
 *** It may still have worked, or it may need a different Python provider. ***
 ***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+***       If it works there, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
 ***   [N] Neither. Nothing is changed, same as W. This is the default. ***
   Your choice, W or C or N [N]: _
@@ -3964,7 +3965,7 @@ it waits for an answer, and only the first letter of the answer is read.
 - `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
   that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
-  new build passes and the run had no other error, a later run in this folder that sets up the environment
+  new build passes there, a later run in this folder that sets up the environment
   again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
   a second time.
 - `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
@@ -4032,19 +4033,26 @@ environment); README REQ-018.26.
 [INFO] Last chance: not offered (checkpoint_ok).
 ```
 
-**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, and the run has had no
-other error, a small file named `~provider.state.json` is written in the program's folder and the run says
-so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
+**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, a small file named
+`~provider.state.json` is written in the program's folder and the run says so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
 with Miniconda and says so at its beginning (README REQ-009.10 and REQ-009.11), with the way back in both
 lines: delete that file. A run that only reuses a still fresh cached EXE sets nothing up, so it neither
-reads the file nor prints either line. The file is written only while the state of the run is still `ok`,
-so a run in which an earlier step already recorded an error, for example a build that failed under uv
-before the offer, leaves it unwritten even when the build under Miniconda passes.
+reads the file nor prints either line. An error that an earlier step under uv recorded, for example both
+builds failing before the offer, does not stop the file: when the build under Miniconda passes, the file is
+written and the run ends as a success, with one more line that says why (README REQ-009.26). An error on the
+Miniconda attempt itself still leaves the file unwritten, and the run then ends with the error uv left.
 
 **After a pass under Miniconda** (source excerpt):
 
 ```
 [INFO] Provider memory: conda worked for this program after uv did not, so the next run will start with conda. To go back to the normal order, delete ~provider.state.json in this folder.
+```
+
+**After a pass under Miniconda in a run that had an error under uv** (source excerpt; the second line comes
+just before the memory line above):
+
+```
+[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log.
 ```
 
 **The next run in that folder** (source excerpt):

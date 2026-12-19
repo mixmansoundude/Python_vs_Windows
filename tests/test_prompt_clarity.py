@@ -56,7 +56,7 @@ CKPT_TAG = "REQ-018.8, REQ-018.38"
 LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
 LC_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
 LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
-LC_C_LATER = "***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***"
+LC_C_LATER = "***       If it works there, later runs that set up the environment again start with Miniconda. ***"
 LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
 LC_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
 LC_LINES = [LC_LEAD, LC_W, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
@@ -308,12 +308,13 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
 
     def test_the_wordings_say_what_the_field_feedback_asked_for(self):
         # W and N: both say plainly that nothing is changed; the line of C says what a pass under Miniconda changes in later runs,
-        # and the two conditions the batch file has (a run with no other error, and a run that sets up the environment again)
+        # and the condition the batch file has (a run that sets up the environment again). Since open question 2 was answered B
+        # (README REQ-009.9 and REQ-009.26) an earlier error under uv no longer stops the record, so the line no longer names it.
         self.assertIn("Nothing is changed", LC_W)
         self.assertIn("Nothing is changed", LC_N)
         self.assertIn("later runs", LC_C_LATER)
         self.assertIn("Miniconda", LC_C_LATER)
-        self.assertIn("no other error", LC_C_LATER)
+        self.assertNotIn("no other error", LC_C_LATER)
         self.assertIn("set up the environment again", LC_C_LATER)
         # the hint: an EXE and the interpreter often differ, so the failure alone blames neither the bootstrapper nor the program
         self.assertIn("often behave differently", HINT_LINES[0])
