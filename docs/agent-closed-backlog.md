@@ -8609,6 +8609,11 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
 - **Next.** Burn the 345 down in slices: quote a group of messages in the scenario that shows it, delete their lines, lower the number. Each slice is docs plus a shorter baseline, so it needs no Windows run beyond the usual matrix. The baseline's order is
   alphabetical, so the slices are better cut by area (the `[ERROR]` lines first: a person reads those hardest) with `python tools/audit_console_messages.py` and the line numbers it prints. A later PR of any lane that adds or rewords a console message now has to
   quote it in the demo doc in the same commit.
+- **Slice 2 (docs only, no code).** The runtime-install family (the offer of Item 65 and its follow-ups, 25 baseline entries: the question's lines, the install and
+  rebuild lines, the check run's verdicts and the two warnings that name the missing module) is quoted in a new Part and Scenario of the demo doc with the console text of real
+  CI runs (run `48989129906`, `real` and `contract-uv` lanes), and the scenario of the last-chance offer no longer says that `W` may remember something. The Scope
+  paragraph's Part count was one behind before this slice (the package-entry Part did not change it) and is right now. `BASELINE_ENTRIES` went from 345 to 320;
+  the next slices are the dependency check, PEP 723 and pipreqs group, the uv acquisition and fallbacks, and the post-run, optimized-build and briefing group.
 
 ### Item 133 (filed 2026-11-28; REQ-002.15, the picker's real 30 second wait, the first of the last three untraced shalls lane 3 took)
 
