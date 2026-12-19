@@ -11,9 +11,9 @@ are frozen in tests/demo_doc_baseline.txt, and a new one fails the unit test.
 What it does:
   1. Extracts every console message of run_setup.bat. A message is one of four kinds
      and each record carries its kind (`Record.kind`):
-       - `echo`: an `echo <text>` line (case-insensitively, tolerating a leading `@`;
-         skipping blank/`echo off`/`echo on` control lines and lines whose standard
-         output goes to a file or a pipe, which never reach the live console;
+       - `echo`: an `echo <text>` or `echo.<text>` line (case-insensitively, tolerating
+         a leading `@`; skipping blank/`echo off`/`echo on` control lines and lines whose
+         standard output goes to a file or a pipe, which never reach the live console;
          caret-escaped redirects and `>=` inside message text are not treated as
          redirects);
        - `log`: a `call :log "<text>"` line, which prints the text and writes it to the
@@ -61,6 +61,10 @@ What it does:
      in the demo doc's text -- a heuristic substring match, not a semantic one. The
      doc is read with every run of whitespace as one space, as the messages are, so
      a quote may keep the console's own indentation and may wrap over a line break.
+     A message with no segment of 6 characters (`ERROR`, `[OK]`, `ok <V> done`) is read
+     piece by piece: each piece that holds a letter or a digit has to be in the doc, and
+     a piece of decoration only (`***`, `===`, brackets around a placeholder) is free,
+     because it says nothing a person could review.
   3. Separately buckets messages that are test-only scaffolding (matched by
      `HP_TEST`, `[TEST]`, `simulating`, `injected`/`injecting`, or `corrupt_conda`/
      `corrupt_uv` in the text) -- these never reach a real user (see CLAUDE.md's
@@ -119,7 +123,14 @@ _SEGMENT_TOKEN_RE = re.compile(r'[&|]')
 # the text runs to the closing double quote and an apostrophe inside it ("it's still running")
 # is part of the message; a single-quoted text is not a form cmd passes as one argument, and no
 # line of run_setup.bat or the tests uses it (tools/exe_wording.py reads the same form).
-_ECHO_LINE_RE = re.compile(r'^echo\s+(.*)$', re.IGNORECASE)
+# `echo` is followed by whitespace or by a dot: `echo.[WARN] text` prints its text, and `echo.` alone is
+# the usual blank line. tools/exe_wording.py's `_ECHO` reads the same two spellings, and the two readers
+# have to own the same lines: _wider_records() drops a block that starts on a line this reader owns, and
+# a dotted line that only exe_wording read was joined into the block of the plain echo above it and
+# dropped with it, so the message was in no record (CodeRabbit, fourth review of PR 559). Neither reader
+# reads `echo(` or `echo:`, the other delimiters cmd.exe accepts; run_setup.bat has none, and
+# tests/test_audit_console_messages.py compares the two patterns on every line of it.
+_ECHO_LINE_RE = re.compile(r'^echo(?:\.|\s+)(.*)$', re.IGNORECASE)
 _LOG_CALL_RE = re.compile(r'call :log\s+"([^"]*)"', re.IGNORECASE)
 
 
@@ -228,7 +239,8 @@ def _line_records(lines):
         m = _ECHO_LINE_RE.match(line)
         if m:
             body = m.group(1)
-            if body.strip().lower() in ('.', 'off', 'on'):
+            # `echo.` prints an empty line, `echo off` and `echo on` print nothing.
+            if not body.strip() or body.strip().lower() in ('.', 'off', 'on'):
                 continue
             # `echo`'s body is unquoted plain text, so a trailing redirect (`> file`, `>> file`)
             # is indistinguishable from message content by position alone -- scan the whole raw
@@ -333,12 +345,20 @@ def _flatten(corpus: str) -> str:
 
 
 def is_covered(normalized: str, corpus: str) -> bool:
+    """True when the demo doc quotes the message, by the heuristic of the module docstring (item 2).
+
+    A piece of 6 characters or more is a match worth trusting on its own, and every such piece has to be in
+    the doc. A message with no such piece (`ERROR`, `[OK]`, `done <V> of <V>`) is judged piece by piece
+    instead: each piece that holds a letter or a digit has to be in the doc, and a piece of decoration only
+    (`***`, `===`, brackets and quotes around a placeholder) says nothing a person could review and needs no
+    quote. The first version called every such message covered, so a new `echo ERROR` needed neither a quote
+    nor a baseline line (CodeRabbit, fourth review of PR 559)."""
     corpus = _flatten(corpus)
-    segments = [seg.strip() for seg in normalized.split('<V>') if len(seg.strip()) >= 6]
-    if not segments:
-        stripped = normalized.replace('<V>', '').strip()
-        return len(stripped) < 6 or stripped in corpus
-    return all(seg in corpus for seg in segments)
+    pieces = [piece.strip() for piece in normalized.split('<V>')]
+    long_pieces = [piece for piece in pieces if len(piece) >= 6]
+    if long_pieces:
+        return all(piece in corpus for piece in long_pieces)
+    return all(piece in corpus for piece in pieces if re.search(r'[A-Za-z0-9]', piece))
 
 
 def classify(records, corpus):

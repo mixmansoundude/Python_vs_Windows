@@ -24,8 +24,12 @@ batch file, doc and baseline in a temporary folder and show that each rule can f
 The baseline was widened once, in the pull request that merged this test: the first reader found
 only an `echo` that starts a line and the first `call :log` of a line, and cut a `call :log` text at
 an apostrophe, so it missed inline echoes, tagged calls and prompts (CodeRabbit, PR #559). The
-widened list (346 entries, 24 more than the 322 of the first reader) is the first list merged, so
-"the list only shrinks" holds from the day it exists.
+widened list (345 entries, 23 more than the 322 of the first reader) is the first list merged, so
+"the list only shrinks" holds from the day it exists. CodeRabbit's fourth review of that pull request
+added two more rules of the reader, each with its own case below: an `echo.[WARN] text` line (the
+dotted spelling, which a plain `echo [INFO] text` before it must not swallow) is a message of its
+own, and a message with no piece of 6 characters (`ERROR`, `[OK]`) is quoted only when each of its
+pieces that holds a letter or a digit is in the doc, so it cannot pass against an empty doc.
 """
 import collections
 import functools
@@ -44,9 +48,9 @@ BASELINE = ROOT / "tests" / "demo_doc_baseline.txt"
 # The number of entries of tests/demo_doc_baseline.txt. Lower it by one for each line you
 # delete (a message the demo doc quotes now). Raise it only on purpose, with the reason in the
 # pull request: the list is meant to shrink, never to take in new text.
-BASELINE_ENTRIES = 346
+BASELINE_ENTRIES = 345
 
-# run_setup.bat has about 890 console-visible records (555 `call :log` or tagged calls, 323 `echo`
+# run_setup.bat has about 900 console-visible records (558 `call :log` or tagged calls, 327 `echo`
 # and 13 prompts). A floor well below that still catches an extraction that silently reads nothing,
 # or the half of it that reads only the line-start `echo`, which would leave both sides of the
 # comparison empty or short.

@@ -1875,6 +1875,18 @@ that honest:
   For each, the red tests were synthetic lines (eleven of them failed against the unchanged tool, each for the reason it names), and
   the proof that no real line changed is the record dump of the real file before and after (identical lines and texts, 29 records re-kinded
   from `log` to `tagged`, the same 374 lines and 346 distinct texts; the separator change of the third review moved no record, 891 before and after).
+- **Two readers that split a file between them must own exactly the same lines, and "too short to need a quote" is a hole** (CodeRabbit, fourth review of PR #559: two
+  findings, both real; the real file shows the first nowhere and the second once). (1) The audit's line reader took `echo text`, while `tools/exe_wording.py` also reads
+  `echo.text`, which cmd.exe prints as `text`. The second reader drops a block whose first line the first one owns, so a line that one reads and the other does not is lost
+  twice: `echo [INFO] documented message` then `echo.[WARN] newly visible message` was one block named for its first line, dropped as the line reader's, and the
+  second message was never seen, so the ratchet could not ask for its quote. One pattern for the one shape (`^echo(?:\.|\s+)(.*)$`) and a test that runs both readers' patterns
+  over every spelling and over every line of the real file and demands the same answer (`test_the_line_reader_and_exe_wording_own_the_same_echo_lines`) close it; the spellings
+  neither reader knows (`echo(text)`, `echo:text`) are in the test with the fact that the file has none. (2) The first `is_covered` called a message of fewer than 6 characters
+  covered, so a new `echo ERROR` needed neither a quote nor a baseline line, and judged a longer message with no 6-character piece by its whole text with the
+  placeholders removed, so `dist\<V>.exe` stayed on the baseline although the doc quotes `dist\` and `.exe` around a value. A matcher with a floor on the length it trusts
+  needs a rule for what is under the floor that saying nothing cannot satisfy: each piece with a letter or a digit has to be in the doc, decoration only is free. Both rules
+  were run on the whole real file and the whole real doc before the fix was kept: 898 records before and after, one message flipped to covered (`dist\<V>.exe`, its baseline
+  line deleted, 345 entries) and none flipped to uncovered, which is what shows the stricter rule costs no quote that exists.
 
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 
