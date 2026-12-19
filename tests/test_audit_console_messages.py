@@ -552,3 +552,89 @@ def test_a_line_start_echo_that_writes_to_a_file_or_a_pipe_is_still_not_a_messag
         'echo more text >log.txt 2>&1',
     )
     assert records == []
+
+
+def test_chained_line_start_echoes_are_one_message_each(tmp_path):
+    # `&`, `&&` and `||` end the text of an echo in cmd.exe, so each echo of a chained line is its own message.
+    # The line reader took the rest of the line (`... & echo ...`) as one text (CodeRabbit, third review of PR 559):
+    # two ordinary chained echoes then failed the ratchet with the chain in their text, and a test-only echo
+    # chained with a new warning exempted the warning too (next test).
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] Step one done & echo [INFO] Step two done',
+        'echo [INFO] first && echo [INFO] second',
+        'echo [INFO] primary || echo [WARN] fallback',
+        '@echo [INFO] with an at sign & echo [INFO] and another',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] Step one done', 'echo'),
+        (1, '[INFO] Step two done', 'echo'),
+        (2, '[INFO] first', 'echo'),
+        (2, '[INFO] second', 'echo'),
+        (3, '[INFO] primary', 'echo'),
+        (3, '[WARN] fallback', 'echo'),
+        (4, '[INFO] with an at sign', 'echo'),
+        (4, '[INFO] and another', 'echo'),
+    ]
+
+
+def test_a_test_only_echo_chained_with_a_new_message_does_not_hide_it(tmp_path):
+    # classify() looks for `[TEST]` in the text of a record, so one record for the whole chain exempted the
+    # undocumented warning that follows the test-only text: a silent miss, the worst way for the ratchet to fail.
+    records = read_batch(tmp_path, 'echo [TEST] fixture detail & echo [WARN] newly visible message')
+    missing, test_only, log_only = acm.classify(records, '')
+    assert missing == [(1, '[WARN] newly visible message')]
+    assert test_only == [(1, '[TEST] fixture detail')]
+    assert log_only == []
+
+
+def test_the_command_chained_after_a_line_start_echo_is_not_part_of_its_text(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] saved & set "X=1"',
+        'echo [INFO] opening & goto :next',
+        'echo [INFO] listing & dir /b',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] saved', 'echo'),
+        (2, '[INFO] opening', 'echo'),
+        (3, '[INFO] listing', 'echo'),
+    ]
+
+
+def test_a_log_call_chained_after_a_line_start_echo_is_still_read_once(tmp_path):
+    records = read_batch(tmp_path, 'echo [WARN] first & call :log "[WARN] second"')
+    assert with_kinds(records) == [(1, '[WARN] first', 'echo'), (1, '[WARN] second', 'log')]
+
+
+def test_a_line_start_echo_piped_into_a_command_is_not_a_message(tmp_path):
+    # A pipe sends the text to the next command and nothing reaches the console. With no `>` on the line the
+    # reader used to take `echo x | findstr y` for the message `x | findstr y` (the one limit that was stated).
+    records = read_batch(
+        tmp_path,
+        'echo [WARN] piped | findstr /l /c:"WARN"',
+        'echo "%~1"| findstr /l /c:"x"',
+    )
+    assert records == []
+
+
+def test_a_separator_behind_a_caret_or_between_double_quotes_does_not_split_a_line_start_echo(tmp_path):
+    # Controls for the split above: an escaped `&`, a literal caret before an escaped `&` and a separator
+    # between double quotes are text, so each of these stays one message.
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] Step one ^& more',
+        'echo Use 2^^3 and 2^&3 here',
+        'echo "[INFO] R&D report | draft"',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] Step one & more', 'echo'),
+        (2, 'Use 2^3 and 2&3 here', 'echo'),
+        (3, '"[INFO] R&D report | draft"', 'echo'),
+    ]
+
+
+def test_a_doubled_caret_does_not_escape_the_separator_after_it(tmp_path):
+    # `^^` is a literal caret, so the `&` that follows it is a real separator.
+    records = read_batch(tmp_path, 'echo [INFO] a ^^& echo [INFO] b')
+    assert with_kinds(records) == [(1, '[INFO] a ^', 'echo'), (1, '[INFO] b', 'echo')]
