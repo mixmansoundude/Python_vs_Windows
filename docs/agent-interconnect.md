@@ -756,6 +756,94 @@ unchanged until Tier B matures (`docs/prd-av-safe-build-path.md`).
 
 ---
 
+## Every console message is quoted in the demo doc or listed on a frozen baseline (Item 132)
+
+**Touch a console message of `run_setup.bat` (a `call :log` or tagged-call text, an `echo` run, a prompt), `docs/demo-bootstrapper-output.md`,
+`tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py`, `tools/audit_console_messages.py` or `messages()` in `tools/exe_wording.py`, must understand the others.**
+The demo doc is the one place where the console wording gets read by a person (the maintainer cannot test on Windows by hand), and
+`python tools/audit_console_messages.py` found 388 console lines of the batch file (366 distinct texts) that it does not quote, with nothing
+to keep that number from growing with every new message. The ratchet freezes that debt and refuses new debt. The first quoting slice (the
+start-up guards, the elevation line, the usage stops, the rebuild notice and the system-directory, UNC and path-length stops, in Scenarios 2, 6, 7, 10
+and 18) took it from 366 to 322 entries (344 console lines). **Those numbers are the first reader's.** It saw only an `echo` that starts a line
+and the first `call :log` of a line, and cut a log text at an apostrophe, so it missed the inline echoes, the tagged calls and the prompts
+(CodeRabbit, PR #559); the reader was widened in that pull request, before the baseline was merged, and the list that merged is the widened one:
+345 entries (372 console lines of 898 records), 23 more than the first reader's 322 (the last bullet says why the fourth review took one entry off). That is why "the list only shrinks" has no exception: the
+first merged list already held everything the widened reader sees. Every later slice only lowers `BASELINE_ENTRIES` further:
+- **Three rules, read from the real files** (`tests/test_demo_doc_ratchet.py`, inside `self.pytest.unit`, so on every lane): a console message
+  that the doc does not quote and the baseline does not list fails, with its `run_setup.bat` line numbers; a baseline entry that the doc quotes
+  now, or that no console line reads any more, fails (the list only shrinks: delete the line); and `BASELINE_ENTRIES` in the test equals the
+  number of entries, so a line cannot come or go without the number changing in the same diff. A scan that reads fewer than `MIN_RECORDS` (800)
+  console lines, or fewer than `MIN_PROMPTS` (8) prompts, fails too, because an extraction that silently read nothing, or only the half that
+  reads an `echo` that starts a line, would leave both sides empty or short and pass (the real file has 898 records, 13 of them prompts).
+- **Touched means documented.** A new message is quoted in the demo doc, in the scenario that shows it, in the same commit. A reworded message
+  that was on the baseline is a NEW message: quote the new wording, delete the old text's baseline line and lower `BASELINE_ENTRIES`. Never add a
+  line to the baseline to get green; the file can only get shorter. To undo the whole policy, delete the test and the baseline (nothing else
+  reads either of them).
+- **What counts as a message and as quoted is the audit tool's rule, not the test's.** `extract_records` returns each console message as a
+  `Record`, a `(line, text)` pair that unpacks, compares and hashes like the pair of the first version, plus `.kind` (`log`, `tagged`, `echo` or `prompt`; a tagged call such as `call :die "[ERROR] ..." 3` is `tagged`, because only a
+  `call :log` keeps a tag off the console).
+  Two readers make them: a line reader for an `echo text` or `echo.text` that starts a line (both spellings, the last bullet says why) and the first `call :log "..."` of a line (the text runs to the closing
+  double quote, so an apostrophe is part of it), and `tools/exe_wording.py`'s `messages()`, loaded by its path next to the tool (so the tool works
+  as a module, as a script and under `python -I`), for what the line reader cannot see: an inline `if ... echo` or `|| echo`, either branch of a
+  one-line if/else, a second log call or a prompt on the same line, a tagged call (`call :die "[ERROR] ..." 3`, `:handle_conda_failure`,
+  `:warn_build_incomplete`, which echo their text) and a log call whose standard error alone is redirected (`call :log "..." 2>> "%LOG%"`
+  still prints). A message both readers see is one record, by kind and text: `call :log "[DEBUG] x" & echo [DEBUG] x` is two records, because
+  the echo prints whatever `:log` does with the other (a text of the wrong kind was taken for a repeat and the echo was lost; CodeRabbit,
+  second review of PR #559). `messages()` reports a log call and a tagged call both as `log`, so the audit pairs each such message with a
+  `call :log` text of its source line (`_log_call_texts`, which uses the sibling module's own pattern, masking and redirect rules) and calls
+  the rest `tagged`. **A caret escape is decoded once, by whoever reads the text last**: `messages()` has already decoded an echo and an
+  unquoted prompt, so those go through `normalize(..., decode_carets=False)`; a quoted prompt keeps its caret, as cmd.exe does inside
+  double quotes; the quoted text of a log or a tagged call arrives as written and `normalize` decodes it (a second decode turned `2^^3`,
+  which prints `2^3`, into `23`). **`messages()` is now a second input of this ratchet**: a change to its rules for
+  what reaches the console moves the records and can make the first rule fail, so it is changed together with `tests/test_exe_wording.py`
+  and this entry. `normalize` turns each `%VAR%`, `%1`/`%~dp0`/`%*` and `%%X` into one placeholder (written `<V>` in the baseline),
+  `is_covered` requires every literal segment of at least 6 characters to occur somewhere in the demo doc (a caret escape such as `^(` is
+  dropped from the message, because the console prints the plain character, and the doc is read with every run of whitespace as one
+  space, as a message is, so a quote may keep the console's own indentation or wrap over a line break; a message with no such segment, `ERROR`, `[OK]` or `done <V> of <V>`, is judged piece by piece instead: each piece that
+  holds a letter or a digit has to be in the doc and a piece of decoration only, `***` or the brackets around a placeholder, is free, so a short
+  message is not covered by being short), and `classify` puts what is not
+  covered into one of three buckets (not found, test-only scaffolding, log-only). Log-only is a message of kind `log` that starts with `[DEBUG]`,
+  `[TRACE]` or `[INSTALL]`: `:log` keeps those off the live console unless `HP_VERBOSE_CONSOLE=1`, so a user never sees them and the doc does
+  not need them (`tools/exe_wording.py`'s `HIDDEN_TAG` makes the same call). **Only `:log` hides a tag**: a direct `echo [DEBUG] ...`, a prompt
+  or a tagged call (`call :die "[DEBUG] ..." 3`: `:die` echoes its text with no tag test) that starts with one reaches the console and
+  stays a message the doc has to quote (no such line exists today, so the bucket is the same 17 messages). A plain `(line, text)` pair counts as kind `log`. The match is a substring heuristic, so a short or generic message can be
+  "quoted" by accident, and one can stop being quoted when the doc text around it is edited; then the first rule fails and the fix is to quote it
+  again, never to list it. A change to the tool's functions is a change to CI now; its command line is still a by-hand report.
+- **The baseline format is part of the contract**: `#` lines at the top are the header (a `#` line after the first entry is an entry), then one
+  normalized text per line, ASCII, LF, sorted and unique, with no blank line; `test_the_baseline_file_is_clean` names each flaw. To shrink it,
+  quote the message, run the test and delete the line it names; no generator is committed, because the file must not grow.
+- **The doc's own header names the rule** (its "House rule -- every console message is quoted here" paragraph names the three files and
+  `test_the_demo_doc_header_names_the_rule` holds it there), so a person who edits the doc sees what the test will ask for.
+- **Not covered**: the output of the user's program, the lines the embedded helper scripts print themselves (the audit reads only the batch
+  file), and whether a quote is the RIGHT wording; that is the review of the doc, which this rule makes happen. **What the line reader does with
+  a redirect**: an `echo` that starts a line and holds an unescaped `>` is not read by the line reader; it goes to `messages()` on its own,
+  one line at a time, because only that reader knows which stream is redirected (`echo text 2>nul`, `echo text 2>> log.txt` and
+  `echo text >&2` still print and are records, `echo a & echo b > f.txt` prints the first echo, `echo {...}> "%HP_PREFLIGHT_STATUS%"` and
+  `echo "%~1"| findstr ... >nul` print nothing). The line reader used to drop every such line, the ones that print too (CodeRabbit, second
+  review of PR #559). In the real file the line-start echoes with a `>` are 16 lines, 12 that write to a file and 4 that are piped into
+  `findstr`, so none is a message and the record set is the same as before. **The same goes for a command separator** (third review of
+  PR #559): a line-start echo with an unescaped `&`, `&&`, `||` or `|` also goes to `messages()` one line at a time, so a chained line
+  (`echo a & echo b`) is one record per echo, the command after the separator (`echo done & set X=1`) is no part of the text, and an echo
+  piped into a command with no `>` anywhere (`echo x| findstr y`), which the first reader took for a message, is none. A separator behind
+  a caret or between double quotes is text for cmd.exe, and `messages()` applies that rule, so such a line stays one record. The real file
+  has no line-start echo with a separator and no redirect (every line with a separator already went to `messages()` for its redirect), so
+  that change left the record set as it was (the real file reads 898 records, 372 console lines and 345 distinct texts now). What the change prevents is a new line of that
+  shape: a test-only text chained in front of a message (`echo [TEST] x & echo [WARN] y`) used to be one record that `classify()` put
+  in the test-only bucket, which hid the message after it.
+- **The two readers own the same echo lines, and a short message is not covered by being short** (fourth review of PR #559). `tools/exe_wording.py` reads
+  `echo.text` like `echo text` (its pattern is `^@?echo(?:\.|\s+)(.*)$`), so the line reader's `_ECHO_LINE_RE` takes both spellings too. With `echo text` alone,
+  `echo [INFO] documented message` followed by `echo.[WARN] newly visible message` was one block of `messages()` named for its first line, which `_wider_records`
+  dropped as line-reader-owned, and the line reader's own pass skipped the dotted line, so the second message was never a record and the ratchet could not ask for its
+  quote. A blank `echo.`, `echo off` and `echo on` carry no text and are no message (the guard in `_line_records`); `echo(` and `echo:` are read by neither reader and
+  the file has none (its 60 `echo.` lines are 59 blank ones and `echo.>>"~dll_bundle_tried.txt"`, which writes to a file).
+  `test_the_line_reader_and_exe_wording_own_the_same_echo_lines` runs both patterns over every spelling and over every line of the real file and demands the same answer,
+  so a change to either reader fails there. The other half is in `is_covered`: the first version called a message whose text, placeholders dropped, was shorter than 6
+  characters covered (a new `echo ERROR` needed neither a quote nor a baseline line), and asked a longer message with no 6-character piece to occur in the doc as one string
+  (`dist\<V>.exe` stayed on the baseline for want of the string `dist\.exe`, although the doc quotes `dist\` and `.exe` around a value); the piecewise rule above answers both.
+  On the real file and the real doc the stricter rule flipped one message to covered (`dist\<V>.exe`, its baseline line deleted) and none to uncovered.
+
+---
+
 ## Console messages about the build: the ratchet, the exempt list, the console judge and the accept scenario read the same text (Item 123)
 
 **Touch a `call :log`, `echo` or prompt line of `run_setup.bat` that says build, rebuild, package, bundle, smoke or verify,
@@ -2185,20 +2273,26 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
   automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
   reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
-  The `[C]` continuation promises only what the batch does: `If it works there and this run had no other error, later runs that set
-  up the environment again start with Miniconda`. `had no other error` is the state-ok guard of `:provider_memory_write` and `set up
-  the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
+  The `[C]` continuation promises only what the batch does: `If it works there, later runs that set up the environment again start
+  with Miniconda`. `If it works there` is the state-ok guard of `:provider_memory_write` on the conda tier (README REQ-009.26: an
+  earlier uv error no longer counts) and `set up the environment again` is the fact that the cached-EXE fast path returns before `:provider_memory_read`, so a run that only reuses
   a still fresh EXE neither reads nor prints anything about the record (see "Provider memory" below). `LC_C_LATER` holds the line, and
   `provider_memory_dispatch_problems` in the same test holds the dispatch it relies on: the three uv-skip lines once each and in order,
   the one `call :provider_memory_read` before the memory test, the skip label that sets no `HP_UV_EXE` and jumps past the acquisition.
-- **`W` and `N` are one outcome for a person, and the offer says so.** `W` logs `Last chance: you said it worked; keeping this
-  build. Pass type: user_confirmed.` and sets `HP_LC_STATE` and `HP_LC_PASS`, which only the NDJSON row reads; it never sets
-  `HP_PM_PASS`, so it writes no `~provider.state.json` and changes no later run. `N`, a bare Enter or any other answer logs
-  `Last chance: neither; keeping this build.` Only `C` changes anything (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
+- **`W` ends this run without the warning and changes no later run; `R` runs the program once more and asks again (decided
+  2026-12-17, README REQ-018.40 and REQ-018.41).** `W` logs `Last chance: you said it worked; keeping this build. Pass type:
+  user_confirmed.`, sets `HP_LC_STATE` and `HP_LC_PASS` for the NDJSON row, clears `HP_EXE_VERIFY_FAILED` and
+  `HP_NOEXE_VERIFY_FAILED` so `:print_postflight_briefing` and `:print_no_exe_briefing` take their plain branch, and sets
+  `HP_LC_WORKED_EXIT`, which only those two plain branches read (the note of the exit code); it never sets `HP_PM_PASS`, so it
+  writes no `~provider.state.json`. `R` (`:lc_rerun`) runs the program through `:run_failfast_probe lastchance` the way the
+  accepted checkpoint does, restores `HP_SMOKE_RC` and `HP_PROBE_EXCEEDED` so the first run stays the outcome, writes its output to
+  `~lastchance_run.out.txt`/`.err.txt`, and goes back to `:lc_ask`; `HP_LC_ASK` counts the questions so the test answer
+  `HP_TEST_LASTCHANCE_ANSWER` gives one letter per question. The console read first discards pending keys (REQ-018.42). `N`, a
+  bare Enter or any other answer logs `Last chance: neither; keeping this build.` and keeps the caveat panel. Only `C` changes a later run (`HP_CASCADE_APPROVED`, then the cascade to Miniconda;
   a pass there in a run whose state is still `ok` is what the provider memory records). `tests/test_prompt_clarity.py` holds those claims against the batch file
-  (W and N log and nothing else, only C approves the cascade, only a pass under Miniconda gives `HP_PM_PASS` a value), so a
-  change that makes `W` remember something (a record file, a rule for the next run) turns it red until `LC_W` and `LC_N`,
-  README REQ-018.23, the demo doc and the open question in `docs/open-questions.md` about what `W` should do change together.
+  (W only logs and clears the warning, N only logs, R decides nothing, only C approves the cascade, only a pass under Miniconda
+  gives `HP_PM_PASS` a value), so a change that makes `W` remember something (a record file, a rule for the next run) turns it red
+  until `LC_W` and `LC_N`, README REQ-018.23 and REQ-018.40 and the demo doc change together.
 - **The `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two lines (`:hint_packaging`, README REQ-007.9)**: an EXE and the
   interpreter often behave differently, so the failure does not by itself mean a problem with the bootstrapper or with the
   program, and the usual causes (a data file or module the EXE does not contain, a dependency problem in the environment). It
@@ -2439,24 +2533,22 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).
 - **Known limits**: a memory-start run whose conda step fails follows the existing conda-failure chain (embed, venv,
   system), uv is not retried; the file is per program folder; nothing remembers `embed`/`venv`/`system`.
-- **Known limit: a state that is already `error` blocks the write (found by CodeRabbit on PR #552, wording only so far).**
-  `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and only ever moves to another value afterwards.
-  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv, the interpreter run
-  that follows can still end in the last-chance offer, and a pass under Miniconda after answer `C` then reaches
-  `:provider_memory_write` with state `error`: no record is written and the status stays `error` although the build under
-  Miniconda is verified. The next run then depends on the folder: with the sources unchanged and the hash written the Miniconda EXE is
-  still fresh and the cached-EXE fast path reuses it before any provider is chosen (`:write_fast_hash` is gated on
-  `HP_FRESH_BUILD_OK`, not on the state, and writes only when `dist\<env>.exe` exists, `~fast_check.ps1` could be emitted and its
-  write exits 0: a failed write logs `[WARN] Fast-path hash write failed; the next run will rebuild the EXE.` and a helper that
-  cannot be emitted returns without a line; in both cases the stored hash stays as it was, so the next run rebuilds only when that
-  hash is missing or no longer matches the sources: `tools/fast_check.ps1` compares the sources, not the EXE, so a hash an
-  earlier build left that still matches reads fresh for the replacement EXE and the run reuses it, and neither failure alone
-  guarantees a rebuild); after a source change the EXE is stale, there is no record, and the run starts with uv again and meets the same
-  failure. README REQ-009.9 names the state condition (state `ok` when the run ends), so the shall and the batch agree. The offer's
-  `[C]` continuation says `this run had no other error` so that it promises what the batch does; the demo doc says the same in its
-  own words. Changing the guard, the state semantics or the `so the next run will start with conda` log line would touch many
-  `self.provider.*` rows and README REQ-009.9, so it is left as a decision in `docs/open-questions.md`.
+- **An earlier uv error no longer blocks the write (README REQ-009.9 and REQ-009.26, former field-feedback open question 2 answered B on
+  2026-12-17; first found by CodeRabbit on PR #552).** `HP_BOOTSTRAP_STATE` is set to `ok` once near the top of the file and
+  `:warn_build_incomplete` sets `error` when both the PyInstaller build and the Nuitka fallback failed under uv; the last-chance
+  answer `C` can still follow. `:cascade_from_uv`, once Miniconda is there, carries a non-`ok` state aside in
+  `HP_PM_CARRIED_STATE` (cleared next to the first `set "HP_BOOTSTRAP_STATE=ok"`), sets the state back to `ok` and clears
+  `HP_PM_PASS`, so the conda tier is judged by its own result and a pass the uv attempt noted can never count for conda (a failed
+  conda create sets the mode to conda first). `:after_cascade_decision` calls `:pm_carried_resolve` before the status write: state
+  `ok`, `HP_PM_PASS` set and mode `conda` keep `ok` and log `This run had an error under uv, and your program works under
+  Miniconda, so the run ends as a success`; anything else (a conda error, no verified pass, a cascade that went past conda) puts the
+  carried state back. `:provider_memory_write` keeps its own state guard, so an error on the conda tier itself still records
+  nothing. Side effect, by design: a recovered run is `ok` at `:dep_merge_snapshot` too, so it records the dependency lists like
+  any other run that ended ok. The `[C]` continuation is now `If it works there, later runs that set up the environment again
+  start with Miniconda`. The two build-failure hooks accept the value `uv` (`HP_TEST_FORCE_PYINSTALLER_FAIL=uv`,
+  `HP_TEST_FORCE_NUITKA_FAIL=uv`): `:cascade_from_uv` clears them, so `self.provider.remember_after_error` fails both builds under
+  uv and builds normally under conda.
 - Rows: `tests/selfapps_provider_memory.ps1` (`self.provider.*`; `unset`, `invalid`, `miniconda_gone`, `unreadable`,
-  `fastpath` gate on `real`; `forced`, `remember`, `forced_stop` are uv-lane, non-gating because they download Miniconda,
+  `fastpath` gate on `real`; `forced`, `remember`, `forced_stop`, `remember_after_error` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and
   `tests/test_provider_memory.py` (order and shape of the pieces).

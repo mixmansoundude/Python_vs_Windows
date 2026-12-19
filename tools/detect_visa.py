@@ -30,6 +30,13 @@ only matches at a word/non-word transition, and there is no such boundary
 between "vis" and the "a" in "visa" (both are word characters), so a
 "vis\b" pattern would fail to match the genuine "import visa" case.
 
+The second pattern finds pyvisa or visa later in a plain import list
+("import sys, os, pyvisa, csv", a maintainer field run, 2026-12-16): a line
+that starts with "import", then a comma, then the name. It stops at "#", so
+a name in a comment is not read, and it needs the comma right before the
+name, so "import os, my.pyvisa" is not a match. A "from x import a, visa"
+line imports a name called visa, not the module, and is not a match.
+
 This is the canonical source for the HP_DETECT_VISA base64 payload embedded
 in run_setup.bat. After editing, re-encode and paste it into the
 `set "HP_DETECT_VISA=..."` line; tests/test_detect_visa.py asserts the
@@ -40,6 +47,7 @@ import os, re, sys
 ROOT = os.getcwd()
 PATTERNS = [
     r"(?m)^\s*(?:from|import)\s+(?:py)?visa\b",
+    r"(?m)^[ \t]*import[ \t]+[^#\n]*,[ \t]*(?:py)?visa\b",
 ]
 
 def safe(rel):

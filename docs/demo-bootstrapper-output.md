@@ -48,6 +48,19 @@ line entirely (if the real mechanism is silent at that point) or replace it with
 real-user-equivalent line, extrapolated from `run_setup.bat`'s own source and clearly labeled
 `[Extrapolated Branch]` if it isn't independently confirmed by a different real capture.
 
+**House rule -- every console message is quoted here:** each message that `run_setup.bat` prints to the
+console (an `echo`, a `call :log` or tagged call such as `call :die "[ERROR] ..."`, or a prompt, with the
+literal parts of its text matching a quote anywhere in this doc) is quoted in this doc or is on the frozen
+list `tests/demo_doc_baseline.txt`, which holds the messages this doc does not quote yet. A `[DEBUG]`,
+`[TRACE]` or `[INSTALL]` message that goes through `:log` is hidden from the console by default (`:log` keeps it in
+`~setup.log` and shows it only when `HP_VERBOSE_CONSOLE=1` is set), and the test-only lines this doc already leaves
+out are not counted. The unit test
+`tests/test_demo_doc_ratchet.py`, which every CI lane runs, fails when `run_setup.bat` gains or rewords a message
+that neither this doc nor the list has, and when a listed message becomes quoted here or is no longer printed, so
+the list only shrinks: quote a message in the scenario that shows it, then delete its line from the list and lower
+the count the test names. `python tools/audit_console_messages.py` prints the messages this doc does not quote yet,
+with their lines in `run_setup.bat`.
+
 **Sourcing convention:** every quoted block carries one explicit provenance label -- REAL CI
 CAPTURE (copied verbatim from a real GitHub Actions job log, cited with run ID, job ID, lane, and
 test file), a source excerpt (taken directly from `run_setup.bat`'s current source because no CI
@@ -74,7 +87,8 @@ build, rebuild, bundle, package or verify without saying what they were about, b
 declined.` now continues `No optimized EXE was built and your current EXE is unchanged.`, `[REPAIR] rebuild complete after warnfix.` continues
 `The standalone EXE was rebuilt.`, `warnfix: some modules could not be automatically bundled` continues `into the EXE`, and the optimized-build
 offer has a third line (`*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***`).
-The source excerpts (Scenario 5, the no-interpreter message of Scenario 29 and Scenario 35) carry the new wording; the captured blocks of the
+The source excerpts (Scenario 5, the no-interpreter message of Scenario 29, Scenario 35 and the disk-space message of Scenario 18)
+carry the new wording; the captured blocks of the
 other scenarios were taken before the change and show the shorter text, and so do the extrapolated walkthroughs that splice them.
 On 2026-12-05 three prompts were reworded after a field report that their purpose was not clear, all source excerpts: the
 second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
@@ -82,7 +96,9 @@ choice of the last-chance offer says what it does and what it leaves unchanged (
 `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two plain lines that say an EXE and the interpreter often behave
 differently (Scenario 31). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
 Scenario 34 carry the new checkpoint line, Scenario 31 shows the new note after its two captures, and the captured blocks of
-the other scenarios were taken before the change and show the older checkpoint line.
+the other scenarios were taken before the change and show the older checkpoint line. The `[INFO] Elevated: yes|no` line (README
+REQ-008.17) that every run prints right after the host lines is shown in Scenario 2 from a current capture; the older captured
+blocks of the other scenarios were taken before it existed and do not contain it.
 On 2026-12-18 the note before the EXE build about the drive message was reworded after field feedback that
 it called two lines one line and named a missing drive, a source excerpt: `[INFO] Windows may print one or more lines next saying it cannot find the drive specified. Your program is not running yet, so they do not come from it, and the EXE build carries on. They are safe to ignore.`
 Scenario 4 shows it after its capture and the extrapolated walkthrough of Scenario 32 carries it; the
@@ -171,6 +187,8 @@ conflate:
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
   - [Scenario 45: The last-chance offer after a failed run, and the window question](#scenario-45-the-last-chance-offer-after-a-failed-run-and-the-window-question)
+- [Part XII: A project laid out as a package (change 6)](#part-xii-a-project-laid-out-as-a-package-change-6)
+  - [Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package](#scenario-46-a-__main__py-further-down-and-an-entry-file-that-belongs-to-a-package)
 
 ---
 
@@ -254,6 +272,13 @@ ordinary, non-UNC path. Both `.gitignore`/`.gitattributes` lines come from the s
 log file) -- on a fresh scratch directory neither file yet has the bootstrapper's signature
 comment, so both append branches fire back to back.
 
+The file's own start-up checks are just as silent. Among the checks at the very top, ahead of that first line, are five about the
+machine and the copy of the file: PowerShell has to be installed, PowerShell has to be able to read this file, the file's line
+endings have to be Windows-style (CRLF), the folder has to accept a new file, and PowerShell has to be able to decode embedded
+data, write a file and prepare to launch a process (a managed machine can forbid that with Constrained Language Mode, AppLocker
+or WDAC). Each prints nothing when its check passes; when one fails it prints a banner and ends the run, and Scenario 18 shows
+each banner.
+
 Immediately after that, the same real capture shows the environment-name and host-diagnostics
 lines every run prints (same run, same underlying artifact -- also quoted in Scenario 6 below,
 where the exact values are unchanged since they describe the same CI host, not anything specific
@@ -263,6 +288,63 @@ to a fresh vs. repeat run):
 [INFO] Environment name: _envsmoke
 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.32995]
 [INFO] Host PowerShell: 5.1.26100.32995
+```
+
+**Every run then logs whether it is elevated (README REQ-008.17).** The capture above was taken before that line existed, so it is
+not in it. A current run of the same test prints it between the host lines and the Python file count (the first seven lines of
+that run's console log):
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane), `tests/~envsmoke/~envsmoke_bootstrap.log`:
+
+```
+Sat 12/12/2026  0:51:58.79 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  0:51:58.83 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  0:52:00.57 [INFO] Environment name: _envsmoke
+Sat 12/12/2026  0:52:00.60 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  0:52:00.78 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  0:52:00.84 [INFO] Elevated: yes
+Sat 12/12/2026  0:52:00.87 [INFO] Python file count: 1
+```
+
+The runner's account is an administrator, so its runs say `yes`; a person on an ordinary account without administrator rights sees
+`no`. The line is there so that a report of a failed NI-VISA driver install shows whether that run had administrator rights. The
+`no` form comes from a different test: the cascade run of `tests/selfapps_conda_install_fail.ps1` (folder
+`~selftest_installfail_cascade`) sets `HP_TEST_NOT_ELEVATED=1`, which makes the bootstrapper believe it is not elevated:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~selftest_installfail_evidence/cascade_console.log` (first seven lines):
+
+```
+Sat 12/12/2026  0:51:36.13 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  0:51:36.19 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  0:51:38.33 [INFO] Environment name: _selftest_installfail_cascade
+Sat 12/12/2026  0:51:38.37 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  0:51:38.59 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  0:51:38.64 [INFO] Elevated: no
+Sat 12/12/2026  0:51:38.68 [INFO] Python file count: 1
+```
+
+**How the environment name is made from the folder name, and a folder name that gives no usable one** (README REQ-004.7 to REQ-004.12).
+The environment is named after the folder, and that name is the one `conda create -n` uses and the name of `dist\<name>.exe`. The batch
+file applies the rules in this order: every `&` is first written as the word `and` (`Sales & Marketing` becomes `Sales_and_Marketing`, not
+`Sales___Marketing`); then every character other than letters, digits, `_` and `-` (spaces and dots included) is written as `_`; a run of
+hyphens at the start is replaced by one `_`, because a name that starts with `-` would be read as an option; a name longer than 64
+characters is cut to 64 and any `_` or `-` the cut leaves at its end is removed; and when nothing but `_` and `-` is left, the name `env`
+is used and a `[WARN]` line says so before the name is logged. `self.guardrail.g1` (`tests/selftest.ps1`) bootstraps a folder named
+`~@~`, which holds no Python file, so the run stops right after counting them (Scenario 1); it shows the last rule only:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_guardrail_g1/~@~/~g1_bootstrap.log`:
+
+```
+Sat 12/12/2026  2:03:05.55 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  2:03:05.59 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+Sat 12/12/2026  2:03:07.28 [WARN] Env name could not be derived from '~@~'; defaulting to 'env'.
+Sat 12/12/2026  2:03:07.30 [INFO] Environment name: env
+Sat 12/12/2026  2:03:07.33 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  2:03:07.50 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  2:03:07.55 [INFO] Elevated: yes
+Sat 12/12/2026  2:03:07.58 [INFO] Python file count: 0
 ```
 
 **The four REQ-025-family pre-flight guards (path-length, OneDrive, system-directory, disk-space --
@@ -710,10 +792,16 @@ capture of that second invocation (`~envsmoke_fastpath.log`) plus the matching b
 **What fires FIRST, before any provider/entry/dependency logic even starts:** `:try_fast_exe` is
 called immediately after environment-name derivation and the Python-file count, right at the top
 of the file -- before uv acquisition, before Miniconda, before `:determine_entry`, before
-anything else. It runs exactly ONE real check: compare `dist\<env>.exe`'s modification time
-against the newest non-infrastructure `.py` file's modification time (via the embedded
-`HP_FAST_CHECK` helper). If the EXE is newer-or-equal, the whole rest of the bootstrap short-
-circuits straight to `:success`.
+anything else. It runs exactly ONE real check: compare a hash of the program's sources (every `.py`
+file below the folder except the bootstrapper's own `~` helper files and the infrastructure folders,
+plus `requirements.txt`, `pyproject.toml` and `runtime.txt`) with the hash recorded when
+`dist\<env>.exe` was built (via the embedded `HP_FAST_CHECK` helper; README REQ-007.4 and
+REQ-007.5, so a file's timestamp does not decide). If the two hashes are equal, the cached EXE is
+started in place of a new build (the console text below), and once it has run the whole rest of
+the bootstrap short-circuits straight to `:success`. The one exception is a cached EXE that exits
+non-zero: it is deleted and the bootstrap goes on to a full rebuild, unless an interactive run had
+already been running past the probe's short classification window (about 10 seconds), in which case
+the exit is taken as the program's own outcome and the EXE is kept (Scenario 43b).
 
 **Non-interactive console text (what CI captures -- this is also exactly what a real user would
 see if they ran the bootstrapper non-interactively, e.g. from a script):**
@@ -762,8 +850,8 @@ conditional on the process actually exceeding its short classification window (c
 here via real CI capture of the same forced-interactive mechanism failing fast in an unrelated
 scenario) -- omitted above since "nothing changed, app still runs fine" implies a normal-speed
 exit. `Press any key to continue . . .` is `cmd.exe`'s own native output from a `pause` at the
-very end of the main line, gated on `HP_CI_LANE` being unset -- real end-user only, never appears
-in any CI log.
+very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE`, `NOINPUT` or
+`HP_NONINTERACTIVE`) -- real end-user only, never appears in any CI log.
 
 **Why it's fast -- everything this run skips entirely, not just runs faster:** once `:try_fast_exe`
 succeeds, the bootstrap jumps to `:success` before any of the following ever execute: the
@@ -784,13 +872,35 @@ actual process launch.
 
 **What's tested:** `tests/selftest.ps1`'s stub scenario and `tests/selfapps_depcheck.ps1`, both of
 which do Run 1 (fresh) -> Run 2 (Scenario 6's EXE fast path) -> touch the entry file's content
-and modification time -> Run 3, which is the case documented here: the EXE fast-path timestamp
-check now fails (source is newer than the cached EXE), so PyInstaller reruns and produces a new
+and modification time -> Run 3, which is the case documented here: the EXE fast-path freshness
+check now fails (the sources no longer match the hash recorded when the EXE was built), so PyInstaller reruns and produces a new
 EXE -- but the ENVIRONMENT itself (the uv venv or conda env, and already-satisfied dependencies)
 is recognized as still valid and reused rather than recreated from scratch.
 
 **Source:** REAL CI CAPTURE, run `30328748330`, jobs `90179708091` ("real" lane, uv-first) and
 `90179708094` ("conda-full" lane).
+
+**The rebuild is announced first (README REQ-007.6).** A run whose cached EXE is stale prints one line, right after the Python file
+count and before anything is acquired or reused, that says the EXE is not used and why. `self.wording.rebuild_notice`
+(`tests/selfapps_honest_wording.ps1`) edits `main.py` between two runs of one folder; this is the start of the second run, before
+the provider lines that Scenario 3 shows:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_honest_wording/~wording_run2.log` (first six lines):
+
+```
+Sat 12/12/2026  1:39:25.23 [INFO] Environment name: _selftest_honest_wording
+Sat 12/12/2026  1:39:25.26 [INFO] Host OS: Microsoft Windows [Version 10.0.26100.33828]
+Sat 12/12/2026  1:39:25.44 [INFO] Host PowerShell: 5.1.26100.33822
+Sat 12/12/2026  1:39:25.49 [INFO] Elevated: yes
+Sat 12/12/2026  1:39:25.57 [INFO] Python file count: 1
+Sat 12/12/2026  1:39:26.23 [INFO] Fast path: not reusing dist\_selftest_honest_wording.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+```
+
+The reason covers both ways a cached EXE becomes stale: the sources changed (the hash of the `.py` and requirements files no longer
+matches the one recorded at the build) or no build record was found (README REQ-007.5 counts both as stale), so the same line also
+appears for an EXE whose record is missing. A first build, with no EXE yet, prints no such line. The two captures below, from an
+older run, continue with the environment that is reused:
 
 **uv-first lane** (`.uv_env\Scripts\python.exe` already exists and its `import pip` canary
 succeeds, so venv creation is skipped -- the gate just above `:uv_venv_ready`):
@@ -1045,15 +1155,38 @@ not merely a `call`-frame return) with:
 [ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder for environment cleanliness.
 ```
 
-(This is the raw, untimestamped console line; the separately-written log-file copy is a shorter
-variant without the "for environment cleanliness" clause -- a real, source-confirmed difference,
-not a typo, confirmed via real CI capture: `[ERROR] REQ-011: Dragged files must reside in the
-bootstrapper root folder.`)
+A real run prints two lines for this stop: the long, untimestamped line above and, straight after it, a shorter line of the same
+message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` the window then
+waits at `cmd.exe`'s own `pause` until a key is pressed (README REQ-016.8), so a person who started the script by double-click can
+read the message. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and starts a real run with a file from
+another folder as the first argument; this is what it read (the first of the three lines is the one shown above):
 
-Since Item 130 (README REQ-016.8) the window stays open after that message: the next line a person sees is
-`Press any key to continue . . .` (`cmd.exe`'s own `pause`), and the run ends when a key is pressed. With the CI marker
-`HP_CI_LANE` set there is no prompt. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and
-reads this stop on a real run.
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `req011` run, started without the CI marker):
+
+```
+[ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder for environment cleanliness.
+Sat 12/12/2026  1:00:50.15 [ERROR] REQ-011: Dragged files must reside in the bootstrapper root folder.
+Press any key to continue . . .
+```
+
+**A first argument that names no file of the folder stops the run just as early (README REQ-002.6).** `run_setup.bat nosuchfile`
+-- the name as typed, or with `.py` added, has to be an existing `.py` file in the folder -- ends the run before anything is built,
+installed or run. It prints the usage line together with what was given, writes state `error` to `~bootstrap.status.json`
+(REQ-002.7), exits with code 1 (REQ-002.21), leaves an existing EXE alone (REQ-002.8), releases the lock (REQ-002.9) and then
+waits at the same `pause`. `self.stoppause.usage` starts the script with `nosuchfile`:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `usage` run, started without the CI marker):
+
+```
+*** [ERROR] The first argument must be one of your Python files in this folder.
+***   You gave: "nosuchfile"
+***   Usage: run_setup.bat your_script.py [arguments for your program]
+***   You can leave off the .py. Nothing was built, installed, or run.
+Sat 12/12/2026  1:00:41.68 [ERROR] REQ-002: first argument is not an existing .py file in this folder; stopping before any build or run.
+Press any key to continue . . .
+```
 
 A same-directory file succeeds and prints the filename (a historical bug that once printed this
 line with an EMPTY filename -- see `docs/agent-lessons-learned.md`'s "Provider-cascade dispatch is
@@ -1062,6 +1195,24 @@ goto-based on purpose" entry -- is long fixed; the current, correct text is show
 ```
 *** Using drag-and-drop file: <filename>
 ```
+
+**A name typed without `.py` works too (README REQ-002.5).** In a folder with no up-to-date build, `run_setup.bat entry` runs
+`entry.py`, even with a `main.py` in the folder that plain auto-detection would prefer. `self.entryarg.noext`
+(`tests/selfapps_entryarg.ps1`) is that run, in a fresh folder; the console shows how the argument was read:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~selftest_entryarg/~entryarg_run1.log` (lines 7 and 8):
+
+```
+Sat 12/12/2026  1:36:50.02 [INFO] Python file count: 2
+Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; using the .py file of that name.
+```
+
+**One limit of the argument, read from the code and not shown by a CI row.** The check for a cached `dist\<name>.exe` runs after the
+argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (none
+of the program's own files has changed since it was built: no `.py` file whose name does not start with `~`, no `requirements.txt`,
+`pyproject.toml` or `runtime.txt`) the cached program runs, the one it was built from, whatever file the argument names. Delete
+`dist\<name>.exe`, or change one of those files (the bootstrapper's own `~` helper files do not count), to make the argument decide again.
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the
@@ -1518,11 +1669,97 @@ provider-cascade offer documented fully in Scenario 15.
 
 ### Scenario 18: Pre-flight guards actually firing
 
-**What's tested:** `self.warn.onedrive`, `self.warn.sysdir`, `self.stub.low_disk_warn`
-(`tests/selftest.ps1`, real lane, all real and passing). Contrast with Scenario 2, which showed
-these same four guards' CLEAN (silent) pass.
+**What's tested:** the start-up stops at the very top of the file (`self.preflight.*`,
+`tests/selfapps_lineending_check.ps1`, `real` lane); the system-folder and network-folder stops, run without the CI marker so that
+the final `pause` shows (`self.stoppause.sysdir` and `self.stoppause.unc`, `tests/selfapps_stop_pause.ps1`, `contract-uv` lane);
+the path-length warning (`self.longpath.near.below`, `.at` and `.over`, `tests/selfapps_longpath_near.ps1`, `real` lane); and
+`self.warn.onedrive`, `self.warn.sysdir` and `self.stub.low_disk_warn` (`tests/selftest.ps1`, `real` lane, all real and passing).
+Contrast with Scenario 2, which showed these same guards' CLEAN (silent) pass.
 
-**Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane).
+**Source:** the OneDrive and disk-space blocks are a REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane); every
+other block below carries its own label.
+
+**Guards at the very top of the file.** These five checks each end the run when they fail: PowerShell is missing (exit code 1),
+PowerShell cannot read this file to check its line endings (exit code 2), the line endings are not Windows-style (exit code 1), the
+folder does not accept a new file (exit code 1), or PowerShell cannot decode embedded data, write a file and prepare to launch a
+process (exit code 1). The window then waits at `Press any key to continue . . .` (README REQ-016.8); a run that carries the CI
+marker `HP_CI_LANE` skips that wait, which is why none of the logs below ends with it. On a normal run all five are silent
+(Scenario 2). A runner has a working PowerShell, a correct copy of the file and a writable folder, so
+`tests/selfapps_lineending_check.ps1` reaches each branch by making that one check fail (test settings that the blocks do not
+show), and each log holds nothing but the banner.
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane), `tests/selfapps_lineending_check.ps1`; each block
+is the whole console log of one run (`tests/~selftest_lineending_<name>/~lineending_bootstrap.log`).
+
+**PowerShell is missing** (`self.preflight.no_powershell`, exit code 1):
+
+```
+***
+*** [ERROR] PowerShell was not found on this machine.
+*** This script requires PowerShell to run at all; please
+*** repair or reinstall it, then run this script again.
+***
+```
+
+**PowerShell cannot check the file** (`self.preflight.ps_check_fail`, exit code 2):
+
+```
+***
+*** [ERROR] PowerShell could not check the line endings of this file.
+*** This may mean PowerShell is restricted on this machine -- for
+*** example, by a Constrained Language Mode policy -- please repair
+*** or unblock PowerShell, then run this script again.
+***
+```
+
+**The copy has the wrong line endings** (`self.preflight.lf_only`, exit code 1). This is the one a person can really meet: an old
+cached download, or a copy that an editor re-saved, ends its lines differently (README, the TL;DR entry "Getting `run_setup.bat`"):
+
+```
+***
+*** [ERROR] This copy of run_setup.bat has invalid line endings.
+*** Every line ending in this file must be Windows-style (CRLF); at
+*** least one is not, and the file will fail with confusing, partial,
+*** hard-to-diagnose errors if run as-is.
+***
+***   Easiest fix: delete this copy and download run_setup.bat again --
+***   the GitHub "Raw" link and the download page are both fine now.
+***   This is usually an old cached copy, or one re-saved by an editor
+***   that does not preserve Windows line endings.
+***
+***   Or open this file in an editor that shows line endings
+***   (e.g. Notepad++, VS Code) and convert it to Windows (CRLF)
+***   line endings, then save and run this script again.
+***
+```
+
+**The folder is not writable** (`self.preflight.cwd_not_writable`, exit code 1; the folder named is the runner's work folder):
+
+```
+***
+*** [ERROR] This folder does not appear to be writable: "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_lineending_cwd_not_writable"
+*** This script needs to create files here -- logs, a dependency cache, and
+*** eventually a standalone program. Move this script and your .py files to
+*** a folder you have write access to, then run it again.
+***
+```
+
+**PowerShell is too restricted** (`self.preflight.ps_capability_fail`, exit code 1; a managed machine can forbid these operations with
+Constrained Language Mode, AppLocker or WDAC). The test forces this stop and reads it, but its log is not kept, so this block is a
+source excerpt of `run_setup.bat`, the text the stop prints:
+
+**Source:** source excerpt of `run_setup.bat`:
+
+```
+***
+*** [ERROR] PowerShell on this machine cannot perform an operation this
+*** script needs -- decoding embedded data, writing files, or preparing
+*** to launch a process. This is usually caused by a restrictive policy
+*** such as Constrained Language Mode, AppLocker, or WDAC on a managed
+*** or corporate machine. Ask an administrator to allow PowerShell Full
+*** Language Mode for this script, or run it on an unrestricted machine.
+***
+```
 
 **OneDrive** (real capture):
 
@@ -1543,46 +1780,76 @@ same run, so a real user sees the full four-line block below, not just the final
 [WARN] REQ-025: low disk space detected (~0 GB free); continuing (warn-only).
 ```
 
-**System directory guard** (the one guard that's a hard ABORT, not a warning -- exit code 1,
-confirmed via a real, passing NDJSON row, though the specific console dump wasn't captured
-verbatim in this run's log excerpt, so the exact banner text below is `[Extrapolated Branch]`,
-cited directly from source):
+The second line was reworded after this capture to say what takes the space (README REQ-007.20); the line as `run_setup.bat`
+prints it now:
+
+**Source:** source excerpt of `run_setup.bat`:
 
 ```
+*** Downloading Python/Miniconda and building your app as a standalone EXE can need several GB.
+```
+
+**System directory guard** (of the four pre-flight guards -- path length, OneDrive, system folder and disk space -- the one that is a
+hard stop and not a warning, exit code 1). The test copies the script under the Windows temp folder, which lies inside the Windows
+folder, and starts it without the CI marker. The two `REQ-015` lines at the top are the git configuration entries that the run writes
+before this guard fires:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `sysdir` run, started without the CI marker):
+
+```
+Sat 12/12/2026  1:00:56.12 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  1:00:56.17 [INFO] REQ-015: Appending standard attributes to .gitattributes.
 *** ERROR: This script is located inside a Windows system folder.
 *** Placing it here does not "install" it. Windows restricts writes to this location
 *** without administrator rights, and this bootstrapper needs to create files right
 *** next to itself to work.
 *** Please move this script (and your .py files) to a normal folder -- your Desktop
 *** or Documents folder both work well -- then run it again from there.
+Sat 12/12/2026  1:00:57.08 [ERROR] System-directory guard: script root is under a Windows system folder; aborting.
 Press any key to continue . . .
 ```
 
-The last line is `cmd.exe`'s own `pause`, added by Item 130 (README REQ-016.8): before it, a double-click on a script in a
-system folder closed the window before the message could be read. It does not appear with the CI marker `HP_CI_LANE`.
-`self.stoppause.sysdir` reads this stop on a real run without the marker.
+The last line is `cmd.exe`'s own `pause` (README REQ-016.8): without it a double-click on a script in a system folder would close the
+window before the message could be read. A run that carries the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` has no such line. `self.stoppause.sysdir`
+removes the marker.
 
-**Workspace path invalid** (a hard stop at the very top of the file, before the lock, the log or any write; the second form is what a
-person who double-clicks the script on a network share sees, because `cmd.exe` cannot make a `\\server\share` folder its current
-folder, and the `*** WARNING: UNC/network paths detected` banner comes first): `[Extrapolated Branch]`, cited from source, the
-UNC form read on a real run by `self.stoppause.unc`:
+**Workspace path invalid** (README REQ-003.4; a hard stop at the very top of the file, before the lock, the log or any write, so the
+folder is left without a `dist` folder or a setup log). This is what a person sees who double-clicks the script on a network share:
+`cmd.exe` cannot make a `\\server\share` folder its current folder. `self.stoppause.unc` starts the script through the runner's own
+administrative share (`\\localhost\D$\...`) with the CI marker removed. The first four lines are the bootstrapper's UNC warning, the
+quoted folder and `CMD does not support UNC paths as current directories.` are `cmd.exe`'s own words, and the `[ERROR]` line and the
+`pause` are the bootstrapper's:
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346232` (`contract-uv` lane),
+`tests/~stop_pause_evidence.txt` (the `unc` run, started without the CI marker):
 
 ```
-[ERROR] Workspace path invalid: \\server\share\folder\
+*** WARNING: UNC/network paths detected (\\server\share).
+*** This script may fail in this environment.
+*** Recommended: Map the network path to a drive letter and re-run.
+***
+'\\localhost\D$\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_stoppause\unc\'
+CMD does not support UNC paths as current directories.
+[ERROR] Workspace path invalid: \\localhost\D$\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_stoppause\unc\
 Press any key to continue . . .
 ```
 
-**Path-length guard**: this one is genuinely hard to exercise in CI, for a structural reason worth
-being upfront about -- GitHub-hosted Windows runners don't have `LongPathsEnabled` by default, so
-PowerShell's own `Push-Location` can fail to navigate into a scratch directory built long enough to
-trigger `run_setup.bat`'s own 200-char check before the sub-bootstrap ever gets a chance to run at
-all. The test's own real NDJSON row makes this concrete: `pathLen: 312` (the directory really was
-built long enough), `ranBootstrap: false` (the runner itself couldn't get there), `skip: true,
-reason: 'runner-cannot-navigate-long-path'` -- an honest inconclusive result, not a false pass. The
-guard's own text is confirmed from source only for this doc (`[Extrapolated Branch]`):
+**Path-length guard** (README REQ-003.5; a warning, not a stop -- the run goes on). A folder path of 200 characters or longer,
+counting the closing backslash, prints the warning on the console and the same warning in the setup log. A GitHub-hosted runner has
+no `LongPathsEnabled`, so a folder path past 260 characters cannot be entered at all; `self.longpath.near.below`, `.at` and `.over`
+(`tests/selfapps_longpath_near.ps1`) therefore use folders of 199, 200 and 215 characters. The first is silent and the other two
+print the warning. This is the `.at` run, the 200-character folder (a test setting skips the environment build, because the guard
+comes before provider selection):
+
+**Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
+`tests/~longpath_near_at.boot.log` (first four lines):
 
 ```
-*** WARNING: Script path is 312 chars. Paths near 260 chars may cause cmd.exe failures.
+Sat 12/12/2026  1:26:41.47 [INFO] REQ-015: Appending standard ignores to .gitignore.
+Sat 12/12/2026  1:26:41.51 [INFO] REQ-015: Appending standard attributes to .gitattributes.
+*** WARNING: Script path is 200 chars. Paths near 260 chars may cause cmd.exe failures.
+Sat 12/12/2026  1:26:42.24 [WARN] Script path is 200 chars; paths near 260 chars may cause failures.
 ```
 
 ---
@@ -1944,6 +2211,37 @@ own framing (an online bootstrapper installer failing an unattended install, not
 error code), not a new discrepancy worth a separate backlog entry. The bootstrap proceeds
 gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
 logged and surfaced; the user's own program still builds and runs.
+
+Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
+(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
+(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
+NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
+exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
+-126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
+restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
+shows the new installer's outcome.
+
+Console and setup log text of those two outcomes, as `run_setup.bat` writes it (the two `[WARN]` lines
+are one line each on the console):
+
+```
+[WARN] The NI-VISA installer asks for a Windows restart before the driver is ready. Restart Windows before you talk to real instruments. Setup continues.
+[WARN] The NI-VISA driver failed to install: only NI Package Manager was installed. Restart Windows, then run run_setup.bat again to finish the driver. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
+```
+
+The first line follows an installer exit code of -125071, the second one -126300.
+
+When the EXE check run of a program fails with `Could not locate a VISA implementation` (pyvisa is installed
+but no VISA driver is), the repair step treats it as a missing NI-VISA driver and runs the driver step once,
+unless it already ran in this run. The three outcomes, and the closing note, which follows only the first:
+
+```
+[VISA] repair: the program could not locate a VISA implementation, so the NI-VISA driver step runs now
+[VISA] repair: the program could not locate a VISA implementation; the NI-VISA step already ran in this run, so it is not run again
+[VISA] repair: the program could not locate a VISA implementation; the answer to the subfolder question stands
+[INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
+```
 
 Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
 the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
@@ -2352,7 +2650,8 @@ none of them touch a shared, uncontrolled Python installation):
 ```
 
 CI auto-declines (same CI-safe pattern as every other consent gate in this file: `HP_TEST_
-SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then a real, unbounded
+SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then (Item 135) the same decline
+for `NOINPUT` or `HP_NONINTERACTIVE`, then a real, unbounded
 `set /p` for an interactive user). On decline, dependency install and environment setup are left
 completely intact -- only the PyInstaller packaging step is skipped:
 
@@ -3898,7 +4197,8 @@ lines of the offer below appear exactly once, in order, directly one after the o
 `.exit0` (no offer when there is nothing left to ask). On the `uv` lane: `.timeout`, `.cascade`,
 `.cascade_again` and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
 itself). The memory that a pass under Miniconda leaves behind is `self.provider.remember`
-(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10).
+(`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10), and the same pass after
+both builds failed under uv is `self.provider.remember_after_error` (README REQ-009.26).
 
 **Source:** source excerpts of `:last_chance_offer`, `:provider_cascade`, `:exe_smokerun_hints` and the
 provider-memory subroutines in `run_setup.bat`, in the order the batch file prints them -- not job logs. Every
@@ -3942,51 +4242,91 @@ of the program's error output in the middle of it:
   RuntimeError: the instrument is not connected
 [INFO] Last chance: the last line of the error output follows.
 *** It may still have worked, or it may need a different Python provider. ***
-***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+***   [W] It worked. Finish normally, without the warning. ***
+***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
-***       If it works there and this run had no other error, later runs that set up the environment again start with Miniconda. ***
+***       If it works there, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
-  Your choice, W or C or N [N]: _
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+  Your choice, W or R or C or N [N]: _
 ```
 
 The `[INFO] Last chance: the last line of the error output follows.` line is printed after the error line it
 announces. The error line is the last non-blank line of the program's own error output, cut at 200
 characters, with every character that is not printable ASCII shown as `?` (README REQ-018.24); when the
 program printed no error text, the offer is shown without the lines about it. The offer has no time limit:
-it waits for an answer, and only the first letter of the answer is read.
+it waits for an answer, and only the first letter of the answer is read. Keys pressed while the program ran
+are discarded just before the question is read, so a stray Enter cannot answer it (README REQ-018.42).
 
-**What each answer does** (README REQ-018.23, REQ-018.25 and REQ-018.27):
+**What each answer does** (README REQ-018.23, REQ-018.25, REQ-018.27, REQ-018.40 and REQ-018.41):
 
-- `W` keeps this build and changes nothing else. The console and the setup log get one line saying you told
-  the bootstrapper it worked, and no setting or file is written, so the next run behaves as it would after
-  `N`.
-- `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
+- `W` keeps this build and finishes the run normally: the closing panel is the plain `SETUP COMPLETE` one,
+  with a note of the exit code and that you said it worked, instead of `SETUP COMPLETE -- WITH A CAVEAT`. No
+  setting or file is written, so the next run asks again if the program fails again.
+- `R` runs your program once more through the environment's Python, with no time limit, so you can watch
+  it, then says how that run ended and asks the same question again. The first run's exit code stays the
+  result of the check. Like the checkpoint, it repeats whatever your program does.
+- `C` is the only answer that changes a later run. It runs your program once more, so it is not for a program
   that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
-  new build passes and the run had no other error, a later run in this folder that sets up the environment
+  new build passes there, a later run in this folder that sets up the environment
   again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
   a second time.
-- `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
+- `N`, a bare Enter or any other answer keeps this build, ends with the `SETUP COMPLETE -- WITH A CAVEAT`
+  panel and is the default.
 
 **Answer W** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: w
+  Your choice, W or R or C or N [N]: w
 [INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed.
 ```
+
+The run then ends with the plain panel, which carries the note (source excerpt; `myapp` stands for the
+folder's name):
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\myapp.exe
+   Note: the verification run exited with code 1, and you said it worked.
+```
+
+When the build made no EXE and the program was checked through Python instead, the plain no-EXE panel
+(`YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`) carries the same note.
+
+**Answer R, then N** (source excerpt, the typed answers are `[Extrapolated Branch]`; the program's own output
+of the second run, printed live above the `Entry smoke exit=` line, is left out). The two lines in the middle are
+the same run report as after the checkpoint's run (Scenario 5):
+
+```
+  Your choice, W or R or C or N [N]: r
+[INFO] Last chance: running your program once more with Python, as you asked.
+[INFO] Entry smoke exit=0
+[STATUS] Run Status: SUCCESS (Exit Code: 0)
+[INFO] Last chance: the run with Python exited with code 0.
+
+*** Your program ran with Python and exited with code 0. Choose from the list above. ***
+  Your choice, W or R or C or N [N]: n
+[INFO] Last chance: neither; keeping this build.
+```
+
+A run with Python that ends cleanly after the EXE failed usually points at the packaging, for example a data
+file the EXE does not contain, rather than at your program.
 
 **Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: n
+  Your choice, W or R or C or N [N]: n
 [INFO] Last chance: neither; keeping this build.
 ```
 
 **Answer C** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: c
+  Your choice, W or R or C or N [N]: c
 [INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda.
 [INFO] REQ-009: cascading provider uv to conda; re-attempting dependencies.
 *** [INFO] Trying the next Python provider (conda) to resolve dependencies...
@@ -4010,7 +4350,7 @@ offer, and then resolves the offer to neither without waiting:
 
 ```
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
 [INFO] Last chance: automated run, no question asked; keeping this build.
 ```
 
@@ -4032,19 +4372,26 @@ environment); README REQ-018.26.
 [INFO] Last chance: not offered (checkpoint_ok).
 ```
 
-**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, and the run has had no
-other error, a small file named `~provider.state.json` is written in the program's folder and the run says
-so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
+**Remembering Miniconda.** When the new build passes under Miniconda after uv failed, a small file named
+`~provider.state.json` is written in the program's folder and the run says so near its end (README REQ-009.9). A later run in this folder that sets up the environment again starts
 with Miniconda and says so at its beginning (README REQ-009.10 and REQ-009.11), with the way back in both
 lines: delete that file. A run that only reuses a still fresh cached EXE sets nothing up, so it neither
-reads the file nor prints either line. The file is written only while the state of the run is still `ok`,
-so a run in which an earlier step already recorded an error, for example a build that failed under uv
-before the offer, leaves it unwritten even when the build under Miniconda passes.
+reads the file nor prints either line. An error that an earlier step under uv recorded, for example both
+builds failing before the offer, does not stop the file: when the build under Miniconda passes, the file is
+written and the run ends as a success, with one more line that says why (README REQ-009.26). An error on the
+Miniconda attempt itself still leaves the file unwritten, and the run then ends with the error uv left.
 
 **After a pass under Miniconda** (source excerpt):
 
 ```
 [INFO] Provider memory: conda worked for this program after uv did not, so the next run will start with conda. To go back to the normal order, delete ~provider.state.json in this folder.
+```
+
+**After a pass under Miniconda in a run that had an error under uv** (source excerpt; the second line comes
+just before the memory line above):
+
+```
+[INFO] This run had an error under uv, and your program works under Miniconda, so the run ends as a success. The uv error is in ~setup.log.
 ```
 
 **The next run in that folder** (source excerpt):
@@ -4124,3 +4471,64 @@ stores something. Whether `W` should also remember a confirmed failure, so that 
 behavior, is an open question (`docs/open-questions.md`); today it does not.
 
 ---
+
+## Part XII: A project laid out as a package (change 6)
+
+### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
+
+**What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
+(`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
+(`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
+
+**Source:** source excerpts of `:check_deep_main_hint`, `:preflight_package_hint` and
+`tools/preflight_check.py --package`, with the text the tests above pin. Not yet replaced by a real CI
+capture; swap in the capture once the rows have run green.
+
+**46a. No Python files at the top, a `__main__.py` further down.** A markitdown checkout keeps its entry
+at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the root there are no
+top-level `.py` files, so the run still ends gracefully with `no_python_files` and exit code 0, and now
+names the shallowest `__main__.py` up to five folders down. It skips `.git`, `dist`, `build`, folders that
+start with `~` or `.`, `venv`, `env`, `node_modules`, `__pycache__` and any folder holding `pyvenv.cfg` or
+`conda-meta`:
+
+```
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: found a file named __main__.py further down, at: packages\markitdown\src\markitdown\__main__.py
+A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+[INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint.
+```
+
+When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
+subfolder, ...`) prints first and this one follows it.
+
+**46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
+`__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
+goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console
+and in `~setup.log`:
+
+```
+
+Note: __main__.py in the "markitdown" folder belongs to a Python package.
+  Line 4: from .__about__ import __version__
+  A dot import like this only works when the folder is loaded as a package. Run as a loose
+  script, Python stops with "attempted relative import with no known parent package".
+  To run it, save these two lines as run_markitdown.py in the folder above the package folder:
+      from markitdown.__main__ import main
+      main()
+  Then copy run_setup.bat next to run_markitdown.py and run: run_setup.bat run_markitdown.py
+
+[INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
+```
+
+The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments, nothing
+else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
+exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the two lines are
+`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
+startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the
+import as Python reads it, not the whole source line, so a comment on that line stays out of the log. When a folder or file name
+cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
+(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
+inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
+Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).

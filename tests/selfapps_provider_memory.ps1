@@ -28,6 +28,11 @@
 #                                 inputs were edited, starts at conda, says so, and skips uv
 #   self.provider.forced_stop     PVW_PROVIDER=conda with a Python version conda cannot give: the run stops at
 #                                 conda with a hint, no other provider is tried
+#   self.provider.remember_after_error  README REQ-009.9 (open question 2 answered B): both builds fail under uv
+#                                 (the build-failure hooks set to uv, so they stop at the cascade), the run is in
+#                                 state error, the last-chance answer C reaches conda and the build passes there:
+#                                 the file is written, the console says the run had an error under uv and the
+#                                 program works under Miniconda, and the run ends with state ok
 #
 # The group comes from PROVIDER_GROUP (real or uv); unset runs both. Windows only.
 param()
@@ -324,6 +329,32 @@ if ($runUv) {
             exitCode = $m2.RunExit; firstRunPrecondition = $m1Precond; fileWritten = $m1Wrote; firstRunSaidSo = $m1Said
             secondRunSaidSo = $m2Start; uvSkipped = $m2NoUv; condaFirst = $m2Conda; passedOnConda = $m2Passed; fileKept = $m2Kept
             stateFile = $m1.StateFile
+        }
+    })
+
+    # ---- remember_after_error: an earlier uv step left the run in state error, the pass on conda is still remembered ----
+    $e = Invoke-Provider -Name 'rememberafter' -AppCode $appCondaOnly -EnvVars @{
+            HP_TEST_FORCE_PYINSTALLER_FAIL = 'uv'; HP_TEST_FORCE_NUITKA_FAIL = 'uv'
+            HP_TEST_LASTCHANCE_ANSWER = 'C'; HP_TEST_SYSCON_ANSWER = 'N' } -Tag 'remerr'
+    # The uv tier's builds fail by hook exactly once (the hooks end at the cascade), its run of the program fails and
+    # the answer C is taken, and the cascade to conda builds and passes.
+    $eHookUvOnly = ([regex]::Matches($e.SetupText, 'HP_TEST_FORCE_PYINSTALLER_FAIL: simulating')).Count -eq 1
+    $ePrecond = $eHookUvOnly -and ($e.SetupText -match 'Last chance: cascade approved') -and ($e.SetupText -match 'cascading provider uv to conda') `
+                -and ($e.SetupText -match 'Entry smoke exit=0') -and $e.ExeBuilt
+    $eWrote = ($e.StateFile -match '"provider":"conda"') -and ($e.StateFile -match '"passType":"exe_ok"')
+    $eNote = $e.Console -match 'This run had an error under uv, and your program works under Miniconda, so the run ends as a success'
+    $eSaid = ($e.Console -match 'Provider memory: conda worked for this program after uv did not') -and ($e.Console -match 'delete ~provider.state.json')
+    $eOk = ($e.Status -eq 'ok') -and ($e.RunExit -eq 0)
+    $ePass = $ePrecond -and $eWrote -and $eNote -and $eSaid -and $eOk
+    if (-not $ePass) { $allPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.provider.remember_after_error'
+        req     = 'REQ-009.9, REQ-009.26'
+        pass    = $ePass
+        desc    = 'when both builds failed under uv and the program then passes on conda through the cascade, the pass is remembered and the run ends as a success with a note'
+        details = [ordered]@{
+            exitCode = $e.RunExit; precondition = $ePrecond; hookUvOnly = $eHookUvOnly; fileWritten = $eWrote; noteShown = $eNote
+            memorySaidSo = $eSaid; status = $e.Status; stateFile = $e.StateFile
         }
     })
 

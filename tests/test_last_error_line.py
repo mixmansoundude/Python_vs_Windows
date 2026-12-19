@@ -176,7 +176,8 @@ class BatchWiring(unittest.TestCase):
     def test_the_prompt_text_is_echoed_before_the_gate(self):
         gate = self.block.index("if defined HP_TEST_LASTCHANCE_ANSWER")
         for text in ("*** Your program stopped with an error, exit code %HP_LC_EXIT%.",
-                     "[W] It actually worked", "[C] Try again with Miniconda", "[N] Neither"):
+                     "[W] It worked.", "[R] Run your program once more with Python", "[C] Try again with Miniconda",
+                     "[N] It didn't work"):
             with self.subTest(text=text):
                 self.assertLess(self.block.index(text), gate)
         self.assertIn("runs your program once more", self.block)
@@ -187,6 +188,7 @@ class BatchWiring(unittest.TestCase):
         self.assertNotIn("/T ", self.block)
         resolve = self._between(":lc_gate_resolve", ":lc_worked")
         self.assertIn('if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked', resolve)
+        self.assertIn('if /I "%HP_LC_CHOICE%"=="R" goto :lc_rerun', resolve)
         self.assertIn('if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade', resolve)
         self.assertIn("Last chance: neither", resolve)
 
@@ -199,6 +201,8 @@ class BatchWiring(unittest.TestCase):
         body = self._between(":lc_worked", ":lc_cascade")
         self.assertIn('set "HP_LC_PASS=user_confirmed"', body)
         self.assertNotIn("HP_CASCADE_APPROVED", body)
+        # decided 2026-12-17: W ends the run without the warning
+        self.assertIn('set "HP_EXE_VERIFY_FAILED="', body)
 
     def test_the_error_line_is_shown_with_type_and_never_through_log(self):
         for line in self.bat.splitlines():

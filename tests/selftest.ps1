@@ -252,6 +252,117 @@ if (-not $subfolderPctPass) {
 }
 $summary.Add('subfolder Python-file hint percent-name safety: PASS')
 
+# Change 6 (maintainer, 2026-12-17): zero top-level .py files, but a __main__.py sits several folders down (a
+# markitdown checkout: packages\markitdown\src\markitdown\__main__.py, four folders below the root). The depth-1 hint
+# above cannot see it, so :check_deep_main_hint looks up to five folders down and names the shallowest __main__.py.
+# The tree also holds shallower decoys that must be skipped: dist, build, venv, env, node_modules, __pycache__, a
+# dot folder, a ~ folder, a folder holding pyvenv.cfg, a folder holding conda-meta, and a DIRECTORY named
+# __main__.py. A deeper __main__.py (five folders down) must lose to the shallower one. The folder name holds '&'
+# on purpose: the path is printed, and a cmd.exe operator in it must come out as text.
+$deepDir = Join-Path $TestsDir '~selftest_deep_main_hint'
+$deepExpected = 'packages\AT&T kit\src\kitpkg\__main__.py'
+$deepExit = Invoke-Setup -WorkDir $deepDir -LogName '~deep_main_bootstrap.log' -Prepare {
+  $mk = {
+    param([string]$Rel, [string]$Text)
+    $full = Join-Path $deepDir $Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full) | Out-Null
+    Set-Content -LiteralPath $full -Value $Text -Encoding ASCII
+  }
+  & $mk 'packages\AT&T kit\src\kitpkg\__main__.py' 'from .about import v'
+  & $mk 'packages\AT&T kit\src\kitpkg\sub\__main__.py' 'print("deeper")'
+  & $mk 'dist\__main__.py' 'print("decoy")'
+  & $mk 'build\__main__.py' 'print("decoy")'
+  & $mk 'venv\__main__.py' 'print("decoy")'
+  & $mk 'env\x\__main__.py' 'print("decoy")'
+  & $mk 'node_modules\x\__main__.py' 'print("decoy")'
+  & $mk '__pycache__\__main__.py' 'print("decoy")'
+  & $mk '.git\x\__main__.py' 'print("decoy")'
+  & $mk '~scratch\__main__.py' 'print("decoy")'
+  & $mk 'myenv\pyvenv.cfg' 'home = C:\Python'
+  & $mk 'myenv\Lib\__main__.py' 'print("decoy")'
+  & $mk 'condaenv\conda-meta\history' '==> 2026-12-18 <=='
+  & $mk 'condaenv\__main__.py' 'print("decoy")'
+  New-Item -ItemType Directory -Force -Path (Join-Path $deepDir 'odd\__main__.py') | Out-Null
+}
+$deepStatusPath = Join-Path $deepDir '~bootstrap.status.json'
+$deepStatus = if (Test-Path $deepStatusPath) { Get-Content -LiteralPath $deepStatusPath -Encoding ASCII -Raw | ConvertFrom-Json } else { $null }
+$deepLogPath = Join-Path $deepDir '~deep_main_bootstrap.log'
+$deepLog = if (Test-Path $deepLogPath) { Get-Content -LiteralPath $deepLogPath -Raw } else { '' }
+$deepSetupLogPath = Join-Path $deepDir '~setup.log'
+$deepSetupLog = if (Test-Path $deepSetupLogPath) { Get-Content -LiteralPath $deepSetupLogPath -Raw } else { '' }
+$deepLine = 'Hint: found a file named __main__.py further down, at: ' + $deepExpected
+$deepAdvice = 'A __main__.py file usually starts a program. Copy run_setup.bat into that file''s folder, then run it again.'
+$deepHintConsole = $deepLog -match [regex]::Escape($deepLine)
+$deepHintSetupLog = $deepSetupLog -match [regex]::Escape($deepLine)
+$deepAdviceShown = $deepLog -match [regex]::Escape($deepAdvice)
+$deepNamed = @([regex]::Matches($deepLog, 'further down, at: ([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value })
+$deepStatusExitOk = $deepStatus -and ($deepStatus.exitCode -eq 0)
+$deepPass = ($deepExit -eq 0) -and $deepStatus -and ($deepStatus.state -eq 'no_python_files') -and ($deepStatus.pyFiles -eq 0) -and $deepStatusExitOk -and $deepHintConsole -and $deepHintSetupLog -and $deepAdviceShown -and ($deepNamed.Count -eq 1)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint'
+  req = 'REQ-002'
+  pass = $deepPass
+  desc = 'Change 6: no top-level .py, a __main__.py four folders down -- the hint names the shallowest one, skips dist/build/env/venv/node_modules/dot/tilde folders, state/exit unchanged'
+  details = [ordered]@{
+    exitCode = $deepExit
+    statusExitCode = $(if ($deepStatus) { $deepStatus.exitCode } else { $null })
+    state = $(if ($deepStatus) { $deepStatus.state } else { $null })
+    pyFiles = $(if ($deepStatus) { $deepStatus.pyFiles } else { $null })
+    hintConsole = $deepHintConsole
+    hintSetupLog = $deepHintSetupLog
+    adviceShown = $deepAdviceShown
+    named = $deepNamed
+  }
+})
+if (-not $deepPass) {
+  throw "deep __main__.py hint scenario failed (exit=$deepExit state=$($deepStatus.state) hintConsole=$deepHintConsole hintSetupLog=$deepHintSetupLog adviceShown=$deepAdviceShown named=$($deepNamed -join '|'))"
+}
+$summary.Add('deep __main__.py hint: PASS')
+
+# Change 6 negative coverage: a __main__.py six folders down is past the five-folder limit, and every other one sits in a
+# skipped folder, so no deep hint may be printed.
+$deepNegDir = Join-Path $TestsDir '~selftest_deep_main_hint_neg'
+$deepNegExit = Invoke-Setup -WorkDir $deepNegDir -LogName '~deep_main_neg_bootstrap.log' -Prepare {
+  $mk = {
+    param([string]$Rel)
+    $full = Join-Path $deepNegDir $Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full) | Out-Null
+    Set-Content -LiteralPath $full -Value 'print("decoy")' -Encoding ASCII
+  }
+  & $mk 'a\b\c\d\e\f\__main__.py'
+  & $mk 'dist\x\__main__.py'
+  & $mk 'build\__main__.py'
+  & $mk 'venv\Lib\__main__.py'
+  & $mk '.venv\__main__.py'
+  & $mk 'node_modules\__main__.py'
+  & $mk 'sitepy\pyvenv.cfg'
+  & $mk 'sitepy\__main__.py'
+}
+$deepNegStatusPath = Join-Path $deepNegDir '~bootstrap.status.json'
+$deepNegStatus = if (Test-Path $deepNegStatusPath) { Get-Content -LiteralPath $deepNegStatusPath -Encoding ASCII -Raw | ConvertFrom-Json } else { $null }
+$deepNegLogPath = Join-Path $deepNegDir '~deep_main_neg_bootstrap.log'
+$deepNegLog = if (Test-Path $deepNegLogPath) { Get-Content -LiteralPath $deepNegLogPath -Raw } else { '' }
+$deepNegHintAbsent = -not ($deepNegLog -match [regex]::Escape('Hint: found a file named __main__.py'))
+$deepNegEmptyMsg = $deepNegLog -match [regex]::Escape('No Python files detected')
+$deepNegStatusExitOk = $deepNegStatus -and ($deepNegStatus.exitCode -eq 0)
+$deepNegPass = ($deepNegExit -eq 0) -and $deepNegStatus -and ($deepNegStatus.state -eq 'no_python_files') -and $deepNegStatusExitOk -and $deepNegHintAbsent -and $deepNegEmptyMsg
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_neg'
+  req = 'REQ-002'
+  pass = $deepNegPass
+  desc = 'Change 6: a __main__.py past five folders, or only in skipped folders (dist, build, venv, .venv, node_modules, a pyvenv.cfg folder), prints no deep hint'
+  details = [ordered]@{
+    exitCode = $deepNegExit
+    state = $(if ($deepNegStatus) { $deepNegStatus.state } else { $null })
+    hintAbsent = $deepNegHintAbsent
+    emptyMessage = $deepNegEmptyMsg
+  }
+})
+if (-not $deepNegPass) {
+  throw "deep __main__.py hint negative scenario failed (exit=$deepNegExit state=$($deepNegStatus.state) hintAbsent=$deepNegHintAbsent emptyMessage=$deepNegEmptyMsg)"
+}
+$summary.Add('deep __main__.py hint negative coverage: PASS')
+
 if (Test-Path $stubDir) { Remove-Item -Recurse -Force $stubDir }
 New-Item -ItemType Directory -Force -Path $stubDir | Out-Null
 Copy-Item -Path $BatchPath -Destination $stubDir -Force
@@ -1912,7 +2023,8 @@ function Invoke-RealCorrupt {
   }
   $logName = '~corrupt_real_bootstrap.log'
   $envVars = @{ PUBLIC = $pub; HP_FORCE_CONDA_ONLY = '1'; HP_CI_TEST_CONDA_DL = $null; HP_TEST_CORRUPT_CONDA = $null
-                HP_TEST_HEAL_ANSWER = $null; HP_TEST_SKIP_EVICT = $null; PVW_CONDA_EXE = $null; HP_TEST_FORCE_CONDA_FAIL = $null }
+                HP_TEST_HEAL_ANSWER = $null; HP_TEST_SKIP_EVICT = $null; PVW_CONDA_EXE = $null; HP_TEST_FORCE_CONDA_FAIL = $null
+                NOINPUT = $null; HP_NONINTERACTIVE = $null }
   foreach ($k in $Vars.Keys) { $envVars[$k] = $Vars[$k] }
   if ($envVars['PVW_CONDA_EXE'] -eq '{FAKEBAT}') { $envVars['PVW_CONDA_EXE'] = $fakeBat }
   $saved = Set-ChildEnv $envVars
@@ -1987,6 +2099,28 @@ Write-NdjsonRow ([ordered]@{
   details = [ordered]@{ exitCode = $crAsk.Exit; asked = $crAskAsked; declinedLine = $crAskDeclined; evicted = $crAskEvicted; installationKept = $crAsk.BatStillThere }
 })
 if (($crAsk.Exit -eq 2 -and $crAskAsked -and $crAskDeclined -and -not $crAskEvicted -and $crAsk.BatStillThere)) { $summary.Add('Real corrupt conda decline: PASS') } else { $summary.Add('Real corrupt conda decline: FAIL') }
+
+# Item 135, README REQ-020.2 and REQ-020.3: NOINPUT, or HP_NONINTERACTIVE, with no CI marker takes the answer no without
+# asking, so the run stops with exit code 2 and the installation stays. An n is waiting on standard input, so before the fix
+# the run asked, read the n and stopped the same way; the question text, which only the read prints, tells the two apart.
+foreach ($crSig in @(@{ id = 'self.corrupt.conda.real_noinput'; Dir = 'real_noinput'; Name = 'NOINPUT' }, @{ id = 'self.corrupt.conda.real_nonint'; Dir = 'real_nonint'; Name = 'HP_NONINTERACTIVE' })) {
+  $crVars = @{ HP_CI_LANE = $null }
+  $crVars[$crSig.Name] = '1'
+  $crS = Invoke-RealCorrupt -Name $crSig.Dir -Vars $crVars -Stdin 'n'
+  $crSAsked = Test-AnyLine $crS.Lines 'Would you like to delete it and rebuild?'
+  $crSDeclined = Test-AnyLine $crS.Lines 'Corrupt conda env; user declined rebuild.'
+  $crSCiStop = Test-AnyLine $crS.Lines 'Corrupt conda binary in CI; cache must be cleared.'
+  $crSEvicted = Test-AnyLine $crS.Lines 'Self-healing: corrupt conda evicted'
+  $crSPass = ($crS.Exit -eq 2 -and -not $crSAsked -and $crSDeclined -and -not $crSCiStop -and -not $crSEvicted -and $crS.BatStillThere)
+  Write-NdjsonRow ([ordered]@{
+    id   = $crSig.id
+    req  = 'REQ-020.2, REQ-020.3'
+    pass = $crSPass
+    desc = ('REQ-020: damaged conda in a run with only ' + $crSig.Name + ' set takes the answer no without asking, stops with exit code 2 and keeps the installation')
+    details = [ordered]@{ signal = $crSig.Name; exitCode = $crS.Exit; asked = $crSAsked; declinedLine = $crSDeclined; ciStopLine = $crSCiStop; evicted = $crSEvicted; installationKept = $crS.BatStillThere }
+  })
+  if ($crSPass) { $summary.Add('Real corrupt conda ' + $crSig.Name + ': PASS') } else { $summary.Add('Real corrupt conda ' + $crSig.Name + ': FAIL') }
+}
 
 # REQ-020.6: the answer is Y, a file in the installation is held open, so the deletion leaves the folder and the run stops.
 $crLock = Invoke-RealCorrupt -Name 'locked' -Vars @{ HP_CI_LANE = $ciLaneValue; HP_TEST_HEAL_ANSWER = 'Y' } -LockFile
