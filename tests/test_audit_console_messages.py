@@ -207,6 +207,38 @@ def test_is_covered_flattening_works_for_a_message_with_a_placeholder():
     assert acm.is_covered(message, '[ERROR]  This folder does not appear\nto be writable: "C:\\work"') is True
 
 
+def test_is_covered_needs_a_short_message_to_be_in_the_doc():
+    # A message whose literal text is shorter than 6 characters has no segment long enough to match, and the first
+    # version of is_covered called it covered whatever the doc said: `echo ERROR` was a new console message that
+    # needed neither a quote nor a baseline line (CodeRabbit, fourth review of PR 559).
+    assert acm.is_covered('ERROR', '') is False
+    assert acm.is_covered('[OK]', 'some other text') is False
+    assert acm.is_covered('ERROR', 'an ERROR happens here') is True
+    assert acm.is_covered('[OK]', 'the console shows [OK] now') is True
+
+
+def test_is_covered_lets_a_message_of_decoration_only_go_unquoted():
+    # With the placeholders taken out, a message of asterisks, equal signs and brackets holds no letter or digit, so it
+    # says nothing a person could review and needs no quote.
+    for message in ('***', '<V>', '[<V>] <V>', '<V> <V> <V>', '"<V>" "<V>"', '=== <V> ==='):
+        assert acm.is_covered(message, '') is True, message
+
+
+def test_is_covered_reads_a_short_message_with_a_placeholder_piece_by_piece():
+    # With no piece of 6 characters, each piece that holds a letter or a digit has to be in the doc on its own. The
+    # first version joined the pieces (`ok  done`, with the two spaces the placeholder leaves), which a doc read with
+    # every run of whitespace as one space can never hold, so such a message could not be quoted at all.
+    assert acm.is_covered('ok <V> done', 'the console shows ok 5 done') is True
+    assert acm.is_covered('ok <V> done', '') is False
+    assert acm.is_covered('ok <V> done', 'only ok here') is False
+
+
+def test_classify_reports_a_short_message_the_doc_does_not_quote():
+    records = [acm.Record(1, 'ERROR', 'echo'), acm.Record(2, '***', 'echo')]
+    assert acm.classify(records, '') == ([(1, 'ERROR')], [], [])
+    assert acm.classify(records, 'the doc shows ERROR once') == ([], [], [])
+
+
 def test_main_reports_error_on_missing_file(tmp_path, capsys):
     missing = tmp_path / 'nope.bat'
     doc = tmp_path / 'demo.md'
@@ -638,3 +670,103 @@ def test_a_doubled_caret_does_not_escape_the_separator_after_it(tmp_path):
     # `^^` is a literal caret, so the `&` that follows it is a real separator.
     records = read_batch(tmp_path, 'echo [INFO] a ^^& echo [INFO] b')
     assert with_kinds(records) == [(1, '[INFO] a ^', 'echo'), (1, '[INFO] b', 'echo')]
+
+
+def test_a_dotted_echo_after_a_plain_one_is_its_own_message(tmp_path):
+    # `echo.text` is an echo too: `echo.` is the usual blank line and text may follow the dot. The line reader owned
+    # only `echo text`, while tools/exe_wording.py joins consecutive echo lines into one block that starts at the
+    # block's first line, and a block that starts with a line the line reader owns is dropped as already read. So the
+    # dotted line after a plain one was in no record at all (CodeRabbit, fourth review of PR 559).
+    records = read_batch(tmp_path, 'echo [INFO] documented message', 'echo.[WARN] newly visible message')
+    assert with_kinds(records) == [
+        (1, '[INFO] documented message', 'echo'),
+        (2, '[WARN] newly visible message', 'echo'),
+    ]
+
+
+def test_a_dotted_echo_before_a_plain_one_is_not_joined_with_it(tmp_path):
+    # The same hole the other way round: the block starts at the dotted line, which the line reader did not own, so
+    # the two lines came out as one message `[INFO] first line [WARN] second line` that no doc quotes.
+    records = read_batch(tmp_path, 'echo.[INFO] first line', 'echo [WARN] second line')
+    assert with_kinds(records) == [
+        (1, '[INFO] first line', 'echo'),
+        (2, '[WARN] second line', 'echo'),
+    ]
+
+
+def test_a_block_of_dotted_and_plain_echoes_gives_one_message_per_line(tmp_path):
+    records = read_batch(tmp_path, 'echo.[INFO] one', 'echo [INFO] two', 'echo.[INFO] three')
+    assert with_kinds(records) == [
+        (1, '[INFO] one', 'echo'),
+        (2, '[INFO] two', 'echo'),
+        (3, '[INFO] three', 'echo'),
+    ]
+
+
+def test_every_spelling_of_a_dotted_echo_is_read_beside_a_plain_one(tmp_path):
+    plain = 'echo [INFO] plain form'
+    for shape in ('echo.[INFO] dotted form', '@echo.[INFO] dotted form', 'ECHO.[INFO] dotted form', 'echo. [INFO] dotted form'):
+        for lines in ([plain, shape], [shape, plain], [shape, plain, shape], [plain, shape, plain]):
+            expected = [
+                (number, '[INFO] plain form' if line == plain else '[INFO] dotted form', 'echo')
+                for number, line in enumerate(lines, 1)
+            ]
+            assert with_kinds(read_batch(tmp_path, *lines)) == expected, lines
+
+
+def test_a_blank_dotted_echo_and_a_hidden_one_are_no_message_and_split_nothing(tmp_path):
+    # Controls: `echo.` prints an empty line and `echo.>>file` writes one, so neither is a message, and the message
+    # on each side of them stays its own record.
+    records = read_batch(
+        tmp_path,
+        'echo [INFO] before the blank',
+        'echo.',
+        'echo [INFO] between the blanks',
+        'echo.>>"~file.txt"',
+        'echo [INFO] after the blanks',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] before the blank', 'echo'),
+        (3, '[INFO] between the blanks', 'echo'),
+        (5, '[INFO] after the blanks', 'echo'),
+    ]
+
+
+def test_chained_and_redirected_dotted_echoes_are_read_like_plain_ones(tmp_path):
+    records = read_batch(
+        tmp_path,
+        'echo.[INFO] Step one done & echo.[INFO] Step two done',
+        'echo.[INFO] goes to a file > log.txt',
+        'echo.[WARN] still prints 2>nul',
+    )
+    assert with_kinds(records) == [
+        (1, '[INFO] Step one done', 'echo'),
+        (1, '[INFO] Step two done', 'echo'),
+        (3, '[WARN] still prints', 'echo'),
+    ]
+
+
+def test_the_line_reader_and_exe_wording_own_the_same_echo_lines():
+    # A line-start echo is read by the line reader, or by tools/exe_wording.py when it is chained, redirected or part
+    # of a block, and the second reader drops a block whose first line the first one owns. If the two disagree about
+    # which lines are echoes, a line is read twice or by nobody, which is how the dotted form fell out (CodeRabbit,
+    # fourth review of PR 559). `echo(text)` and `echo:text` are read by neither, and the real file has none.
+    wording = acm._wording()
+    shapes = (
+        'echo text', 'echo\ttext', 'ECHO text', '@echo text', '  echo text',
+        'echo.text', 'echo. text', 'ECHO.text', '@echo.text', 'echo.',
+        'echo', 'echoes text', 'echo(text)', 'echo:text', 'rem echo text',
+    )
+    for shape in shapes:
+        mine = acm._ECHO_LINE_RE.match(shape.strip().lstrip('@')) is not None
+        theirs = wording._ECHO.match(shape.strip()) is not None
+        assert mine == theirs, shape
+    bat = Path(__file__).resolve().parents[1] / 'run_setup.bat'
+    lines = bat.read_bytes().decode('ascii', errors='replace').splitlines()
+    assert len(lines) > 1000
+    disagree = [
+        (number, line)
+        for number, line in enumerate(lines, 1)
+        if (acm._ECHO_LINE_RE.match(line.strip().lstrip('@')) is not None) != (wording._ECHO.match(line.strip()) is not None)
+    ]
+    assert not disagree, disagree[:5]

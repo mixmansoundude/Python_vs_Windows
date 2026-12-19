@@ -326,6 +326,31 @@ def test_a_diagnostic_tag_inside_a_message_does_not_hide_it(tmp_path):
     assert len(found) == 1
 
 
+def test_a_dotted_echo_after_a_plain_one_is_a_message_the_doc_has_to_quote(tmp_path):
+    # `echo.[WARN] ...` is an echo with a dot for its delimiter. The line reader did not own it and the sibling reader
+    # dropped it with the plain echo above it, so a new warning in that spelling needed no quote and no baseline line
+    # (CodeRabbit, fourth review of PR 559).
+    batch = ["echo [INFO] documented message", "echo.[WARN] newly visible message"]
+    count, found, corpus = synthetic(tmp_path, batch, QUOTED_DOC + "[INFO] documented message\n")
+    assert count == 2
+    assert found == {"[WARN] newly visible message": [2]}
+
+
+def test_a_short_message_the_doc_does_not_quote_is_a_message_too(tmp_path):
+    # A message shorter than 6 characters has no literal segment long enough to match, and it used to count as quoted
+    # whatever the doc said (CodeRabbit, fourth review of PR 559). It is covered only when the doc holds its text.
+    count, found, corpus = synthetic(tmp_path, ["echo ERROR"], QUOTED_DOC)
+    assert found == {"ERROR": [1]}
+    count, found, corpus = synthetic(tmp_path, ["echo ERROR"], QUOTED_DOC + "ERROR\n")
+    assert found == {}
+
+
+def test_a_message_of_decoration_only_needs_no_quote(tmp_path):
+    # Control: a rule of asterisks, or two placeholders in quotes, holds no letter or digit and says nothing to review.
+    count, found, corpus = synthetic(tmp_path, ["echo ***", 'echo "%CD%" "%CD%"'], QUOTED_DOC)
+    assert count == 2 and found == {}
+
+
 def test_an_entry_count_that_differs_from_the_number_is_red(tmp_path):
     count, found, corpus = synthetic(tmp_path, [QUOTED_BATCH, NEW_BATCH], QUOTED_DOC)
     problems = ratchet_problems(found, [NEW], corpus, 2)
