@@ -84,7 +84,8 @@ LOG_TEXTS = ("[VISA] present", "[VISA] download method: ", "[VISA] installer exi
 # skipped (SAID), so a new wording has to be added here on purpose, after a look at that regex.
 BLOCK_LOG_PREFIXES = ('[VISA] skipped (disabled)"', '[VISA] present"', '[VISA] install_failed (download)"', "[VISA] download method: ",
                       "[VISA] installer file size: ", "[VISA] installer PE check: ", "[VISA] installer exit code: ",
-                      '[VISA] install_success"', "[VISA] post-check waiting; ", "[VISA] install_failed (post_check_timeout) ")
+                      '[VISA] install_success"', "[VISA] post-check waiting; ", "[VISA] install_failed (post_check_timeout) ",
+                      "[VISA] install_pending_restart ", "[VISA] install_failed (restart_then_rerun) ")
 SAID = r"^LOG \[VISA\] (download method|installer|install_|skipped)"
 JUDGED_STRINGS = ("'LOG [VISA] present'", "'LOG [VISA] download method: curl'", "'LOG [VISA] installer exit code: 0'",
                   "'LOG [VISA] install_success'", "'LOG [[]VISA] install_failed*'", "'" + SAID + "'")
@@ -291,9 +292,9 @@ def flow_problems(batch, script_text):
         if len(hits) != 1:
             found.append("the text %r must be in exactly one live call :log line of the batch file, found %d" % (text, len(hits)))
     failed = [ln for ln in live if "[VISA] install_failed" in ln and ln.startswith("call :log ")]
-    if len(failed) != 2:
-        found.append("the batch file holds %d live [VISA] install_failed log line(s), expected 2 (the download and the poll); the control "
-                     "judge counts them" % len(failed))
+    if len(failed) != 3:
+        found.append("the batch file holds %d live [VISA] install_failed log line(s), expected 3 (the download, NI's restart-then-rerun "
+                     "code and the poll); the control judge counts them" % len(failed))
     wanted = live.index(VISA_START) if live.count(VISA_START) == 1 else None
     for text, what in ((FREEZE_CAPTURED, "the log line DEP_INSTALLED_CAPTURED=1"), (FREEZE_UV, "the uv pip freeze into ~dependency_installed.txt"),
                        (FREEZE_PIP, "the pip freeze into ~dependency_installed.txt")):
@@ -996,8 +997,9 @@ class RealFiles(unittest.TestCase):
 
     def test_the_checks_are_not_vacuous_on_the_real_files(self):
         block = cut_block(self.batch, VISA_START, VISA_END)
-        # 59 live lines today; a block that grows or shrinks makes the driver's run a different run, so re-read the script's driver
-        self.assertEqual(len(live_bat(block)), 59)
+        # 69 live lines today (59 before NI's restart codes got their own outcomes, 2026-12-18); a block that grows or shrinks
+        # makes the driver's run a different run, so re-read the script's driver
+        self.assertEqual(len(live_bat(block)), 69)
         self.assertEqual(sorted(KNOWN_BLOCK), sorted(variables_in(block)))
         self.assertEqual(set(HEAD_CLEARS) | {"LOG", "NEED_VISA"}, KNOWN_BLOCK - {"ERRORLEVEL"})
         # 51 cases = 9 of Get-StubCalls + 3 clean runs + 30 wrong runs with one problem each (ONE_PROBLEM) + 2 with two problems each
@@ -1085,8 +1087,8 @@ class BatchRulesCanFail(unittest.TestCase):
     def test_a_curl_line_the_driver_would_not_replace_is_reported(self):
         bad = mutate(self.batch, "\ncurl -L --silent --fail --retry 3", "\n  curl -L --silent --fail --retry 3")
         self.has(self.problems(bad), "the block must hold exactly one curl line and it must start at column 0")
-        bad = mutate(self.batch, "\ncurl -L --silent --fail --retry 3 --retry-delay 5 --max-time 120 -o \"%NIVISA_INSTALLER%\"",
-                     "\ncurl -L --silent --fail --retry 3 --retry-delay 5 --max-time 120 -o \"other.exe\"")
+        bad = mutate(self.batch, "\ncurl -L --silent --fail --retry 3 --retry-delay 5 --max-time 1800 -o \"%NIVISA_INSTALLER%\"",
+                     "\ncurl -L --silent --fail --retry 3 --retry-delay 5 --max-time 1800 -o \"other.exe\"")
         self.has(self.problems(bad), "no longer writes to -o")
         bad = mutate(self.batch, "2>> \"%LOG%\"\nif errorlevel 1 (\n  set \"HP_VISA_DLVIA=powershell\"", "2>> \"%LOG%\"\nrem\nif errorlevel 1 (\n  set \"HP_VISA_DLVIA=powershell\"")
         self.assertEqual(bad.count("rem\nif errorlevel 1"), 1)
@@ -1146,9 +1148,9 @@ class BatchRulesCanFail(unittest.TestCase):
 
     def test_a_new_install_failed_line_or_a_missing_one_is_reported(self):
         bad = mutate(self.batch, 'call :log "[VISA] install_failed (download)"\n', "")
-        self.has(self.flow(bad), "the batch file holds 1 live [VISA] install_failed log line(s), expected 2")
+        self.has(self.flow(bad), "the batch file holds 2 live [VISA] install_failed log line(s), expected 3")
         bad = mutate(self.batch, 'set "HP_VISA_PINGN=6"\n', 'call :log "[VISA] install_failed (other)"\nset "HP_VISA_PINGN=6"\n')
-        self.has(self.flow(bad), "the batch file holds 3 live [VISA] install_failed log line(s), expected 2")
+        self.has(self.flow(bad), "the batch file holds 4 live [VISA] install_failed log line(s), expected 3")
 
     def test_a_pip_freeze_that_changed_moved_after_the_block_or_lost_its_log_line_is_reported(self):
         bad = mutate(self.batch, FREEZE_CAPTURED + "\n", "")
