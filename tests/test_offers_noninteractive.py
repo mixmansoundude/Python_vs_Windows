@@ -35,7 +35,7 @@ OFFERS = (
     ("runtime install", "Your program asked for packages that are not installed:", "Install and check?",
      r"Runtime install: declined\. Nothing was changed", ("Runtime install: declined. Nothing was changed",),
      "Runtime install: declined. Nothing was changed."),
-    ("last chance", "Your program stopped with an error, exit code", "Your choice, W or C or N",
+    ("last chance", "Your program stopped with an error, exit code", "Your choice, W or R or C or N",
      r"Last chance: automated run, no question asked; keeping this build",
      ("Last chance: automated run, no question asked; keeping this build", "Last chance: neither; keeping this build"),
      "Last chance: automated run, no question asked; keeping this build."),
@@ -258,7 +258,7 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("runtime install" in f and "HP_CI_LANE" in f for f in gate_problems(text)))
 
     def test_the_last_chance_gate_is_held_to_the_same_rule(self):
-        text = self._drop_signal_from_gate("NOINPUT", "Your program stopped with an error", "Your choice, W or C or N")
+        text = self._drop_signal_from_gate("NOINPUT", "Your program stopped with an error", "Your choice, W or R or C or N")
         self.assertTrue(any("last chance" in f and "NOINPUT" in f for f in gate_problems(text)))
 
     def test_a_signal_that_is_only_in_a_comment_does_not_count(self):

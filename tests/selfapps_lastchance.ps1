@@ -2,7 +2,8 @@
 # selfapps_lastchance.ps1 - CLAUDE.md Item 82 slice 1 (README REQ-018 and REQ-009): the last-chance offer.
 #
 # After a fresh uv build whose verification run ended with a real non-zero exit, the bootstrapper asks ONE
-# untimed question: [W] it actually worked, [C] try again with Miniconda, [N] neither (the default). The
+# untimed question: [W] it worked (finish without the warning), [R] run it once more with Python and choose again,
+# [C] try again with Miniconda, [N] it did not work or not sure (keep the build and the warning, the default). The
 # answer comes from HP_TEST_LASTCHANCE_ANSWER (override), the automated-run guards (HP_CI_LANE and friends
 # resolve to neither with no wait), or a real set /p read, which HP_TEST_FORCE_INTERACTIVE_LASTCHANCE forces
 # under CI. Every scenario first proves its precondition (the first run really exited with the code the
@@ -10,20 +11,26 @@
 # points at a private file per scenario; the bootstrapper's self.lastchance.offer row is read back from it.
 #
 # Group "real" (lane real, GATING, no download beyond what every uv bootstrap does):
-#   self.lastchance.worked        answer W: no cascade, build kept, pass type user_confirmed, row worked
+#   self.lastchance.worked        answer W: no cascade, build kept, pass type user_confirmed, row worked; decided 2026-12-17
+#                                 (README REQ-018.40): the run ends with the plain SETUP COMPLETE panel, no caveat, and a note
+#                                 that the verification run exited with code 3 and the user said it worked
 #   self.lastchance.errline       no answer given (automated guard): resolves to neither without waiting, and an
 #                                 error line holding < > & | % ^ is shown intact on the console and in the setup
-#                                 log, with no stray file left behind
+#                                 log, with no stray file left behind; the run still ends with the caveat panel (only W drops it)
+#   self.lastchance.rerun         README REQ-018.41: answers R then N (HP_TEST_LASTCHANCE_ANSWER=RN, one letter per question) on a
+#                                 program that fails only as the EXE: the program runs once more through Python (its own output
+#                                 file), the offer says how that run ended and asks again, the second answer N keeps the caveat
+#                                 panel; offer rows rerun then neither, and the launcher's row carries site lastchance
 #   self.lastchance.enter         interpreter site (HP_SKIP_EXE_SMOKERUN), the real set /p read answers with a bare
 #                                 Enter (default neither), and the error-line helper failing to emit
 #                                 (HP_TEST_FORCE_EMIT_FAIL) only costs the "last line" part of the prompt
 #   self.lastchance.risk          README REQ-018.25 (REQ-018.2 stays untraced, see UNTRACED_SHALLS): read from the console text of the worked and errline
 #                                 runs, the [C] choice says the program runs once more AND that running it twice could
 #                                 cause harm (the text between [C] and [N]); no extra bootstrap
-#   self.lastchance.choices       README REQ-018.23: read from the same two consoles, the six lines of the choice (what may have
-#                                 happened, then what each of W, C and N does and changes now and in later runs) each appear
-#                                 exactly once, in that order, directly one after the other; W and N are worded as what they are,
-#                                 two answers that change nothing but a note of the answer in the setup log; no extra bootstrap
+#   self.lastchance.choices       README REQ-018.23: read from the same two consoles, the seven lines of the choice (what may have
+#                                 happened, then what each of W, R, C and N does and changes now and in later runs) each appear
+#                                 exactly once, in that order, directly one after the other; W ends without the warning, N keeps
+#                                 the build and shows it, R runs the program once more with Python; no extra bootstrap
 #   self.lastchance.checkpoint_ok the accepted post-execution checkpoint ran the program through the interpreter
 #                                 and it exited 0 (an EXE packaging problem, not the environment): no prompt
 #   self.lastchance.exit0         a run that exits 0 never gets the prompt and no row is written
@@ -132,22 +139,24 @@ function Get-WindowQuestionProblems {
     return $problems.ToArray()
 }
 
-# The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, C
-# and N does and what it changes now and in later runs. W and N are worded as what they are: both keep the build and change
-# nothing, the setup log only notes the answer. Only C can change anything, and only a pass under Miniconda in a run with no
-# other error makes a later run that sets up the environment again start with Miniconda (a still fresh cached EXE is reused
-# without reading the memory). Each line must be a line of its own, exactly once, in this order and directly one after the
+# The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, R,
+# C and N does and what it changes now and in later runs. Decided 2026-12-17: W finishes the run normally, without the warning; N
+# (the default) keeps the build and shows the warning; R runs the program once more with Python and asks again. Only C can change
+# a later run, and only a pass under Miniconda makes a later run that sets up the environment again
+# start with Miniconda (a still fresh cached EXE is reused without reading the memory). An apostrophe is written twice inside a
+# single-quoted string. Each line must be a line of its own, exactly once, in this order and directly one after the
 # other, so a reworded or dropped line, or a choice that moved, turns the row red (tests/test_prompt_clarity.py compares
 # these lines with the echo lines of :last_chance_offer and runs this function on synthetic consoles).
 function Get-LastChanceChoiceProblems {
     param([string]$ConsoleText)
     $want = @(
         '*** It may still have worked, or it may need a different Python provider. ***',
-        '***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***',
+        '***   [W] It worked. Finish normally, without the warning. ***',
+        '***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***',
         '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
         '***       If it works there, later runs that set up the environment again start with Miniconda. ***',
         '***       Do not choose it if running it twice could cause harm. ***',
-        '***   [N] Neither. Nothing is changed, same as W. This is the default. ***'
+        '***   [N] It didn''t work, or I''m not sure. Keep the build and show the warning. This is the default. ***'
     )
     $problems = New-Object System.Collections.ArrayList
     $consoleLines = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
@@ -171,6 +180,26 @@ function Get-LastChanceChoiceProblems {
         }
     }
     return $problems.ToArray()
+}
+
+# How the run ended (README REQ-018.40, decided 2026-12-17): 'plain' when the console holds the plain SETUP COMPLETE heading of the
+# post-flight panel and not the caveat heading, 'caveat' for the opposite, otherwise 'none' or 'both'. Lines are compared trimmed.
+function Get-PanelEnding {
+    param([string]$ConsoleText)
+    $lines = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.Trim() })
+    $plain  = @($lines | Where-Object { $_ -ceq 'SETUP COMPLETE' }).Count
+    $caveat = @($lines | Where-Object { $_ -ceq 'SETUP COMPLETE -- WITH A CAVEAT' }).Count
+    if ($plain -eq 1 -and $caveat -eq 0) { return 'plain' }
+    if ($caveat -eq 1 -and $plain -eq 0) { return 'caveat' }
+    if ($plain -eq 0 -and $caveat -eq 0) { return 'none' }
+    return 'both'
+}
+
+# The note the plain panel prints after a W answer, trimmed; how many console lines hold exactly it.
+function Get-WorkedNoteCount {
+    param([string]$ConsoleText, [string]$ExitCode)
+    $want = 'Note: the verification run exited with code ' + $ExitCode + ', and you said it worked.'
+    return @((($ConsoleText -split "`r?`n") | ForEach-Object { $_.Trim() }) | Where-Object { $_ -ceq $want }).Count
 }
 
 $group = [Environment]::GetEnvironmentVariable('LASTCHANCE_GROUP')
@@ -313,10 +342,12 @@ function Invoke-LastChance {
     $setupLog  = Join-Path $workDir '~setup.log'
     $errPath   = Join-Path $workDir '~run.err.txt'
     $ckptOut   = Join-Path $workDir '~checkpoint_run.out.txt'
+    $rerunOut  = Join-Path $workDir '~lastchance_run.out.txt'
     $console   = if (Test-Path $logPath)  { Get-Content -LiteralPath $logPath  -Raw -Encoding ASCII } else { '' }
     $setupText = if (Test-Path $setupLog) { Get-Content -LiteralPath $setupLog -Raw -Encoding ASCII } else { '' }
     $errText   = if (Test-Path $errPath)  { Get-Content -LiteralPath $errPath  -Raw -Encoding ASCII } else { '' }
     $ckptText  = if (Test-Path $ckptOut)  { Get-Content -LiteralPath $ckptOut  -Raw -Encoding ASCII } else { '' }
+    $rerunText = if (Test-Path $rerunOut) { Get-Content -LiteralPath $rerunOut -Raw -Encoding ASCII } else { '' }
 
     $rows = @()
     if (Test-Path -LiteralPath $subNdjson) {
@@ -341,6 +372,9 @@ function Invoke-LastChance {
         SetupText  = $setupText
         ErrText    = $errText
         CheckpointOut = $ckptText
+        RerunOut   = $rerunText
+        ProbeSites = (@($rows | Where-Object { $_.id -eq 'self.failfast.probe' } | ForEach-Object { [string]$_.details.site }) -join ',')
+        OfferStates = (@($offerRows | ForEach-Object { [string]$_.details.state }) -join ',')
         OfferRows  = $offerRows.Count
         State      = if ($offerRow) { [string]$offerRow.details.state } else { $null }
         Reason     = if ($offerRow) { [string]$offerRow.details.reason } else { $null }
@@ -372,17 +406,25 @@ if ($runReal) {
                  ($w.Console -match '\[C\]') -and ($w.Console -match '\[N\]') -and (Test-AfterOffer $w.Console 'RuntimeError: simulated environment problem')
     $wSaidWorked = $w.SetupText -match 'Last chance: you said it worked'
     $wNoCascade  = $w.SetupText -notmatch 'cascading provider'
+    # README REQ-018.40: W ends the run normally, with the plain panel, the note, and the plain post-flight log line
+    $wEnding    = Get-PanelEnding $w.Console
+    $wNote      = Get-WorkedNoteCount -ConsoleText $w.Console -ExitCode '3'
+    $wPlainLog  = ($w.SetupText -match 'REQ-016: Post-flight briefing printed\.') -and ($w.SetupText -notmatch 'EXE unverified')
     $wPass = $wPrecond -and $wPrompted -and $wSaidWorked -and $wNoCascade -and $w.ExeKept -and
+             ($wEnding -eq 'plain') -and ($wNote -eq 1) -and $wPlainLog -and
              ($w.PromptCount -eq 1) -and ($w.OfferRows -eq 1) -and ($w.State -eq 'worked') -and
              ($w.PassType -eq 'user_confirmed') -and ($w.Site -eq 'exe') -and ($w.RowExit -eq '3') -and ($w.Provider -eq 'uv')
     if (-not $wPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.worked'
-        req     = 'REQ-018.23, REQ-018.24'
+        req     = 'REQ-018.23, REQ-018.24, REQ-018.40'
         pass    = $wPass
-        desc    = 'after a failed verification run on uv, answer W keeps the build, starts no cascade and records user_confirmed'
+        desc    = 'after a failed verification run on uv, answer W keeps the build, starts no cascade, records user_confirmed and ends with the plain panel and a note of the exit code'
         details = [ordered]@{
             exitCode      = $w.RunExit
+            ending        = $wEnding
+            noteLines     = $wNote
+            plainPanelLog = $wPlainLog
             precondition  = $wPrecond
             prompted      = $wPrompted
             saidWorked    = $wSaidWorked
@@ -411,7 +453,11 @@ if ($runReal) {
     $eLogIntact = ($eLineAt -ge 0) -and ($e.SetupText.IndexOf('Last chance: automated run', $eLineAt, [System.StringComparison]::Ordinal) -gt $eLineAt)
     $eStray = @($e.TopNames | Where-Object { @('b', 'c', 'd', 'e', 'f', 'q', 'PATH', 'end') -contains $_ })
     $eSameNames = (($e.TopNames -join '|') -eq (($w.TopNames) -join '|'))
+    # README REQ-018.40: only W drops the warning; an automated run keeps the caveat panel and shows no note
+    $eEnding = Get-PanelEnding $e.Console
+    $eNote   = Get-WorkedNoteCount -ConsoleText $e.Console -ExitCode '3'
     $ePass = $ePrecond -and $ePrompted -and $eInLog -and $eAutomated -and $eNoCascade -and $eLogIntact -and
+             ($eEnding -eq 'caveat') -and ($eNote -eq 0) -and
              ($eStray.Count -eq 0) -and $eSameNames -and $e.ExeKept -and ($e.PromptCount -eq 1) -and
              ($e.State -eq 'automated') -and ($e.HasLine -eq 'True')
     if (-not $ePass) { $allPass = $false }
@@ -422,6 +468,8 @@ if ($runReal) {
         desc    = 'with no answer in an automated run the offer resolves to neither without waiting, and an error line holding < > & | % ^ is shown intact with no stray file'
         details = [ordered]@{
             exitCode     = $e.RunExit
+            ending       = $eEnding
+            noteLines    = $eNote
             precondition = $ePrecond
             prompted     = $ePrompted
             lineInSetupLog = $eInLog
@@ -480,7 +528,7 @@ if ($runReal) {
         id      = 'self.lastchance.choices'
         req     = 'REQ-018.23, REQ-018.39'
         pass    = $chPass
-        desc    = 'the last-chance offer says what each choice does: W and N change nothing (the setup log only notes the answer), C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
+        desc    = 'the last-chance offer says what each choice does: W finishes without the warning, R runs the program once more with Python and asks again, N keeps the build and the warning, C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{
             workedProblems  = $wChoices
             errlineProblems = $eChoices
@@ -518,6 +566,44 @@ if ($runReal) {
             rowSite      = $n.Site
             rowHasLine   = $n.HasLine
             rowExitCode  = $n.RowExit
+        }
+    })
+
+    # ---- rerun (README REQ-018.41): R runs the program once more with Python and asks again; the second answer is N ----
+    # The fixture fails only as the EXE, so the run through Python exits 0 and prints its own line, which only that run can print.
+    # The post-execution checkpoint is declined (automated run), so no other run goes through Python before the offer.
+    $rr = Invoke-LastChance -Name 'rerun' -AppCode $appFrozen -EnvVars @{ HP_TEST_LASTCHANCE_ANSWER = 'RN' }
+    $rrPrecond  = ($rr.SetupText -match 'Entry smoke exit=3') -and ($rr.SetupText -match 'post-execution checkpoint \(exe\): declined') -and
+                  ($rr.Console -match 'Your program stopped with an error, exit code 3')
+    $rrRanOnce  = ([regex]::Matches($rr.RerunOut, 'interpreter run ok')).Count -eq 1
+    $rrLogged   = ([regex]::Matches($rr.SetupText, 'Last chance: running your program once more with Python')).Count -eq 1
+    $rrSaidCode = Test-AfterOffer $rr.Console '*** Your program ran with Python and exited with code 0. Choose from the list above. ***'
+    $rrNeither  = $rr.SetupText -match 'Last chance: neither; keeping this build'
+    $rrNoCascade = $rr.SetupText -notmatch 'cascading provider'
+    $rrEnding   = Get-PanelEnding $rr.Console
+    $rrPass = $rrPrecond -and $rrRanOnce -and $rrLogged -and $rrSaidCode -and $rrNeither -and $rrNoCascade -and $rr.ExeKept -and
+              ($rr.PromptCount -eq 1) -and ($rr.OfferStates -eq 'rerun,neither') -and ($rr.LastExit -eq '3') -and
+              (@($rr.ProbeSites -split ',') -contains 'lastchance') -and ($rrEnding -eq 'caveat')
+    if (-not $rrPass) { $allPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.lastchance.rerun'
+        req     = 'REQ-018.41'
+        pass    = $rrPass
+        desc    = 'answer R runs the program once more with Python, says how that run ended and asks again; the second answer N keeps the build and the warning'
+        details = [ordered]@{
+            exitCode     = $rr.RunExit
+            precondition = $rrPrecond
+            ranOnce      = $rrRanOnce
+            logged       = $rrLogged
+            saidCode     = $rrSaidCode
+            saidNeither  = $rrNeither
+            noCascade    = $rrNoCascade
+            exeKept      = $rr.ExeKept
+            promptCount  = $rr.PromptCount
+            offerStates  = $rr.OfferStates
+            lastExitCode = $rr.LastExit
+            probeSites   = $rr.ProbeSites
+            ending       = $rrEnding
         }
     })
 

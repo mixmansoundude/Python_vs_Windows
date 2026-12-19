@@ -2483,6 +2483,16 @@ row `cascade`); `self.lastchance.cascade_again` (the program fails on conda too:
 tier writes row `not_offered` with reason `provider`). All skip with `skip=true, reason=non-windows-host` off
 Windows. Expected red on the commit that adds them (no offer exists) and green once `:last_chance_offer` exists.
 
+Decided 2026-12-17 (README REQ-018.40 and REQ-018.41, real lane): the `worked` row also asks for the plain `SETUP COMPLETE`
+panel with no caveat heading, the console line `Note: the verification run exited with code 3, and you said it worked.` once and
+the plain `REQ-016: Post-flight briefing printed.` log line (details `ending`, `noteLines`, `plainPanelLog`); the `errline` row asks
+for the caveat panel and no note (`ending`, `noteLines`); `self.lastchance.rerun` answers `RN` (one letter per question) on a program
+that fails only as the EXE: the program runs once more through Python (`~lastchance_run.out.txt` holds `interpreter run ok` once,
+the log says `Last chance: running your program once more with Python` once), the console says
+`*** Your program ran with Python and exited with code 0. Choose from the list above. ***` after the offer, the second answer is
+`neither`, offer rows `rerun,neither`, a `self.failfast.probe` row with site `lastchance`, the caveat panel, no cascade (details
+`ranOnce`, `logged`, `saidCode`, `offerStates`, `probeSites`, `ending`).
+
 Item 82 slice 2 adds four more uv-lane rows for the "Did it open and work?" question of a window app on the conda
 tier reached through the cascade. Each scenario is one fixture that fails on uv (so the slice 1 prompt is raised and
 answered `C` through `HP_TEST_LASTCHANCE_ANSWER`), then on conda stays silent until the runner force-stops it
@@ -2509,6 +2519,7 @@ self.lastchance.errline
 self.lastchance.risk
 self.lastchance.choices
 self.lastchance.enter
+self.lastchance.rerun
 self.lastchance.checkpoint_ok
 self.lastchance.exit0
 self.lastchance.timeout

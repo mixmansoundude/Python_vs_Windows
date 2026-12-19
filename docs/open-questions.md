@@ -33,17 +33,28 @@ Q1-Q11 are decided or retired. No field-report question is open.
 
 ## From the field feedback of 2026-12-03 (the last-chance offer, README REQ-018.23)
 
-1. **What should `[W]` (it actually worked) do in the last-chance offer?** After a failed run under uv the
-   offer lists W, C and N. The maintainer read W as "worked, so it saves some settings for the next run". Today
-   it saves nothing: W logs one line and sets a value that only the NDJSON row reads, so for a person W and N
-   are the same outcome, and the offer now says so in its own lines (the demo doc's Scenario 45 shows them).
-   Options: (A) keep both choices and say so, as built; (B) make W remember a confirmed failure for the program
-   folder (a record file next to `~provider.state.json`, a new shall, and a decision for the next run: skip the
-   offer, or say once that the failure was confirmed harmless), which is where the field idea leads; (C) drop W
-   and offer only C and N, with README REQ-018.23 changed. Default: A, which is built and reversible. B needs
-   a decision about what a later run does with the memory, because a run that never asks again also hides a
-   real regression. Blocks nothing; the pinned lines of the offer are in `tests/test_prompt_clarity.py`, and a
-   change of the answer is a change to them, to README REQ-018.23 and to the demo doc together.
+Both questions of this feedback are decided and built: what `[W]` does and the new `[R]` (README REQ-018.40 to REQ-018.42,
+decided 2026-12-17), and the record after an earlier error (option B, README REQ-009.9 and REQ-009.26). No question from
+this feedback is open.
+
+## From the last-chance changes of 2026-12-17 (README REQ-018.40 to REQ-018.42)
+
+Each question names what it blocks and the default the pull request uses meanwhile; all three are reversible.
+
+1. **Should the other questions after a run also discard keys pressed while the program ran?** The post-execution
+   checkpoint (`Run again via the interpreter now? [Y/N]`) and the window question (`Did it open and work? [y/N]`) are
+   read right after the program ran too, so a stray Enter can answer them. Only the last-chance offer discards them
+   today (REQ-018.42). Options: (A) only the last-chance offer, as built; (B) the same line before those two reads, with
+   a shall each. Default: A. Blocks nothing; B is a one-line change per read plus its pins.
+2. **Should `[R]` be offered when the failed run already went through Python?** When no EXE was built, the check run is
+   the interpreter run, and after an accepted checkpoint the program has also just run with Python. R then repeats the
+   same kind of run. Options: (A) always offer R, as built, because a second look can still help with a program that
+   fails now and then; (B) leave the R line out at the interpreter site and after the checkpoint ran, which changes the
+   seven pinned lines into two wordings. Default: A. Blocks nothing.
+3. **Is the no-EXE panel right after `[W]`?** With no EXE, W clears the interpreter's verify-failed flag too, so the
+   run ends with `YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`, whose text says the code ran successfully,
+   followed by the note of the exit code and that you said it worked. Options: (A) keep it, as built, because the note
+   says what happened; (B) keep the caveat panel at the no-EXE site and add the note there. Default: A. Blocks nothing.
 
 ## From the review of the demo-doc ratchet (CodeRabbit, PR #559, 2026-12-18)
 
