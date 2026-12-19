@@ -1947,6 +1947,37 @@ error code), not a new discrepancy worth a separate backlog entry. The bootstrap
 gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
 logged and surfaced; the user's own program still builds and runs.
 
+Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
+(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
+(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
+NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
+exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
+-126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
+restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
+shows the new installer's outcome.
+
+Console and setup log text of those two outcomes, as `run_setup.bat` writes it (the two `[WARN]` lines
+are one line each on the console):
+
+```
+[WARN] The NI-VISA installer asks for a Windows restart before the driver is ready. Restart Windows before you talk to real instruments. Setup continues.
+[WARN] The NI-VISA driver failed to install: only NI Package Manager was installed. Restart Windows, then run run_setup.bat again to finish the driver. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
+```
+
+The first line follows an installer exit code of -125071, the second one -126300.
+
+When the EXE check run of a program fails with `Could not locate a VISA implementation` (pyvisa is installed
+but no VISA driver is), the repair step treats it as a missing NI-VISA driver and runs the driver step once,
+unless it already ran in this run. The three outcomes, and the closing note, which follows only the first:
+
+```
+[VISA] repair: the program could not locate a VISA implementation, so the NI-VISA driver step runs now
+[VISA] repair: the program could not locate a VISA implementation; the NI-VISA step already ran in this run, so it is not run again
+[VISA] repair: the program could not locate a VISA implementation; the answer to the subfolder question stands
+[INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
+```
+
 Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
 the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
 noInstallAttempt:true` -- the flag suppresses the install attempt outright even when pyvisa IS

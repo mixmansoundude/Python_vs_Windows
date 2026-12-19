@@ -66,7 +66,8 @@ $detectPass      = ($log -match 'Detected pyvisa')
 $nisaPass        = ($log -match '\[VISA\]')
 # REQ-008.1: a top-folder import with no opt-out must end in one of these three; a [VISA] skipped line is the wrong answer here
 # (the opt-out has its own scenario below), so it no longer counts.
-$nisaOutcomePass = ($log -match '\[VISA\] present') -or ($log -match '\[VISA\] install_success') -or ($log -match '\[VISA\] install_failed')
+# REQ-008.2: install_pending_restart is NI's exit code -125071 (finished, Windows has to restart) with the registry value not yet there.
+$nisaOutcomePass = ($log -match '\[VISA\] present') -or ($log -match '\[VISA\] install_success') -or ($log -match '\[VISA\] install_failed') -or ($log -match '\[VISA\] install_pending_restart')
 
 $detectDetails = [ordered]@{ exitCode = $exitCode; detectFound = $detectPass }
 if (-not $log)      { $detectDetails.logMissing = $true }
@@ -96,7 +97,7 @@ Write-NdjsonRow ([ordered]@{
     id      = 'pyvisa.nivisa.outcome'
     req     = 'REQ-008.1, REQ-008.22'
     pass    = $nisaOutcomePass
-    desc    = 'NI-VISA install outcome for a top-folder pyvisa import is logged ([VISA] present / install_success / install_failed)'
+    desc    = 'NI-VISA install outcome for a top-folder pyvisa import is logged ([VISA] present / install_success / install_failed / install_pending_restart)'
     details = [ordered]@{ exitCode = $exitCode; outcomeFound = $nisaOutcomePass }
 })
 
