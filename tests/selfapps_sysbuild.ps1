@@ -49,7 +49,7 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
 # forced to fail), the REQ-014 run consent accepted to ENTER system mode, and the REQ-007 build consent declined. A
 # builder choice, when given, is set as PVW_BUILDER for that one run. Returns the console/log text.
 function Invoke-SysBuildRun {
-    param([string]$Name, [string]$Builder, [switch]$NoAnswer)
+    param([string]$Name, [string]$Builder, [switch]$NoAnswer, [string]$Signal = '')
     $dir = Join-Path $here $Name
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -74,7 +74,11 @@ function Invoke-SysBuildRun {
     $rc = $null
     Push-Location -LiteralPath $dir
     try {
-        if ($NoAnswer) { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1 < nul" } else { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1" }
+        if ($Signal) {
+            # Item 135: the launched shell clears the CI marker and both user signals, then sets only the one under test, because a
+            # variable the job set is not reliably removed from a child by the environment API (docs/agent-lessons-learned.md).
+            cmd /c "set HP_CI_LANE=& set NOINPUT=& set HP_NONINTERACTIVE=& set $Signal=1& run_setup.bat > ~sysbuild_test.log 2>&1 < nul"
+        } elseif ($NoAnswer) { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1 < nul" } else { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1" }
         $rc = $LASTEXITCODE
     } finally {
         Pop-Location
@@ -155,5 +159,28 @@ Write-NdjsonRow ([ordered]@{
     details = [ordered]@{ gateReached = $gateReachedC; declined = $declinedC; skipLog = $skipLogC; promptRead = $promptReadC; noExe = $noExeC }
 })
 
-if (-not ($pass -and $passN -and $passC)) { exit 1 }
+# Item 135, README REQ-007.19: NOINPUT, or HP_NONINTERACTIVE, with no CI marker and no answer override, declines the same way
+# without a read. Before the fix the gate read the closed input, printed the read prompt and declined on the empty answer, so the
+# read prompt is what tells the two apart.
+$signalPass = $true
+foreach ($sig in @(@{ id = 'self.sysbuild.noinput'; Dir = 'noinput'; Name = 'NOINPUT' }, @{ id = 'self.sysbuild.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
+    $runS = Invoke-SysBuildRun -Name ('~selftest_sysbuild_' + $sig.Dir) -Builder '' -NoAnswer -Signal $sig.Name
+    $txtS = $runS.Text
+    $gateReachedS = $txtS -match [regex]::Escape('installs PyInstaller into your system Python')
+    $declinedS    = $txtS -match [regex]::Escape('[INFO] REQ-007: system-Python EXE build consent: declined.')
+    $skipLogS     = $txtS -match [regex]::Escape('system-Python EXE build not consented; skipping PyInstaller packaging')
+    $promptReadS  = $txtS -match [regex]::Escape('Build the standalone EXE now? [Y/N]')
+    $noExeS       = -not (Test-Path -LiteralPath (Join-Path $runS.Dir 'dist'))
+    $passS = $gateReachedS -and $declinedS -and $skipLogS -and (-not $promptReadS) -and $noExeS
+    if (-not $passS) { $signalPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = $sig.id
+        req     = 'REQ-007.19'
+        pass    = $passS
+        desc    = ('REQ-007.19: with only ' + $sig.Name + ' set and no answer override the system-Python build question is declined without being read')
+        details = [ordered]@{ signal = $sig.Name; gateReached = $gateReachedS; declined = $declinedS; skipLog = $skipLogS; promptRead = $promptReadS; noExe = $noExeS; exit = $runS.Exit }
+    })
+}
+
+if (-not ($pass -and $passN -and $passC -and $signalPass)) { exit 1 }
 exit 0
