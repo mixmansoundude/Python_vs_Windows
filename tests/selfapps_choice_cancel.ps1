@@ -171,7 +171,7 @@ $gates = @(
         Heading = 'Some dependencies could not be installed under the current Python provider\.'
         Accepted = 'REQ-009: cascade consent: accepted\.'; Declined = 'REQ-009: cascade consent: declined\.'
         Setup = @('set "HP_CASCADE_CHOICE="', 'set "HP_CASCADE_RAW="', 'set "HP_CASCADE_T="', 'set "HP_TEST_CASCADE_ANSWER="',
-                  'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="')
+                  'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="')
         Call = @('call :cascade_consent_gate', '>>"%RESULT%" echo RC=%ERRORLEVEL%')
     },
     [pscustomobject]@{

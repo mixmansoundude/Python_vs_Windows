@@ -16,14 +16,13 @@ chat one at a time; the later ones wait their turn.
    message tiering, the `PVW_PYTHON_EXE` and `PVW_WORKSPACE` overrides, the PVW QuickStart workflow, the
    progress heartbeat during long conda and pip steps, and pyserial detection. Which become shalls?
    Default: leave them as unspecified rows in the coverage map until each requirement section is worked.
-2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the optional offers
-   auto-decline on `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE`; the system-build, cascade and corrupt
-   conda gates on `HP_CI_LANE` only; the connectivity retry loop on `NOINPUT` or `HP_NONINTERACTIVE`
-   only; `pause` on `HP_CI_LANE` only. The README Terms now define a non-interactive run as any of the
-   three set (the documented user controls `NOINPUT` and `HP_NONINTERACTIVE`, plus the CI marker
-   `HP_CI_LANE`), and a shall that says "every gate resolves in a non-interactive run" will not hold for
-   the gates that read fewer signals. Which gates should read all three? Default: no code change until the
-   no-flag default-run scenario (T12) shows how much it matters; word each shall per gate until then.
+2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the README Terms define a
+   non-interactive run as one with any of `NOINPUT`, `HP_NONINTERACTIVE` (the documented user controls) or
+   the CI marker `HP_CI_LANE` set. Since CLAUDE.md Item 135 (PR #563) the optional offers, every `pause`
+   (through `HP_NOPAUSE`) and the system Python, system-build, cascade and corrupt conda gates read all
+   three. One reader still differs: the connectivity retry loop reads the two user controls and not the CI
+   marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer). Should it read the CI marker too?
+   Default: no code change, since no CI lane reaches the loop without an answer.
 
 ## From the Aug-Sep 2026 field report (`docs/plan-field-report-2026-10.md`, filed 2026-10-08)
 
@@ -83,3 +82,33 @@ Each question names what it blocks and the default the pull request uses meanwhi
    without it, both orders).
    Default: A, which is built and reversible. B is the better behavior for a folder with several programs. Blocks nothing;
    the paragraph in Scenario 10 and README REQ-002.3 change with the answer, and the REQ-002.x rows belong to the README lane.
+
+## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
+
+1. **Should an entry file that belongs to a package stop the run instead of warning?** When the entry has an
+   unguarded module-level dot import (markitdown's `from .__about__ import __version__`), the bootstrapper now
+   prints a note with a two-line launcher and carries on, so Python then stops the program with "attempted
+   relative import with no known parent package" and the run reports that failure. README REQ-021.4 says a file
+   whose syntax is valid is never stopped at the pre-check, which is why it only warns. Options: (A) warn and
+   continue, as built; (B) stop before the environment and EXE steps with the same note, which saves the time
+   of a run that cannot work but needs a carve-out in REQ-021.4 and a new state for the status file; (C) write
+   the launcher file itself next to the package folder and run that, which changes the user's folder and needs a
+   new shall. Default: A. Blocks nothing; the text is pinned by `tests/test_preflight_check.py` and the
+   `self.preflight.package` row.
+
+2. **Should the `runpy` launcher carry its target into the EXE?** When the note offers `import runpy` plus
+   `runpy.run_module("pkg.mod", run_name="__main__")` (no simple `main()`), the launcher works under Python, but
+   PyInstaller cannot see a module named only in a string, so the EXE may not hold it, and runpy's error is a
+   plain ImportError that the hidden-import repair does not read (CodeRabbit, PR #562). Options: (A) leave it, as
+   built, since the run under Python works and the EXE failure is reported; (B) add a launcher line that names
+   the module in a way PyInstaller's analysis sees without running it twice, which changes the two-line wording
+   the maintainer approved; (C) say in the note that the EXE may need
+   `--hidden-import pkg.mod`. Default: A. Blocks nothing.
+
+3. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder whose name has an accented letter (`cafe` with an accent on the e) is a
+   valid Python package name, but the note is written in ASCII so it shows the same way in every console code
+   page, and today it tells the user to rename the folder to `caf_` (and shows the old name as `caf\xe9`)
+   (CodeRabbit, PR #562). Options: (A) keep the rename advice, as built, since an ASCII name also avoids code-page
+   trouble later in the run; (B) print the note in the console's own code page and keep the name, which needs a
+   test on a non-UTF-8 console; (C) keep the rename but describe the folder by its position instead of its name.
+   Default: A. Blocks nothing.

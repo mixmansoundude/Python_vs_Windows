@@ -187,6 +187,8 @@ conflate:
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
   - [Scenario 45: The last-chance offer after a failed run, and the window question](#scenario-45-the-last-chance-offer-after-a-failed-run-and-the-window-question)
+- [Part XII: A project laid out as a package (change 6)](#part-xii-a-project-laid-out-as-a-package-change-6)
+  - [Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package](#scenario-46-a-__main__py-further-down-and-an-entry-file-that-belongs-to-a-package)
 
 ---
 
@@ -848,8 +850,8 @@ conditional on the process actually exceeding its short classification window (c
 here via real CI capture of the same forced-interactive mechanism failing fast in an unrelated
 scenario) -- omitted above since "nothing changed, app still runs fine" implies a normal-speed
 exit. `Press any key to continue . . .` is `cmd.exe`'s own native output from a `pause` at the
-very end of the main line, gated on `HP_CI_LANE` being unset -- real end-user only, never appears
-in any CI log.
+very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE`, `NOINPUT` or
+`HP_NONINTERACTIVE`) -- real end-user only, never appears in any CI log.
 
 **Why it's fast -- everything this run skips entirely, not just runs faster:** once `:try_fast_exe`
 succeeds, the bootstrap jumps to `:success` before any of the following ever execute: the
@@ -1154,7 +1156,7 @@ not merely a `call`-frame return) with:
 ```
 
 A real run prints two lines for this stop: the long, untimestamped line above and, straight after it, a shorter line of the same
-message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE` the window then
+message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` the window then
 waits at `cmd.exe`'s own `pause` until a key is pressed (README REQ-016.8), so a person who started the script by double-click can
 read the message. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and starts a real run with a file from
 another folder as the first argument; this is what it read (the first of the three lines is the one shown above):
@@ -1809,7 +1811,7 @@ Press any key to continue . . .
 ```
 
 The last line is `cmd.exe`'s own `pause` (README REQ-016.8): without it a double-click on a script in a system folder would close the
-window before the message could be read. A run that carries the CI marker `HP_CI_LANE` has no such line. `self.stoppause.sysdir`
+window before the message could be read. A run that carries the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` has no such line. `self.stoppause.sysdir`
 removes the marker.
 
 **Workspace path invalid** (README REQ-003.4; a hard stop at the very top of the file, before the lock, the log or any write, so the
@@ -2209,6 +2211,37 @@ own framing (an online bootstrapper installer failing an unattended install, not
 error code), not a new discrepancy worth a separate backlog entry. The bootstrap proceeds
 gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
 logged and surfaced; the user's own program still builds and runs.
+
+Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
+(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
+(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
+NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
+exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
+-126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
+restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
+shows the new installer's outcome.
+
+Console and setup log text of those two outcomes, as `run_setup.bat` writes it (the two `[WARN]` lines
+are one line each on the console):
+
+```
+[WARN] The NI-VISA installer asks for a Windows restart before the driver is ready. Restart Windows before you talk to real instruments. Setup continues.
+[WARN] The NI-VISA driver failed to install: only NI Package Manager was installed. Restart Windows, then run run_setup.bat again to finish the driver. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
+```
+
+The first line follows an installer exit code of -125071, the second one -126300.
+
+When the EXE check run of a program fails with `Could not locate a VISA implementation` (pyvisa is installed
+but no VISA driver is), the repair step treats it as a missing NI-VISA driver and runs the driver step once,
+unless it already ran in this run. The three outcomes, and the closing note, which follows only the first:
+
+```
+[VISA] repair: the program could not locate a VISA implementation, so the NI-VISA driver step runs now
+[VISA] repair: the program could not locate a VISA implementation; the NI-VISA step already ran in this run, so it is not run again
+[VISA] repair: the program could not locate a VISA implementation; the answer to the subfolder question stands
+[INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
+```
 
 Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
 the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
@@ -2617,7 +2650,8 @@ none of them touch a shared, uncontrolled Python installation):
 ```
 
 CI auto-declines (same CI-safe pattern as every other consent gate in this file: `HP_TEST_
-SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then a real, unbounded
+SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then (Item 135) the same decline
+for `NOINPUT` or `HP_NONINTERACTIVE`, then a real, unbounded
 `set /p` for an interactive user). On decline, dependency install and environment setup are left
 completely intact -- only the PyInstaller packaging step is skipped:
 
@@ -4437,3 +4471,64 @@ stores something. Whether `W` should also remember a confirmed failure, so that 
 behavior, is an open question (`docs/open-questions.md`); today it does not.
 
 ---
+
+## Part XII: A project laid out as a package (change 6)
+
+### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
+
+**What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
+(`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
+(`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
+
+**Source:** source excerpts of `:check_deep_main_hint`, `:preflight_package_hint` and
+`tools/preflight_check.py --package`, with the text the tests above pin. Not yet replaced by a real CI
+capture; swap in the capture once the rows have run green.
+
+**46a. No Python files at the top, a `__main__.py` further down.** A markitdown checkout keeps its entry
+at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the root there are no
+top-level `.py` files, so the run still ends gracefully with `no_python_files` and exit code 0, and now
+names the shallowest `__main__.py` up to five folders down. It skips `.git`, `dist`, `build`, folders that
+start with `~` or `.`, `venv`, `env`, `node_modules`, `__pycache__` and any folder holding `pyvenv.cfg` or
+`conda-meta`:
+
+```
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: found a file named __main__.py further down, at: packages\markitdown\src\markitdown\__main__.py
+A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+[INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint.
+```
+
+When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
+subfolder, ...`) prints first and this one follows it.
+
+**46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
+`__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
+goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console
+and in `~setup.log`:
+
+```
+
+Note: __main__.py in the "markitdown" folder belongs to a Python package.
+  Line 4: from .__about__ import __version__
+  A dot import like this only works when the folder is loaded as a package. Run as a loose
+  script, Python stops with "attempted relative import with no known parent package".
+  To run it, save these two lines as run_markitdown.py in the folder above the package folder:
+      from markitdown.__main__ import main
+      main()
+  Then copy run_setup.bat next to run_markitdown.py and run: run_setup.bat run_markitdown.py
+
+[INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
+```
+
+The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments, nothing
+else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
+exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the two lines are
+`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
+startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the
+import as Python reads it, not the whole source line, so a comment on that line stays out of the log. When a folder or file name
+cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
+(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
+inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
+Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).

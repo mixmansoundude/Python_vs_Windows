@@ -912,7 +912,7 @@ class ScriptRulesCanFail(unittest.TestCase):
                 self.assertTrue(any(needle in f for f in script_problems(mutate(self.script, old, new))))
 
     def test_a_setup_that_leaves_the_ci_signal_is_caught(self):
-        text = mutate(self.script, """'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="')""", """'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="')""")
+        text = mutate(self.script, """'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="', """, """'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', """)
         self.assertTrue(any("cascade" in f and "HP_CI_LANE" in f for f in script_problems(text)))
 
     def test_an_answers_table_that_weakens_a_scenario_is_caught(self):

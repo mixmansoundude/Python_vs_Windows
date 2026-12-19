@@ -94,8 +94,11 @@ and after the fix on purpose: a `return` outside a function is accepted by ast.p
 compiler, so it pins that the in-memory check stays as strict as py_compile was),
 self.preflight.no_powershell, self.preflight.ps_check_fail, self.preflight.lf_only,
 self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
+self.preflight.package, self.preflight.package.launcher (real and conda-full lanes -- selfapps_preflight.ps1;
+REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
+with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
 self.entrysmoke.no_interpreter_guard,
-self.cascade.detect, self.cascade.consent, self.cascade.timed,
+self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.noinput, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
 self.cascade.conda_create_fail (uv lane only -- selfapps_cascade_conda_create_fail.ps1; non-gating),
 self.layered_e2e.chain (cache lane only -- selfapps_layered_e2e.ps1; non-gating),
@@ -125,7 +128,7 @@ self.ux.connectivity.offline.uv.skip, self.ux.connectivity.offline.conda.skip,
 self.ux.connectivity.online, self.ux.connectivity.retry, self.ux.connectivity.override,
 self.ux.connectivity.empty, self.ux.connectivity.noinput, self.ux.connectivity.nonint,
 self.ux.system.gate.n, self.ux.system.gate.prompt, self.ux.system.gate.real, self.ux.system.gate.accept,
-self.ux.system.gate.empty, self.ux.system.gate.ci,
+self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.noinput, self.ux.system.gate.nonint,
 self.ux.gitignore.merge, self.ux.gitignore.preserve, self.ux.gitignore.idem, self.ux.gitignore.create,
 self.ux.gitattributes.merge, self.ux.gitattributes.idem, self.ux.gitattributes.migrate, self.ux.gitattributes.append,
 self.ux.postflight,
@@ -267,6 +270,9 @@ self.bootstrap.state, self.empty_repo.msg, self.empty_repo.no_spurious_warn,
 self.empty_repo.pytxt_hint,
 self.empty_repo.subfolder_hint, self.empty_repo.subfolder_hint_neg,
 self.empty_repo.subfolder_hint_pct,
+self.empty_repo.deep_main_hint, self.empty_repo.deep_main_hint_neg (selftest.ps1; REQ-002, change 6: with no .py at
+the top level, a __main__.py up to five folders down is named, skipping dist, build, venv, env, node_modules, __pycache__,
+~ and dot folders and any folder holding pyvenv.cfg or conda-meta; the _neg row pins the depth limit and the skips),
 self.harness.started,
 self.stub.fastpath, self.stub.rebuild, self.stub.state_skip,
 self.stub.conda_retry, self.stub.conda_create_retry, self.stub.conda_perpkg, self.stub.pip_warn,
@@ -288,6 +294,7 @@ self.corrupt.conda.heal.accept,
 self.corrupt.conda.override_exit,
 self.corrupt.conda.real_detect, self.corrupt.conda.real_ci, self.corrupt.conda.real_ask,
 self.corrupt.conda.real_decline, self.corrupt.conda.real_locked, self.corrupt.conda.real_override,
+self.corrupt.conda.real_noinput, self.corrupt.conda.real_nonint,
 self.corrupt.uv.detect, self.corrupt.uv.real_probe,
 diag.conda.available, diag.conda.available.gate
 ```
@@ -303,7 +310,9 @@ disk. They give the child run a private `PUBLIC` folder whose `Documents\Minicon
 exits 1, with `HP_FORCE_CONDA_ONLY=1` and `HP_CI_TEST_CONDA_DL` cleared (no 150 MB probe download). `real_ask` pipes
 `n` into a run without `HP_CI_LANE`; `real_locked` answers Y with a file of the stub installation held open, so the
 deletion leaves the folder (exit 3); `real_override` names the stub in `PVW_CONDA_EXE` and requires that nothing is
-deleted. `uv.real_probe` puts a text file in place of `~uv_bin\uv.exe` with `HP_OFFLINE_MODE=1` (skipped in the
+deleted. `real_noinput` and `real_nonint` (Item 135, REQ-020.2 and .3) pipe the same `n` into a run without `HP_CI_LANE` that
+sets only `NOINPUT` or only `HP_NONINTERACTIVE`: the run must stop with exit code 2 and the decline line, keep the installation and never
+print the question, which only the read prints. `uv.real_probe` puts a text file in place of `~uv_bin\uv.exe` with `HP_OFFLINE_MODE=1` (skipped in the
 conda-only lane): it requires the health-check warning, the removed file and the offline-download line.
 
 ```
@@ -431,8 +440,8 @@ self.ux.connectivity.offline.uv.skip, self.ux.connectivity.offline.conda.skip,
 self.ux.connectivity.online, self.ux.connectivity.retry, self.ux.connectivity.override,
 self.ux.connectivity.empty, self.ux.connectivity.noinput, self.ux.connectivity.nonint,
 self.ux.system.gate.n, self.ux.system.gate.prompt, self.ux.system.gate.real, self.ux.system.gate.accept,
-self.ux.system.gate.empty, self.ux.system.gate.ci,
-self.sysbuild.decline, self.sysbuild.nuitka_prompt, self.sysbuild.ci_marker,
+self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.noinput, self.ux.system.gate.nonint,
+self.sysbuild.decline, self.sysbuild.nuitka_prompt, self.sysbuild.ci_marker, self.sysbuild.noinput, self.sysbuild.nonint,
 self.venv.fallback, self.venv.canary_fail, self.venv.nopip_retry, self.entry.override,
 self.embed.fallback.decline, self.embed.fallback.real, self.embed.dl.retry
 ```
@@ -450,7 +459,9 @@ does not skip the read), `.noinput` sets `NOINPUT` and `.nonint` sets `HP_NONINT
 `self.ux.system.gate.empty` and `.ci` (README REQ-014.3, REQ-014.4) run the bootstrapper with every earlier provider failed
 and no answer given: `.empty` has standard input closed and no CI marker (the keyboard branch reads an empty answer and
 declines), `.ci` sets only `HP_CI_LANE` (the automatic branch declines without reading). They are told apart by the log line
-each branch writes. Both are skipped in the conda-only lane, like the other system-gate rows. `self.ux.gitignore.create` and
+each branch writes. `.noinput` and `.nonint` (Item 135, README REQ-014.4) set only `NOINPUT` or only `HP_NONINTERACTIVE`: the gate
+declines without reading, like `.ci`, so no `Your choice [y/n]:` prompt and no empty-answer line may appear. All four are skipped in the
+conda-only lane, like the other system-gate rows. `self.ux.gitignore.create` and
 `self.ux.gitattributes.append` (REQ-015.1 to .3) start from a folder with no `.gitignore` and from a `.gitattributes` that
 already holds a user line.
 
@@ -575,8 +586,15 @@ run forever -- `HP_TEST_FORCE_INTERACTIVE_CASCADE=1` forces the branch under `HP
 detected but not approved, and that the postexec-offers-skip behavior correctly does NOT fire here
 (only cascade approval, not mere detection, skips those elective offers).
 
+`self.cascade.noinput` and `self.cascade.nonint` (Item 135) run the same app through a launch file that clears `HP_CI_LANE`, the force
+flag and both user signals and then sets only `NOINPUT` or only `HP_NONINTERACTIVE`, with standard input closed and a ten-minute limit.
+The question must decline without the timed prompt (no `Try the next Python provider` text and no `The handle is invalid` from
+`choice`), with the decline line and an `ok` state, the way the CI marker declines it.
+
 ```
 self.cascade.timed
+self.cascade.noinput
+self.cascade.nonint
 ```
 
 ## selfapps-layered-e2e NDJSON rows (selfapps_layered_e2e.ps1, cache lane only, non-gating)
@@ -2260,7 +2278,7 @@ self.nivisa.signals.control
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
 
 Item 130, README REQ-016.8: the terminal window stays open at the end of a run, whether the run succeeded or failed, until the user
-presses a key, except in a run that carries the CI marker `HP_CI_LANE`. Every CI lane carries the marker, so no row ever reached a
+presses a key, except in a run that carries the CI marker `HP_CI_LANE` or (since Item 135) `NOINPUT` or `HP_NONINTERACTIVE`. Every CI lane carries the marker, so no row ever reached a
 `pause` and `tests/test_req_shall_trace.py` listed the shall as read from the code; reading the code found three stops that ended with
 `exit /b 1` and no pause (the system-folder guard, the stop for a dragged file from another folder, REQ-011, and the second
 `Workspace path invalid` exit, which a double-click on a script that sits on a network share reaches). Fourteen real runs of
@@ -2275,7 +2293,10 @@ file from another folder is dragged on), `self.stoppause.sysdir` (the script sit
 script is started through the runner's own administrative share, `\\localhost\<drive>$\...`, the way a double-click on a network
 share starts it) each need the stop's own message first and the prompt after it. `self.stoppause.marker` runs the same six folders
 with `HP_CI_LANE` set and standard input closed: no prompt may appear and each run must end by itself with the same exit code, which is
-what stops the six rows above from passing because a pause is printed whatever the marker says. The share is probed first (a marker
+what stops the six rows above from passing because a pause is printed whatever the marker says. `self.stoppause.noinput` and `self.stoppause.nonint`
+(Item 135) run the same six folders without the marker and with standard input held open, but with `NOINPUT` or with
+`HP_NONINTERACTIVE` set (the launch file records which one the run saw, `~stop_signal.txt`): no prompt may appear and each run must end
+by itself with the exit code of its stop; a run that prints the prompt is sent a key after five seconds, so a red row does not hang. The share is probed first (a marker
 file written locally and read back through the UNC path); a runner without it records `skip=true` with `reason='unc-share-unavailable'`
 on the `unc` row and the marker row, and the other rows are unaffected. Not covered by a row: the first `Workspace path invalid` exit
 and the two exits that follow `errorlevel 11` (a vanished script folder and an unreachable branch cannot be made on a runner), pinned
@@ -2290,6 +2311,8 @@ self.stoppause.req011
 self.stoppause.sysdir
 self.stoppause.unc
 self.stoppause.marker
+self.stoppause.noinput
+self.stoppause.nonint
 ```
 
 ## selfapps-uv-recipe NDJSON rows (selfapps_uv_recipe.ps1, contract-uv lane only, GATING)

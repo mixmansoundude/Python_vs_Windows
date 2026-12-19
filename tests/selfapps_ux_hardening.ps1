@@ -89,7 +89,7 @@ if ($platform -ne 'Win32NT') {
             details = $skipDetails
         })
     }
-    foreach ($id in @('self.ux.system.gate.n', 'self.ux.system.gate.prompt', 'self.ux.system.gate.real', 'self.ux.system.gate.accept', 'self.ux.system.gate.empty', 'self.ux.system.gate.ci')) {
+    foreach ($id in @('self.ux.system.gate.n', 'self.ux.system.gate.prompt', 'self.ux.system.gate.real', 'self.ux.system.gate.accept', 'self.ux.system.gate.empty', 'self.ux.system.gate.ci', 'self.ux.system.gate.noinput', 'self.ux.system.gate.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $id
             req     = 'REQ-014'
@@ -921,6 +921,8 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
 # (a closed input would also decline quickly in the CI branch's place):
 #   empty  no CI marker: the gate reads the keyboard, finds nothing and logs "empty input; declining" (REQ-014.3)
 #   ci     only the CI marker: the gate declines without a read and logs "user declined" (REQ-014.4)
+#   noinput / nonint  only NOINPUT, or only HP_NONINTERACTIVE: the gate declines without a read and logs "user declined",
+#          like the CI marker (Item 135, README REQ-014.4); before the fix the gate read the closed input and logged the empty line
 # The wrapper clears the answer hook and the other signals itself, in the launched shell, because a variable the job set
 # is not reliably removed from a child by SetEnvironmentVariable (docs/agent-lessons-learned.md).
 # Skipped in the conda-only lane, where the other providers are switched off by design.
@@ -957,13 +959,15 @@ function Invoke-SysGateRun {
 }
 $sysEmptyCi = @(
     @{ Name = 'empty'; SetLines = @() },
-    @{ Name = 'ci'; SetLines = @('set "HP_CI_LANE=test"') }
+    @{ Name = 'ci'; SetLines = @('set "HP_CI_LANE=test"') },
+    @{ Name = 'noinput'; SetLines = @('set "NOINPUT=1"') },
+    @{ Name = 'nonint'; SetLines = @('set "HP_NONINTERACTIVE=1"') }
 )
 $sysEmptyCiRuns = @{}
 if ($env:HP_FORCE_CONDA_ONLY -ne '1') {
     foreach ($scenario in $sysEmptyCi) { $sysEmptyCiRuns[$scenario.Name] = Invoke-SysGateRun -Name $scenario.Name -SetLines $scenario.SetLines }
 }
-foreach ($scenarioName in @('empty', 'ci')) {
+foreach ($scenarioName in @('empty', 'ci', 'noinput', 'nonint')) {
     if ($env:HP_FORCE_CONDA_ONLY -eq '1') { continue }
     $run = $sysEmptyCiRuns[$scenarioName]
     $asked      = $run.Text -match [regex]::Escape($sysPromptStr)
@@ -983,6 +987,18 @@ foreach ($scenarioName in @('empty', 'ci')) {
             pass    = ($run.Finished -and $asked -and $readPrompt -and $emptyLog -and (-not $declineLog) -and $abortLog -and $unused)
             desc    = 'System Python consent gate: no answer at all (no CI marker, standard input closed) declines and leaves the system Python unused'
             details = [ordered]@{ finished = $run.Finished; seconds = $run.Seconds; promptFound = $asked; readPromptFound = $readPrompt; emptyInputLog = $emptyLog; declinedLog = $declineLog; abortLogFound = $abortLog; systemUnused = $unused; state = $run.State }
+        })
+    } elseif ($scenarioName -eq 'noinput' -or $scenarioName -eq 'nonint') {
+        # Item 135: a user signal declines like the CI marker. The read prompt must be absent here, because with HP_OFFLINE_MODE
+        # no earlier gate reads, and the empty-input line would show the gate read the closed input.
+        $signalRows = @{ noinput = @{ id = 'self.ux.system.gate.noinput'; Name = 'NOINPUT' }; nonint = @{ id = 'self.ux.system.gate.nonint'; Name = 'HP_NONINTERACTIVE' } }
+        $signalName = $signalRows[$scenarioName].Name
+        Write-NdjsonRow ([ordered]@{
+            id      = $signalRows[$scenarioName].id
+            req     = 'REQ-014.4'
+            pass    = ($run.Finished -and $asked -and $declineLog -and (-not $emptyLog) -and (-not $readPrompt) -and $abortLog -and $unused)
+            desc    = ('System Python consent gate: with only ' + $signalName + ' set the gate declines without reading an answer')
+            details = [ordered]@{ signal = $signalName; finished = $run.Finished; seconds = $run.Seconds; promptFound = $asked; readPromptFound = $readPrompt; declinedLog = $declineLog; emptyInputLog = $emptyLog; abortLogFound = $abortLog; systemUnused = $unused; state = $run.State }
         })
     } else {
         Write-NdjsonRow ([ordered]@{
@@ -1009,6 +1025,15 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
         desc    = 'System Python consent gate with only the CI marker (skipped in the conda-only lane)'
         details = [ordered]@{ skip = $true; reason = 'HP_FORCE_CONDA_ONLY-blocks-system-fallback' }
     })
+    foreach ($signalRow in @('self.ux.system.gate.noinput', 'self.ux.system.gate.nonint')) {
+        Write-NdjsonRow ([ordered]@{
+            id      = $signalRow
+            req     = 'REQ-014'
+            pass    = $true
+            desc    = 'System Python consent gate with only a user no-prompt signal (skipped in the conda-only lane)'
+            details = [ordered]@{ skip = $true; reason = 'HP_FORCE_CONDA_ONLY-blocks-system-fallback' }
+        })
+    }
 }
 
 # ===== REQ-009 Tier 3: Venv fallback success path =====
