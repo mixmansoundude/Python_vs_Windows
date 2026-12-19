@@ -177,6 +177,7 @@ self.lastchance.choices
 self.lastchance.enter
 self.lastchance.errline
 self.lastchance.exit0
+self.lastchance.rerun
 self.lastchance.risk
 self.lastchance.worked
 self.launch.argv.cap
@@ -245,6 +246,8 @@ self.preflight.attribution
 self.preflight.cwd_not_writable
 self.preflight.lf_only
 self.preflight.no_powershell
+self.preflight.package
+self.preflight.package.launcher
 self.preflight.ps_capability_fail
 self.preflight.ps_check_fail
 self.preflight.pycache.litter
