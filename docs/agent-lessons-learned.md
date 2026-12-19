@@ -1870,9 +1870,11 @@ that honest:
   reports a log call and a tagged call both as `log`; the audit tells them apart by pairing each message with a `call :log` text of its
   source line (consume-once, by text), using the sibling's own patterns so the two cannot drift. (4) A skip rule keyed on a character (`>`)
   throws away what the character does not mean: `echo text 2>nul` prints; a line-start echo with a redirect goes to the reader that knows
-  streams. For each, the red tests were synthetic lines (eleven of them failed against the unchanged tool, each for the reason it names), and
+  streams, and so does one with an unescaped `&` or `|` (third review: `echo [TEST] x & echo [WARN] y` was one test-only record that hid the message after the separator, and `echo done & set X=1` had
+  `set X=1` in its text; the test that sends a line to the other reader only asks whether a separator is there, because whether it is text, behind a caret or between quotes, is that reader's rule).
+  For each, the red tests were synthetic lines (eleven of them failed against the unchanged tool, each for the reason it names), and
   the proof that no real line changed is the record dump of the real file before and after (identical lines and texts, 29 records re-kinded
-  from `log` to `tagged`, the same 374 lines and 346 distinct texts).
+  from `log` to `tagged`, the same 374 lines and 346 distinct texts; the separator change of the third review moved no record, 891 before and after).
 
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 

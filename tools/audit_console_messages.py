@@ -35,13 +35,19 @@ What it does:
      record: the same text of the same kind on one line is counted once, and the same
      text of two kinds (`call :log "[DEBUG] x" & echo [DEBUG] x`) is two records,
      because the echo prints it whatever :log does with the other.
-     An `echo` that starts a line and has a `>` anywhere in it goes to the same reader,
-     one line at a time, to learn whether it prints: standard output to a file or a
-     pipe keeps the text off the console, a redirect of standard error alone
-     (`echo text 2>nul`) or `>&2` does not. In the real file 16 lines are of that
-     shape, read one by one when the reader was widened: 12 write to a file
+     An `echo` that starts a line and has a `>` or an unescaped command separator (`&`,
+     `&&`, `||`, `|`) anywhere in it goes to the same reader, one line at a time, to
+     learn what prints: standard output to a file or a pipe keeps the text off the
+     console, a redirect of standard error alone (`echo text 2>nul`) or `>&2` does not,
+     a chained line (`echo a & echo b`) is one record per echo, and the command after
+     a separator (`echo done & set X=1`) is no part of the text. A separator behind a
+     caret or between double quotes is text for cmd.exe, and that reader applies the
+     rule, so such a line stays one record. In the real file 16 lines have a redirect,
+     read one by one when the reader was widened: 12 write to a file
      (for example `echo {...}> "%HP_PREFLIGHT_STATUS%"`) and 4 are piped into `findstr`
-     (`echo "%~1"| findstr ... >nul`), so none of them prints and none is a record.
+     (`echo "%~1"| findstr ... >nul`), so none of them prints and none is a record;
+     no line-start echo has a separator and no redirect, so reading separators did not
+     change the record set.
      The text is normalized: `%VAR%`, `%~dp0`/`%~1`/`%*`-style positional parameters
      and `%%M`-style for-loop variables become a single placeholder so lines differing
      only by runtime substitution match; a caret escape (`^(`, `^)`, `^&`) is dropped
@@ -229,11 +235,17 @@ def _line_records(lines):
             # line. No current echo message contains a real (non-'>=', non-caret-escaped) '>':
             # the 16 line-start echo lines that have one write to a file (12) or are piped into
             # findstr (4), read one by one when the reader was widened, so none of them prints.
-            if _has_unescaped_redirect(raw):
+            # The same goes for a command separator (`&`, `&&`, `||`, `|`): the text of the echo ends
+            # there, and what follows is another command, another echo or a pipe target.
+            if _has_unescaped_redirect(raw) or _first_unescaped(_SEGMENT_TOKEN_RE, body) is not None:
                 # Only a redirect of standard output (to a file or a pipe) keeps the text off the console;
                 # `echo text 2>nul`, `echo text 2>> log.txt` and `echo text >&2` still print it, and in
                 # `echo a & echo b > f.txt` the first echo does. tools/exe_wording.py knows which, so it
-                # decides here; its text is already decoded (CodeRabbit, second review of PR 559).
+                # decides here; its text is already decoded (CodeRabbit, second review of PR 559). A
+                # chained line (`echo a & echo b`, third review) is one record per echo, so a test-only
+                # text cannot exempt the message chained after it, and a pipe (`echo x | findstr y`) is none.
+                # A separator behind a caret or between double quotes is text for cmd.exe. The test above only
+                # decides to ask messages(), which applies that rule, so such a line stays one record.
                 for _line_no, _label, kind, message in _wording().messages(raw):
                     if kind == 'echo':
                         records.append(Record(i, normalize(message, decode_carets=False), 'echo'))

@@ -796,8 +796,15 @@ first merged list already held everything the widened reader sees. Every later s
   `echo text >&2` still print and are records, `echo a & echo b > f.txt` prints the first echo, `echo {...}> "%HP_PREFLIGHT_STATUS%"` and
   `echo "%~1"| findstr ... >nul` print nothing). The line reader used to drop every such line, the ones that print too (CodeRabbit, second
   review of PR #559). In the real file the line-start echoes with a `>` are 16 lines, 12 that write to a file and 4 that are piped into
-  `findstr`, so none is a message and the record set is the same as before. **One stated limit that remains**: an echo piped into a command
-  with no `>` anywhere (`echo x| findstr y`) is not sent to `messages()` and would be read as a message; none exists today.
+  `findstr`, so none is a message and the record set is the same as before. **The same goes for a command separator** (third review of
+  PR #559): a line-start echo with an unescaped `&`, `&&`, `||` or `|` also goes to `messages()` one line at a time, so a chained line
+  (`echo a & echo b`) is one record per echo, the command after the separator (`echo done & set X=1`) is no part of the text, and an echo
+  piped into a command with no `>` anywhere (`echo x| findstr y`), which the first reader took for a message, is none. A separator behind
+  a caret or between double quotes is text for cmd.exe, and `messages()` applies that rule, so such a line stays one record. The real file
+  has no line-start echo with a separator and no redirect (every line with a separator already went to `messages()` for its redirect), so
+  the record set did not change: 891 records, 374 console lines, 346 distinct texts. What the change prevents is a new line of that
+  shape: a test-only text chained in front of a message (`echo [TEST] x & echo [WARN] y`) used to be one record that `classify()` put
+  in the test-only bucket, which hid the message after it.
 
 ---
 

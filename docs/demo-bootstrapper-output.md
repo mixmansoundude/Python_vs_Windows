@@ -52,8 +52,9 @@ real-user-equivalent line, extrapolated from `run_setup.bat`'s own source and cl
 console (an `echo`, a `call :log` or tagged call such as `call :die "[ERROR] ..."`, or a prompt, with the
 literal parts of its text matching a quote anywhere in this doc) is quoted in this doc or is on the frozen
 list `tests/demo_doc_baseline.txt`, which holds the messages this doc does not quote yet. A `[DEBUG]`,
-`[TRACE]` or `[INSTALL]` message that goes through `:log` is never shown on the console (`:log` keeps it in
-`~setup.log`), and the test-only lines this doc already leaves out are not counted. The unit test
+`[TRACE]` or `[INSTALL]` message that goes through `:log` is hidden from the console by default (`:log` keeps it in
+`~setup.log` and shows it only when `HP_VERBOSE_CONSOLE=1` is set), and the test-only lines this doc already leaves
+out are not counted. The unit test
 `tests/test_demo_doc_ratchet.py`, which every CI lane runs, fails when `run_setup.bat` gains or rewords a message
 that neither this doc nor the list has, and when a listed message becomes quoted here or is no longer printed, so
 the list only shrinks: quote a message in the scenario that shows it, then delete its line from the list and lower
@@ -793,8 +794,12 @@ anything else. It runs exactly ONE real check: compare a hash of the program's s
 file below the folder except the bootstrapper's own `~` helper files and the infrastructure folders,
 plus `requirements.txt`, `pyproject.toml` and `runtime.txt`) with the hash recorded when
 `dist\<env>.exe` was built (via the embedded `HP_FAST_CHECK` helper; README REQ-007.4 and
-REQ-007.5, so a file's timestamp does not decide). If the two hashes are equal, the whole rest of
-the bootstrap short-circuits straight to `:success`.
+REQ-007.5, so a file's timestamp does not decide). If the two hashes are equal, the cached EXE is
+started in place of a new build (the console text below), and once it has run the whole rest of
+the bootstrap short-circuits straight to `:success`. The one exception is a cached EXE that exits
+non-zero: it is deleted and the bootstrap goes on to a full rebuild, unless an interactive run had
+already been running past the probe's short classification window (about 10 seconds), in which case
+the exit is taken as the program's own outcome and the EXE is kept (Scenario 43b).
 
 **Non-interactive console text (what CI captures -- this is also exactly what a real user would
 see if they ran the bootstrapper non-interactively, e.g. from a script):**
@@ -1202,9 +1207,10 @@ Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; 
 ```
 
 **One limit of the argument, read from the code and not shown by a CI row.** The check for a cached `dist\<name>.exe` runs after the
-argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (no
-`.py` file, `requirements.txt`, `pyproject.toml` or `runtime.txt` has changed since it was built) the cached program runs, the one it was
-built from, whatever file the argument names. Delete `dist\<name>.exe`, or change one of those files, to make the argument decide again.
+argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (none
+of the program's own files has changed since it was built: no `.py` file whose name does not start with `~`, no `requirements.txt`,
+`pyproject.toml` or `runtime.txt`) the cached program runs, the one it was built from, whatever file the argument names. Delete
+`dist\<name>.exe`, or change one of those files (the bootstrapper's own `~` helper files do not count), to make the argument decide again.
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the
