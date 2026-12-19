@@ -54,14 +54,20 @@ CKPT_TAG = "REQ-018.8, REQ-018.38"
 
 # --- the last-chance offer (README REQ-018.23) --------------------------------------------------------------------------------------
 LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
-LC_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
+LC_W = "***   [W] It worked. Finish normally, without the warning. ***"
+LC_R = ("***   [R] Run your program once more with Python, then choose again. "
+        "Skip it if running it twice could cause harm. ***")
 LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
 LC_C_LATER = "***       If it works there, later runs that set up the environment again start with Miniconda. ***"
 LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
-LC_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
-LC_LINES = [LC_LEAD, LC_W, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
+LC_N = "***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***"
+LC_LINES = [LC_LEAD, LC_W, LC_R, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
 LC_OLD_W = "***   [W] It actually worked. Nothing needs to change. ***"
 LC_OLD_N = "***   [N] Neither. Keep this build. This is the default. ***"
+# the wording of the field feedback of 2026-12-03, replaced when the maintainer decided on 2026-12-17 that W ends without the warning
+LC_PREV_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
+LC_PREV_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
+LC_OLD = (LC_OLD_W, LC_OLD_N, LC_PREV_W, LC_PREV_N)
 LC_JUDGES = ["Get-LastChanceChoiceProblems"]
 LC_TAG = "REQ-018.23, REQ-018.39"
 
@@ -82,7 +88,13 @@ HINT_REQ = "REQ-007.9, REQ-007.21"
 def want_lines(script_text, fn):
     """The strings of the $want array of the judge function `fn` in a script, in order ([] when the function or the array is missing)."""
     m = re.search(r"function %s \{.*?\$want = @\((.*?)\n    \)\n" % re.escape(fn), norm(script_text), re.S)
-    return re.findall(r"'([^']*)'", m.group(1)) if m else []
+    # a PowerShell single-quoted string writes an apostrophe as two ('' in "didn''t"), so a doubled quote stays inside the string
+    return [s.replace("''", "'") for s in re.findall(r"'((?:[^']|'')*)'", m.group(1))] if m else []
+
+
+def ps_quote(line):
+    """A line as a PowerShell single-quoted string holds it: an apostrophe doubled."""
+    return line.replace("'", "''")
 
 
 def console(lines, eol="\r\n", before="[STATUS] Run Status: SUCCESS (Exit Code: 0)", after="  Your answer, Y or N [N]: "):
@@ -120,6 +132,8 @@ def lastchance_cases():
     c = block_cases("Get-LastChanceChoiceProblems", LC_LINES)
     c.append(case("old_wording", "Get-LastChanceChoiceProblems",
                   ConsoleText=console([LC_LEAD, LC_OLD_W, LC_C, LC_C_RISK, LC_OLD_N])))
+    c.append(case("previous_wording", "Get-LastChanceChoiceProblems",
+                  ConsoleText=console([LC_LEAD, LC_PREV_W, LC_C, LC_C_LATER, LC_C_RISK, LC_PREV_N])))
     return c
 
 
@@ -302,16 +316,22 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
     def test_the_reason_leads_its_own_line_and_the_old_wording_is_not_a_pinned_line(self):
         self.assertTrue(CKPT_REASON.startswith("*** As an extra diagnostic check"))
         self.assertNotIn(CKPT_OLD_REASON, CKPT_LINES)
-        self.assertNotIn(LC_OLD_W, LC_LINES)
-        self.assertNotIn(LC_OLD_N, LC_LINES)
+        for old in LC_OLD:
+            self.assertNotIn(old, LC_LINES)
         self.assertNotIn(HINT_OLD, HINT_LINES)
 
     def test_the_wordings_say_what_the_field_feedback_asked_for(self):
-        # W and N: both say plainly that nothing is changed; the line of C says what a pass under Miniconda changes in later runs,
-        # and the condition the batch file has (a run that sets up the environment again). Since open question 2 was answered B
-        # (README REQ-009.9 and REQ-009.26) an earlier error under uv no longer stops the record, so the line no longer names it.
-        self.assertIn("Nothing is changed", LC_W)
-        self.assertIn("Nothing is changed", LC_N)
+        # W and N (decided 2026-12-17): W ends normally without the warning, N keeps the build and shows the warning; R runs the
+        # program once more with Python and asks again, and names the risk; the line of C says what a pass under Miniconda changes
+        # in later runs, and the condition the batch file has (a run that sets up the environment again). Since open question 2
+        # was answered B (README REQ-009.9 and REQ-009.26) an earlier error under uv no longer stops the record, so the line no
+        # longer names it.
+        self.assertIn("without the warning", LC_W)
+        self.assertIn("show the warning", LC_N)
+        self.assertIn("This is the default", LC_N)
+        self.assertIn("once more with Python", LC_R)
+        self.assertIn("choose again", LC_R)
+        self.assertIn("running it twice could cause harm", LC_R)
         self.assertIn("later runs", LC_C_LATER)
         self.assertIn("Miniconda", LC_C_LATER)
         self.assertNotIn("no other error", LC_C_LATER)
@@ -383,7 +403,7 @@ class CheckpointJudgeOnSyntheticConsoles(unittest.TestCase):
 
 @unittest.skipUnless(PWSH, "pwsh not available")
 class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
-    """The judge of self.lastchance.choices (the same shape: six lines, once each, in order, directly one after the other)."""
+    """The judge of self.lastchance.choices (the same shape: seven lines, once each, in order, directly one after the other)."""
 
     @classmethod
     def setUpClass(cls):
@@ -401,8 +421,14 @@ class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
 
     def test_the_old_wording_of_w_and_n_and_the_missing_later_runs_line_are_each_named(self):
         found = self.r["old_wording"]
+        self.assertEqual(len(found), 4, found)
+        for line in (LC_W, LC_R, LC_C_LATER, LC_N):
+            self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
+
+    def test_the_previous_wording_without_r_is_named(self):
+        found = self.r["previous_wording"]
         self.assertEqual(len(found), 3, found)
-        for line in (LC_W, LC_C_LATER, LC_N):
+        for line in (LC_W, LC_R, LC_N):
             self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
 
 
@@ -655,7 +681,7 @@ class BlockJudgeCanFail(unittest.TestCase):
         self.assertEqual(got["line_inserted_between"], [])
 
     def test_a_judge_that_forgets_a_line_no_longer_names_it(self):
-        got = self.go("        '%s',\n" % self.lines[1], "", ["missing_1"])
+        got = self.go("        '%s',\n" % ps_quote(self.lines[1]), "", ["missing_1"])
         # the judge may still say something about the lines it has left, but it must not name the line it forgot
         self.assertFalse(any(self.lines[1] in f for f in got["missing_1"]), got)
         self.assertEqual(got["missing_1"], [])
@@ -663,7 +689,7 @@ class BlockJudgeCanFail(unittest.TestCase):
     def test_a_judge_that_forgets_the_last_line_no_longer_names_it(self):
         last = self.lines[-1]
         # the comma that ends the line before it goes too, or the array would end in a comma and not parse
-        got = self.go(",\n        '%s'\n    )\n" % last, "\n    )\n", ["missing_%d" % (len(self.lines) - 1)])
+        got = self.go(",\n        '%s'\n    )\n" % ps_quote(last), "\n    )\n", ["missing_%d" % (len(self.lines) - 1)])
         self.assertEqual(got["missing_%d" % (len(self.lines) - 1)], [])
 
 
@@ -734,11 +760,19 @@ class HintJudgeCanFail(unittest.TestCase):
 BATCH = REPO / "run_setup.bat"
 DEMO = REPO / "docs" / "demo-bootstrapper-output.md"
 CKPT_QUESTION = 'set /p "HP_CHECKPOINT_RAW=  Run again via the interpreter now? [Y/N] "'
-LC_QUESTION = 'set /p "HP_LC_RAW=  Your choice, W or C or N [N]: "'
+LC_QUESTION = 'set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "'
 HINT_OLD_BATCH = "Standalone EXE behavior differs from the Python runtime"
 # the only live lines the W branch and the neither branch of the last-chance offer may hold: they log the answer and end the offer
 LC_QUIET_PREFIXES = ('set "HP_LC_STATE=', 'set "HP_LC_PASS=', 'call :log "[INFO] Last chance:', "call :lc_row", "goto :lc_cleanup")
-LC_DISPATCH = ('if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked', 'if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade')
+LC_DISPATCH = ('if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked', 'if /I "%HP_LC_CHOICE%"=="R" goto :lc_rerun',
+               'if /I "%HP_LC_CHOICE%"=="C" goto :lc_cascade')
+# decided 2026-12-17: W ends the run normally, without the warning. These three lines, and only in the W branch, clear both warning
+# flags and keep the exit code for the note that the plain panel prints instead (HP_LC_EXIT itself is cleared at :lc_cleanup)
+LC_W_ENDING = ('set "HP_EXE_VERIFY_FAILED="', 'set "HP_NOEXE_VERIFY_FAILED="', 'set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"')
+LC_W_NOTE = "Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked."
+# clears keys pressed while the program ran, so a stray key cannot pick a choice; it reads nothing when the input is redirected
+LC_FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
+            '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
 PM_GIVES = re.compile(r'set "HP_PM_PASS=[^"]')
 
 
@@ -791,7 +825,7 @@ def checkpoint_batch_problems(text):
 
 
 def lastchance_batch_problems(text):
-    """The six echo lines of the last-chance choices stand once, in order, directly before the gates, and the question is unchanged."""
+    """The seven echo lines of the last-chance choices stand once, in order, directly before the gates, and the question is unchanged."""
     raw = norm(text)
     offer = span(bat_body(raw), ":last_chance_offer", ":lc_window")
     if not offer:
@@ -800,16 +834,16 @@ def lastchance_batch_problems(text):
     echoes = ["echo " + ln for ln in LC_LINES]
     at = runs_of(offer, echoes)
     if len(at) != 1:
-        found.append("the six echo lines of the last-chance choices must stand once, directly one after the other, in order; "
+        found.append("the seven echo lines of the last-chance choices must stand once, directly one after the other, in order; "
                      "found %d place(s)" % len(at))
     elif offer[at[0] + len(echoes):at[0] + len(echoes) + 1] != ['set "HP_LC_CHOICE="']:
-        found.append('the line right after the six echo lines must be set "HP_LC_CHOICE=" (nothing may sit between the choices '
+        found.append('the line right after the seven echo lines must be set "HP_LC_CHOICE=" (nothing may sit between the choices '
                      "and the gates)")
     if offer.count(LC_QUESTION) != 1:
         found.append("the question line must stand exactly once: " + LC_QUESTION)
     elif at and offer.index(LC_QUESTION) < at[0] + len(echoes):
-        found.append("the question must come after the six echo lines")
-    for old in (LC_OLD_W, LC_OLD_N):
+        found.append("the question must come after the seven echo lines")
+    for old in LC_OLD:
         if old in raw:
             found.append("an old wording is still in the batch file: " + old)
     return found
@@ -848,7 +882,7 @@ def provider_memory_dispatch_problems(body):
 
 
 def lastchance_claim_problems(text):
-    """What the six lines promise is what the batch file does.
+    """What the seven lines promise is what the batch file does.
 
     W and N: the answer is logged and the offer ends, nothing that a later run reads is set. C: sets the approval the main line acts
     on, and the cascade downloads Miniconda only when it is not there. Later runs start with Miniconda only through the memory file,
@@ -860,10 +894,16 @@ def lastchance_claim_problems(text):
     if not worked or not resolve:
         return ["the labels :lc_gate_resolve and :lc_worked must each stand once, in that order"]
     found = []
-    for name, lines in (("W (:lc_worked)", worked), ("N (the lines after :lc_gate_resolve)", resolve)):
+    for name, lines, allowed in (("W (:lc_worked)", worked, LC_W_ENDING), ("N (the lines after :lc_gate_resolve)", resolve, ())):
         for ln in lines:
-            if not (ln.startswith(LC_QUIET_PREFIXES) or ln in LC_DISPATCH):
-                found.append("the %s branch may only log the answer, found: %s" % (name, ln))
+            if not (ln.startswith(LC_QUIET_PREFIXES) or ln in LC_DISPATCH or ln in allowed):
+                found.append("the %s branch may only log the answer%s, found: %s"
+                             % (name, " and end without the warning" if allowed else "", ln))
+    for ln in LC_W_ENDING:
+        if worked.count(ln) != 1:
+            found.append("the W branch (:lc_worked) must hold the line once, so W ends without the warning: " + ln)
+    found.extend(lastchance_ending_problems(body))
+    found.extend(lastchance_rerun_problems(body))
     if 'set "HP_CASCADE_APPROVED=1"' not in section(body, ":lc_cascade"):
         found.append("the C branch (:lc_cascade) must set HP_CASCADE_APPROVED, which the main line reads")
     if body.count("if defined HP_CASCADE_APPROVED goto :provider_cascade") != 1:
@@ -892,6 +932,61 @@ def lastchance_claim_problems(text):
     if body.count("call :provider_memory_read") != 1 or 'set "HP_PM_START_CONDA=1"' not in section(body, ":provider_memory_read"):
         found.append("the memory file must be read once at the start and make the run start with conda (HP_PM_START_CONDA)")
     found.extend(provider_memory_dispatch_problems(body))
+    return found
+
+
+def lastchance_ending_problems(body):
+    """W ends without the warning (decided 2026-12-17): the plain panels say what the user said, nothing else clears the flags.
+
+    The post-flight panel and the no-EXE panel each print the note in their plain branch, after the warning dispatch, so the note
+    shows only once the W branch cleared the flag; HP_LC_WORKED_EXIT is cleared at the start of a run and given a value only in W."""
+    found = []
+    note = "if defined HP_LC_WORKED_EXIT echo    " + LC_W_NOTE
+    for label, dispatch, end in ((":print_postflight_briefing", "if defined HP_EXE_VERIFY_FAILED goto :pfb_caveat", ":pfb_caveat"),
+                                 (":print_no_exe_briefing", "if defined HP_NOEXE_VERIFY_FAILED goto :noexe_caveat", ":noexe_caveat")):
+        plain = span(body, dispatch, end) if dispatch in body else []
+        if plain.count(note) != 1:
+            found.append("the plain branch of %s (after %s) must print the note once: %s" % (label, dispatch, note))
+    if body.count(note) != 2:
+        found.append("the note of a W answer must stand in exactly the two plain panels, found %d" % body.count(note))
+    gives = [ln for ln in body if ln.startswith('set "HP_LC_WORKED_EXIT=') and ln != 'set "HP_LC_WORKED_EXIT="']
+    if gives != [LC_W_ENDING[2]]:
+        found.append("HP_LC_WORKED_EXIT may get a value only in the W branch, found: %s" % gives)
+    if 'set "HP_LC_WORKED_EXIT="' not in body:
+        found.append("HP_LC_WORKED_EXIT must be cleared at the start of a run")
+    return found
+
+
+def lastchance_rerun_problems(body):
+    """R runs the program once more with Python through the same never-kill launcher as the checkpoint, keeps the first run's
+    result, logs and records the answer, says how the run ended and asks the same question again; the answer can no longer come
+    from a key pressed while the program ran, because the interactive read clears pending keys first."""
+    found = []
+    rerun = section(body, ":lc_rerun")
+    if not rerun:
+        return [":lc_rerun (the R answer) is missing"]
+    for need in ('set "HP_LC_STATE=rerun"', "call :lc_row", 'set "HP_PROBE_EXE=%HP_PY%"',
+                 'set "HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%"', "call :run_failfast_probe lastchance",
+                 'set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"', 'set "HP_PROBE_EXCEEDED=%HP_LC_SAVED_PROBE_EXCEEDED%"',
+                 "goto :lc_ask"):
+        if need not in rerun:
+            found.append(":lc_rerun must hold the line: " + need)
+    for never in ("HP_CASCADE_APPROVED", "HP_PM_PASS", "HP_EXE_VERIFY_FAILED", "HP_LC_PASS"):
+        if any(never in ln for ln in rerun):
+            found.append(":lc_rerun must not touch %s: running once more decides nothing" % never)
+    if any("your program" in ln.lower() and re.search(r"\b(again|once more)\b", ln) for ln in rerun if ln.startswith("echo ")):
+        found.append(":lc_rerun must not say the program runs again after it ran (the R line before the question already says so)")
+    ask = span(body, ":lc_ask", ":lc_gate_override")
+    if not ask:
+        found.append("the labels :lc_ask and :lc_gate_override must each stand once, in that order")
+    elif "if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override" not in ask:
+        found.append(":lc_ask must lead to the same gates as the first question")
+    interactive = span(body, ":lc_gate_interactive", ":lc_gate_resolve")
+    want = [LC_FLUSH, 'set "HP_LC_RAW="', LC_QUESTION]
+    if not runs_of(interactive, want):
+        found.append("the interactive read must clear pending keys directly before it asks: " + " / ".join(want))
+    if body.count(LC_FLUSH) != 1:
+        found.append("the key-clearing line must stand once, in the interactive read of the last-chance offer")
     return found
 
 
@@ -984,7 +1079,7 @@ class BatchSideWording(unittest.TestCase):
             self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)), line)
 
     def test_last_chance_lines_in_another_order_are_reported(self):
-        a, b = "echo " + LC_W + "\n", "echo " + LC_C + "\n"
+        a, b = "echo " + LC_W + "\n", "echo " + LC_R + "\n"
         bad = mutate(self.text, a + b, b + a)
         self.assertTrue(any("found 0 place(s)" in f for f in lastchance_batch_problems(bad)))
 
@@ -1002,7 +1097,7 @@ class BatchSideWording(unittest.TestCase):
     def test_a_line_between_the_choices_and_the_gates_is_reported(self):
         old = "echo " + LC_N + '\nset "HP_LC_CHOICE="\n'
         bad = mutate(self.text, old, "echo " + LC_N + '\necho *** pick one ***\nset "HP_LC_CHOICE="\n')
-        self.assertTrue(any("right after the six echo lines" in f for f in lastchance_batch_problems(bad)))
+        self.assertTrue(any("right after the seven echo lines" in f for f in lastchance_batch_problems(bad)))
 
     def test_a_changed_last_chance_question_is_reported(self):
         bad = mutate(self.text, LC_QUESTION, 'set /p "HP_LC_RAW=  Pick: "')
@@ -1010,7 +1105,7 @@ class BatchSideWording(unittest.TestCase):
 
     # --- what the choices really do, so that the lines stay true ---
     def test_a_w_branch_that_remembers_something_is_reported(self):
-        old = 'set "HP_LC_PASS=user_confirmed"\ncall :log "[INFO] Last chance: you said it worked;'
+        old = 'set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"\ncall :log "[INFO] Last chance: you said it worked;'
         bad = mutate(self.text, old, old.replace("\ncall", '\nset "HP_PM_PASS=user_confirmed"\ncall'))
         found = lastchance_claim_problems(bad)
         self.assertTrue(any("W (:lc_worked)" in f and "HP_PM_PASS" in f for f in found), found)
@@ -1054,6 +1149,47 @@ class BatchSideWording(unittest.TestCase):
     def test_a_memory_that_is_never_read_is_reported(self):
         bad = mutate(self.text, "call :provider_memory_read\n", "")
         self.assertTrue(any("must be read once at the start" in f for f in lastchance_claim_problems(bad)))
+
+    # --- W ends without the warning, R runs once more and asks again, pending keys are cleared (decided 2026-12-17) ---
+    def test_a_w_branch_that_keeps_the_warning_is_reported(self):
+        block = 'set "HP_LC_PASS=user_confirmed"\n' + "".join(ln + "\n" for ln in LC_W_ENDING)
+        for ln in LC_W_ENDING:
+            found = lastchance_claim_problems(mutate(self.text, block, block.replace(ln + "\n", "")))
+            self.assertTrue(any("must hold the line once" in f and ln in f for f in found), (ln, found))
+
+    def test_a_neither_branch_that_drops_the_warning_is_reported(self):
+        bad = mutate(self.text, 'set "HP_LC_STATE=neither"\n', 'set "HP_LC_STATE=neither"\nset "HP_EXE_VERIFY_FAILED="\n')
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("N (the lines after :lc_gate_resolve)" in f and "HP_EXE_VERIFY_FAILED" in f for f in found), found)
+
+    def test_a_panel_without_the_note_is_reported(self):
+        note = "if defined HP_LC_WORKED_EXIT echo    " + LC_W_NOTE + "\n"
+        bad = self.text.replace(note, "", 1)
+        found = lastchance_claim_problems(bad)
+        self.assertTrue(any("must print the note once" in f for f in found), found)
+        self.assertTrue(any("exactly the two plain panels" in f for f in found), found)
+
+    def test_a_second_place_that_gives_the_worked_exit_is_reported(self):
+        bad = mutate(self.text, 'set "HP_LC_STATE=neither"\n', 'set "HP_LC_STATE=neither"\nset "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"\n')
+        self.assertTrue(any("only in the W branch" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_rerun_that_forgets_the_first_result_or_the_question_is_reported(self):
+        for line in ('set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"\n', "call :run_failfast_probe lastchance\n"):
+            found = lastchance_claim_problems(mutate(self.text, line, ""))
+            self.assertTrue(any(":lc_rerun must hold the line: " + line.strip() in f for f in found), (line, found))
+
+    def test_a_rerun_that_approves_the_cascade_is_reported(self):
+        bad = mutate(self.text, 'set "HP_LC_STATE=rerun"\n', 'set "HP_LC_STATE=rerun"\nset "HP_CASCADE_APPROVED=1"\n')
+        self.assertTrue(any("must not touch HP_CASCADE_APPROVED" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_read_that_no_longer_clears_pending_keys_is_reported(self):
+        found = lastchance_claim_problems(mutate(self.text, LC_FLUSH + "\n", ""))
+        self.assertTrue(any("clear pending keys directly before it asks" in f for f in found), found)
+        self.assertTrue(any("must stand once" in f for f in found), found)
+
+    def test_a_flush_that_also_reads_redirected_input_is_reported(self):
+        bad = mutate(self.text, LC_FLUSH, LC_FLUSH.replace("if(-not [Console]::IsInputRedirected)", "if($true)"))
+        self.assertTrue(any("clear pending keys" in f for f in lastchance_claim_problems(bad)))
 
     # --- what a remembered conda decides: the run must not acquire uv ---
     MEMORY_TEST = "if defined HP_PM_START_CONDA goto :uv_skip_provider_memory\n"
@@ -1153,8 +1289,8 @@ class DemoDocShowsTheWording(unittest.TestCase):
 
     def test_the_old_last_chance_wording_is_not_shown(self):
         # the offer had no scenario before the wording changed, so no captured block can hold the old text
-        self.assertNotIn(LC_OLD_W, self.text)
-        self.assertNotIn(LC_OLD_N, self.text)
+        for old in LC_OLD:
+            self.assertNotIn(old, self.text)
 
     def test_the_check_can_fail(self):
         # a line may stand in several scenarios, so every place that shows it is replaced (mutate() wants exactly one)

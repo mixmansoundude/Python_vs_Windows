@@ -85,7 +85,7 @@ $specs = [ordered]@{
     }
     lastchance = @{
         Heading  = 'Your program stopped with an error, exit code'
-        Prompt   = 'Your choice, W or C or N'
+        Prompt   = 'Your choice, W or R or C or N'
         Declined = 'Last chance: automated run, no question asked; keeping this build'
         Asked    = 'Last chance: neither; keeping this build'
     }

@@ -3943,51 +3943,91 @@ of the program's error output in the middle of it:
   RuntimeError: the instrument is not connected
 [INFO] Last chance: the last line of the error output follows.
 *** It may still have worked, or it may need a different Python provider. ***
-***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***
+***   [W] It worked. Finish normally, without the warning. ***
+***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
 ***       If it works there, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
-  Your choice, W or C or N [N]: _
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+  Your choice, W or R or C or N [N]: _
 ```
 
 The `[INFO] Last chance: the last line of the error output follows.` line is printed after the error line it
 announces. The error line is the last non-blank line of the program's own error output, cut at 200
 characters, with every character that is not printable ASCII shown as `?` (README REQ-018.24); when the
 program printed no error text, the offer is shown without the lines about it. The offer has no time limit:
-it waits for an answer, and only the first letter of the answer is read.
+it waits for an answer, and only the first letter of the answer is read. Keys pressed while the program ran
+are discarded just before the question is read, so a stray Enter cannot answer it (README REQ-018.42).
 
-**What each answer does** (README REQ-018.23, REQ-018.25 and REQ-018.27):
+**What each answer does** (README REQ-018.23, REQ-018.25, REQ-018.27, REQ-018.40 and REQ-018.41):
 
-- `W` keeps this build and changes nothing else. The console and the setup log get one line saying you told
-  the bootstrapper it worked, and no setting or file is written, so the next run behaves as it would after
-  `N`.
-- `C` is the only answer that changes anything. It runs your program once more, so it is not for a program
+- `W` keeps this build and finishes the run normally: the closing panel is the plain `SETUP COMPLETE` one,
+  with a note of the exit code and that you said it worked, instead of `SETUP COMPLETE -- WITH A CAVEAT`. No
+  setting or file is written, so the next run asks again if the program fails again.
+- `R` runs your program once more through the environment's Python, with no time limit, so you can watch
+  it, then says how that run ended and asks the same question again. The first run's exit code stays the
+  result of the check. Like the checkpoint, it repeats whatever your program does.
+- `C` is the only answer that changes a later run. It runs your program once more, so it is not for a program
   that could do harm when it runs twice. The bootstrapper downloads and installs Miniconda if it is not
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
   new build passes there, a later run in this folder that sets up the environment
   again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
   a second time.
-- `N`, a bare Enter or any other answer keeps this build, changes nothing and is the default.
+- `N`, a bare Enter or any other answer keeps this build, ends with the `SETUP COMPLETE -- WITH A CAVEAT`
+  panel and is the default.
 
 **Answer W** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: w
+  Your choice, W or R or C or N [N]: w
 [INFO] Last chance: you said it worked; keeping this build. Pass type: user_confirmed.
 ```
+
+The run then ends with the plain panel, which carries the note (source excerpt; `myapp` stands for the
+folder's name):
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\myapp.exe
+   Note: the verification run exited with code 1, and you said it worked.
+```
+
+When the build made no EXE and the program was checked through Python instead, the plain no-EXE panel
+(`YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`) carries the same note.
+
+**Answer R, then N** (source excerpt, the typed answers are `[Extrapolated Branch]`; the program's own output
+of the second run, printed live above the `Entry smoke exit=` line, is left out). The two lines in the middle are
+the same run report as after the checkpoint's run (Scenario 5):
+
+```
+  Your choice, W or R or C or N [N]: r
+[INFO] Last chance: running your program once more with Python, as you asked.
+[INFO] Entry smoke exit=0
+[STATUS] Run Status: SUCCESS (Exit Code: 0)
+[INFO] Last chance: the run with Python exited with code 0.
+
+*** Your program ran with Python and exited with code 0. Choose from the list above. ***
+  Your choice, W or R or C or N [N]: n
+[INFO] Last chance: neither; keeping this build.
+```
+
+A run with Python that ends cleanly after the EXE failed usually points at the packaging, for example a data
+file the EXE does not contain, rather than at your program.
 
 **Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: n
+  Your choice, W or R or C or N [N]: n
 [INFO] Last chance: neither; keeping this build.
 ```
 
 **Answer C** (source excerpt, the typed answer is `[Extrapolated Branch]`):
 
 ```
-  Your choice, W or C or N [N]: c
+  Your choice, W or R or C or N [N]: c
 [INFO] Last chance: cascade approved; will re-attempt under the next provider tier, conda.
 [INFO] REQ-009: cascading provider uv to conda; re-attempting dependencies.
 *** [INFO] Trying the next Python provider (conda) to resolve dependencies...
@@ -4011,7 +4051,7 @@ offer, and then resolves the offer to neither without waiting:
 
 ```
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] Neither. Nothing is changed, same as W. This is the default. ***
+***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
 [INFO] Last chance: automated run, no question asked; keeping this build.
 ```
 
