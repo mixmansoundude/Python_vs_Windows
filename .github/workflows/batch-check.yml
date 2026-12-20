@@ -3132,12 +3132,23 @@ jobs:
             tests/~selftest_uvrecipe/*/runtime.txt
             tests/~selftest_uvrecipe/*/solve_my_probs.py
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
             tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_launch.cmd
             tests/~selftest_warnfix_pypi/~setup.log
+            tests\~selftest_warnfix_pypi\~setup.log
             tests/~selftest_warnfix_pypi/~run.out.txt
+            tests\~selftest_warnfix_pypi\~run.out.txt
             tests/~selftest_warnfix_pypi/~run.err.txt
+            tests\~selftest_warnfix_pypi\~run.err.txt
             tests/~selftest_warnfix_pypi/~bootstrap.status.json
+            tests\~selftest_warnfix_pypi\~bootstrap.status.json
             tests/~selftest_warnfix_pypi/~warnfile.txt
+            tests\~selftest_warnfix_pypi\~warnfile.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.pypi.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.pypi.txt
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt

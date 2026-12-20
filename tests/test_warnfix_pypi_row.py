@@ -131,6 +131,8 @@ class BatchSwap(unittest.TestCase):
             '>> "~missing_modules.pypi.txt" echo.opencv-python',
             '>> "~missing_modules.pypi.txt" echo.%%M',
             'move /y "~missing_modules.pypi.txt" "~missing_modules.txt" >nul 2>&1',
+            'if not "%HP_WPN_OLD%"=="%HP_WPN_NEW%" goto :wpn_keep',
+            "if errorlevel 1 goto :wpn_keep",
         ):
             self.assertIn(needed, body, needed)
 

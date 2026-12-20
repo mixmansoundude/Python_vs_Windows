@@ -5045,8 +5045,25 @@ for /f "usebackq delims=" %%M in ("~missing_modules.txt") do (
     >> "~missing_modules.pypi.txt" echo.%%M
   )
 )
+rem CodeRabbit, PR #573: publish the new list only when it is whole (same line count as the old one) and the move
+rem worked; otherwise the old list stays and the repair asks for opencv as before, so a list is never cut short.
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
+for /f %%C in ('type "~missing_modules.txt" ^| find /c /v ""') do set "HP_WPN_OLD=%%C"
+if exist "~missing_modules.pypi.txt" for /f %%C in ('type "~missing_modules.pypi.txt" ^| find /c /v ""') do set "HP_WPN_NEW=%%C"
+if not defined HP_WPN_NEW goto :wpn_keep
+if not "%HP_WPN_OLD%"=="%HP_WPN_NEW%" goto :wpn_keep
 move /y "~missing_modules.pypi.txt" "~missing_modules.txt" >nul 2>&1
+if errorlevel 1 goto :wpn_keep
 call :log "[TRACE] REQ-005.9: warnfix asks %HP_ENV_MODE% for opencv-python, the PyPI name of cv2."
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
+exit /b 0
+:wpn_keep
+if exist "~missing_modules.pypi.txt" del "~missing_modules.pypi.txt" >nul 2>&1
+call :log "[TRACE] REQ-005.9: the PyPI name list was not written whole; warnfix keeps the list of ~parse_warn.py."
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
 exit /b 0
 :warnfix_cascade_detect
 rem REQ-009/REQ-005.10 (slice 1: detect only). After the warnfix rebuild, re-parse the
