@@ -38,7 +38,22 @@ PROGRAMS = {
     "random_digit_spaces": {"Generate a random number between 0 to 9.py"},
     "progress_bar_unicode": {"progress.py"},
     "notepad_ansi": {"moyenne.py.cp1252"},
+    # second batch (Item 136 follow-up, 2026-12-20)
+    "web_scraper_bs4": {"scraper.py", "requirements.txt"},
+    "site_checker_pkg": {"rpchecker/__main__.py", "rpchecker/checker.py", "rpchecker/cli.py", "requirements.txt",
+                         "sample-urls.txt"},
+    "gradebook_pandas": {"06-final-gradebook.py", "01-loading-the-data.py", "data/roster.csv",
+                         "data/hw_exam_grades.csv", "data/quiz_1_grades.csv", "requirements.txt"},
+    "png_to_ico_pillow": {"convert.py", "convertUI.py", "input.png", "requirements.txt"},
+    "turtle_star": {"Turtle_Star.py"},
+    "qrcode_shadow": {"qrcode.py"},
+    "internet_check_compat": {"check_internet_con.py"},
+    "local_module_names": {"main.py", "utils.py", "config.py"},
 }
+# A program with a window and no console output: the verification run is force-stopped after about 30 seconds
+# (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
+# program. These rows ask for that line and an empty stderr instead of "EXE smokerun: exited 0 (ok)".
+QUIET_GUI = {"turtle_star"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
 # Item 136, agreed 2026-12-18: the four programs the bootstrapper cannot handle yet run as known issues, so the PR that
@@ -260,6 +275,16 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         text = self._script()
         self.assertIn(r"'EXE smokerun: exited 0 \(ok\)'", text)
         self.assertNotIn("'Entry smoke exit=0'", text)
+
+    def test_quiet_gui_rows_ask_for_the_timed_out_line_and_an_empty_stderr(self):
+        text = self._script()
+        for name in PROGRAMS:
+            self.assertEqual("-QuietGui" in self._call(name), name in QUIET_GUI, name)
+        self.assertIn(r"'Run Status: TIMED OUT \(hit the ~30s verification cap'", text)
+        self.assertIn("$d.quietStopOk = $d.quietStopSeen -and ($runErr.Trim() -eq '')", text)
+        # a quiet GUI row swaps only the EXE marker; every other part of the verdict stays
+        self.assertIn("$exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }", text)
+        self.assertIn("($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk", text)
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
