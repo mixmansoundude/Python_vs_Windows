@@ -4041,7 +4041,7 @@ dependency check.
 **What's tested:** `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) and `tests/test_args_hint.py`,
 which replays the real lines of `:pfb_args_hint` on the stderr of real argparse and `input()` programs.
 
-**Source:** REAL CI CAPTURE, run `50609759097` (contract-uv lane), files `tests/~selftest_argshint/~ah_args_console.log` and
+**Source:** REAL CI CAPTURE, run `50609759097`, job `156163217129` (`contract-uv` lane), files `tests/~selftest_argshint/~ah_args_console.log` and
 `~ah_input_console.log` of the `test-logs` artifact. The first block is the hint of a bootstrap whose folder is named `args`, so
 its EXE is `args.exe`; the two lines under `Your program printed:` are the program's own lines, read from its `~run.err.txt`.
 
