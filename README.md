@@ -1192,6 +1192,8 @@ program that is valid.
   unchanged, except for working files.
 - **REQ-021.6** [major] The bootstrapper **shall** treat as a syntax error every error that the Python
   compiler of the selected interpreter reports when it compiles the entry file.
+- **REQ-021.7** [major] The report under REQ-021.2 **shall**, when the entry file holds bytes that are not UTF-8
+  and declares no source encoding, state that the file is not saved as UTF-8.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1210,6 +1212,13 @@ program that is valid.
 > - REQ-021.6: the parser alone accepts some programs the compiler rejects, for example a `return`
 >   statement outside a function, so a check that only parsed would let a real syntax error through to the
 >   build.
+> - REQ-021.7: Python reads a `.py` file as UTF-8 unless one of its first two lines declares another encoding
+>   (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
+>   such a file never runs, and Python names a byte (`'utf-8' codec can't decode byte 0xe9`), not the cause. The
+>   report names the line, says to resave the file as UTF-8 (in Notepad, Save As with Encoding UTF-8) and does not
+>   call it a syntax error; the run still stops, as REQ-021.6 asks. It also covers a file whose only non-UTF-8
+>   bytes sit in a comment, which `compile()` accepts but `python file.py` rejects. A file that declares an
+>   encoding is left to the compiler. Found by the real-world program `notepad_ansi` (PR #566).
 
 ---
 

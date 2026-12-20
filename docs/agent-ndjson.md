@@ -97,6 +97,9 @@ self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
 self.preflight.package, self.preflight.package.launcher (real and conda-full lanes -- selfapps_preflight.ps1;
 REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
 with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
+self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
+in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
+the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
 self.entrysmoke.no_interpreter_guard,
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.noinput, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
