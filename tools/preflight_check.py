@@ -101,8 +101,10 @@ try:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:
         data = f.read()
-    # REQ-021.7: no coding line in lines 1-2 (PEP 263), so it must be UTF-8.
-    if not re.search(br'^(\xef\xbb\xbf)?[ \t\f]*#.*?coding[:=]', b'\n'.join(data.splitlines()[:2]), re.M):
+    # REQ-021.7: no coding line as Python reads it (PEP 263: line 2 only after a blank or comment line 1).
+    L = data.splitlines()[:2] + [b'', b'']
+    R = br'(\xef\xbb\xbf)?[ \t\f]*#.*?coding[:=][ \t]*[-\w.]'
+    if not (re.match(R, L[0]) or re.match(br'(\xef\xbb\xbf)?[ \t\f]*(#|$)', L[0]) and re.match(R, L[1])):
         try:
             data.decode('utf-8')
         except UnicodeDecodeError as exc:
@@ -114,13 +116,12 @@ try:
             warnings.simplefilter('ignore')
             compile(data, sys.argv[1], 'exec', dont_inherit=True)
     except (SyntaxError, ValueError) as exc:
-        # SyntaxError covers IndentationError, TabError and bad encodings; ValueError is the
-        # null-byte case on interpreters before 3.12. Both make the file unrunnable.
+        # ValueError: a null byte before 3.12.
         sys.stderr.write(''.join(traceback.format_exception_only(type(exc), exc)))
         sys.exit(1)
     sys.exit(0)
 except SystemExit:
     raise
 except Exception:
-    # Exception, not BaseException: Ctrl+C (KeyboardInterrupt) must stop the check, not turn into exit 3.
+    # Not BaseException: Ctrl+C must stop the check.
     sys.exit(3)

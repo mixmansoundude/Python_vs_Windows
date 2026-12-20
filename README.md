@@ -1213,8 +1213,8 @@ program that is valid.
 > - REQ-021.6: the parser alone accepts some programs the compiler rejects, for example a `return`
 >   statement outside a function, so a check that only parsed would let a real syntax error through to the
 >   build.
-> - REQ-021.7: Python reads a `.py` file as UTF-8 unless one of its first two lines declares another encoding
->   (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
+> - REQ-021.7: Python reads a `.py` file as UTF-8 unless its first line, or its second after a blank or comment
+>   first line, declares another encoding (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
 >   such a file never runs, and Python names a byte (`'utf-8' codec can't decode byte 0xe9`), not the cause. The
 >   report names the line, says to resave the file as UTF-8 (in Notepad, Save As with Encoding UTF-8) and does not
 >   call it a syntax error; the run still stops, as REQ-021.6 asks. It also covers a file whose only non-UTF-8
