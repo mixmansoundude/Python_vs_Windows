@@ -7,11 +7,13 @@ parts a reader on any machine can check:
   * the row is in the registry of docs/agent-ndjson.md;
   * the program and its old pin are what the row says they are;
   * the workflow runs the script in the contract-uv lane only, gating, and uploads its evidence;
+  * run_setup.bat swaps opencv for opencv-python before the repair for every provider but conda (the fix);
   * the judging function, run alone through a real pwsh in strict mode, passes a good run and names each rule a bad run
     breaks, one case per rule (tests/judge_support.py).
 ASCII only.
 """
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +21,9 @@ from pathlib import Path
 from judge_support import PWSH, case, registry_ids, run_cases, step_block
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 SCRIPT = REPO / "tests" / "selfapps_warnfix_pypi_name.ps1"
+BATCH = REPO / "run_setup.bat"
 WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 NDJSON_DOC = REPO / "docs" / "agent-ndjson.md"
 ROW = "self.warnfix.pypi_name"
@@ -97,6 +101,44 @@ class WorkflowWiring(unittest.TestCase):
     def test_the_evidence_is_uploaded(self):
         for path in EVIDENCE:
             self.assertIn("            " + path + "\n", self.wf, path)
+
+
+class BatchSwap(unittest.TestCase):
+    """The fix: run_setup.bat swaps opencv (conda-forge) for opencv-python (PyPI) in ~missing_modules.txt before the repair
+    installs, for every provider but conda. It is in the batch because the HP_PARSE_WARN payload line has no room left under
+    the 8191-character limit. These pins read the text; self.warnfix.pypi_name is the run that shows it works."""
+
+    def setUp(self):
+        self.lines = [ln.strip() for ln in BATCH.read_text(encoding="ascii", errors="replace").replace("\r\n", "\n").split("\n")]
+
+    def test_the_swap_runs_after_parse_warn_and_before_the_repair_for_pip_providers(self):
+        call = 'if defined HP_WARNFIX_NEEDED if /I not "%HP_ENV_MODE%"=="conda" call :warnfix_pypi_names'
+        self.assertEqual(self.lines.count(call), 1, "the swap is not called once, gated on a provider other than conda")
+        at = self.lines.index(call)
+        parse = self.lines.index('"%HP_PY%" ~parse_warn.py "%ENVNAME%" > "~missing_modules.txt" 2>> "%LOG%"')
+        repair = next(i for i in range(at, len(self.lines)) if self.lines[i] == "if defined HP_WARNFIX_NEEDED (")
+        self.assertTrue(parse < at < repair, "the swap must sit between ~parse_warn.py and the repair dispatch")
+        self.assertEqual(repair - at, 2, "only the stale-flag delete may sit between the swap and the repair dispatch")
+
+    def test_the_swap_body(self):
+        start = self.lines.index(":warnfix_pypi_names")
+        end = self.lines.index("exit /b 0", start)
+        body = self.lines[start + 1:end]
+        for needed in (
+            'findstr /x /l /c:"opencv" "~missing_modules.txt" >nul 2>&1',
+            "if errorlevel 1 exit /b 0",
+            'if "%%M"=="opencv" (',
+            '>> "~missing_modules.pypi.txt" echo.opencv-python',
+            '>> "~missing_modules.pypi.txt" echo.%%M',
+            'move /y "~missing_modules.pypi.txt" "~missing_modules.txt" >nul 2>&1',
+        ):
+            self.assertIn(needed, body, needed)
+
+    def test_the_two_names_it_bridges(self):
+        # The swap exists because these two tables disagree on purpose; if either changes, the swap must be revisited.
+        from tools.parse_warn import TRANSLATIONS
+        from tools.runtime_module_scan import _CONDA, _PIP
+        self.assertEqual((TRANSLATIONS["cv2"], _CONDA["cv2"], _PIP["cv2"]), ("opencv", "opencv", "opencv-python"))
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")

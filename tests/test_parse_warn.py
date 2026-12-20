@@ -11,7 +11,6 @@ import base64
 import importlib.util
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -840,55 +839,6 @@ class ImporterOwnershipTest(unittest.TestCase):
         for where in ("frozen", "built-in"):
             lines = ["missing module named foo_xyz - imported by posixpath (delayed)"]
             self.assertEqual(_parse_lines(lines, origins={"posixpath": where}), [], where)
-
-
-class ProviderNameTest(unittest.TestCase):
-    """README REQ-005.9: the repair installs a module under the name of the index the provider installs from.
-
-    Real-world program ascii_art_opencv (Item 136, run 50218579852): under uv the repair asked PyPI for "opencv", the
-    conda-forge name, which PyPI does not have, so cv2 was never installed. A pip-based provider (uv, venv, embed) needs
-    PyPI's name, opencv-python; conda keeps conda-forge's. A call with no provider keeps the old output.
-    """
-
-    LINES = [_warn6("cv2"), _warn6("PIL")]
-
-    def _with(self, provider):
-        with tempfile.TemporaryDirectory() as tmp:
-            warn_path = Path(tmp) / "warn-env.txt"
-            warn_path.write_text("\n".join(self.LINES) + "\n", encoding="utf-8")
-            with mock.patch.object(importlib.util, "find_spec", side_effect=lambda *a, **k: None):
-                return parse_warn_file(str(warn_path), provider)
-
-    def test_pip_based_providers_get_the_pypi_name(self):
-        for provider in ("uv", "venv", "embed", "UV"):
-            self.assertEqual(self._with(provider), ["opencv-python", "pillow"], provider)
-
-    def test_conda_keeps_the_conda_forge_name(self):
-        self.assertEqual(self._with("conda"), ["opencv", "pillow"])
-
-    def test_no_provider_keeps_the_old_output(self):
-        self.assertEqual(self._with(None), ["opencv", "pillow"])
-
-    def test_the_script_reads_the_provider_from_its_second_argument(self):
-        # The batch runs the helper as `~parse_warn.py <env> <provider>` from the app folder, where build\<env>\ lives.
-        with tempfile.TemporaryDirectory() as tmp:
-            build = Path(tmp) / "build" / "envx"
-            build.mkdir(parents=True)
-            (build / "warn-envx.txt").write_text(_warn6("cv2", "app") + "\n", encoding="utf-8")
-            outs = {}
-            for args in (["envx", "uv"], ["envx", "conda"], ["envx"]):
-                proc = subprocess.run([sys.executable, "-I", str(PARSE_WARN)] + args, cwd=tmp,
-                                      capture_output=True, text=True, timeout=60)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                outs[" ".join(args)] = proc.stdout.split()
-        self.assertEqual(outs, {"envx uv": ["opencv-python"], "envx conda": ["opencv"], "envx": ["opencv"]})
-
-    def test_the_warnfix_call_passes_the_provider(self):
-        # The repair dispatch installs with uv, pip or conda from HP_ENV_MODE, so the helper must be told the same mode.
-        bat = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
-        calls = re.findall(r'(?m)^\s*"%HP_PY%" ~parse_warn\.py "%ENVNAME%"(.*)> "~missing_modules\.txt"', bat)
-        self.assertEqual(len(calls), 1, "expected one warnfix call of ~parse_warn.py that writes ~missing_modules.txt")
-        self.assertEqual(calls[0].strip(), '"%HP_ENV_MODE%"', "the warnfix call does not pass the provider")
 
 
 class ParseWarnPayloadSync(unittest.TestCase):

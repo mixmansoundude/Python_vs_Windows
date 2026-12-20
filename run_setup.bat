@@ -4652,6 +4652,8 @@ if not defined HP_BUILD_OK (
     rem not one: a second if on an else-if line would capture the later else branches.
     if defined HP_WARNFIX_NEEDED if /I "%HP_BUILDER%"=="nuitka" call :log "[INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild."
     if /I "%HP_BUILDER%"=="nuitka" set "HP_WARNFIX_NEEDED="
+    rem README REQ-005.9: ~parse_warn.py gives conda-forge names; a provider that installs from PyPI gets PyPI's.
+    if defined HP_WARNFIX_NEEDED if /I not "%HP_ENV_MODE%"=="conda" call :warnfix_pypi_names
     if exist "~warnfix_repair_failed.flag" del "~warnfix_repair_failed.flag" >nul 2>&1
     if defined HP_WARNFIX_NEEDED (
       set "HP_WARNFIX_APPLIED=1"
@@ -5025,6 +5027,26 @@ if not defined HP_RTI_VERIFYING call :run_postexec_checkpoint interpreter
 rem CLAUDE.md Item 82 slice 1: the run's real outcome for the last-chance offer.
 set "HP_LC_EXIT=%HP_SMOKE_RC%"
 set "HP_LC_SITE=interpreter"
+exit /b 0
+rem README REQ-005.9: the warnfix repair installs with uv or pip for every provider but conda, so a name that
+rem differs between conda-forge and PyPI is swapped here. cv2 is opencv on conda-forge, opencv-python on PyPI, and PyPI
+rem has no opencv. Found by the real-world program ascii_art_opencv (Item 136, run 50218579852). Done in the batch and
+rem not in ~parse_warn.py, whose payload line has no room left under the 8191-character limit (tools/sync_payload.py).
+rem The same split lives in tools/runtime_module_scan.py (_PIP and _CONDA) for the consented install of REQ-018.14.
+rem echo. writes each name to the file, so a name such as on or off is written, never taken as an echo switch.
+:warnfix_pypi_names
+findstr /x /l /c:"opencv" "~missing_modules.txt" >nul 2>&1
+if errorlevel 1 exit /b 0
+if exist "~missing_modules.pypi.txt" del "~missing_modules.pypi.txt" >nul 2>&1
+for /f "usebackq delims=" %%M in ("~missing_modules.txt") do (
+  if "%%M"=="opencv" (
+    >> "~missing_modules.pypi.txt" echo.opencv-python
+  ) else (
+    >> "~missing_modules.pypi.txt" echo.%%M
+  )
+)
+move /y "~missing_modules.pypi.txt" "~missing_modules.txt" >nul 2>&1
+call :log "[TRACE] REQ-005.9: warnfix asks %HP_ENV_MODE% for opencv-python, the PyPI name of cv2."
 exit /b 0
 :warnfix_cascade_detect
 rem REQ-009/REQ-005.10 (slice 1: detect only). After the warnfix rebuild, re-parse the

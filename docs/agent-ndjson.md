@@ -2454,8 +2454,9 @@ self.collect.unused
 ## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)
 
 README REQ-005.9, found by the real-world program `ascii_art_opencv` (Item 136, run 50218579852): under uv the warnfix repair
-asked PyPI for `opencv`, the conda-forge name, so cv2 was never installed. `tools/parse_warn.py` now takes the provider as its
-second argument and gives cv2 as `opencv-python` to uv, venv and embed (conda keeps `opencv`). `self.warnfix.pypi_name` is one
+asked PyPI for `opencv`, the conda-forge name, so cv2 was never installed. `run_setup.bat` `:warnfix_pypi_names` now swaps
+`opencv` for `opencv-python` in `~missing_modules.txt` for every provider but conda, before the repair installs (in the batch, not
+in `tools/parse_warn.py`, whose payload line has no room left under the 8191-character limit). `self.warnfix.pypi_name` is one
 default bootstrap in `tests/~selftest_warnfix_pypi` of a program that imports cv2 and prints `WARNFIX_PYPI_OK` and its version,
 with `opencv-python==4.3.0.36` in `requirements.txt` (no wheel for a current Python). It passes only when the pinned install
 failed (the precondition: the repair is what had to supply cv2), the setup log shows `[INFO] Attempting to install: opencv-python`
