@@ -31,7 +31,8 @@
 # -KnownIssue @{ fix; state; match }. Its row passes only while the run fails the recorded way: the ordinary verdict
 # above is false (fullPass), ~bootstrap.status.json says `state`, and `match` (a regex) is found in the boot log, the
 # setup log or the program's own stderr (~run.err.txt). `state = 'timeout'` records a run that never ends: the row then
-# needs timedOut (the run reached its -TimeoutSec) in place of a status state, so a hang costs minutes, not the 15. A run that succeeds is red with knownIssueFixed true, and a run
+# needs timedOut (the run reached its -TimeoutSec) and ~smokerun_killed.txt left in the scratch folder (the silent stop
+# fired and the check never returned) in place of a status state, so a hang costs minutes, not the 15. A run that succeeds is red with knownIssueFixed true, and a run
 # that fails another way is red too (AGENTS.md "No false green"). The fix PR for a program flips its row in one commit:
 # delete the -KnownIssue argument at that program's call below, and the program's name from KNOWN_ISSUES and
 # KNOWN_FAILURE_SAMPLES in tests/test_realworld_fixtures.py; the row then asserts full success again.
@@ -186,6 +187,13 @@ function Invoke-RealworldRun {
         } finally {
             $sw.Stop()
             $d.durationSec = [int]$sw.Elapsed.TotalSeconds
+            # The one-file EXE's child outlives a stopped bootloader, so taskkill /T on the launch shell cannot reach
+            # it (CodeRabbit on PR 576): stop anything still running from the scratch folder.
+            $d.leftoverStopped = 0
+            try {
+                $left = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like ($work + '\*')) })
+                foreach ($lp in $left) { Stop-Process -Id $lp.ProcessId -Force -ErrorAction SilentlyContinue; $d.leftoverStopped++ }
+            } catch {}
             foreach ($k in $clearVars) {
                 if ($null -ne $saved[$k]) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
             }
@@ -195,6 +203,9 @@ function Invoke-RealworldRun {
         $boot = Read-Text (Join-Path $work '~realworld_boot.log')
         $setup = Read-Text (Join-Path $work '~setup.log')
         $combined = $boot + "`n" + $setup
+        # run_setup.bat deletes this marker once ~exe_smokerun.ps1 returns; left over, the silent stop fired and the
+        # check never came back (the recorded failure of a timeout known issue)
+        $d.smokerunKilledLeft = Test-Path -LiteralPath (Join-Path $work '~smokerun_killed.txt')
         $statusPath = Join-Path $work '~bootstrap.status.json'
         if (Test-Path -LiteralPath $statusPath) {
             try { $d.statusState = [string]((Get-Content -LiteralPath $statusPath -Raw -Encoding ASCII | ConvertFrom-Json).state) } catch { $d.statusState = 'unparseable' }
@@ -236,7 +247,7 @@ function Invoke-RealworldRun {
     $pass = $fullPass
     if ($isKnown) {
         $d.knownIssueFixed = $fullPass
-        $d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut } else { ($d.statusState -eq $d.knownIssueState) }
+        $d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut -and $d.smokerunKilledLeft } else { ($d.statusState -eq $d.knownIssueState) }
         $d.knownIssueSeen = [bool](($combined + "`n" + $runErr) -match $d.knownIssueMatch)
         $timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')
         $pass = $d.fixtureFound -and $timedOutOk -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen

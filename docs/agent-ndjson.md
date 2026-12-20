@@ -1432,8 +1432,10 @@ window with no console output is force-stopped at the 30 second cap (REQ-018.6),
 `no_python_files`: a package with `__main__.py` and no top-level script), `gradebook_pandas` (state `ok`: the one-file EXE
 reads `data\roster.csv` from the temporary `_MEI` folder, `[HINT][DATA_FILE]`), `qrcode_shadow` (state `ok`: `qrcode.py`
 imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills only the one-file bootloader and the check never
-returns). A `timeout` known issue needs `timedOut` in place of a status state and runs with `-TimeoutSec 300`, so the hang
-costs five minutes, not fifteen. Skips on non-Windows.
+returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~smokerun_killed.txt` still in the scratch folder:
+the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
+costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
+outlives its stopped bootloader) are stopped and counted in `leftoverStopped`. Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo
