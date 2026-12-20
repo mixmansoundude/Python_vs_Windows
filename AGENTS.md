@@ -67,6 +67,11 @@ When adding a new branch or fallback:
 - When adjusting bootstrap log text or status summaries, update the workflow checks that parse them at the same time.
 - Likewise, when tightening CI parsing or summaries, ensure `run_setup.bat` keeps emitting the expected phrases.
 - Always validate both sides together so the message contract stays synchronized and avoids false regressions.
+- Every console message of `run_setup.bat` is quoted in `docs/demo-bootstrapper-output.md` or listed on the frozen
+  `tests/demo_doc_baseline.txt`, and `tests/test_demo_doc_ratchet.py` (inside `self.pytest.unit`, so on every lane) fails on
+  a new or reworded message that is neither. A change to console text therefore edits the demo doc in the same commit; a
+  reworded message that was on the baseline is a new message, so quote it, delete its old baseline line and lower
+  `BASELINE_ENTRIES` in the test. The baseline only shrinks: never add a line to it to get green.
 - The only parser-facing signal for iterate presence is the single line '* Iterate logs: {found|missing}'. Any additional iterate-related details are advisory and must not change consumer logic.
 - The diagnostics publisher expects the iterate job to upload a single artifact named `iterate-logs-${run_id}-${run_attempt}` that contains the `iterate/_temp/` payload plus the job summary. Missing that artifact yields '* Iterate logs: missing'.
 - The pre-flight iterate gate intentionally fails when NDJSON inputs are missing; do not "fix" that failure. The later NDJSON summary (cache+real) is the real verdict once results land.

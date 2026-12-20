@@ -186,7 +186,8 @@ def batch_problems(batch, script_text):
             if len(following) < 2 or not following[0].startswith("call :log ") or following[1] != "exit /b 0":
                 found.append("after %s the gate must log the acceptance and exit /b 0 at once; found %r" % (choice, following))
     # the accepted question of the build gate is Y exactly: a default of Y would accept in every CI lane
-    if 'set "HP_SYSBUILD_RAW=n"' not in live:
+    # Item 135 added the same answer under NOINPUT and HP_NONINTERACTIVE, so the line has to follow the CI marker test itself.
+    if not any(live[i] == ") else if defined HP_CI_LANE (" and live[i + 1] == 'set "HP_SYSBUILD_RAW=n"' for i in range(len(live) - 1)):
         found.append('the CI marker no longer answers n to the build question (set "HP_SYSBUILD_RAW=n")')
 
     # the panel
@@ -1008,7 +1009,7 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertTrue(any("must log the acceptance and exit /b 0 at once" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_ci_marker_that_stops_declining_the_build_question_is_reported(self):
-        bad = mutate(self.batch, 'set "HP_SYSBUILD_RAW=n"\n', 'set "HP_SYSBUILD_RAW=y"\n')
+        bad = mutate(self.batch, ') else if defined HP_CI_LANE (\n  set "HP_SYSBUILD_RAW=n"\n', ') else if defined HP_CI_LANE (\n  set "HP_SYSBUILD_RAW=y"\n')
         self.assertTrue(any('set "HP_SYSBUILD_RAW=n"' in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_panel_that_stops_naming_the_exe_under_the_ready_line_is_reported(self):

@@ -271,13 +271,13 @@ for ($k = 0; $k -lt $Lines.Count; $k++) {
     $pauseHits += $k
     $start = [Math]::Max(0, $k - 2)
     $preceding = if ($k -ge 1) { $Lines[$start..($k-1)] -join ' ' } else { '' }
-    if ($preceding -notmatch 'not defined HP_CI_LANE') {
+    if ($preceding -notmatch 'not defined HP_NOPAUSE') {
       $ungatedPauses += ("line {0}: {1}" -f ($k+1), $Lines[$k].Trim())
     }
   }
 }
 $pauseGated = ($pauseHits.Count -ge 1) -and ($ungatedPauses.Count -eq 0)
-Write-Result 'batch.ux.pause.gated' 'REQ-016: all pause statements gated on HP_CI_LANE' $pauseGated @{ pauseCount = $pauseHits.Count; ungated = $ungatedPauses }
+Write-Result 'batch.ux.pause.gated' 'REQ-016.8: all pause statements gated on HP_NOPAUSE (CI marker, NOINPUT or HP_NONINTERACTIVE)' $pauseGated @{ pauseCount = $pauseHits.Count; ungated = $ungatedPauses }
 # Item 107: %%~nxI keeps the whole folder name; %%~nI cut it at its last dot (Report.v2.1 became Report_v2).
 $envLine = ($AllText -match 'for %%I in \("%CD%"\) do set "ENVNAME=%%~nxI"')
 Write-Result "env.foldername" "Env name equals folder name" $envLine @{} 
@@ -606,7 +606,7 @@ Write-Result 'batch.smoke.kill_warn' 'REQ-016: scoped force-stop-at-30s warning 
 # ~preflight_check.py helper, not py_compile: py_compile writes a .pyc and failed valid programs (Item 83).
 $pfSub     = $AllText -match [regex]::Escape('REQ-021: static pre-flight -- check the entry syntax')
 $pfCall    = $AllText -match 'call :preflight_compile'
-$pfCompile = $AllText -match [regex]::Escape('"%HP_PY%" "~preflight_check.py" "%HP_ENTRY%"')
+$pfCompile = $AllText -match [regex]::Escape('"%HP_PY%" -I "~preflight_check.py" "%HP_ENTRY%"')
 $pfMsg     = $AllText -match [regex]::Escape('[ERROR] REQ-021:')
 $pfGuard   = $AllText -match [regex]::Escape('if defined HP_PREFLIGHT_FAILED')
 $hasPreflight = $pfSub -and $pfCall -and $pfCompile -and $pfMsg -and $pfGuard

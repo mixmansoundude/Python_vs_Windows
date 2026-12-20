@@ -16,14 +16,13 @@ chat one at a time; the later ones wait their turn.
    message tiering, the `PVW_PYTHON_EXE` and `PVW_WORKSPACE` overrides, the PVW QuickStart workflow, the
    progress heartbeat during long conda and pip steps, and pyserial detection. Which become shalls?
    Default: leave them as unspecified rows in the coverage map until each requirement section is worked.
-2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the optional offers
-   auto-decline on `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE`; the system-build, cascade and corrupt
-   conda gates on `HP_CI_LANE` only; the connectivity retry loop on `NOINPUT` or `HP_NONINTERACTIVE`
-   only; `pause` on `HP_CI_LANE` only. The README Terms now define a non-interactive run as any of the
-   three set (the documented user controls `NOINPUT` and `HP_NONINTERACTIVE`, plus the CI marker
-   `HP_CI_LANE`), and a shall that says "every gate resolves in a non-interactive run" will not hold for
-   the gates that read fewer signals. Which gates should read all three? Default: no code change until the
-   no-flag default-run scenario (T12) shows how much it matters; word each shall per gate until then.
+2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the README Terms define a
+   non-interactive run as one with any of `NOINPUT`, `HP_NONINTERACTIVE` (the documented user controls) or
+   the CI marker `HP_CI_LANE` set. Since CLAUDE.md Item 135 (PR #563) the optional offers, every `pause`
+   (through `HP_NOPAUSE`) and the system Python, system-build, cascade and corrupt conda gates read all
+   three. One reader still differs: the connectivity retry loop reads the two user controls and not the CI
+   marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer). Should it read the CI marker too?
+   Default: no code change, since no CI lane reaches the loop without an answer.
 
 ## From the Aug-Sep 2026 field report (`docs/plan-field-report-2026-10.md`, filed 2026-10-08)
 
@@ -33,68 +32,83 @@ Q1-Q11 are decided or retired. No field-report question is open.
 
 ## From the field feedback of 2026-12-03 (the last-chance offer, README REQ-018.23)
 
-1. **What should `[W]` (it actually worked) do in the last-chance offer?** After a failed run under uv the
-   offer lists W, C and N. The maintainer read W as "worked, so it saves some settings for the next run". Today
-   it saves nothing: W logs one line and sets a value that only the NDJSON row reads, so for a person W and N
-   are the same outcome, and the offer now says so in its own lines (the demo doc's Scenario 45 shows them).
-   Options: (A) keep both choices and say so, as built; (B) make W remember a confirmed failure for the program
-   folder (a record file next to `~provider.state.json`, a new shall, and a decision for the next run: skip the
-   offer, or say once that the failure was confirmed harmless), which is where the field idea leads; (C) drop W
-   and offer only C and N, with README REQ-018.23 changed. Default: A, which is built and reversible. B needs
-   a decision about what a later run does with the memory, because a run that never asks again also hides a
-   real regression. Blocks nothing; the pinned lines of the offer are in `tests/test_prompt_clarity.py`, and a
-   change of the answer is a change to them, to README REQ-018.23 and to the demo doc together.
+Both questions of this feedback are decided and built: what `[W]` does and the new `[R]` (README REQ-018.40 to REQ-018.42,
+decided 2026-12-17), and the record after an earlier error (option B, README REQ-009.9 and REQ-009.26). No question from
+this feedback is open.
 
-2. **Should a verified pass under Miniconda be remembered when an earlier step already left the run in state `error`?**
-   (README REQ-009.9; found by CodeRabbit on the pull request that reworded the offer.) `~provider.state.json` is
-   written only while the state of the run is still `ok`. When both the PyInstaller build and the Nuitka fallback
-   failed under uv, the state is `error`, the last-chance offer can still follow, and a pass under Miniconda after
-   answer `C` then writes no record and the run still ends with status `error`. What the next run does depends on the
-   folder: with the sources unchanged the cached Miniconda EXE is still fresh (the hash of the sources is written whenever
-   a build passed, whatever the state) and is reused before any provider is chosen, so that run does not start with uv;
-   once a source file changes the cached EXE is stale, there is no record, and the run starts with uv again and meets
-   the same failure. README REQ-009.9 names the state condition (the state of the run is still `ok` when the run ends), so the shall and the batch agree and a run that ends in this corner records nothing.
-   Options: (A) keep the guard and make the offer's `[C]` line say what the batch does (`If it works there and this run
-   had no other error, ...`), as built, which is reversible and touches no behavior; (B) write the record after any
-   verified pass under Miniconda that a cascade reached, whatever an earlier tier recorded, which changes
-   `:provider_memory_write`, README REQ-009.9 (the state clause it names today), the `self.provider.*` rows and the `[C]` line,
-   and raises a second question, whether a run that ends verified under Miniconda should still report `error`.
-   Default: A. B is the better behavior for a program that only works under Miniconda, so it is the likely next step
-   once the maintainer wants it. Blocks nothing; the line is held by `LC_C_LATER` in `tests/test_prompt_clarity.py`.
+## From the last-chance changes of 2026-12-17 (README REQ-018.40 to REQ-018.42)
 
-## Real-world programs in CI (CLAUDE.md Item 136, filed 2026-12-18)
+Each question names what it blocks and the default the pull request uses meanwhile; all three are reversible.
 
-1. **Real-world programs: what a red row should mean.** `tests/selfapps_realworld_programs.ps1` runs eight programs from
-   outside the repository (`tests/fixtures/realworld/SOURCES.md`). Each row asserts that a beginner gets a working EXE, so a
-   program the bootstrapper cannot handle yet turns the contract-uv lane red, and because every lane's rows reach the
-   "Aggregate self-test verdicts" check, merging the scenario with a red row would leave main red. Two of the programs may
-   be beyond any bootstrapper: `ascii_art_opencv` pins `opencv-python==4.3.0.36` and `numpy==1.19.1`, which have no wheels for
-   a current Python, and `notepad_ansi` is saved in cp1252, which Python 3 refuses to read. Which do you want?
-   (a) keep every row asserting full success and fix the bootstrapper for each red row before merging (red first, one fix per
-   change); (b) carry each red row as a known issue: the row passes only while the run fails in the recorded way (a
-   pattern of the log line or error that names the reason), names the backlog item that will fix it, and turns red when the
-   run starts to succeed or fails another way (AGENTS.md "No false green"); (c) for the two programs no bootstrapper can
-   make run, assert the message the bootstrapper should give instead (for example that the pins are too old for the Python
-   it installs, or that the file is not saved as UTF-8). Default meanwhile: (a), the rows stay red and the PR waits; the
-   first run's findings are listed in the PR description.
+1. **Should the other questions after a run also discard keys pressed while the program ran?** The post-execution
+   checkpoint (`Run again via the interpreter now? [Y/N]`) and the window question (`Did it open and work? [y/N]`) are
+   read right after the program ran too, so a stray Enter can answer them. Only the last-chance offer discards them
+   today (REQ-018.42). Options: (A) only the last-chance offer, as built; (B) the same line before those two reads, with
+   a shall each. Default: A. Blocks nothing; B is a one-line change per read plus its pins.
+2. **Should `[R]` be offered when the failed run already went through Python?** When no EXE was built, the check run is
+   the interpreter run, and after an accepted checkpoint the program has also just run with Python. R then repeats the
+   same kind of run. Options: (A) always offer R, as built, because a second look can still help with a program that
+   fails now and then; (B) leave the R line out at the interpreter site and after the checkpoint ran, which changes the
+   seven pinned lines into two wordings. Default: A. Blocks nothing.
+3. **Is the no-EXE panel right after `[W]`?** With no EXE, W clears the interpreter's verify-failed flag too, so the
+   run ends with `YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`, whose text says the code ran successfully,
+   followed by the note of the exit code and that you said it worked. Options: (A) keep it, as built, because the note
+   says what happened; (B) keep the caveat panel at the no-EXE site and add the note there. Default: A. Blocks nothing.
 
-   First run (run 50218579852, contract-uv, 2026-12-18; about 2.5 minutes for all eight): four pass (`xml_to_json`,
-   `cli_todo_click`, `random_digit_spaces`, `progress_bar_unicode`). The four red rows, each read from the row's details
-   and the uploaded logs:
-   - `pyjokes_repo`: the bootstrapper exits 0 with state `no_python_files`, because the package sits in a subfolder and
-     REQ-002 only scans its own folder; it prints the hint to move the scripts up. No EXE. By design today; the question
-     is whether a downloaded repository with a `pyproject.toml` and a package folder should be supported.
-   - `ascii_art_opencv`: `uv pip install -r requirements.txt` fails on the old pins (Python 3.15 was installed) and the
-     run carries on; the scan found only `numpy`, not `cv2`; the missing-module repair then tries to install `opencv`
-     (the import name) instead of `opencv-python` and fails; the EXE is built without cv2 and its verification run stops
-     with `ModuleNotFoundError: No module named 'cv2'`, yet the run ends with exit 0 and state `ok` (EXE unverified).
-     Points at: no fallback to the unpinned names when pinned requirements fail, and the cv2 to opencv-python mapping.
-   - `guessing_game_input`: answers piped into the bootstrapper's standard input did not reach the EXE's verification
-     run; the program printed its first prompt and stopped with `EOFError`. The uv lane's
-     `self.interactive.stdin.roundtrip` passed again tonight (run 50212870655) with the same plumbing, but that test sets
-     `HP_SKIP_PIPREQS=1`, and this run does the full dependency discovery. Inferred, not proven: a helper started during
-     discovery reads the shared standard input to its end before the EXE runs (the same kind of problem as the `fsutil`
-     call that now gets `<nul`). A rerun with `HP_SKIP_PIPREQS=1` would confirm it.
-   - `notepad_ansi`: the syntax pre-check (REQ-021) stops the run and says the program "has a syntax error", while
-     Python's own message is that the file is not UTF-8 and has no coding line (PEP 263); the run ends with exit 0 and
-     state `error`. Points at a clearer message for a file saved in the ANSI code page.
+## From the review of the demo-doc ratchet (CodeRabbit, PR #559, 2026-12-18)
+
+1. **Should `run_setup.bat <file>` run `<file>` while a fresh cached EXE of another program stands in the folder?**
+   (README REQ-002.3 to REQ-002.5; found by CodeRabbit reading the demo doc's entry-argument scenario, Scenario 10.)
+   The first argument is validated near the top of `run_setup.bat` (the `HP_ENTRY_FILE_ARG` block, after the REQ-011
+   check), and then the cached-EXE fast path runs, still before any entry file is chosen (the first `call :try_fast_exe`,
+   before provider selection). `:try_fast_exe` looks at `dist\<folder name>.exe` and at one hash of the `.py` files whose
+   names do not start with `~` (the bootstrapper's own helpers are not counted), `requirements.txt`, `pyproject.toml`
+   and `runtime.txt`; it never reads the argument. A folder with `main.py` and `entry.py` that was bootstrapped once (the
+   EXE is built from the auto-detected `main.py`) and has not changed since, run again as `run_setup.bat entry`, therefore
+   runs the cached `main.py` program, although REQ-002.3 says the named file is the entry. A non-interactive run (CI, a
+   script) logs `[INFO] Fast path: reusing dist\<name>.exe`; a double-click run says `Launching your program now via the
+   cached standalone EXE (PyInstaller build): dist\<name>.exe`. No `self.entryarg.*` row shows it: the one that reuses an
+   EXE, `self.entryarg.stops_release_lock` (run 6 of `tests/selfapps_entryarg.ps1`), reuses the EXE that run 1 built from
+   the same file, `entry.py`, so it cannot tell an EXE built from another file. It matters for a folder that holds several
+   scripts, which is who passes an argument.
+   Options: (A) keep the behavior and say so, as built in PR #559: the demo doc now says "In a folder with no up-to-date
+   build" and describes the limit under the captured block ("One limit of the argument"); the way out is to delete
+   `dist\<name>.exe` or to change one of the program's own files (a `.py` file whose name does not start with `~`,
+   `requirements.txt`, `pyproject.toml` or `runtime.txt`). Nothing in `run_setup.bat` changes. (B) make the argument decide: with a
+   first argument that names a `.py` file, skip the fast path unless the EXE is known to have been built from that file.
+   The EXE is named after the folder, not the entry, so that needs a record of the entry the EXE was built from
+   (a tilde file next to `~fast_check.hash.txt`), a change to `:try_fast_exe` and `:write_fast_hash`, a sentence in README
+   REQ-002.3 that names the cached EXE, and rows with a second program in the folder (a run with the argument after a run
+   without it, both orders).
+   Default: A, which is built and reversible. B is the better behavior for a folder with several programs. Blocks nothing;
+   the paragraph in Scenario 10 and README REQ-002.3 change with the answer, and the REQ-002.x rows belong to the README lane.
+
+## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
+
+1. **Should an entry file that belongs to a package stop the run instead of warning?** When the entry has an
+   unguarded module-level dot import (markitdown's `from .__about__ import __version__`), the bootstrapper now
+   prints a note with a two-line launcher and carries on, so Python then stops the program with "attempted
+   relative import with no known parent package" and the run reports that failure. README REQ-021.4 says a file
+   whose syntax is valid is never stopped at the pre-check, which is why it only warns. Options: (A) warn and
+   continue, as built; (B) stop before the environment and EXE steps with the same note, which saves the time
+   of a run that cannot work but needs a carve-out in REQ-021.4 and a new state for the status file; (C) write
+   the launcher file itself next to the package folder and run that, which changes the user's folder and needs a
+   new shall. Default: A. Blocks nothing; the text is pinned by `tests/test_preflight_check.py` and the
+   `self.preflight.package` row.
+
+2. **Should the `runpy` launcher carry its target into the EXE?** When the note offers `import runpy` plus
+   `runpy.run_module("pkg.mod", run_name="__main__")` (no simple `main()`), the launcher works under Python, but
+   PyInstaller cannot see a module named only in a string, so the EXE may not hold it, and runpy's error is a
+   plain ImportError that the hidden-import repair does not read (CodeRabbit, PR #562). Options: (A) leave it, as
+   built, since the run under Python works and the EXE failure is reported; (B) add a launcher line that names
+   the module in a way PyInstaller's analysis sees without running it twice, which changes the two-line wording
+   the maintainer approved; (C) say in the note that the EXE may need
+   `--hidden-import pkg.mod`. Default: A. Blocks nothing.
+
+3. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder whose name has an accented letter (`cafe` with an accent on the e) is a
+   valid Python package name, but the note is written in ASCII so it shows the same way in every console code
+   page, and today it tells the user to rename the folder to `caf_` (and shows the old name as `caf\xe9`)
+   (CodeRabbit, PR #562). Options: (A) keep the rename advice, as built, since an ASCII name also avoids code-page
+   trouble later in the run; (B) print the note in the console's own code page and keep the name, which needs a
+   test on a non-UTF-8 console; (C) keep the rename but describe the folder by its position instead of its name.
+   Default: A. Blocks nothing.

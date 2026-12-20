@@ -1812,6 +1812,82 @@ which no test had ever shown. What made the rule usable and hard to cheat:
   PyInstaller lands in the venv. It does not verify what is specific to a python.org installation (its folder layout, its registry entries
   and the `py` launcher): the row shows only that the bootstrapper takes the first python it finds, builds with it and runs the EXE.
 
+## A ratchet over existing debt is keyed on the text, has a stale rule and carries a count (Item 132)
+
+`tools/audit_console_messages.py` listed 388 console lines of `run_setup.bat` (366 distinct texts) that the demo doc never quotes (the first
+reader's count, see the last bullet for the widened one), and every new message could add to that. "Quote everything" cannot go green on day
+one, so the debt is frozen and only new debt fails (`tests/demo_doc_baseline.txt`, `tests/test_demo_doc_ratchet.py`). What keeps a freeze like
+that honest:
+- **Key it on the message text, never on a line number.** Every edit of the batch file moves line numbers, so a baseline of `line N` entries
+  goes red on an unrelated change; a text changes only when someone rewords the message, which is the event to catch. The failure shows the line
+  numbers to the reader, the baseline holds none.
+- **A frozen list needs a stale rule.** Without one the file can only grow: an entry whose message the doc quotes now, or that no line prints
+  any more, keeps listing a debt that is gone. Both fail ("delete the line"), so a reword is reported as one new message and one stale line, and
+  the fix is the policy itself (quote the new wording, drop the old line).
+- **Put the size next to the list where a reviewer sees it in the diff** (`BASELINE_ENTRIES`, equal to the entry count). Adding a line to get
+  green then needs a visible edit of a number, and the quiet way to pass is closed.
+- **Check the reader before trusting an empty result.** The test compares what the tool extracts with what the baseline lists, so a tool that
+  extracted nothing passes with both sides empty; a floor on the records read (`MIN_RECORDS`) makes that red. The proof that the rule can fail on
+  real data, not only on synthetic files, is a run against the real batch file with an empty baseline (366 problems at the red commit, 322 after
+  the first quoting slice) and a real baseline with one line dropped.
+- **Decide what is not debt before freezing it.** Test-only scaffolding and the `[DEBUG]`, `[TRACE]` and `[INSTALL]` lines that `:log` keeps off
+  the live console are not messages a user sees; the first count held 17 of the second kind, lines the doc is right not to show. The
+  tool's third bucket, with the reason written next to its pattern, is what kept them off the list.
+- **Spot-check the biggest "not quoted" groups against the doc before freezing the list.** The first extraction listed 24 more lines than the
+  doc leaves out (412 against 388), because the matcher was stricter than a reader: a batch caret escape such as `^(` prints as `(`, and the
+  console text the doc quotes has the plain character; and a quote in the doc that wraps over a line break (or keeps the console's own
+  indentation) was compared as written, not as a message is read, with every run of whitespace as one space. Both are fixed in the tool
+  (`normalize` drops the escape, `is_covered` flattens whitespace; `tests/test_audit_console_messages.py` has a case for each), and the
+  baseline was generated after, so no entry on it is a message the doc already quotes. A frozen list built from a matcher with a flaw would
+  start life with entries the stale rule asks to delete.
+- **A reader of cmd syntax follows the rules the product follows, and it is widened BEFORE the baseline is merged.** The first reader saw an
+  `echo` that starts a line and the first `call :log` of a line, with the text cut at the first quote of either kind. CodeRabbit's review of PR
+  #559 named three gaps and the real file confirmed each: a `call :log` text with an apostrophe in it was cut there (18 lines, `it's` and the
+  like; cmd's argument delimiter is the double quote, and no line uses a single-quoted form); the inline `if ... echo` and `|| echo`, the tagged
+  calls (`call :die "[ERROR] ..." 3`, `:handle_conda_failure`, `:warn_build_incomplete`, which echo their text) and the prompts (`set /p`,
+  `choice /M`) were not read at all, so a new `[ERROR]` line in a tagged call could have passed unquoted for good; and a log tag hid any message,
+  though only `:log` hides one, a direct `echo [DEBUG] ...` prints. The repository already had a reader that follows cmd's own rules for what
+  reaches the console (`tools/exe_wording.py`, Item 123), so the audit loads its `messages()` by path for the shapes the line reader cannot see
+  and keeps the line reader for what it did, instead of growing a second reader of its own; the two are one record per message. Widening took
+  the records from 842 to 891 (323 echo, 555 log, 13 prompt), kept every old record (18 of them now hold their full text), and the distinct
+  unquoted texts from 322 to 346 (7 old texts that were cut at an apostrophe are gone, 31 new ones appeared). **That is why the widening belongs in
+  the pull request that first merges the baseline**: afterwards the list may not take in new text, so a wider reader would have to add lines to a
+  list that is only allowed to shrink, and the "never add a line to get green" rule would need an exception. The reader got its red proof first,
+  too: the new cases (an apostrophe, an inline echo, a tagged call, a prompt, a second log call on one line, `2>>` on a log call, the kind of each
+  record, the real command line under `python -I`) were pushed alone and no code changed until the run had been read (run `50267444383`: `self.pytest.unit` red in every lane with 12 failed and no other row red). Two checks before
+  the order of merges was decided: a sentence in a docstring about how many lines a rule skips was counted against the file (16 redirected
+  line-start echo lines: 12 write to a file, 4 are piped into `findstr`; the first draft said all 16 write to a file), and the reader was run on each
+  of eight open pull requests at its head and at its merge base with main (the numbers are deltas): one of them adds six messages the doc does not
+  quote, the others none.
+- **A reader that decodes, dedupes and classifies must do each of the three once, and by the key that decides what the user sees** (CodeRabbit,
+  second review of PR #559: six findings, all real, four of them with no line of the real file to show them today, which is why the real-file
+  counts stayed 891 records and 346 entries). (1) Two readers each applied the caret rule to the same text, and a doubled caret
+  (`2^^3`, printed `2^3`) became `23`: give each transformation one owner, and let the owner of the text's last step say which texts are
+  already decoded (`normalize(..., decode_carets=False)` for what `exe_wording.messages()` has decoded). (2) The dedupe key was the text, so
+  `call :log "[DEBUG] x" & echo [DEBUG] x` lost its visible echo and `classify()` then hid the remaining log call: the key is `(kind, text)`,
+  because the kind is what decides whether `:log` may hide it. (3) An exemption must follow the mechanism that hides a message, not a property
+  of its text: `:die` echoes `[DEBUG] ...` without any tag test, so a tagged call is its own kind and is never log-only. The sibling reader
+  reports a log call and a tagged call both as `log`; the audit tells them apart by pairing each message with a `call :log` text of its
+  source line (consume-once, by text), using the sibling's own patterns so the two cannot drift. (4) A skip rule keyed on a character (`>`)
+  throws away what the character does not mean: `echo text 2>nul` prints; a line-start echo with a redirect goes to the reader that knows
+  streams, and so does one with an unescaped `&` or `|` (third review: `echo [TEST] x & echo [WARN] y` was one test-only record that hid the message after the separator, and `echo done & set X=1` had
+  `set X=1` in its text; the test that sends a line to the other reader only asks whether a separator is there, because whether it is text, behind a caret or between quotes, is that reader's rule).
+  For each, the red tests were synthetic lines (eleven of them failed against the unchanged tool, each for the reason it names), and
+  the proof that no real line changed is the record dump of the real file before and after (identical lines and texts, 29 records re-kinded
+  from `log` to `tagged`, the same 374 lines and 346 distinct texts; the separator change of the third review moved no record, 891 before and after).
+- **Two readers that split a file between them must own exactly the same lines, and "too short to need a quote" is a hole** (CodeRabbit, fourth review of PR #559: two
+  findings, both real; the real file shows the first nowhere and the second once). (1) The audit's line reader took `echo text`, while `tools/exe_wording.py` also reads
+  `echo.text`, which cmd.exe prints as `text`. The second reader drops a block whose first line the first one owns, so a line that one reads and the other does not is lost
+  twice: `echo [INFO] documented message` then `echo.[WARN] newly visible message` was one block named for its first line, dropped as the line reader's, and the
+  second message was never seen, so the ratchet could not ask for its quote. One pattern for the one shape (`^echo(?:\.|\s+)(.*)$`) and a test that runs both readers' patterns
+  over every spelling and over every line of the real file and demands the same answer (`test_the_line_reader_and_exe_wording_own_the_same_echo_lines`) close it; the spellings
+  neither reader knows (`echo(text)`, `echo:text`) are in the test with the fact that the file has none. (2) The first `is_covered` called a message of fewer than 6 characters
+  covered, so a new `echo ERROR` needed neither a quote nor a baseline line, and judged a longer message with no 6-character piece by its whole text with the
+  placeholders removed, so `dist\<V>.exe` stayed on the baseline although the doc quotes `dist\` and `.exe` around a value. A matcher with a floor on the length it trusts
+  needs a rule for what is under the floor that saying nothing cannot satisfy: each piece with a letter or a digit has to be in the doc, decoration only is free. Both rules
+  were run on the whole real file and the whole real doc before the fix was kept: 898 records before and after, one message flipped to covered (`dist\<V>.exe`, its baseline
+  line deleted, 345 entries) and none flipped to uncovered, which is what shows the stricter rule costs no quote that exists.
+
 ## A time limit in the product is measured on the clock of the process it limits, and a test of "any output keeps it going" must hold the input open (Item 124, REQ-018.6)
 
 README REQ-018.6 says the verification run of a new build is force-stopped only if the program printed nothing 30 seconds after it started.
