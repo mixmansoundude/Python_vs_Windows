@@ -2793,6 +2793,7 @@ set "HP_PSL_FN="
 set "HP_PSL_MANY="
 set "HP_PSL_EQ=0"
 set "HP_PSL_OK=0"
+set "HP_PSL_DIR="
 for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[project\.scripts\]" "pyproject.toml" 2^>nul') do if not defined HP_PSL_START set "HP_PSL_START=%%N"
 if not defined HP_PSL_START goto :psl_clear
 rem derived requirement (CodeRabbit PR #570): a TOML multi-line string, opened by three double or three single
@@ -2824,10 +2825,21 @@ rem derived requirement: the target is imported under its own name (_pvw_entry),
 rem hide the module. The redirect sits at the end of each line with a space before it, so no line ends in a digit
 rem that would read as a handle number.
 rem derived requirement (CodeRabbit PR #570): the instance lock can be skipped (:lock_indeterminate), so two runs in
-rem one folder may both get here. Each writes its own temp file, and both write the same three lines, so whichever
-rem rename lands last leaves the same launcher; a run that finds the launcher already there drops its temp file.
-set "HP_PSL_TMP=~pvw_launcher_%RANDOM%%RANDOM%.tmp"
-if exist "%HP_PSL_TMP%" del /f /q "%HP_PSL_TMP%" >nul 2>&1
+rem one folder may both get here, and %RANDOM% is seeded from the clock, so two runs started in the same second draw
+rem the same numbers. Each run reserves its own ~ folder with mkdir, which fails when the name is taken, and draws
+rem again (up to 20 times); its temp file lives in that folder, so no run writes or deletes another run's file.
+rem Both write the same lines, so whichever rename lands last leaves the same launcher.
+set "HP_PSL_TRY=0"
+:psl_reserve
+set /a HP_PSL_TRY+=1
+if %HP_PSL_TRY% GTR 20 goto :psl_fail
+set "HP_PSL_DIR=~pvw_launcher_%RANDOM%%RANDOM%"
+mkdir "%HP_PSL_DIR%" >nul 2>&1 && goto :psl_reserved
+rem The name belongs to another run: forget it, so :psl_fail can never remove that run's folder.
+set "HP_PSL_DIR="
+goto :psl_reserve
+:psl_reserved
+set "HP_PSL_TMP=%HP_PSL_DIR%\launcher.tmp"
 echo # Made by run_setup.bat from pyproject.toml [project.scripts]; you can change or delete it. > "%HP_PSL_TMP%" || goto :psl_fail
 echo import sys >> "%HP_PSL_TMP%" || goto :psl_fail
 echo from %HP_PSL_MOD% import %HP_PSL_FN% as _pvw_entry >> "%HP_PSL_TMP%" || goto :psl_fail
@@ -2835,6 +2847,7 @@ echo sys.exit(_pvw_entry()) >> "%HP_PSL_TMP%" || goto :psl_fail
 if exist "run_%HP_PSL_CMD%.py" goto :psl_fail
 move "%HP_PSL_TMP%" "run_%HP_PSL_CMD%.py" >nul 2>&1 || goto :psl_fail
 if not exist "run_%HP_PSL_CMD%.py" goto :psl_fail
+rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
 set "HP_PSL_MADE=1"
 call :log "[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (%HP_PSL_MOD%:%HP_PSL_FN%), so run_%HP_PSL_CMD%.py was made to start it; the EXE is built from that file."
 goto :psl_clear
@@ -2842,7 +2855,7 @@ goto :psl_clear
 call :log "[DEBUG] REQ-002.29: pyproject.toml holds a multi-line string; no run_ file made."
 goto :psl_clear
 :psl_fail
-if defined HP_PSL_TMP if exist "%HP_PSL_TMP%" del /f /q "%HP_PSL_TMP%" >nul 2>&1
+if defined HP_PSL_DIR if exist "%HP_PSL_DIR%\" rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
 call :log "[DEBUG] REQ-002.29: could not write the run_ file; no run_ file made."
 :psl_clear
 set "HP_PSL_START="
@@ -2855,6 +2868,8 @@ set "HP_PSL_EQ="
 set "HP_PSL_OK="
 set "HP_PSL_TOP="
 set "HP_PSL_TMP="
+set "HP_PSL_DIR="
+set "HP_PSL_TRY="
 set "HP_PSL_N="
 set "HP_PSLV_C="
 set "HP_PSLV_M="
