@@ -7546,6 +7546,7 @@ echo  standalone program. Your Python environment was set up and the
 echo  packaging step completed without a fatal error.
 if defined HP_EXE_TIMEDOUT_SILENT call :pfb_gui_hint
 if defined HP_DLL_HINT_STATE call :pfb_dll_hint
+call :pfb_args_hint
 :pfb_runapp
 echo.
 echo  RUNNING YOUR APP
@@ -7663,6 +7664,42 @@ echo  same silence as a genuinely hung program, so we cannot tell them apart
 echo  automatically. If a window appeared and worked normally, this caveat
 echo  does not necessarily mean anything is wrong.
 exit /b 0
+:pfb_args_hint
+rem README REQ-016.10, the next step of CLAUDE.md Item 97 follow-up (a): the check run sends the program's output to
+rem ~run.out.txt and ~run.err.txt, not the window, so a person who double-clicked never sees an argparse or click "usage:"
+rem line or the EOFError of an input() that got no keyboard. Called only from the two briefings that say the run could not
+rem be confirmed (:pfb_caveat, :noexe_caveat). When a line of the saved ~run.err.txt starts with "usage:" (any case) or with
+rem "EOFError", it says first how to pass launch arguments through this bootstrapper, then quotes at most two of the
+rem program's own lines and names the file for the rest. A message only: it starts nothing, asks nothing, and prints
+rem nothing when neither pattern is there. A quoted line is printed straight from the for /f variable, never through a
+rem variable or :log, because it can hold any shell operator (delayed expansion is off in this file, so ! is text too).
+rem The detection lines use goto-free if chains on purpose: each findstr sets errorlevel for the very next line only.
+rem tests/test_args_hint.py replays these lines; tests/selfapps_args_hint.ps1 shows them on Windows. No setlocal.
+set "HP_AH_KIND="
+set "HP_AH_U="
+set "HP_AH_E="
+if not exist "~run.err.txt" exit /b 0
+findstr /b /i /l /c:"usage:" "~run.err.txt" >nul 2>&1
+if not errorlevel 1 set "HP_AH_KIND=args"
+if not defined HP_AH_KIND findstr /b /l /c:"EOFError" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=input"
+if not defined HP_AH_KIND exit /b 0
+echo.
+if "%HP_AH_KIND%"=="args" echo  NOTE: your program printed a usage message, so it may need launch arguments.
+if "%HP_AH_KIND%"=="args" echo  To pass them, start this bootstrapper with them after your script:
+if "%HP_AH_KIND%"=="input" echo  NOTE: your program waited for keyboard input and got none, so it stopped.
+if "%HP_AH_KIND%"=="input" echo  If it can take its answers as launch arguments, start this bootstrapper with them after your script:
+echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
+echo  Your program printed:
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /b /i /l /c:"usage:" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /i /l /c:"error: " "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
+if "%HP_AH_KIND%"=="input" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"EOFError" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+echo  The rest of its error output is in ~run.err.txt.
+>> "%LOG%" echo [%date% %time%] [INFO] REQ-016: argument hint printed after the failed check run (%HP_AH_KIND%).
+set "HP_AH_KIND="
+set "HP_AH_U="
+set "HP_AH_E="
+exit /b 0
 
 :print_no_exe_briefing
 rem docs/open-questions.md item 1: when PyInstaller AND the Nuitka fallback both fail outright
@@ -7699,6 +7736,7 @@ echo  tell whether that's a bug in the Python code we tried to run
 echo  or something this bootstrapper missed. Your environment and
 echo  dependencies ARE still installed correctly; run it yourself
 echo  below to see the full output.
+call :pfb_args_hint
 :noexe_runapp
 echo.
 echo  RUNNING YOUR APP (without an .exe) -- the most direct option

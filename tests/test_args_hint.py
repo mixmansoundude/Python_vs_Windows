@@ -309,8 +309,9 @@ class Shape(unittest.TestCase):
         self.assertIsNotNone(self.body, "run_setup.bat has no single %s label" % LABEL)
 
     def test_it_starts_and_asks_nothing(self):
+        code = [re.split(r"(?i)\becho\b", ln)[0] for ln in self.body]  # the words a line prints are not commands
         for pat in FORBIDDEN:
-            hits = [ln for ln in self.body if re.search(pat, ln)]
+            hits = [ln for ln in code if re.search(pat, ln)]
             self.assertEqual(hits, [], "the hint may only read the saved file and print: %s" % pat)
 
     def test_it_reads_only_the_saved_error_file(self):
