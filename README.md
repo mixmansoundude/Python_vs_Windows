@@ -1201,7 +1201,8 @@ program that is valid.
 > - Mechanism: `:preflight_compile` runs the emitted `~preflight_check.py` on the entry file with the
 >   selected interpreter. The helper compiles the source in memory, so it executes none of the user's code
 >   and writes nothing. A helper that cannot decide (it could not be written, or it exited with any code but
->   0 or 1) logs a `[WARN]` and the run continues, so a broken check never stops a valid program.
+>   0, 1 or 4) logs a `[WARN]` and the run continues, so a broken check never stops a valid program. Exit 4 is
+>   the report of REQ-021.7.
 > - REQ-021.4 covers a read-only `__pycache__` and a plain file named `__pycache__`. The check used to run
 >   `py_compile`, which writes a `.pyc` into `__pycache__`, failed a valid program when it could not, and
 >   left the `.pyc` behind when it could (CLAUDE.md Item 83); that is why REQ-021.4 and REQ-021.5 exist.

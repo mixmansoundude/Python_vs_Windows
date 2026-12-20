@@ -1,32 +1,22 @@
 """preflight_check (HP_PREFLIGHT_CHECK) -- REQ-021 static syntax check of the entry file.
 
-Usage: python preflight_check.py <entry.py>
-       python preflight_check.py --package <entry.py>
-
-Exit codes:
-  0 - the entry file's syntax is valid
-  1 - the entry file has a syntax error; the interpreter's own message goes to stderr
-  3 - the check could not decide (unreadable file, wrong arguments, internal error); the
-      caller logs a warning and carries on, so a broken check never blocks a valid program
-  2 - (--package) a module-level dot import: a launcher note goes to stdout (change 6), and the
-      caller shows it and carries on (REQ-021.4). Any other file: exit 0, no output.
-
-Why not `python -m py_compile`: py_compile writes a .pyc into __pycache__ next to the entry.
-It exits 1 for a perfectly valid file when it cannot write there (a read-only __pycache__,
-or a FILE named __pycache__), which the bootstrapper then reported as a syntax error that
-was not there (Item 83), and when it can write it leaves the .pyc behind in the user's
-folder (REQ-021.5). compile() uses the same parser and writes nothing. The check executes
-none of the user's code.
-
-Runs on any interpreter the bootstrapper may hold, so no 3.10+ syntax.
-
-Canonical source for the HP_PREFLIGHT_CHECK base64 payload embedded in run_setup.bat;
-tests/test_preflight_check.py asserts the payload matches.
+python preflight_check.py [--package] <entry.py>. Exit 0: valid. 1: syntax error, Python's message on
+stderr. 2: (--package) dot-import launcher note on stdout (change 6). 3: could not decide; the caller
+warns and goes on (REQ-021.4). 4: not UTF-8, no coding line, report on stderr (REQ-021.7).
+compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Source of the payload in
+run_setup.bat; tests/test_preflight_check.py checks the sync.
 """
+import os
+import re
 import sys
 import traceback
 import warnings
 
+NOT_UTF8 = """*** [ERROR] REQ-021: Your Python program file is not saved as UTF-8, so Python cannot read it. ***
+*** File: "%s", line %d. Notepad often saves as ANSI or Unicode, which is not UTF-8. ***
+*** The mistake is in how the file was saved, not in installing dependencies or building the EXE. ***
+*** To fix it in Notepad: File, Save As, set Encoding to UTF-8, Save, then run this batch again. ***
+"""
 
 
 def package_note(path):
@@ -112,6 +102,14 @@ try:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:
         data = f.read()
+    # REQ-021.7: read as UTF-8 unless line 1 or 2 declares another encoding (PEP 263).
+    if not re.search(br'^[ \t\f]*#.*?coding[:=]', b'\n'.join(data.splitlines()[:2]), re.M):
+        try:
+            data.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            name = os.path.basename(sys.argv[1]).encode('ascii', 'backslashreplace').decode('ascii')
+            sys.stderr.write(NOT_UTF8 % (name, data[:exc.start].count(b'\n') + 1))
+            sys.exit(4)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
