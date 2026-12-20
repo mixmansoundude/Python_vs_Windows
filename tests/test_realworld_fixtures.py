@@ -10,7 +10,10 @@ pins the parts that a Windows run cannot check for itself:
     keeps git from rewriting its bytes;
   - the scenario names every folder and writes every row id literally, ends with its own exit, and the workflow runs
     it in the contract-uv lane without continue-on-error and uploads its logs;
-  - docs/agent-ndjson.md registers every row id.
+  - docs/agent-ndjson.md registers every row id;
+  - the programs in KNOWN_ISSUES, and only those, run as known issues: each names the change that will fix it, the
+    state and the log text of its recorded failure (which still matches the line the first runs logged), and its row
+    passes only while the run fails that way, so a run that succeeds or fails another way is red.
 Synthetic trees prove each rule about the folder can fail.
 """
 import re
@@ -37,6 +40,23 @@ PROGRAMS = {
     "notepad_ansi": {"moyenne.py.cp1252"},
 }
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
+
+# Item 136, agreed 2026-12-18: the four programs the bootstrapper cannot handle yet run as known issues, so the PR that
+# adds them can merge with the other four green. A known-issue row passes only while its run fails the recorded way
+# (AGENTS.md "No false green"). A fix PR flips its program in one commit: it deletes the -KnownIssue argument at the
+# program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
+KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi"}
+# One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
+# program's match pattern has to find it.
+KNOWN_FAILURE_SAMPLES = {
+    "pyjokes_repo": "Fri 12/18/2026  7:22:25.66 [INFO] REQ-002: found .py file(s) in an immediate subfolder; "
+                    "this script only scans its own folder.",
+    "ascii_art_opencv": "ModuleNotFoundError: No module named 'cv2'. Site initialization is disabled, did you forget "
+                        "to add the site-packages directory to sys.path or to enable your virtual environment?",
+    "guessing_game_input": "EOFError: EOF when reading a line",
+    "notepad_ansi": "SyntaxError: Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see "
+                    "https://peps.python.org/pep-0263/ for details",
+}
 
 
 def _sources_rows(text):
@@ -255,6 +275,45 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         for name in ("~realworld_boot.log", "~setup.log", "~run.out.txt", "~run.err.txt", "~bootstrap.status.json"):
             self.assertIn("tests/~selftest_realworld_*/" + name, text)
             self.assertIn("tests\\~selftest_realworld_*\\" + name, text)
+
+    def _call(self, name):
+        """The text of one program's Invoke-RealworldRun call, up to the row it writes."""
+        text = self._script()
+        start = text.index("$r = Invoke-RealworldRun -Name '%s'" % name)
+        return text[start:text.index("Write-NdjsonRow", start)]
+
+    @staticmethod
+    def _ps_string(call, key):
+        m = re.search(r"\b%s = '((?:[^']|'')*)'" % key, call)
+        return m.group(1).replace("''", "'") if m else None
+
+    def test_only_the_listed_programs_run_as_known_issues(self):
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-KnownIssue" in call, name in KNOWN_ISSUES, name)
+
+    def test_each_known_issue_names_its_fix_state_and_recorded_failure(self):
+        for name in KNOWN_ISSUES:
+            call = self._call(name)
+            fix = self._ps_string(call, "fix")
+            self.assertTrue(fix and len(fix) > 20, (name, fix))
+            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files"), name)
+            match = self._ps_string(call, "match")
+            self.assertTrue(match, name)
+            self.assertRegex(KNOWN_FAILURE_SAMPLES[name], match, name)
+        self.assertEqual(set(KNOWN_FAILURE_SAMPLES), KNOWN_ISSUES)
+
+    def test_known_issue_row_passes_only_while_the_run_fails_the_recorded_way(self):
+        text = self._script()
+        # the ordinary verdict is computed first and kept as fullPass
+        self.assertIn("$fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0)", text)
+        # a known issue needs the full verdict to be false, the recorded state and the recorded text
+        self.assertIn("$pass = $d.fixtureFound -and (-not $d.timedOut) -and (-not $d.error) -and (-not $fullPass) "
+                      "-and $d.knownIssueStateOk -and $d.knownIssueSeen", text)
+        # a known issue that starts to pass says so instead of passing quietly
+        self.assertIn("$d.knownIssueFixed = $fullPass", text)
+        # the recorded text is looked for in the logs and in the program's own stderr
+        self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
 
     def test_registry_names_every_row(self):
         text = REGISTRY.read_text(encoding="utf-8")
