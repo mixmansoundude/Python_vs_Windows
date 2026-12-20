@@ -241,13 +241,17 @@ class NotUtf8CallSite(unittest.TestCase):
         start = bat.index("\n:preflight_compile\n")
         end = bat.index("\n:preflight_no_helper\n", start)
         cls.body = bat[start:end]
-        i = cls.body.find('if "%HP_PREFLIGHT_RC%"=="4"')
-        cls.branch = cls.body[i:cls.body.index("exit /b 0", i)] if i >= 0 else ""
+        # A label, not a parenthesized block: a file name with ")" in it ("moyenne (1).py") would end the
+        # block early when %HP_ENTRY% expands inside it.
+        i = cls.body.find("\n:preflight_not_utf8\n")
+        cls.branch = cls.body[i:] if i >= 0 else ""
 
-    def test_exit_4_has_its_own_branch_before_the_syntax_error_panel(self):
-        self.assertTrue(self.branch, "no exit-4 branch in :preflight_compile")
+    def test_exit_4_goes_to_its_own_branch_before_the_syntax_error_panel(self):
+        self.assertTrue(self.branch, "no :preflight_not_utf8 branch in :preflight_compile")
+        self.assertIn('if "%HP_PREFLIGHT_RC%"=="4" goto :preflight_not_utf8', self.body)
         self.assertLess(self.body.index('if "%HP_PREFLIGHT_RC%"=="4"'),
                         self.body.index("Your Python program has a syntax error"))
+        self.assertTrue(self.branch.rstrip().endswith("exit /b 0"))
 
     def test_report_goes_to_console_and_log_and_stops_the_run(self):
         self.assertIn('type "~preflight.err.txt"', self.branch)
