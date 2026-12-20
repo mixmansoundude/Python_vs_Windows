@@ -284,7 +284,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
 
     @staticmethod
     def _ps_string(call, key):
-        m = re.search(r"\b%s = '((?:[^']|'')*)'" % key, call)
+        m = re.search(r"\b%s\s*=\s*'((?:[^']|'')*)'" % key, call)
         return m.group(1).replace("''", "'") if m else None
 
     def test_only_the_listed_programs_run_as_known_issues(self):

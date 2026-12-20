@@ -1417,8 +1417,13 @@ variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `gu
 `entrySmokeExit0`, and where the program names them `entryOk` (`Chosen entry:`), `outputOk` (a pattern in `~run.out.txt`) and
 `fileOk` (`xml_to_json` writes `output.json` instead of printing; `fileWhere` says whether it landed next to the program or in
 `dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
-`bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code: it is recorded in
-`docs/open-questions.md`, not fixed by changing the program. Skips on non-Windows.
+`bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
+the program. Known issues (agreed 2026-12-18): `pyjokes_repo`, `ascii_art_opencv`, `guessing_game_input` and `notepad_ansi`
+are called with `-KnownIssue @{ fix; state; match }` and pass only while the run fails the recorded way: the full verdict
+above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
+`~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
+fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
+argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo

@@ -22,10 +22,18 @@
 #   output        when the program prints something fixed, that pattern is in ~run.out.txt (stdout of the verification run)
 #   file          when the program writes a file instead of printing, the file appears (next to the program or in dist)
 # A run that does not finish inside 15 minutes is stopped and reported (timedOut) instead of holding the job.
+#
+# Known issues (agreed 2026-12-18, CLAUDE.md Item 136): a program the bootstrapper cannot handle yet is called with
+# -KnownIssue @{ fix; state; match }. Its row passes only while the run fails the recorded way: the ordinary verdict
+# above is false (fullPass), ~bootstrap.status.json says `state`, and `match` (a regex) is found in the boot log, the
+# setup log or the program's own stderr (~run.err.txt). A run that succeeds is red with knownIssueFixed true, and a run
+# that fails another way is red too (AGENTS.md "No false green"). The fix PR for a program flips its row in one commit:
+# delete the -KnownIssue argument at that program's call below, and the program's name from KNOWN_ISSUES and
+# KNOWN_FAILURE_SAMPLES in tests/test_realworld_fixtures.py; the row then asserts full success again.
 # chosenEntry, pythonFileCountLine, errorLines, runOutTail, runErrTail and bootTail are information for a red row.
 #
-# A red row here is a finding about the bootstrapper on real code, not a reason to change the program: record it in
-# docs/open-questions.md and CLAUDE.md, and fix the bootstrapper in its own change (red test first).
+# A red row here is a finding about the bootstrapper on real code, not a reason to change the program: record it as a
+# known issue (below) with the change that will fix it, and fix the bootstrapper in that change (red test first).
 #
 # derived requirement: ids stay literal at each Write-NdjsonRow call site (tools/check_ndjson_registry.py scans text,
 # not PowerShell).
@@ -86,10 +94,12 @@ function Get-Tail {
 #   Remove      files deleted from the scratch copy before the run (an output the download already ships)
 #   Rename      @{ stored = runs-as }: a file kept under another name in the repository (see SOURCES.md)
 #   Answers     text written to ~answers.txt and fed to standard input; '' = closed standard input
+#   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; match = regex of the recorded
+#               failure }; empty = the row asserts full success (see "Known issues" above)
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
-        [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = ''
+        [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{}
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
@@ -97,6 +107,13 @@ function Invoke-RealworldRun {
         outputOk = $true; fileOk = $true; fileWhere = ''; runOutExists = $false; runOutTail = ''; runErrTail = ''
         bootTail = ''; uvUsed = $false; answersFed = ($Answers -ne ''); errorLines = @(); error = $null
     }
+    $isKnown = ($KnownIssue.Count -gt 0)
+    if ($isKnown) {
+        $d.knownIssue = [string]$KnownIssue['fix']; $d.knownIssueState = [string]$KnownIssue['state']
+        $d.knownIssueMatch = [string]$KnownIssue['match']; $d.knownIssueStateOk = $false; $d.knownIssueSeen = $false
+        $d.knownIssueFixed = $false
+    }
+    $combined = ''; $runErr = ''
     $src = Join-Path $fixtureRoot $Name
     $work = Join-Path $here ('~selftest_realworld_' + $Name)
     try {
@@ -176,7 +193,8 @@ function Invoke-RealworldRun {
         $runOut = Read-Text $runOutPath
         if ($Expect -ne '') { $d.outputOk = [bool]($runOut -match $Expect) }
         $d.runOutTail = Get-Tail $runOut 4
-        $d.runErrTail = Get-Tail (Read-Text (Join-Path $work '~run.err.txt')) 4
+        $runErr = Read-Text (Join-Path $work '~run.err.txt')
+        $d.runErrTail = Get-Tail $runErr 4
         $d.bootTail = Get-Tail $boot 8
         if ($ExpectFile -ne '') {
             $d.fileOk = $false
@@ -189,7 +207,14 @@ function Invoke-RealworldRun {
     } catch {
         $d.error = $_.Exception.Message
     }
-    $pass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $d.entrySmokeExit0 -and $d.entryOk -and $d.outputOk -and $d.fileOk -and (-not $d.error)
+    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $d.entrySmokeExit0 -and $d.entryOk -and $d.outputOk -and $d.fileOk -and (-not $d.error)
+    $pass = $fullPass
+    if ($isKnown) {
+        $d.knownIssueFixed = $fullPass
+        $d.knownIssueStateOk = ($d.statusState -eq $d.knownIssueState)
+        $d.knownIssueSeen = [bool](($combined + "`n" + $runErr) -match $d.knownIssueMatch)
+        $pass = $d.fixtureFound -and (-not $d.timedOut) -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen
+    }
     return @{ pass = [bool]$pass; details = $d }
 }
 
@@ -218,7 +243,11 @@ $allPass = $true
 
 # ---------------------------------------------------------------- a whole GitHub repository as downloaded (pyproject,
 # a package with relative imports, no top-level script, UTF-8 sources with accented letters, a tests folder using pytest)
-$r = Invoke-RealworldRun -Name 'pyjokes_repo' -Expect '\S'
+$r = Invoke-RealworldRun -Name 'pyjokes_repo' -Expect '\S' -KnownIssue @{
+    fix   = 'fix PR "pyjokes subfolder": build the one entry point found one level down (after the PR 562 hint)'
+    state = 'no_python_files'
+    match = 'REQ-002: found \.py file\(s\) in an immediate subfolder'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pyjokes_repo'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -238,7 +267,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- requirements.txt pinning versions that predate any
 # current Python (opencv-python==4.3.0.36, numpy==1.19.1); reads an image next to the script
-$r = Invoke-RealworldRun -Name 'ascii_art_opencv' -Entry 'make_art.py' -Expect 'Image Path not specified'
+$r = Invoke-RealworldRun -Name 'ascii_art_opencv' -Entry 'make_art.py' -Expect 'Image Path not specified' -KnownIssue @{
+    fix   = 'fix PR "opencv": map cv2 to opencv-python in the repair, retry without the old pins, and end in error when the EXE dies on a missing import (today state ok, the false success)'
+    state = 'ok'
+    match = 'No module named ''cv2'''
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.ascii_art_opencv'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -258,7 +291,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a beginner game that asks questions with input();
 # the answers come from a file, the way a person would type them
-$r = Invoke-RealworldRun -Name 'guessing_game_input' -Entry 'Guessing_Game.py' -Expect 'Choose a level' -Answers "Tester`n1`n1`n2`n3`n4`n5`n6`nno`n"
+$r = Invoke-RealworldRun -Name 'guessing_game_input' -Entry 'Guessing_Game.py' -Expect 'Choose a level' -Answers "Tester`n1`n1`n2`n3`n4`n5`n6`nno`n" -KnownIssue @{
+    fix   = 'fix PR "stdin": the dependency-scan helpers run with input cut off, so the typed answers reach the EXE (today EOFError at the first question)'
+    state = 'ok'
+    match = 'EOFError: EOF when reading a line'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.guessing_game_input'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -287,7 +324,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- classroom code saved by Notepad in the ANSI code page
 # (cp1252, no coding line); kept in the repository as moyenne.py.cp1252 so tools that compile every .py skip it
-$r = Invoke-RealworldRun -Name 'notepad_ansi' -Entry 'moyenne.py' -Expect 'Moyenne' -Rename @{ 'moyenne.py.cp1252' = 'moyenne.py' }
+$r = Invoke-RealworldRun -Name 'notepad_ansi' -Entry 'moyenne.py' -Expect 'Moyenne' -Rename @{ 'moyenne.py.cp1252' = 'moyenne.py' } -KnownIssue @{
+    fix   = 'fix PR "ANSI encoding": a file saved in the Windows ANSI code page runs, or is named as such, instead of "has a syntax error"'
+    state = 'error'
+    match = 'SyntaxError: Non-UTF-8 code starting with'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = [bool]$r.pass
