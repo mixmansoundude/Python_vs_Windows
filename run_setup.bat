@@ -2823,7 +2823,10 @@ if exist "run_%HP_PSL_CMD%.py" goto :psl_clear
 rem derived requirement: the target is imported under its own name (_pvw_entry), so a function called sys cannot
 rem hide the module. The redirect sits at the end of each line with a space before it, so no line ends in a digit
 rem that would read as a handle number.
-set "HP_PSL_TMP=~pvw_launcher.tmp"
+rem derived requirement (CodeRabbit PR #570): the instance lock can be skipped (:lock_indeterminate), so two runs in
+rem one folder may both get here. Each writes its own temp file, and both write the same three lines, so whichever
+rem rename lands last leaves the same launcher; a run that finds the launcher already there drops its temp file.
+set "HP_PSL_TMP=~pvw_launcher_%RANDOM%%RANDOM%.tmp"
 if exist "%HP_PSL_TMP%" del /f /q "%HP_PSL_TMP%" >nul 2>&1
 echo # Made by run_setup.bat from pyproject.toml [project.scripts]; you can change or delete it. > "%HP_PSL_TMP%" || goto :psl_fail
 echo import sys >> "%HP_PSL_TMP%" || goto :psl_fail
