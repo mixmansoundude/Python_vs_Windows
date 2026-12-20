@@ -36,6 +36,9 @@ LABEL = ":pfb_args_hint"
 CALL = "call :pfb_args_hint"
 ROW_ID = "self.postflight.argshint"
 SHALL = "REQ-016.10"
+# CodeRabbit on PR #574: one subject and one predicate per shall, so the hint is four shalls and the row names all four.
+SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13")
+ROW_TAG = ", ".join(SHALLS)
 ERR_FILE = "~run.err.txt"
 REMINDER = '   Usage: run_setup.bat "app.py" [arguments for your program]'
 MAX_QUOTED = 2
@@ -401,14 +404,28 @@ class ScriptWorkflowRegistry(unittest.TestCase):
         self.assertTrue(ids and set(ids) == {ROW_ID}, ids)
         tags = re.findall(r"\breq\s*=\s*'([^']+)'", text)
         self.assertEqual(len(tags), len(ids))
-        self.assertEqual(set(tags), {SHALL})
+        self.assertEqual(set(tags), {ROW_TAG})
         self.assertTrue(text.startswith("# ASCII only"))
         text.encode("ascii")
 
-    def test_the_script_runs_the_three_programs(self):
+    def test_the_script_runs_the_four_programs(self):
         text = SCRIPT.read_text(encoding="utf-8")
         for needle in ("argparse", "input(", "sys.exit(3)", "SETUP COMPLETE -- WITH A CAVEAT", "< nul"):
             self.assertIn(needle, text)
+
+    def test_a_no_exe_case_reaches_the_no_exe_briefing(self):
+        # REQ-016.11: the no-EXE caller is shown by a run that has no EXE (both builds forced to fail) and a failing program.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^\s*noexe\s*=")
+        for needle in ("HP_TEST_FORCE_PYINSTALLER_FAIL", "HP_TEST_FORCE_NUITKA_FAIL",
+                       "NO STANDALONE .EXE -- AND WE CAN'T CONFIRM YOUR CODE RAN CLEANLY"):
+            self.assertIn(needle, text)
+
+    def test_every_case_counts_the_starts_of_its_program(self):
+        # REQ-016.12: each program writes a line to a ledger first, and every case needs exactly one start.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("~ah_starts.txt", text)
+        self.assertRegex(text, r"\$Starts\s+-ne\s+1")
 
     def test_a_contract_uv_step_runs_the_script(self):
         wf = WORKFLOW.read_text(encoding="utf-8")
@@ -423,8 +440,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_row_is_registered(self):
         self.assertIn("\n" + ROW_ID + "\n", REGISTRY.read_text(encoding="utf-8"))
 
-    def test_the_readme_has_the_shall(self):
-        self.assertRegex(README.read_text(encoding="utf-8"), r"(?m)^- \*\*" + re.escape(SHALL) + r"\*\* \[minor\] The bootstrapper \*\*shall\*\*")
+    def test_the_readme_has_the_four_shalls(self):
+        readme = README.read_text(encoding="utf-8")
+        for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not")):
+            self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\* ")
 
 
 if __name__ == "__main__":
