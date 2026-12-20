@@ -919,9 +919,12 @@ way through, not just that output is teed -- builds a real PyInstaller EXE from 
 asserting ORDERING via `IndexOf`, not just presence. Provider-agnostic by construction, so one
 passing lane represents all lanes. Does NOT prove a live human's own typing timing -- proves the
 plumbing doesn't silently drop or reorder stdin/stdout (see `docs/agent-interconnect.md`'s
-"Live-echo redesign" section).
+"Live-echo redesign" section). `self.interactive.stdin.depscan` (README REQ-018.43) runs the same program with
+the dependency scan on (no `HP_SKIP_PIPREQS`), so pipreqs writes `requirements.auto.txt`, it becomes
+`requirements.txt` and the two are compared with `fc`; it passes only when that path really ran (`depScanRan`).
 
 ```
+self.interactive.stdin.depscan
 self.interactive.stdin.roundtrip
 ```
 
