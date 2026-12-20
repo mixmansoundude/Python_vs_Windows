@@ -185,6 +185,9 @@ choice should never come out empty. A person who names a file should get that fi
   `<name>_test.py` whose source imports `unittest` or `pytest`.
 - **REQ-002.28** [minor] The bootstrapper **shall**, when every `.py` file of the folder is a test module, apply
   REQ-002.11 and REQ-002.12 to all of them, so that some file still runs.
+- **REQ-002.29** [major] The bootstrapper **shall**, when the folder holds no `.py` file and its `pyproject.toml`
+  names exactly one target in `[project.scripts]` whose package is a folder here with an `__init__.py`, write
+  `run_<command>.py` that starts that target and use it as the one `.py` file of REQ-002.2.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -220,6 +223,16 @@ choice should never come out empty. A person who names a file should get that fi
 >   (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py` (REQ-002.10) and a folder with one `.py` file
 >   (REQ-002.2) are not affected, and the list of REQ-002.14 still shows the test modules, so a person who wants
 >   to run one can type its number. A test module that does not parse is not a test module.
+> - REQ-002.29: a project downloaded from GitHub as a whole (the real-world program `pyjokes`, row
+>   `self.realworld.pyjokes_repo`) keeps its code in a package folder with relative imports and declares its command
+>   only in `pyproject.toml`, for example `pyjokes = "pyjokes.cli:main"`. Copying `run_setup.bat` into the package
+>   folder breaks those imports, so the subfolder hint of REQ-002.1 was the wrong advice there. The file written is
+>   three lines (`import sys`, `from pyjokes.cli import main`, `sys.exit(main())`) and stays in the folder, so the
+>   next run treats it like any other `.py` file and the person can change it. Two names for one target count as one
+>   command. Two different targets, a `src` layout, a table written inline, or a target that is not
+>   `module:function` write nothing, and the run ends as REQ-002.1 says, with its hints. Only the lines between the
+>   `[project.scripts]` header and the next header are read, and a name or target with any character outside letters,
+>   digits, `_`, `.` and `-` is not taken, because the batch file prints both.
 
 ---
 

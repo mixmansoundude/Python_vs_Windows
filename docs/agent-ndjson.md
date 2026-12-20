@@ -65,6 +65,10 @@ self.entry.testmodule.guard, self.entry.testmodule.library, self.entry.testmodul
 (real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.27 and .28, Item 125: a test module is not taken as the entry while the folder holds a
 program file; `.guard` and `.library` are the two that were red before the fix, `.script` is the control that a test_*.py file without a framework import stays
 a candidate, `.only` is the control that a folder of nothing but test modules still runs one),
+self.entry.pyproject_script, self.entry.pyproject_script.two
+(real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.29: a folder with no top-level `.py` file whose pyproject.toml
+names one command in `[project.scripts]` gets `run_<command>.py`, which is chosen as the entry; `.two` is the control that two different
+targets make no file and the run still ends with no Python files and the subfolder hint),
 self.entry.req011.crossdir, self.entry.req011.sameDir, self.entry.req011.case, self.isolation.req010.pythonpath,
 entry.single.direct, entry.expected, helper.invoke,
 self.envname.hyphen, self.envname.ampersand, self.envname.longname, self.envname.longtrim,
