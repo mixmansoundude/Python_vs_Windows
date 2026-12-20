@@ -703,7 +703,9 @@ rem REQ-002.29: a package whose command is declared only in pyproject.toml gets 
 rem count is logged, so the empty-folder branch, the cached-EXE fast path and the entry search see it like any other file.
 set "HP_PSL_MADE="
 if "%PYCOUNT%"=="0" call :pyproject_launcher
-if defined HP_PSL_MADE set "PYCOUNT=1"
+rem Count again rather than trusting HP_PSL_MADE: a second run whose lock check fell through may find the launcher
+rem that another run just wrote, and must count it too (CodeRabbit PR #570).
+if "%PYCOUNT%"=="0" for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
 call :log "[INFO] Python file count: %PYCOUNT%"
 rem CLAUDE.md Item 66 (README REQ-009, decided 2026-10-09 Q3 and 2026-10-17 Q11): PVW_PROVIDER is the super-user switch
 rem that forces one provider for this run, and the only accepted value is conda. Checked before the cached-EXE fast
