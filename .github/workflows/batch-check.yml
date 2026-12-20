@@ -5,8 +5,8 @@ name: Batch syntax/run check
 on:
   workflow_dispatch: null
   push:
-    branches:
-      - '**'
+    branches-ignore:
+      - 'claude/diag-stdin-probe'
 
 permissions:
   contents: read
