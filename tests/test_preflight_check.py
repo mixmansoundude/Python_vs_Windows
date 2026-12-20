@@ -236,6 +236,18 @@ class NotUtf8(Fixture):
             with self.subTest(data=data):
                 self.assert_report(run_check(str(self.write("entry.py", data, binary=True))), 2)
 
+    def test_coding_line_python_ignores_does_not_count(self):
+        # Python reads line 2 only when line 1 is blank or a comment, and wants a codec name, so it
+        # stops on these files with "no encoding declared": the resave report applies.
+        for data, line in ((b"x = 1\n# coding: cp1252\nprint('caf\xe9')\n", 3),
+                           (b"# coding:\nprint('caf\xe9')\n", 2)):
+            with self.subTest(data=data):
+                self.assert_report(run_check(str(self.write("entry.py", data, binary=True))), line)
+
+    def test_coding_line_on_line_2_after_a_blank_line_is_valid(self):
+        entry = self.write("entry.py", b"\n# coding: cp1252\nprint('caf\xe9')\n", binary=True)
+        self.assertEqual(run_check(str(entry)).returncode, 0)
+
     def test_coding_line_after_a_utf8_bom_is_left_to_the_compiler(self):
         # A BOM in front of a coding line is still a declaration: the compiler's own complaint
         # (a BOM that says UTF-8 next to a line that says cp1252), exit 1, not the resave report.
@@ -272,6 +284,10 @@ class NotUtf8CallSite(unittest.TestCase):
         self.assertIn('type "~preflight.err.txt"', self.branch)
         self.assertIn('type "~preflight.err.txt" >> "%LOG%"', self.branch)
         self.assertIn('set "HP_PREFLIGHT_FAILED=1"', self.branch)
+
+    def test_the_file_name_does_not_reach_log(self):
+        # :log echoes unquoted, so a file name with & in it must not reach it; the report names the file.
+        self.assertNotIn("%HP_ENTRY%", self.branch)
 
     def test_no_syntax_error_wording_in_the_branch(self):
         self.assertNotIn("syntax error and cannot run", self.branch)
