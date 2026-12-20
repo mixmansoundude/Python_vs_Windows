@@ -2251,6 +2251,24 @@ self.caveat.runline
 self.caveat.sentences
 ```
 
+## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
+
+README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to `~run.out.txt` and
+`~run.err.txt`, not the window, so `:pfb_args_hint` reads the saved `~run.err.txt` (the pattern of CLAUDE.md Item 97 follow-up (a))
+and, in the caveat briefing, first shows `Usage: run_setup.bat "<entry>" [arguments for your program]`, then quotes at most two of
+the program's own lines. Three default bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in
+its own folder under `tests\~selftest_argshint`: argparse with a required argument and none given (the usage message NOTE, the
+reminder before the program's lines, its `usage:` line and its `error: the following arguments are required: infile` line), input()
+with closed standard input (the keyboard-input NOTE, the reminder, `EOFError: EOF when reading a line`), and a program that exits
+with 3 (no hint at all). Every case needs the caveat heading on the console, and the first two need the setup log line
+`[INFO] REQ-016: argument hint printed after the failed check run (<kind>).` The row passes only when all three cases have no
+problem; `details.cases` holds each case's problems and, when red, a console excerpt. `tests/test_args_hint.py` replays the real
+lines of `:pfb_args_hint` on the stderr of the same programs. The row skips with `skip=true` off Windows.
+
+```
+self.postflight.argshint
+```
+
 ## selfapps-visa-signals NDJSON rows (selfapps_visa_signals.ps1, contract-uv lane only, GATING)
 
 Item 111, README REQ-008.14: with `NOINPUT` or `HP_NONINTERACTIVE` set, the question of REQ-008.7 (install the NI-VISA driver
