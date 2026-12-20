@@ -1435,7 +1435,8 @@ imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills onl
 returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~smokerun_killed.txt` still in the scratch folder:
 the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
 costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
-outlives its stopped bootloader) are stopped and counted in `leftoverStopped`. Skips on non-Windows.
+outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, and `leftoverRunning` counts what still runs two seconds later (0 = the
+stop worked). Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo

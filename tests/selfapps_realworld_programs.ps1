@@ -189,10 +189,15 @@ function Invoke-RealworldRun {
             $d.durationSec = [int]$sw.Elapsed.TotalSeconds
             # The one-file EXE's child outlives a stopped bootloader, so taskkill /T on the launch shell cannot reach
             # it (CodeRabbit on PR 576): stop anything still running from the scratch folder.
-            $d.leftoverStopped = 0
+            $d.leftoverStopped = 0; $d.leftoverRunning = 0
             try {
                 $left = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like ($work + '\*')) })
                 foreach ($lp in $left) { Stop-Process -Id $lp.ProcessId -Force -ErrorAction SilentlyContinue; $d.leftoverStopped++ }
+                if ($left.Count -gt 0) {
+                    Start-Sleep -Seconds 2
+                    # what is still running after the stop (0 = the stop worked), not only what was asked to stop
+                    $d.leftoverRunning = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like ($work + '\*')) }).Count
+                }
             } catch {}
             foreach ($k in $clearVars) {
                 if ($null -ne $saved[$k]) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
