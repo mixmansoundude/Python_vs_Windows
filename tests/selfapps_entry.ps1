@@ -561,13 +561,15 @@ $runOutM = Join-Path -Path (Join-Path -Path $here -ChildPath '~entry_pyproj_scri
 $runOutMText = ''
 if (Test-Path -LiteralPath $runOutM) { $runOutMText = Get-Content -LiteralPath $runOutM -Raw -Encoding Ascii }
 $ranM = $runOutMText.Contains('from-pkgdemo')
+# ...and the launcher has to end with exit code 0: the CI-skip path prints this warning for a non-zero exit.
+$exitOkM = -not ([string]$scenarioM.bootstrapLog).Contains('[WARN] CI skip: system Python non-zero')
 $madeLineM = 'pyproject.toml names one command for this package (pkgdemo.cli:main), so run_pkgdemo.py was made to start it'
 $logsM = [string]$scenarioM.setupLog + "`n" + [string]$scenarioM.bootstrapLog
 $chosenM = [string]$scenarioM.crumb
 Write-NdjsonRow ([ordered]@{
     id      = 'self.entry.pyproject_script'
     req     = 'REQ-002.29,REQ-002.30'
-    pass    = ($scenarioM.exitCode -eq 0) -and ($chosenM -eq $expectedM) -and $launcherMOk -and $ranM -and $logsM.Contains($madeLineM)
+    pass    = ($scenarioM.exitCode -eq 0) -and ($chosenM -eq $expectedM) -and $launcherMOk -and $ranM -and $exitOkM -and $logsM.Contains($madeLineM)
     desc    = 'No top-level .py, one command in pyproject.toml [project.scripts]: run_<command>.py is made, starts the target and is chosen as the entry (REQ-002.29, REQ-002.30)'
     details = [ordered]@{
         exitCode    = $scenarioM.exitCode
@@ -576,6 +578,7 @@ Write-NdjsonRow ([ordered]@{
         launcherOk  = $launcherMOk
         launcher    = ($launcherMText -replace '[^\x20-\x7E]', '|')
         ran         = $ranM
+        exitOk      = $exitOkM
         runOut      = (($runOutMText -replace '[^\x20-\x7E]', '|') -replace '^(.{0,200}).*$', '$1')
         madeLine    = $logsM.Contains($madeLineM)
         error       = $scenarioM.error
@@ -696,6 +699,42 @@ Write-NdjsonRow ([ordered]@{
         made     = @($madeP | ForEach-Object { $_.Name })
         state    = $(if ($statusP) { $statusP.state } else { $null })
         error    = $scenarioP.error
+    }
+})
+
+# Scenario Q (REQ-002.29, CodeRabbit PR #570): a multi-line string outside any scripts table holds text shaped like a
+# [project.scripts] header and a command line. It is valid TOML with no scripts table, so nothing may be made.
+$scenarioQ = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_multiline') -LogName '~entry_pyproj_multiline_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project]
+name = "mdemo"
+description = """
+[project.scripts]
+fake = "mdemo.cli:main"
+[project.other]
+"""
+'@
+    'mdemo\__init__.py' = ''
+    'mdemo\cli.py' = @'
+def main():
+    print("from-mdemo")
+'@
+})
+$rootQ = Join-Path -Path $here -ChildPath '~entry_pyproj_multiline'
+$madeQ = @(Get-ChildItem -LiteralPath $rootQ -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusQ = $null
+$statusQPath = Join-Path -Path $rootQ -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusQPath) { try { $statusQ = Get-Content -LiteralPath $statusQPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusQ = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.multiline'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioQ.exitCode -eq 0) -and ($madeQ.Count -eq 0) -and $statusQ -and ($statusQ.state -eq 'no_python_files')
+    desc    = 'A multi-line string shaped like a [project.scripts] table is not a table: nothing is made (REQ-002.29)'
+    details = [ordered]@{
+        exitCode = $scenarioQ.exitCode
+        made     = @($madeQ | ForEach-Object { $_.Name })
+        state    = $(if ($statusQ) { $statusQ.state } else { $null })
+        error    = $scenarioQ.error
     }
 })
 

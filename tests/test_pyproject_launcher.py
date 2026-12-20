@@ -21,6 +21,7 @@ class PyprojectLauncherRows(unittest.TestCase):
         ("self.entry.pyproject_script.two", "REQ-002.29"),
         ("self.entry.pyproject_script.comment", "REQ-002.29"),
         ("self.entry.pyproject_script.quotes", "REQ-002.29"),
+        ("self.entry.pyproject_script.multiline", "REQ-002.29"),
     )
 
     def setUp(self):

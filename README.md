@@ -239,7 +239,9 @@ choice should never come out empty. A person who names a file should get that fi
 >   line in another spelling (single quotes, a tab, a quoted name) could name a second target. A `scripts` table
 >   written inline under `[project]` is not a `[project.scripts]` section, and a `src` layout has no package folder
 >   here; neither writes anything, and the run ends as REQ-002.1 says, with its hints. A name or target with a
->   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both.
+>   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
+>   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
+>   either, because a line scan cannot tell a header inside such a string from a real one.
 
 ---
 

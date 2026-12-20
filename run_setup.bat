@@ -2795,6 +2795,13 @@ set "HP_PSL_EQ=0"
 set "HP_PSL_OK=0"
 for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[project\.scripts\]" "pyproject.toml" 2^>nul') do if not defined HP_PSL_START set "HP_PSL_START=%%N"
 if not defined HP_PSL_START goto :psl_clear
+rem derived requirement (CodeRabbit PR #570): a TOML multi-line string, opened by three double or three single
+rem quotes, can hold text that looks like a [project.scripts] header and command lines without being one, and a
+rem line scan cannot tell. A file that holds one writes nothing, so membership in the real table is never guessed.
+rem The first search string is two literal double quotes: an even count keeps cmd.exe outside a quoted run at the
+rem redirects. It also matches an empty string "", which then writes nothing too; that is the safe side.
+findstr /l /c:"\"\"" /c:"'''" "pyproject.toml" >nul 2>&1
+if not errorlevel 1 goto :psl_multiline
 for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[" "pyproject.toml" 2^>nul') do if not defined HP_PSL_END if %%N GTR %HP_PSL_START% set "HP_PSL_END=%%N"
 if not defined HP_PSL_END set "HP_PSL_END=2147483647"
 for /f "delims=:" %%N in ('findstr /n /c:"=" "pyproject.toml" 2^>nul') do if %%N GTR %HP_PSL_START% if %%N LSS %HP_PSL_END% set /a HP_PSL_EQ+=1
@@ -2827,6 +2834,9 @@ move "%HP_PSL_TMP%" "run_%HP_PSL_CMD%.py" >nul 2>&1 || goto :psl_fail
 if not exist "run_%HP_PSL_CMD%.py" goto :psl_fail
 set "HP_PSL_MADE=1"
 call :log "[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (%HP_PSL_MOD%:%HP_PSL_FN%), so run_%HP_PSL_CMD%.py was made to start it; the EXE is built from that file."
+goto :psl_clear
+:psl_multiline
+call :log "[DEBUG] REQ-002.29: pyproject.toml holds a multi-line string; no run_ file made."
 goto :psl_clear
 :psl_fail
 if defined HP_PSL_TMP if exist "%HP_PSL_TMP%" del /f /q "%HP_PSL_TMP%" >nul 2>&1

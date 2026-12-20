@@ -2671,6 +2671,42 @@ jobs:
             tests\~entryB\~setup.log
             tests/~entryB/~pipreqs.diff.txt
             tests\~entryB\~pipreqs.diff.txt
+            tests/~entry_pyproj_script/~entry_pyproj_script_bootstrap.log
+            tests\~entry_pyproj_script\~entry_pyproj_script_bootstrap.log
+            tests/~entry_pyproj_script/~setup.log
+            tests\~entry_pyproj_script\~setup.log
+            tests/~entry_pyproj_script/~bootstrap.status.json
+            tests\~entry_pyproj_script\~bootstrap.status.json
+            tests/~entry_pyproj_script/run_pkgdemo.py
+            tests\~entry_pyproj_script\run_pkgdemo.py
+            tests/~entry_pyproj_script/~run.out.txt
+            tests\~entry_pyproj_script\~run.out.txt
+            tests/~entry_pyproj_two/~entry_pyproj_two_bootstrap.log
+            tests\~entry_pyproj_two\~entry_pyproj_two_bootstrap.log
+            tests/~entry_pyproj_two/~setup.log
+            tests\~entry_pyproj_two\~setup.log
+            tests/~entry_pyproj_two/~bootstrap.status.json
+            tests\~entry_pyproj_two\~bootstrap.status.json
+            tests/~entry_pyproj_comment/~entry_pyproj_comment_bootstrap.log
+            tests\~entry_pyproj_comment\~entry_pyproj_comment_bootstrap.log
+            tests/~entry_pyproj_comment/~setup.log
+            tests\~entry_pyproj_comment\~setup.log
+            tests/~entry_pyproj_comment/~bootstrap.status.json
+            tests\~entry_pyproj_comment\~bootstrap.status.json
+            tests/~entry_pyproj_comment/run_odemo.py
+            tests\~entry_pyproj_comment\run_odemo.py
+            tests/~entry_pyproj_quotes/~entry_pyproj_quotes_bootstrap.log
+            tests\~entry_pyproj_quotes\~entry_pyproj_quotes_bootstrap.log
+            tests/~entry_pyproj_quotes/~setup.log
+            tests\~entry_pyproj_quotes\~setup.log
+            tests/~entry_pyproj_quotes/~bootstrap.status.json
+            tests\~entry_pyproj_quotes\~bootstrap.status.json
+            tests/~entry_pyproj_multiline/~entry_pyproj_multiline_bootstrap.log
+            tests\~entry_pyproj_multiline\~entry_pyproj_multiline_bootstrap.log
+            tests/~entry_pyproj_multiline/~setup.log
+            tests\~entry_pyproj_multiline\~setup.log
+            tests/~entry_pyproj_multiline/~bootstrap.status.json
+            tests\~entry_pyproj_multiline\~bootstrap.status.json
             tests/~envsmoke/~envsmoke_bootstrap.log
             tests\~envsmoke\~envsmoke_bootstrap.log
             tests/~envsmoke/~envsmoke_fastpath.log
