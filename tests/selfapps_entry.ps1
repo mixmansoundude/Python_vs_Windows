@@ -554,21 +554,29 @@ $expectedM = 'run_pkgdemo.py'
 $launcherM = Join-Path -Path (Join-Path -Path $here -ChildPath '~entry_pyproj_script') -ChildPath 'run_pkgdemo.py'
 $launcherMText = ''
 if (Test-Path -LiteralPath $launcherM) { $launcherMText = Get-Content -LiteralPath $launcherM -Raw -Encoding Ascii }
-$launcherMOk = $launcherMText.Contains('from pkgdemo.cli import main') -and $launcherMText.Contains('sys.exit(main())')
+$launcherMOk = $launcherMText.Contains('from pkgdemo.cli import main as _pvw_entry') -and $launcherMText.Contains('sys.exit(_pvw_entry())')
+# The CI-skip path runs the chosen entry with the system Python into ~run.out.txt (a non-zero exit is only a [WARN]
+# there), so the row reads that output: the launcher has to start the target, not just hold the right text.
+$runOutM = Join-Path -Path (Join-Path -Path $here -ChildPath '~entry_pyproj_script') -ChildPath '~run.out.txt'
+$runOutMText = ''
+if (Test-Path -LiteralPath $runOutM) { $runOutMText = Get-Content -LiteralPath $runOutM -Raw -Encoding Ascii }
+$ranM = $runOutMText.Contains('from-pkgdemo')
 $madeLineM = 'pyproject.toml names one command for this package (pkgdemo.cli:main), so run_pkgdemo.py was made to start it'
 $logsM = [string]$scenarioM.setupLog + "`n" + [string]$scenarioM.bootstrapLog
 $chosenM = [string]$scenarioM.crumb
 Write-NdjsonRow ([ordered]@{
     id      = 'self.entry.pyproject_script'
-    req     = 'REQ-002.29'
-    pass    = ($scenarioM.exitCode -eq 0) -and ($chosenM -eq $expectedM) -and $launcherMOk -and $logsM.Contains($madeLineM)
-    desc    = 'No top-level .py, one command in pyproject.toml [project.scripts]: run_<command>.py is made to start it and chosen as the entry (REQ-002.29)'
+    req     = 'REQ-002.29,REQ-002.30'
+    pass    = ($scenarioM.exitCode -eq 0) -and ($chosenM -eq $expectedM) -and $launcherMOk -and $ranM -and $logsM.Contains($madeLineM)
+    desc    = 'No top-level .py, one command in pyproject.toml [project.scripts]: run_<command>.py is made, starts the target and is chosen as the entry (REQ-002.29, REQ-002.30)'
     details = [ordered]@{
         exitCode    = $scenarioM.exitCode
         expected    = $expectedM
         chosen      = $chosenM
         launcherOk  = $launcherMOk
         launcher    = ($launcherMText -replace '[^\x20-\x7E]', '|')
+        ran         = $ranM
+        runOut      = (($runOutMText -replace '[^\x20-\x7E]', '|') -replace '^(.{0,200}).*$', '$1')
         madeLine    = $logsM.Contains($madeLineM)
         error       = $scenarioM.error
     }
@@ -615,6 +623,79 @@ Write-NdjsonRow ([ordered]@{
         state    = $(if ($statusN) { $statusN.state } else { $null })
         hint     = $hintN
         error    = $scenarioN.error
+    }
+})
+
+
+# Scenario O (REQ-002.29, CodeRabbit PR #570): a valid TOML comment right after the target holds cmd.exe operators.
+# The comment must not join the target, and nothing in it may run: no probe file appears, and the launcher still
+# starts odemo.cli:main.
+$scenarioO = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_comment') -LogName '~entry_pyproj_comment_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project.scripts]
+odemo = "odemo.cli:main"#&echo>psl_probe.txt&rem
+'@
+    'odemo\__init__.py' = ''
+    'odemo\cli.py' = @'
+def main():
+    print("from-odemo")
+'@
+})
+$rootO = Join-Path -Path $here -ChildPath '~entry_pyproj_comment'
+$probeO = Test-Path -LiteralPath (Join-Path -Path $rootO -ChildPath 'psl_probe.txt')
+$launcherOText = ''
+$launcherO = Join-Path -Path $rootO -ChildPath 'run_odemo.py'
+if (Test-Path -LiteralPath $launcherO) { $launcherOText = Get-Content -LiteralPath $launcherO -Raw -Encoding Ascii }
+$launcherOOk = $launcherOText.Contains('from odemo.cli import main as _pvw_entry') -and (-not $launcherOText.Contains('#&'))
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.comment'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioO.exitCode -eq 0) -and (-not $probeO) -and $launcherOOk -and ([string]$scenarioO.crumb -eq 'run_odemo.py')
+    desc    = 'A comment with cmd.exe operators after the [project.scripts] target runs nothing and stays out of the launcher (REQ-002.29)'
+    details = [ordered]@{
+        exitCode   = $scenarioO.exitCode
+        probeFile  = $probeO
+        launcherOk = $launcherOOk
+        launcher   = ($launcherOText -replace '[^\x20-\x7E]', '|')
+        chosen     = [string]$scenarioO.crumb
+        error      = $scenarioO.error
+    }
+})
+
+# Scenario P (REQ-002.29, CodeRabbit PR #570): a second, different target written with single quotes. This reader takes
+# only double quotes, so the single-quoted line cannot be read; it must make the target unknown rather than leave the
+# first line looking unique. Nothing is made, and the run ends with no Python files.
+$scenarioP = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_quotes') -LogName '~entry_pyproj_quotes_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project.scripts]
+qdemo-a = "qdemo.a:main"
+qdemo-b = 'qdemo.b:main'
+'@
+    'qdemo\__init__.py' = ''
+    'qdemo\a.py' = @'
+def main():
+    print("a")
+'@
+    'qdemo\b.py' = @'
+def main():
+    print("b")
+'@
+})
+$rootP = Join-Path -Path $here -ChildPath '~entry_pyproj_quotes'
+$madeP = @(Get-ChildItem -LiteralPath $rootP -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusP = $null
+$statusPPath = Join-Path -Path $rootP -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusPPath) { try { $statusP = Get-Content -LiteralPath $statusPPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusP = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.quotes'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioP.exitCode -eq 0) -and ($madeP.Count -eq 0) -and $statusP -and ($statusP.state -eq 'no_python_files')
+    desc    = 'A second target in a spelling the reader does not take (single quotes) makes the target unknown: nothing is made (REQ-002.29)'
+    details = [ordered]@{
+        exitCode = $scenarioP.exitCode
+        made     = @($madeP | ForEach-Object { $_.Name })
+        state    = $(if ($statusP) { $statusP.state } else { $null })
+        error    = $scenarioP.error
     }
 })
 

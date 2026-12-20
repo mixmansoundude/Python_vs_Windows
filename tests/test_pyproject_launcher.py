@@ -17,8 +17,10 @@ BATCH = REPO / "run_setup.bat"
 
 class PyprojectLauncherRows(unittest.TestCase):
     ROWS = (
-        ("self.entry.pyproject_script", "REQ-002.29"),
+        ("self.entry.pyproject_script", "REQ-002.29,REQ-002.30"),
         ("self.entry.pyproject_script.two", "REQ-002.29"),
+        ("self.entry.pyproject_script.comment", "REQ-002.29"),
+        ("self.entry.pyproject_script.quotes", "REQ-002.29"),
     )
 
     def setUp(self):
@@ -50,6 +52,25 @@ class PyprojectLauncherInBatch(unittest.TestCase):
 
     def test_the_subroutine_exists_once(self):
         self.assertEqual(len(re.findall(r"(?m)^:pyproject_launcher\r?$", self.text)), 1)
+
+    def test_each_field_is_checked_before_it_is_expanded(self):
+        # CodeRabbit PR #570: a TOML comment right after the target (main"#&echo>x&rem) used to stay in the last
+        # token and run when the line writing the launcher expanded it. "#" is now a token delimiter, and each field
+        # is matched as a whole line of `set` output (never expanded unquoted) before it is copied.
+        text = self.text
+        sub = text[text.index("\n:psl_candidate"):]
+        sub = sub[: sub.index("\n:psl_candidate_more")]
+        copy = sub.index('set "HP_PSL_MOD=%HP_PSLV_M%"')
+        for field in ("C", "M", "F"):
+            with self.subTest(field=field):
+                check = sub.index("set HP_PSLV_%s| findstr /x /r" % field)
+                self.assertLess(check, copy)
+        self.assertIn('delims=:=# "', text)
+
+    def test_the_target_is_imported_under_its_own_name(self):
+        # A target function called sys must not hide the sys module used on the next line.
+        self.assertIn("import %HP_PSL_FN% as _pvw_entry", self.text)
+        self.assertIn("sys.exit(_pvw_entry())", self.text)
 
     def test_it_reads_only_the_scripts_table(self):
         body = self.text[self.text.index("\n:pyproject_launcher"):]
