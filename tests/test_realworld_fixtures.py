@@ -378,6 +378,9 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("Get-CimInstance Win32_Process", text)
         self.assertRegex(text, r"ExecutablePath -like \(\$work \+ '\\\*'\)")
         self.assertIn("$d.leftoverStopped", text)
+        # CodeRabbit on PR 576: the stop is checked, not only attempted; what still runs from the folder is counted
+        self.assertIn("$d.leftoverRunning = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { "
+                      "$_.ExecutablePath -and ($_.ExecutablePath -like ($work + '\\*')) }).Count", text)
 
     def test_a_scratch_folder_that_cannot_be_deleted_fails_the_row(self):
         # CodeRabbit on PR 566: if the old scratch folder survives, an earlier run's logs could satisfy a known-issue
