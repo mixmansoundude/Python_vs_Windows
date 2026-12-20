@@ -1407,8 +1407,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds eight programs nobody wrote for the bootstrapper:
-six copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and two written in forum and classroom style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds sixteen programs nobody wrote for the bootstrapper:
+thirteen copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and three written in forum and classroom style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1423,7 +1423,12 @@ are called with `-KnownIssue @{ fix; state; match }` and pass only while the run
 above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
 `~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
 fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
-argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). Skips on non-Windows.
+argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). Second batch (2026-12-20): eight more
+programs, six copied from Real Python's tutorial code, Python-World and geekcomputers (MIT) and one written in beginner
+style (`local_module_names`); `qrcode_shadow` also gets typed answers. `turtle_star` is a quiet GUI row (`-QuietGui`): a
+window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
+`quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
+(`quietStopOk`). Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo
@@ -1434,6 +1439,14 @@ self.realworld.guessing_game_input
 self.realworld.random_digit_spaces
 self.realworld.progress_bar_unicode
 self.realworld.notepad_ansi
+self.realworld.web_scraper_bs4
+self.realworld.site_checker_pkg
+self.realworld.gradebook_pandas
+self.realworld.png_to_ico_pillow
+self.realworld.turtle_star
+self.realworld.qrcode_shadow
+self.realworld.internet_check_compat
+self.realworld.local_module_names
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)

@@ -21,6 +21,10 @@
 #   entry         when the program names one, the log chose that file ("Chosen entry: <file>")
 #   output        when the program prints something fixed, that pattern is in ~run.out.txt (stdout of the verification run)
 #   file          when the program writes a file instead of printing, the file appears (next to the program or in dist)
+#   quiet GUI     for a program with a window and no console output (-QuietGui), the verification run is force-stopped
+#                 after about 30 seconds (README REQ-018.6): the log says "Run Status: TIMED OUT (hit the ~30s
+#                 verification cap" and the program wrote nothing to stderr; this replaces "exe built"'s
+#                 "EXE smokerun: exited 0 (ok)", every other part of the verdict stays
 # A run that does not finish inside 15 minutes is stopped and reported (timedOut) instead of holding the job.
 #
 # Known issues (agreed 2026-12-18, CLAUDE.md Item 136): a program the bootstrapper cannot handle yet is called with
@@ -38,11 +42,18 @@
 # derived requirement: ids stay literal at each Write-NdjsonRow call site (tools/check_ndjson_registry.py scans text,
 # not PowerShell).
 #
+# Second batch (2026-12-20): eight more programs (a requests + bs4 scraper, a package run with python -m that needs its
+# options, a pandas gradebook with a data subfolder, a Pillow + tkinter converter with an old pin, a turtle drawing, a
+# script named like the package it imports, a Python 2 fallback import, local modules named like PyPI packages).
+#
 # Lane: contract-uv (the lane with the most wall-clock headroom; the default path is the same on every uv lane). Gating
-# from its first run (AGENTS.md "New tests gate immediately"). Eight full builds.
+# from its first run (AGENTS.md "New tests gate immediately"). Sixteen full builds.
 # Emits: self.realworld.pyjokes_repo, self.realworld.xml_to_json, self.realworld.ascii_art_opencv,
 #        self.realworld.cli_todo_click, self.realworld.guessing_game_input, self.realworld.random_digit_spaces,
-#        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi
+#        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi, self.realworld.web_scraper_bs4,
+#        self.realworld.site_checker_pkg, self.realworld.gradebook_pandas, self.realworld.png_to_ico_pillow,
+#        self.realworld.turtle_star, self.realworld.qrcode_shadow, self.realworld.internet_check_compat,
+#        self.realworld.local_module_names
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -98,10 +109,13 @@ function Get-Tail {
 #   Answers     text written to ~answers.txt and fed to standard input; '' = closed standard input
 #   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; match = regex of the recorded
 #               failure }; empty = the row asserts full success (see "Known issues" above)
+#   QuietGui    the program opens a window and prints nothing: its verification run ends at the 30 second cap, so the
+#               row asks for the TIMED OUT line and an empty stderr in place of the EXE's exit 0 line
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
-        [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{}
+        [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{},
+        [switch]$QuietGui
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
@@ -109,6 +123,7 @@ function Invoke-RealworldRun {
         outputOk = $true; fileOk = $true; fileWhere = ''; runOutExists = $false; runOutTail = ''; runErrTail = ''
         bootTail = ''; uvUsed = $false; answersFed = ($Answers -ne ''); errorLines = @(); error = $null
     }
+    if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
     if ($isKnown) {
         $d.knownIssue = [string]$KnownIssue['fix']; $d.knownIssueState = [string]$KnownIssue['state']
@@ -199,6 +214,10 @@ function Invoke-RealworldRun {
         $d.runOutTail = Get-Tail $runOut 4
         $runErr = Read-Text (Join-Path $work '~run.err.txt')
         $d.runErrTail = Get-Tail $runErr 4
+        if ($QuietGui) {
+            $d.quietStopSeen = [bool]($combined -match 'Run Status: TIMED OUT \(hit the ~30s verification cap')
+            $d.quietStopOk = $d.quietStopSeen -and ($runErr.Trim() -eq '')
+        }
         $d.bootTail = Get-Tail $boot 8
         if ($ExpectFile -ne '') {
             $d.fileOk = $false
@@ -211,7 +230,8 @@ function Invoke-RealworldRun {
     } catch {
         $d.error = $_.Exception.Message
     }
-    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $d.entrySmokeExit0 -and $d.entryOk -and $d.outputOk -and $d.fileOk -and (-not $d.error)
+    $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
+    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and (-not $d.error)
     $pass = $fullPass
     if ($isKnown) {
         $d.knownIssueFixed = $fullPass
@@ -232,7 +252,15 @@ function Write-Skip {
         [ordered]@{ id = 'self.realworld.guessing_game_input'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.random_digit_spaces'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.progress_bar_unicode'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
-        [ordered]@{ id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
+        [ordered]@{ id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.web_scraper_bs4'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.site_checker_pkg'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.gradebook_pandas'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.png_to_ico_pillow'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.internet_check_compat'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
     )
     foreach ($r in $rows) { Write-NdjsonRow $r }
 }
@@ -337,6 +365,86 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a beginner script saved in the Windows ANSI code page (cp1252, accented letters, no coding line) builds an EXE that prints its average'
+    details = $r.details
+})
+
+# ================================================================ second batch (2026-12-20)
+
+# ---------------------------------------------------------------- a tutorial web scraper: requests + bs4 (import name
+# differs from the package), exact pins in requirements.txt, downloads the tutorial's practice page
+$r = Invoke-RealworldRun -Name 'web_scraper_bs4' -Entry 'scraper.py' -Expect 'Apply here: https?://'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.web_scraper_bs4'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a tutorial scraper (requests, bs4 imported as bs4, exact pins) builds an EXE that prints the jobs it scraped'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- no top-level script: a package run as python -m
+# rpchecker, argparse options, aiohttp pinned to a version with no wheels for current Python
+$r = Invoke-RealworldRun -Name 'site_checker_pkg' -Expect 'Online'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.site_checker_pkg'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a package with __main__.py and no top-level script (aiohttp 3.7 pinned) builds an EXE that checks its sites'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- six numbered scripts, data in a subfolder found
+# through __file__, pandas + numpy + scipy + matplotlib, plt.show() after printing
+$r = Invoke-RealworldRun -Name 'gradebook_pandas' -Entry '06-final-gradebook.py' -Expect 'In Section 1 there are'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.gradebook_pandas'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a pandas gradebook (numbered scripts, data subfolder) builds an EXE of the final script that reads its data and prints each section'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- two scripts (one a tkinter window), Pillow==7.2.0
+# pinned, import name PIL; convert.py writes output.ico
+$r = Invoke-RealworldRun -Name 'png_to_ico_pillow' -ExpectFile 'output.ico' -Remove @('output.ico')
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.png_to_ico_pillow'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a Pillow mini project (Pillow 7.2.0 pinned, two scripts) builds an EXE that writes output.ico'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a turtle drawing: a window and no console output
+$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a beginner turtle drawing builds an EXE whose window stays open until the 30 second check stops it, with nothing on stderr'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a script named qrcode.py that imports qrcode
+$r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n"
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a beginner script saved as qrcode.py (the name of the package it imports) builds an EXE that makes its QR code'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- standard library with a Python 2 fallback import
+# of urllib2 inside except ImportError
+$r = Invoke-RealworldRun -Name 'internet_check_compat' -Entry 'check_internet_con.py' -Expect 'Connection to "https://google\.com" is working'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.internet_check_compat'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a standard-library script with a Python 2 fallback import of urllib2 builds an EXE that reports the connection works'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- local modules named config and utils (also PyPI
+# package names), written in that style for this repository (see SOURCES.md)
+$r = Invoke-RealworldRun -Name 'local_module_names' -Entry 'main.py' -Expect 'Total: \$6\.45'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: beginner code split into its own config.py and utils.py builds an EXE that prints the total'
     details = $r.details
 })
 

@@ -2,7 +2,8 @@
 
 CLAUDE.md Item 136. `tests/selfapps_realworld_programs.ps1` (contract-uv lane) copies each folder below, one at a time,
 next to a copy of `run_setup.bat` and runs the bootstrapper the way a beginner would. Nothing is downloaded at CI time:
-the files are vendored here, pinned to the commit they were taken from.
+the files are vendored here, pinned to the commit they were taken from. The first eight came with PR #566; the second eight (from
+`web_scraper_bs4` down) were added on 2026-12-20.
 
 Two kinds of program:
 
@@ -25,6 +26,14 @@ This file, `licenses/` and `.gitattributes` sit outside the program folders and 
 | `random_digit_spaces` | copied | same repository, `Generate a random number between 0 to 9.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | a one-line script whose file name has spaces in it |
 | `progress_bar_unicode` | written in style | forum-style code (a text progress bar of the kind passed around on Q&A sites) | n/a | this repository's license | n/a | `from time import *`, block characters and a check mark printed to standard output, UTF-8 source without a coding line |
 | `notepad_ansi` | written in style | classroom-style code saved by Windows Notepad in the ANSI code page | n/a | this repository's license | stored as `moyenne.py.cp1252` (bytes exactly as Notepad saves them, CRLF) so that tools which compile every `.py` in the repository skip it; the scenario renames it to `moyenne.py` | a source file in cp1252 with accented letters and no coding line, which Python 3 reads as UTF-8 |
+| `web_scraper_bs4` | copied | https://github.com/realpython/materials `web-scraping-bs4` (Real Python's Beautiful Soup tutorial) | `1746e07c71947fa83656a0929bbf3d60cc4a1151` | MIT (`licenses/realpython-materials-MIT.txt`) | none | `requirements.txt` with exact pins (requests, beautifulsoup4 and their dependencies), the import name `bs4` differs from the package name, the program downloads a page from the tutorial's practice site and prints the Python jobs it finds |
+| `site_checker_pkg` | copied | same repository, `python-site-connectivity-checker/source_code_final` | `1746e07c71947fa83656a0929bbf3d60cc4a1151` | MIT (`licenses/realpython-materials-MIT.txt`) | none | no top-level script: a package `rpchecker/` with `__main__.py` (run as `python -m rpchecker`) and absolute imports of itself, argparse options it needs to do anything (with none it prints `Error: no URLs to check` and exits 1), `requirements.txt` pinning `aiohttp==3.7.4.post0` (no wheels for any current Python), emoji in its output |
+| `gradebook_pandas` | copied | same repository, `pandas-gradebook-project` | `1746e07c71947fa83656a0929bbf3d60cc4a1151` | MIT (`licenses/realpython-materials-MIT.txt`) | none | six numbered scripts whose names start with a digit and contain dashes (`06-final-gradebook.py` is the finished one), data files in a `data/` subfolder found through `Path(__file__).parent`, a second `requirements.txt` with old pins in that subfolder, pandas, numpy, scipy and matplotlib, `plt.show()` after printing |
+| `png_to_ico_pillow` | copied | https://github.com/Python-World/python-mini-projects `projects/convert_png_images_to_ico_format` | `e0cfd4b0fe5e0bb4d443daba594e83332d5fb720` | MIT (`licenses/python-mini-projects-MIT.txt`) | none (the scenario deletes the shipped `output.ico` from its scratch copy before the run) | two scripts in one folder (`convert.py` converts `input.png`, `convertUI.py` is a tkinter window), `requirements.txt` pinning `Pillow==7.2.0` (no wheels for any current Python), the import name `PIL` differs from the package name |
+| `turtle_star` | copied | https://github.com/geekcomputers/Python `Turtle_Star.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | a beginner turtle drawing: a window, no console output, and `turtle.done()` keeps it open until it is closed |
+| `qrcode_shadow` | copied | same repository, `qrcode.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | a script named `qrcode.py` that does `import qrcode`, so it imports itself instead of the package; also imports `cv2` and reads its text with `input()` |
+| `internet_check_compat` | copied | same repository, `check_internet_con.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | standard library only, with a Python 2 fallback `from urllib2 import ...` inside `except ImportError` (a module that is not on PyPI), an optional command-line argument, a network check of google.com |
+| `local_module_names` | written in style | beginner code split into files the way tutorials suggest | n/a | this repository's license | n/a | `main.py` imports its own `config.py` and `utils.py`, names that are also packages on PyPI; standard library only |
 
 ## Adding a program
 
