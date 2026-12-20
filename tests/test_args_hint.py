@@ -443,7 +443,7 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_readme_has_the_four_shalls(self):
         readme = README.read_text(encoding="utf-8")
         for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not")):
-            self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\* ")
+            self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
 
 
 if __name__ == "__main__":
