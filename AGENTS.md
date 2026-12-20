@@ -143,7 +143,7 @@ a case is unclear, read those and keep the intent of the existing text.
   README names inspection. Tag a row only when it, with the unit tests that run next to it, shows the shall's
   response and no clause is left without proof; a tag that only shortens the list is a false green.
 - **Terms, flags and status.** Words such as "interactive run" are defined once in the Terms section, by the
-  documented controls (`NOINPUT`, `HP_NONINTERACTIVE`, and the CI marker `HP_CI_LANE`); `HP_TEST_*` hooks
+  documented controls (`HP_NONINTERACTIVE` and the CI marker `HP_CI_LANE`); `HP_TEST_*` hooks
   never appear in a shall. Words about build status ("built", "planned", "decided, not yet built") do not
   belong in the README; status lives in CLAUDE.md and the traceability notes.
 - **README and code disagree.** If the difference is only how a goal is reached, raise the shall to the

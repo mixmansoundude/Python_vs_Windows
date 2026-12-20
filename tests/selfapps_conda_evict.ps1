@@ -148,10 +148,10 @@ function Get-BatBlock {
     return $batLines[$start..($end - 1)]
 }
 
-# set "NAME=" for every HP_, PVW_ and NOINPUT variable of this process: a setting of the runner could otherwise decide for the
+# set "NAME=" for every HP_ and PVW_ variable of this process: a setting of the runner could otherwise decide for the
 # bootstrapper. The names are validated, because they end up in a batch file.
 function Get-ClearLines {
-    $names = @(Get-ChildItem Env: | ForEach-Object { $_.Name } | Where-Object { ($_ -match '^(HP_|PVW_)' -or $_ -eq 'NOINPUT') -and $_ -match '^[A-Za-z0-9_]+$' })
+    $names = @(Get-ChildItem Env: | ForEach-Object { $_.Name } | Where-Object { ($_ -match '^(HP_|PVW_)') -and $_ -match '^[A-Za-z0-9_]+$' })
     return @($names | ForEach-Object { 'set "' + $_ + '="' })
 }
 

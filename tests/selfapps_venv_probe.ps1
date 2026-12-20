@@ -192,7 +192,7 @@ if (-not (Test-Path -LiteralPath $batchPath)) {
 }
 
 # A variable the product reads must not come from the job: the scenarios start cmd.exe children that inherit this process.
-$scrubPattern = '^(HP_|PVW_|VP_|NOINPUT$|NoDefaultCurrentDirectoryInExePath$)'
+$scrubPattern = '^(HP_|PVW_|VP_|NoDefaultCurrentDirectoryInExePath$)'
 foreach ($v in @(Get-ChildItem Env: | Where-Object { $_.Name -match $scrubPattern })) {
     Remove-Item -LiteralPath ('Env:' + $v.Name) -ErrorAction SilentlyContinue
 }

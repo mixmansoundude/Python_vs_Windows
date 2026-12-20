@@ -47,7 +47,6 @@ self.bootstrap.state
 self.builder.override
 self.cascade.consent
 self.cascade.detect
-self.cascade.noinput
 self.cascade.nonint
 self.cascade.timed
 self.checkpoint.accept
@@ -176,7 +175,6 @@ self.softfail.pyver
 self.sysbuild.decline
 self.uv.managed.interpreter
 self.ux.connectivity.empty
-self.ux.connectivity.noinput
 self.ux.connectivity.nonint
 self.ux.connectivity.offline.conda.skip
 self.ux.connectivity.offline.n
@@ -198,7 +196,6 @@ self.ux.system.gate.accept
 self.ux.system.gate.ci
 self.ux.system.gate.empty
 self.ux.system.gate.n
-self.ux.system.gate.noinput
 self.ux.system.gate.nonint
 self.ux.system.gate.prompt
 self.ux.system.gate.real

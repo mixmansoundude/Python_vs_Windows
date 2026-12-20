@@ -277,7 +277,7 @@ for ($k = 0; $k -lt $Lines.Count; $k++) {
   }
 }
 $pauseGated = ($pauseHits.Count -ge 1) -and ($ungatedPauses.Count -eq 0)
-Write-Result 'batch.ux.pause.gated' 'REQ-016.8: all pause statements gated on HP_NOPAUSE (CI marker, NOINPUT or HP_NONINTERACTIVE)' $pauseGated @{ pauseCount = $pauseHits.Count; ungated = $ungatedPauses }
+Write-Result 'batch.ux.pause.gated' 'REQ-016.8: all pause statements gated on HP_NOPAUSE (CI marker or HP_NONINTERACTIVE)' $pauseGated @{ pauseCount = $pauseHits.Count; ungated = $ungatedPauses }
 # Item 107: %%~nxI keeps the whole folder name; %%~nI cut it at its last dot (Report.v2.1 became Report_v2).
 $envLine = ($AllText -match 'for %%I in \("%CD%"\) do set "ENVNAME=%%~nxI"')
 Write-Result "env.foldername" "Env name equals folder name" $envLine @{} 
@@ -337,13 +337,13 @@ Write-Result "batch.req002.findentry_cli" "REQ-002: HP_FIND_ENTRY PREFERRED incl
 $hasRun = $feMatch.Success -and ($feDecoded -match '"run\.py"')
 Write-Result "batch.req002.findentry_run" "REQ-002: HP_FIND_ENTRY PREFERRED includes run.py" $hasRun @{}
 $hasPickerSub    = $AllText -match ':pick_entry_interactive'
-$hasNoinputGuard = ($AllText -match 'if\s+defined\s+NOINPUT') -and ($AllText -match 'if\s+defined\s+HP_NONINTERACTIVE')
+$hasNonintGuard  = $AllText -match 'if\s+defined\s+HP_NONINTERACTIVE'
 $hasPickerForce  = $AllText -match 'HP_TEST_FORCE_PICKER'
 $hasPickerLog    = $AllText.Contains('[INFO] REQ-002: Picker entry selected:')
-$pickerOk = $hasPickerSub -and $hasNoinputGuard -and $hasPickerForce -and $hasPickerLog
+$pickerOk = $hasPickerSub -and $hasNonintGuard -and $hasPickerForce -and $hasPickerLog
 Write-Result 'batch.req002.picker' 'REQ-002: interactive picker subroutine, non-interactive guards, test-force flag, and resolution log present' $pickerOk @{
     hasPickerSub    = $hasPickerSub
-    hasNoinputGuard = $hasNoinputGuard
+    hasNonintGuard  = $hasNonintGuard
     hasPickerForce  = $hasPickerForce
     hasPickerLog    = $hasPickerLog
 }
@@ -408,10 +408,10 @@ $optRerunOk = ($optRerunPos -gt $optOfferStart) -and ($optOfferAsk -gt $optRerun
 Write-Result -Id 'batch.wording.optbuild_rerun' -Desc 'Item 68: the optimized-build prompt says, in an echo line before the question, that accepting runs the program once more' -Pass $optRerunOk -Details @{ sentenceAfterLabel = ($optRerunPos -gt $optOfferStart); beforeQuestion = ($optOfferAsk -gt $optRerunPos); isEchoLine = $optRerunLineOk }
 # CLAUDE.md Item 68 (maintainer 2026-10-16): the optimized-build offer never asks and never starts the program
 # in a non-interactive run. Source order check: the answer is resolved from the test hook, then the CI lane,
-# NOINPUT and HP_NONINTERACTIVE (each defaulting to n), and only the final else reaches the set /p question.
-$optGateRx = 'else if defined HP_CI_LANE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else if defined NOINPUT \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else if defined HP_NONINTERACTIVE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else \(\s*set /p "HP_OPTBUILD_RAW='
+# and HP_NONINTERACTIVE (each defaulting to n), and only the final else reaches the set /p question.
+$optGateRx = 'else if defined HP_CI_LANE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else if defined HP_NONINTERACTIVE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else \(\s*set /p "HP_OPTBUILD_RAW='
 $optGateOk = ($optOfferStart -ge 0) -and ($AllText.Substring($optOfferStart) -match $optGateRx)
-Write-Result -Id 'batch.optbuild.noninteractive_default' -Desc 'Item 68: the optimized-build offer defaults to no without prompting under HP_CI_LANE, NOINPUT and HP_NONINTERACTIVE' -Pass $optGateOk -Details @{ gateChainFound = $optGateOk }
+Write-Result -Id 'batch.optbuild.noninteractive_default' -Desc 'Item 68: the optimized-build offer defaults to no without prompting under HP_CI_LANE and HP_NONINTERACTIVE' -Pass $optGateOk -Details @{ gateChainFound = $optGateOk }
 # CLAUDE.md Item 68 (second report, 2026-10-09): running the printed interpreter path with no script opens a
 # Python prompt, and a user read "pipreqs and pip are not defined" there as "not installed in this env". Both
 # panels that print the run command (the EXE briefing and the no-EXE briefing) must follow it with a note that

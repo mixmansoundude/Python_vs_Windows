@@ -24,7 +24,7 @@
 # candidate is detected, exactly like selfapps_cascade.ps1's own app -- but this test never lets
 # the cascade proceed, so it never reaches conda/embed/venv/system and stays fast.
 #
-# Emits: self.cascade.timed, self.cascade.noinput, self.cascade.nonint (Item 135)
+# Emits: self.cascade.timed, self.cascade.nonint (Item 135)
 #
 # Lane: conda-full only (one real bootstrap; HP_FORCE_CONDA_ONLY keeps the provider deterministic
 # and this test needs only ONE warnfix/cascade-candidate cycle, not a full multi-tier walk).
@@ -47,7 +47,7 @@ function Write-NdjsonRow {
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    foreach ($skipId in @('self.cascade.timed', 'self.cascade.noinput', 'self.cascade.nonint')) {
+    foreach ($skipId in @('self.cascade.timed', 'self.cascade.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $skipId
             req     = 'REQ-009'
@@ -61,7 +61,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
 
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    foreach ($missId in @('self.cascade.timed', 'self.cascade.noinput', 'self.cascade.nonint')) {
+    foreach ($missId in @('self.cascade.timed', 'self.cascade.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $missId
             req     = 'REQ-009'
@@ -152,10 +152,10 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-# Item 135, README REQ-009 and REQ-016.8: NOINPUT, or HP_NONINTERACTIVE, with no CI marker and no test override, declines the
+# Item 135, README REQ-009 and REQ-016.8: HP_NONINTERACTIVE, with no CI marker and no test override, declines the
 # question the same way the CI marker does, with no prompt and no wait. Before the fix the question took the real-user branch,
 # printed the timed prompt and waited for its timeout, so the prompt text tells the two apart. A launcher .cmd clears the CI
-# marker, the force flag and both user signals in the launched shell and sets only the one under test, because a variable the
+# marker, the force flag and the user signal in the launched shell and sets the one under test, because a variable the
 # job set is not reliably removed from a child by the environment API (docs/agent-lessons-learned.md). Standard input is
 # closed so a read that did happen cannot wait for a key, and the run is killed after ten minutes so a hang fails the row.
 function Invoke-CascadeSignalRun {
@@ -167,7 +167,7 @@ function Invoke-CascadeSignalRun {
     Set-Content -LiteralPath (Join-Path $dir 'app.py') -Value $appCode -Encoding ASCII
     $wrapperLines = @(
         '@echo off',
-        'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="',
+        'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
         'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_TEST_CASCADE_ANSWER="',
         'set "HP_SKIP_PIPREQS=1"', 'set "HP_DISABLE_HEURISTICS=1"',
         ('set "' + $Signal + '=1"'),
@@ -211,7 +211,7 @@ function Invoke-CascadeSignalRun {
     return [bool]$passS
 }
 $signalPass = $true
-foreach ($sig in @(@{ id = 'self.cascade.noinput'; Dir = 'noinput'; Name = 'NOINPUT' }, @{ id = 'self.cascade.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
+foreach ($sig in @(@{ id = 'self.cascade.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
     if (-not (Invoke-CascadeSignalRun -Suffix $sig.Dir -RowId $sig.id -Signal $sig.Name)) { $signalPass = $false }
 }
 

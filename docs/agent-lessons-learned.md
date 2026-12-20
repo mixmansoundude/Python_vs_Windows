@@ -778,7 +778,7 @@ Established pattern (`:cascade_consent_gate`, `:system_python_consent_gate`):
 
 **`:cndf_prompt_loop` (REQ-013 connectivity-retry) is a DELIBERATE EXCEPTION to step 2's
 `HP_CI_LANE` auto-decline -- verify before "fixing" it like every other gate.** It uses
-`HP_TEST_CNDF_ANSWER` plus `NOINPUT`/`HP_NONINTERACTIVE` auto-decline, but NOT bare `HP_CI_LANE`,
+`HP_TEST_CNDF_ANSWER` plus `HP_NONINTERACTIVE` auto-decline, but NOT bare `HP_CI_LANE`,
 because three existing regression tests deliberately run this exact gate under `HP_CI_LANE=test`
 while piping real Y/N answers via stdin to exercise the interactive Y-then-N retry loop -- a
 mechanism a static override CANNOT replicate (the same env var would answer identically on both
@@ -1188,7 +1188,7 @@ bad archive that fails on entry one cannot show this, because nothing was writte
 
 ## Clearing an environment variable for a child process: do not trust `SetEnvironmentVariable($name, $null)`; ask the child what it sees
 
-A test that must start the bootstrapper with no `HP_*`/`PVW_*`/`NOINPUT` variable (`tests/selfapps_noflag_default.ps1`,
+A test that must start the bootstrapper with no `HP_*`/`PVW_*` variable (`tests/selfapps_noflag_default.ps1`,
 T12) removed them with `[Environment]::SetEnvironmentVariable($name, $null)` and then read its own `Get-ChildItem Env:`:
 on the Windows runner the job's four variables were still listed there AND in a launched `cmd` (`set HP_`), so both
 `self.noflag.default.run` and `.rerun` went red twice while the bootstrapper plainly took the flag-free branches. Use
@@ -1226,7 +1226,7 @@ red proof is the positive rows.
 **"Did not wait" is proven by what was not shown, and only next to a run that does wait** (Item 94b, REQ-018.9). The
 decline line of an elective offer is logged by the auto-decline branch and also by an interactive read that got end of
 file, so the line alone cannot tell them apart. `tests/selfapps_offers_noninteractive.ps1` closes standard input
-(`< nul`; an open, silent one would also hang the final `pause` of a run that sets only NOINPUT), takes one signal per
+(`< nul`; an open, silent one would also hang the final `pause` of a run that sets only HP_NONINTERACTIVE), takes one signal per
 scenario with the others scrubbed in the launched shell, and passes a run only when the offer's heading was reached, the
 interactive prompt text is absent after the heading and the decline line is present (the last-chance offer logs
 `automated` for a skipped read and `neither` for one that was asked). A fourth scenario with no signal must show the
@@ -1658,7 +1658,7 @@ that wants the console branch (no test answer, none of the three non-interactive
 would do.
 
 **The stub's answer is the one the defect would take, and a run with no signal shows the stub can be reached (Item 111).** The gate
-`:visa_subfolder_gate` skips its question when a test answer, `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` is set, and every real bootstrap
+`:visa_subfolder_gate` skips its question when a test answer, `HP_CI_LANE` or `HP_NONINTERACTIVE` is set, and every real bootstrap
 of CI carries `HP_CI_LANE`, so for months only that one signal was ever shown to skip the wait: the lines for the other two could have been
 deleted from the batch file with every row green. `tests/selfapps_visa_signals.ps1` cuts the gate out and runs it once per signal, and its
 `choice` stub answers YES. Declined is the right outcome for a signal run, so a stub that answered no would let a gate that waits and a gate
@@ -1691,7 +1691,7 @@ so no row ever reached a pause and the shall was listed in `UNTRACED_SHALLS` as 
 (the system-folder guard, the REQ-011 pre-flight stop and both `Workspace path invalid` exits) that end with `exit /b 1` and no pause: a
 person double-clicking the script on a network share saw the window close before the message could be read. **Rule: when a shall is
 about behavior that a variable every CI lane sets suppresses, the proof is a row that starts the real run WITHOUT the variable, and
-the runner's own environment must not be able to put it (or its relatives) back**: the script clears every `HP_`/`PVW_`/`NOINPUT`
+the runner's own environment must not be able to put it (or its relatives) back**: the script clears every `HP_`/`PVW_`
 variable of the runner first, sets what the scenario needs after, and records what the launched shell saw (`STOP_LANE` defined or
 undefined) so the judge can say the run was not the one the row means. A prompt is shown by holding standard input open, waiting for
 `Press any key to continue`, checking five seconds later that the process is still alive (closed input makes `pause` return at once, which

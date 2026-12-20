@@ -367,7 +367,7 @@ function New-OfferDriver {
         ('set "SCAN_MASTER=' + (Join-Path $Dir '~scan_master.py') + '"'),
         ('set "HP_PY=' + $Python + '"'),
         'set "HP_RTI_OFFERED="', 'set "HP_RTI_VERIFYING="', 'set "HP_NUITKA_FALLBACK_USED="',
-        'set "HP_ENV_MODE="', 'set "HP_TEST_RTM_ANSWER="', 'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="',
+        'set "HP_ENV_MODE="', 'set "HP_TEST_RTM_ANSWER="', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
         'set "HP_RTM_FOUND=1"',
         '>"%RESULT%" echo START'
     )) { [void]$lines.Add($l) }

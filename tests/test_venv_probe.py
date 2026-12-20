@@ -196,7 +196,7 @@ def script_problems(text):
     for needle in (
         "Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
         "taskkill /F /T /PID",
-        "'^(HP_|PVW_|VP_|NOINPUT$|NoDefaultCurrentDirectoryInExePath$)'",
+        "'^(HP_|PVW_|VP_|NoDefaultCurrentDirectoryInExePath$)'",
         "'non-windows-host'",
         "Get-BatBlock -StartLine ':try_venv_fallback' -EndLine ':try_system_fallback'",
         "'call :try_venv_fallback'",

@@ -171,7 +171,7 @@ $gates = @(
         Heading = 'Some dependencies could not be installed under the current Python provider\.'
         Accepted = 'REQ-009: cascade consent: accepted\.'; Declined = 'REQ-009: cascade consent: declined\.'
         Setup = @('set "HP_CASCADE_CHOICE="', 'set "HP_CASCADE_RAW="', 'set "HP_CASCADE_T="', 'set "HP_TEST_CASCADE_ANSWER="',
-                  'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="')
+                  'set "HP_TEST_FORCE_INTERACTIVE_CASCADE="', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="')
         Call = @('call :cascade_consent_gate', '>>"%RESULT%" echo RC=%ERRORLEVEL%')
     },
     [pscustomobject]@{
@@ -180,7 +180,7 @@ $gates = @(
         Accepted = 'NI-VISA install for a subfolder-only import: accepted\.'; Declined = '\[VISA\] skipped \(subfolder_only\)'
         Setup = @('set "NEED_VISA=2"', 'set "HP_VISA_DECISION="', 'set "HP_VISA_WHERE=subfolder\old_program.py"', 'set "HP_VISA_CHOICE="',
                   'set "HP_VISA_RAW="', 'set "HP_VISA_T="', 'set "HP_TEST_VISA_ANSWER="', 'set "HP_TEST_FORCE_INTERACTIVE_VISA="',
-                  'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="')
+                  'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="')
         Call = @('call :visa_subfolder_gate', '>>"%RESULT%" echo NEED_VISA=%NEED_VISA%')
     },
     [pscustomobject]@{
@@ -189,7 +189,7 @@ $gates = @(
         Accepted = 'Runtime install: accepted\.'; Declined = 'Runtime install: declined\. Nothing was changed\.'
         Setup = @('set "HP_ENV_MODE=uv"', 'set "HP_RTM_FOUND=1"', 'set "HP_RTI_OFFERED="', 'set "HP_RTI_VERIFYING="',
                   'set "HP_NUITKA_FALLBACK_USED="', 'set "HP_RTI_CHOICE="', 'set "HP_RTI_RAW="', 'set "HP_TEST_RTM_ANSWER="',
-                  'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="', 'set "HP_RTI_REBUILD_FAILED="')
+                  'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="', 'set "HP_RTI_REBUILD_FAILED="')
         Call = @('call :runtime_install_offer exe', '>>"%RESULT%" echo OFFERED=%HP_RTI_OFFERED%')
     },
     [pscustomobject]@{
@@ -197,7 +197,7 @@ $gates = @(
         Heading = 'The check run of your program failed, exit code'
         Accepted = 'Repair loop: accepted\.'; Declined = 'Repair loop: declined\.'
         Setup = @('set "HP_EXE_EXIT=1"', 'set "HP_HIC_ANSWER="', 'set "HP_HIC_ALLOWED="', 'set "HP_HIC_CHOICE="', 'set "HP_HIC_RAW="',
-                  'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="', 'set "HP_TEST_REPAIR_ANSWER="', 'set "HP_PVW_KNOWN_IDEMPOTENT="')
+                  'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="', 'set "HP_TEST_REPAIR_ANSWER="', 'set "HP_PVW_KNOWN_IDEMPOTENT="')
         Call = @('call :hidden_import_consent', 'if defined HP_HIC_ALLOWED >>"%RESULT%" echo ALLOWED=yes', 'if not defined HP_HIC_ALLOWED >>"%RESULT%" echo ALLOWED=no')
     }
 )

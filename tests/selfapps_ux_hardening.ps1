@@ -80,7 +80,7 @@ if ($platform -ne 'Win32NT') {
         desc    = 'Post-flight briefing test skipped on non-Windows host'
         details = $skipDetails
     })
-    foreach ($id in @('self.ux.connectivity.offline.n', 'self.ux.connectivity.prompt.shown', 'self.ux.connectivity.offline.uv.skip', 'self.ux.connectivity.offline.conda.skip', 'self.ux.connectivity.online', 'self.ux.connectivity.retry', 'self.ux.connectivity.override', 'self.ux.connectivity.empty', 'self.ux.connectivity.noinput', 'self.ux.connectivity.nonint')) {
+    foreach ($id in @('self.ux.connectivity.offline.n', 'self.ux.connectivity.prompt.shown', 'self.ux.connectivity.offline.uv.skip', 'self.ux.connectivity.offline.conda.skip', 'self.ux.connectivity.online', 'self.ux.connectivity.retry', 'self.ux.connectivity.override', 'self.ux.connectivity.empty', 'self.ux.connectivity.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $id
             req     = 'REQ-013'
@@ -89,7 +89,7 @@ if ($platform -ne 'Win32NT') {
             details = $skipDetails
         })
     }
-    foreach ($id in @('self.ux.system.gate.n', 'self.ux.system.gate.prompt', 'self.ux.system.gate.real', 'self.ux.system.gate.accept', 'self.ux.system.gate.empty', 'self.ux.system.gate.ci', 'self.ux.system.gate.noinput', 'self.ux.system.gate.nonint')) {
+    foreach ($id in @('self.ux.system.gate.n', 'self.ux.system.gate.prompt', 'self.ux.system.gate.real', 'self.ux.system.gate.accept', 'self.ux.system.gate.empty', 'self.ux.system.gate.ci', 'self.ux.system.gate.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $id
             req     = 'REQ-014'
@@ -429,7 +429,7 @@ if (Test-Path -LiteralPath $connLog) {
 }
 # derived requirement: CLAUDE.md Item 50 changed this prompt from a set /p prompt string (which
 # carried a trailing ": ") to an unconditional echo line (no trailing space) so the prompt text
-# is visible even on the new NOINPUT/HP_NONINTERACTIVE auto-decline paths -- match without the
+# is visible even on the new HP_NONINTERACTIVE auto-decline path -- match without the
 # trailing space accordingly.
 $connPromptStr = 'WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N):'
 $connPromptFound = $connText -match [regex]::Escape($connPromptStr)
@@ -646,14 +646,13 @@ Write-NdjsonRow ([ordered]@{
 
 # ===== REQ-013.7 / REQ-013.8: the question when no answer is read, and when no answer is asked for =====
 # The scenario of self.ux.connectivity.offline.n with no answer on standard input and a forced "no internet" outcome, run
-# three ways. Standard input is closed (< nul), as in selfapps_offers_noninteractive.ps1, so a read that does happen gets
+# two ways. Standard input is closed (< nul), as in selfapps_offers_noninteractive.ps1, so a read that does happen gets
 # end-of-file at once instead of hanging the job. The branches log DIFFERENT things, which is what tells them apart:
 #   empty    no signal: the question reads the keyboard (its "Your choice [y/n]:" prompt is printed), finds nothing and logs
 #            "empty input; defaulting offline" (REQ-013.7). HP_CI_LANE is set, as in every other row of this section: the
 #            question does not skip the read for it (open question 2), and this row is where that is shown.
-#   noinput  NOINPUT set: no read, so the "Your choice" prompt is absent and the log says "user chose offline (N)" (REQ-013.8)
-#   nonint   HP_NONINTERACTIVE set: the same
-# The wrapper clears the answer hook and the other signal itself, in the launched shell, because a variable the job set is not
+#   nonint   HP_NONINTERACTIVE set: no read, so the "Your choice" prompt is absent and the log says "user chose offline (N)" (REQ-013.8)
+# The wrapper clears the answer hook and the signal itself, in the launched shell, because a variable the job set is not
 # reliably removed from a child by SetEnvironmentVariable (docs/agent-lessons-learned.md). No program is staged, so the run
 # ends at no_python_files right after the check.
 function Invoke-ConnGateRun {
@@ -664,7 +663,7 @@ function Invoke-ConnGateRun {
     Copy-Item -LiteralPath (Join-Path $repo 'run_setup.bat') -Destination $dir -Force
     $wrapperLines = @(
         '@echo off',
-        'set "NOINPUT="', 'set "HP_NONINTERACTIVE="', 'set "HP_TEST_CNDF_ANSWER="',
+        'set "HP_NONINTERACTIVE="', 'set "HP_TEST_CNDF_ANSWER="',
         'set "HP_CI_LANE=test"', 'set "HP_TEST_OFFLINE=1"', 'set "HP_TEST_FORCE_CONNECTIVITY_CHECK=1"'
     ) + $SetLines + @('call run_setup.bat > ~conn_gate_console.log 2>&1 < nul', 'exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $dir '~conn_gate_launch.cmd') -Value $wrapperLines -Encoding Ascii
@@ -682,12 +681,11 @@ function Invoke-ConnGateRun {
 }
 $connGateScenarios = @(
     @{ Name = 'empty'; SetLines = @() },
-    @{ Name = 'noinput'; SetLines = @('set "NOINPUT=1"') },
     @{ Name = 'nonint'; SetLines = @('set "HP_NONINTERACTIVE=1"') }
 )
 $connGateRuns = @{}
 foreach ($scenario in $connGateScenarios) { $connGateRuns[$scenario.Name] = Invoke-ConnGateRun -Name $scenario.Name -SetLines $scenario.SetLines }
-foreach ($scenarioName in @('empty', 'noinput', 'nonint')) {
+foreach ($scenarioName in @('empty', 'nonint')) {
     $run = $connGateRuns[$scenarioName]
     $asked      = $run.Text -match [regex]::Escape($connPromptStr)
     $readPrompt = $run.Text -match [regex]::Escape('Your choice [y/n]:')
@@ -701,14 +699,6 @@ foreach ($scenarioName in @('empty', 'noinput', 'nonint')) {
             pass    = ($run.Finished -and $asked -and $readPrompt -and $emptyLog -and (-not $declineLog) -and (-not $retryLog))
             desc    = 'Connectivity guard: no answer at all (no signal, standard input closed) proceeds offline'
             details = [ordered]@{ finished = $run.Finished; seconds = $run.Seconds; promptFound = $asked; readPromptFound = $readPrompt; emptyInputLog = $emptyLog; declinedLog = $declineLog; retryLog = $retryLog }
-        })
-    } elseif ($scenarioName -eq 'noinput') {
-        Write-NdjsonRow ([ordered]@{
-            id      = 'self.ux.connectivity.noinput'
-            req     = 'REQ-013.8'
-            pass    = ($run.Finished -and $asked -and (-not $readPrompt) -and $declineLog -and (-not $emptyLog) -and (-not $retryLog))
-            desc    = 'Connectivity guard: with NOINPUT set the question is shown, no answer is read and the run proceeds offline'
-            details = [ordered]@{ finished = $run.Finished; seconds = $run.Seconds; promptFound = $asked; readPromptFound = $readPrompt; declinedLog = $declineLog; emptyInputLog = $emptyLog; retryLog = $retryLog }
         })
     } else {
         Write-NdjsonRow ([ordered]@{
@@ -921,7 +911,7 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
 # (a closed input would also decline quickly in the CI branch's place):
 #   empty  no CI marker: the gate reads the keyboard, finds nothing and logs "empty input; declining" (REQ-014.3)
 #   ci     only the CI marker: the gate declines without a read and logs "user declined" (REQ-014.4)
-#   noinput / nonint  only NOINPUT, or only HP_NONINTERACTIVE: the gate declines without a read and logs "user declined",
+#   nonint  only HP_NONINTERACTIVE: the gate declines without a read and logs "user declined",
 #          like the CI marker (Item 135, README REQ-014.4); before the fix the gate read the closed input and logged the empty line
 # The wrapper clears the answer hook and the other signals itself, in the launched shell, because a variable the job set
 # is not reliably removed from a child by SetEnvironmentVariable (docs/agent-lessons-learned.md).
@@ -935,7 +925,7 @@ function Invoke-SysGateRun {
     Set-Content -LiteralPath (Join-Path $dir 'app.py') -Value 'print("hello")' -Encoding Ascii
     $wrapperLines = @(
         '@echo off',
-        'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="',
+        'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
         'set "HP_TEST_SYSCON_ANSWER="', 'set "HP_TEST_FORCE_CONSENT_CHECK="',
         'set "HP_OFFLINE_MODE=1"', 'set "HP_TEST_FORCE_CONDA_FAIL=1"', 'set "HP_TEST_FORCE_VENV_FAIL=1"'
     ) + $SetLines + @('call run_setup.bat > ~sysgate_console.log 2>&1 < nul', 'exit /b %ERRORLEVEL%')
@@ -960,14 +950,13 @@ function Invoke-SysGateRun {
 $sysEmptyCi = @(
     @{ Name = 'empty'; SetLines = @() },
     @{ Name = 'ci'; SetLines = @('set "HP_CI_LANE=test"') },
-    @{ Name = 'noinput'; SetLines = @('set "NOINPUT=1"') },
     @{ Name = 'nonint'; SetLines = @('set "HP_NONINTERACTIVE=1"') }
 )
 $sysEmptyCiRuns = @{}
 if ($env:HP_FORCE_CONDA_ONLY -ne '1') {
     foreach ($scenario in $sysEmptyCi) { $sysEmptyCiRuns[$scenario.Name] = Invoke-SysGateRun -Name $scenario.Name -SetLines $scenario.SetLines }
 }
-foreach ($scenarioName in @('empty', 'ci', 'noinput', 'nonint')) {
+foreach ($scenarioName in @('empty', 'ci', 'nonint')) {
     if ($env:HP_FORCE_CONDA_ONLY -eq '1') { continue }
     $run = $sysEmptyCiRuns[$scenarioName]
     $asked      = $run.Text -match [regex]::Escape($sysPromptStr)
@@ -988,10 +977,10 @@ foreach ($scenarioName in @('empty', 'ci', 'noinput', 'nonint')) {
             desc    = 'System Python consent gate: no answer at all (no CI marker, standard input closed) declines and leaves the system Python unused'
             details = [ordered]@{ finished = $run.Finished; seconds = $run.Seconds; promptFound = $asked; readPromptFound = $readPrompt; emptyInputLog = $emptyLog; declinedLog = $declineLog; abortLogFound = $abortLog; systemUnused = $unused; state = $run.State }
         })
-    } elseif ($scenarioName -eq 'noinput' -or $scenarioName -eq 'nonint') {
+    } elseif ($scenarioName -eq 'nonint') {
         # Item 135: a user signal declines like the CI marker. The read prompt must be absent here, because with HP_OFFLINE_MODE
         # no earlier gate reads, and the empty-input line would show the gate read the closed input.
-        $signalRows = @{ noinput = @{ id = 'self.ux.system.gate.noinput'; Name = 'NOINPUT' }; nonint = @{ id = 'self.ux.system.gate.nonint'; Name = 'HP_NONINTERACTIVE' } }
+        $signalRows = @{ nonint = @{ id = 'self.ux.system.gate.nonint'; Name = 'HP_NONINTERACTIVE' } }
         $signalName = $signalRows[$scenarioName].Name
         Write-NdjsonRow ([ordered]@{
             id      = $signalRows[$scenarioName].id
@@ -1025,7 +1014,7 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
         desc    = 'System Python consent gate with only the CI marker (skipped in the conda-only lane)'
         details = [ordered]@{ skip = $true; reason = 'HP_FORCE_CONDA_ONLY-blocks-system-fallback' }
     })
-    foreach ($signalRow in @('self.ux.system.gate.noinput', 'self.ux.system.gate.nonint')) {
+    foreach ($signalRow in @('self.ux.system.gate.nonint')) {
         Write-NdjsonRow ([ordered]@{
             id      = $signalRow
             req     = 'REQ-014'

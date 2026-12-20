@@ -76,7 +76,6 @@ self.corrupt.conda.real_ci
 self.corrupt.conda.real_decline
 self.corrupt.conda.real_detect
 self.corrupt.conda.real_locked
-self.corrupt.conda.real_noinput
 self.corrupt.conda.real_nonint
 self.corrupt.conda.real_override
 self.corrupt.uv.detect

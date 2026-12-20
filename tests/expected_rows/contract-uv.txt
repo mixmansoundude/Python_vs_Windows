@@ -102,7 +102,6 @@ self.nivisa.present.control
 self.nivisa.present.noinstall
 self.nivisa.present.subfolder
 self.nivisa.signals.control
-self.nivisa.signals.noinput
 self.nivisa.signals.nonint
 self.optbuild.cap
 self.parse_warn.pytest
@@ -130,7 +129,6 @@ self.runtime.install.stillmissing
 self.size.tripwire
 self.stoppause.die
 self.stoppause.marker
-self.stoppause.noinput
 self.stoppause.nonint
 self.stoppause.req011
 self.stoppause.success
@@ -140,7 +138,6 @@ self.stoppause.usage
 self.sysbuild.accept
 self.sysbuild.ci_marker
 self.sysbuild.decline
-self.sysbuild.noinput
 self.sysbuild.nonint
 self.sysbuild.nuitka_prompt
 self.sysbuild.wording
@@ -157,7 +154,6 @@ self.uvrecipe.runtime
 self.uvrecipe.shape
 self.uvrecipe.short
 self.ux.connectivity.empty
-self.ux.connectivity.noinput
 self.ux.connectivity.nonint
 self.ux.connectivity.offline.conda.skip
 self.ux.connectivity.offline.n
@@ -179,7 +175,6 @@ self.ux.system.gate.accept
 self.ux.system.gate.ci
 self.ux.system.gate.empty
 self.ux.system.gate.n
-self.ux.system.gate.noinput
 self.ux.system.gate.nonint
 self.ux.system.gate.prompt
 self.ux.system.gate.real

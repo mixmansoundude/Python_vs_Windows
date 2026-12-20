@@ -1382,7 +1382,7 @@ jobs:
       # docs/plan-test-suite-gaps.md gap T12 (REQ-019, REQ-018): the default run a double-click user gets.
       # Every other scenario runs with HP_CI_LANE (the runner sets it), so the flag-free branches (prompts
       # that reach set /p, the end-of-run pause, the interactive fast-path probe) never execute in CI. This
-      # step removes every HP_*, PVW_* and NOINPUT variable and closes standard input for its own
+      # step removes every HP_* and PVW_* variable and closes standard input for its own
       # bootstraps. Real lane only, gating from its first run.
       - name: "Self-test: no-flag default run, double-click conditions (real only)"
         if: ${{ !cancelled() && matrix.mode == 'real' }}
@@ -1418,8 +1418,8 @@ jobs:
 
       # Item 94b (REQ-018.9): in a non-interactive run every elective offer (post-execution checkpoint, optimized
       # build, missing-package install, last-chance offer) declines without reading the console. One signal at a
-      # time (NOINPUT, HP_NONINTERACTIVE, HP_CI_LANE), plus a control run with none of them that must reach the
-      # prompts. Eight default bootstraps of two small programs. Real lane only, gating from its first run.
+      # time (HP_NONINTERACTIVE, HP_CI_LANE), plus a control run with neither that must reach the
+      # prompts. Six default bootstraps of two small programs. Real lane only, gating from its first run.
       - name: "Self-test: elective offers decline without waiting in non-interactive runs (real only)"
         if: ${{ !cancelled() && matrix.mode == 'real' }}
         shell: pwsh
@@ -1676,13 +1676,13 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
-      # Item 111 (README REQ-008.14): NOINPUT or HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
+      # Item 111 (README REQ-008.14): HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
       # subfolder (REQ-008.7) with no, without waiting. Every bootstrap of a CI run carries HP_CI_LANE, so only that signal was ever
-      # shown to skip the wait. Three driver runs of the real block cut out of run_setup.bat under cmd.exe with closed standard input
-      # and a stub in place of the console read that answers yes: each signal alone must decline and not read the console, and the
+      # shown to skip the wait. Two driver runs of the real block cut out of run_setup.bat under cmd.exe with closed standard input
+      # and a stub in place of the console read that answers yes: the signal alone must decline and not read the console, and the
       # control with no signal must reach the stub once with a wait of 30 seconds that defaults to no. contract-uv only, gating from its
       # first run (AGENTS.md, "New tests gate immediately").
-      - name: "Self-test: the NI-VISA subfolder question under NOINPUT and HP_NONINTERACTIVE (contract-uv only)"
+      - name: "Self-test: the NI-VISA subfolder question under HP_NONINTERACTIVE (contract-uv only)"
         if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
         shell: pwsh
         run: |
@@ -1747,7 +1747,7 @@ jobs:
       # Item 133 (README REQ-002.15 and REQ-002.22): the picker's question waits the full 30 seconds when nothing is typed and then takes
       # the default. Every row of the picker until now ran with the test setting that shortens the wait to 2 seconds, so no row waited
       # the full time and the unit test read the number from the batch file. Two real bootstraps of a folder with two programs, each
-      # started with no HP_/PVW_/NOINPUT variable of the runner in its environment, standard input left open and silent (a hidden
+      # started with no HP_/PVW_ variable of the runner in its environment, standard input left open and silent (a hidden
       # console, or an open pipe: a bare choice call decides which of the two holds a timed question open on this runner): the control
       # with the test setting must wait about 2 seconds, the real run with no setting about 30, measured from the picker's first
       # console line to the setup log's choice line. contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
