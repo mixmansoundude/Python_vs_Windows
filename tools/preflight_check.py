@@ -3,8 +3,7 @@
 python preflight_check.py [--package] <entry.py>. Exit 0: valid. 1: syntax error, Python's message on
 stderr. 2: (--package) dot-import launcher note on stdout (change 6). 3: could not decide; the caller
 warns and goes on (REQ-021.4). 4: not UTF-8, no coding line, report on stderr (REQ-021.7).
-compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Source of the payload in
-run_setup.bat; tests/test_preflight_check.py checks the sync.
+compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Payload source; sync tested.
 """
 import os
 import re
@@ -102,13 +101,13 @@ try:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:
         data = f.read()
-    # REQ-021.7: read as UTF-8 unless line 1 or 2 declares another encoding (PEP 263).
-    if not re.search(br'^[ \t\f]*#.*?coding[:=]', b'\n'.join(data.splitlines()[:2]), re.M):
+    # REQ-021.7: no coding line in lines 1-2 (PEP 263), so it must be UTF-8.
+    if not re.search(br'^(\xef\xbb\xbf)?[ \t\f]*#.*?coding[:=]', b'\n'.join(data.splitlines()[:2]), re.M):
         try:
             data.decode('utf-8')
         except UnicodeDecodeError as exc:
             name = os.path.basename(sys.argv[1]).encode('ascii', 'backslashreplace').decode('ascii')
-            sys.stderr.write(NOT_UTF8 % (name, data[:exc.start].count(b'\n') + 1))
+            sys.stderr.write(NOT_UTF8 % (name, len((data[:exc.start] + b'.').splitlines())))
             sys.exit(4)
     try:
         with warnings.catch_warnings():
