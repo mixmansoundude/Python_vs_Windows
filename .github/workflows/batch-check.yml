@@ -3191,6 +3191,10 @@ jobs:
             tests\~selftest_realworld_*\requirements.txt
             tests/~selftest_realworld_*/~answers.txt
             tests\~selftest_realworld_*\~answers.txt
+            tests/~selftest_realworld_*/output.json
+            tests\~selftest_realworld_*\output.json
+            tests/~selftest_realworld_*/dist/output.json
+            tests\~selftest_realworld_*\dist\output.json
             tests/~selftest_unlaunch_*/~unlaunch_launch.cmd
             tests\~selftest_unlaunch_*\~unlaunch_launch.cmd
             tests/~selftest_unlaunch_*/~unlaunch_boot.log

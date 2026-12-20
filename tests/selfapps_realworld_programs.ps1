@@ -72,6 +72,8 @@ $clearVars = @(
     'HP_SKIP_ENTRY_SMOKE', 'HP_SKIP_EXE_SMOKERUN', 'HP_SKIP_PEP723_WRITEBACK', 'HP_SKIP_AUTOPEP_DISCOVERY',
     'HP_SKIP_PIPREQS', 'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'HP_DISABLE_HEURISTICS', 'HP_CI_SKIP_ENV'
 )
+# and every HP_TEST_* override the caller's shell holds (CodeRabbit on PR 566; the CI step sets none)
+$clearVars += @([Environment]::GetEnvironmentVariables().Keys | ForEach-Object { [string]$_ } | Where-Object { $_ -like 'HP_TEST_*' })
 $runTimeoutMs = 15 * 60 * 1000
 
 function Read-Text {
@@ -122,7 +124,9 @@ function Invoke-RealworldRun {
             return @{ pass = $false; details = $d }
         }
         $d.fixtureFound = $true
-        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+        # A scratch folder left from an earlier run must go: its logs could otherwise satisfy a known-issue row.
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop }
+        if (Test-Path -LiteralPath $work) { throw ('scratch folder could not be deleted: ' + $work) }
         New-Item -ItemType Directory -Force -Path $work | Out-Null
         Copy-Item -Path (Join-Path $src '*') -Destination $work -Recurse -Force
         foreach ($k in $Rename.Keys) {
