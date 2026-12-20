@@ -60,7 +60,9 @@ CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 # adds them can merge with the other four green. A known-issue row passes only while its run fails the recorded way
 # (AGENTS.md "No false green"). A fix PR flips its program in one commit: it deletes the -KnownIssue argument at the
 # program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
-KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi"}
+KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi",
+                # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
+                "site_checker_pkg", "gradebook_pandas", "turtle_star", "qrcode_shadow"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -71,6 +73,15 @@ KNOWN_FAILURE_SAMPLES = {
     "guessing_game_input": "EOFError: EOF when reading a line",
     "notepad_ansi": "SyntaxError: Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see "
                     "https://peps.python.org/pep-0263/ for details",
+    "site_checker_pkg": "Hint: found a file named __main__.py further down, at: rpchecker\\__main__.py",
+    "gradebook_pandas": "Sun 12/20/2026 17:25:07.56 [HINT][DATA_FILE] Missing data file detected: "
+                        "C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\_MEI0000100c2\\\\data\\\\roster.csv",
+    "turtle_star": "Sun 12/20/2026 17:25:57.16 [WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays "
+                   "completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt "
+                   "waiting on your input) keeps it running as long as needed.",
+    "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
+                     "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
+                     "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",
 }
 
 
@@ -322,7 +333,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             call = self._call(name)
             fix = self._ps_string(call, "fix")
             self.assertTrue(fix and len(fix) > 20, (name, fix))
-            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files"), name)
+            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout"), name)
             match = self._ps_string(call, "match")
             self.assertTrue(match, name)
             self.assertRegex(KNOWN_FAILURE_SAMPLES[name], match, name)
@@ -333,12 +344,25 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the ordinary verdict is computed first and kept as fullPass
         self.assertIn("$fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0)", text)
         # a known issue needs the full verdict to be false, the recorded state and the recorded text
-        self.assertIn("$pass = $d.fixtureFound -and (-not $d.timedOut) -and (-not $d.error) -and (-not $fullPass) "
+        self.assertIn("$pass = $d.fixtureFound -and $timedOutOk -and (-not $d.error) -and (-not $fullPass) "
                       "-and $d.knownIssueStateOk -and $d.knownIssueSeen", text)
+        # a timeout is allowed only for a known issue recorded as one, and then it is what the state check asks for
+        self.assertIn("$timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')", text)
+        self.assertIn("$d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut } else "
+                      "{ ($d.statusState -eq $d.knownIssueState) }", text)
         # a known issue that starts to pass says so instead of passing quietly
         self.assertIn("$d.knownIssueFixed = $fullPass", text)
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
+
+    def test_a_known_hang_has_a_short_run_limit(self):
+        # A known issue recorded as a timeout would otherwise hold the lane for the full 15 minutes on every run.
+        for name in KNOWN_ISSUES:
+            call = self._call(name)
+            if self._ps_string(call, "state") == "timeout":
+                m = re.search(r"-TimeoutSec (\d+)", call)
+                self.assertTrue(m and int(m.group(1)) <= 300, name)
+        self.assertIn("$p.WaitForExit($TimeoutSec * 1000)", self._script())
 
     def test_a_scratch_folder_that_cannot_be_deleted_fails_the_row(self):
         # CodeRabbit on PR 566: if the old scratch folder survives, an earlier run's logs could satisfy a known-issue

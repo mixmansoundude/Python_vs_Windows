@@ -1428,7 +1428,12 @@ programs, six copied from Real Python's tutorial code, Python-World and geekcomp
 style (`local_module_names`); `qrcode_shadow` also gets typed answers. `turtle_star` is a quiet GUI row (`-QuietGui`): a
 window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
 `quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
-(`quietStopOk`). Skips on non-Windows.
+(`quietStopOk`). Known issues from the second batch's first run (50653453392): `site_checker_pkg` (state
+`no_python_files`: a package with `__main__.py` and no top-level script), `gradebook_pandas` (state `ok`: the one-file EXE
+reads `data\roster.csv` from the temporary `_MEI` folder, `[HINT][DATA_FILE]`), `qrcode_shadow` (state `ok`: `qrcode.py`
+imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills only the one-file bootloader and the check never
+returns). A `timeout` known issue needs `timedOut` in place of a status state and runs with `-TimeoutSec 300`, so the hang
+costs five minutes, not fifteen. Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo

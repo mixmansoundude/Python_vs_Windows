@@ -30,7 +30,8 @@
 # Known issues (agreed 2026-12-18, CLAUDE.md Item 136): a program the bootstrapper cannot handle yet is called with
 # -KnownIssue @{ fix; state; match }. Its row passes only while the run fails the recorded way: the ordinary verdict
 # above is false (fullPass), ~bootstrap.status.json says `state`, and `match` (a regex) is found in the boot log, the
-# setup log or the program's own stderr (~run.err.txt). A run that succeeds is red with knownIssueFixed true, and a run
+# setup log or the program's own stderr (~run.err.txt). `state = 'timeout'` records a run that never ends: the row then
+# needs timedOut (the run reached its -TimeoutSec) in place of a status state, so a hang costs minutes, not the 15. A run that succeeds is red with knownIssueFixed true, and a run
 # that fails another way is red too (AGENTS.md "No false green"). The fix PR for a program flips its row in one commit:
 # delete the -KnownIssue argument at that program's call below, and the program's name from KNOWN_ISSUES and
 # KNOWN_FAILURE_SAMPLES in tests/test_realworld_fixtures.py; the row then asserts full success again.
@@ -85,7 +86,6 @@ $clearVars = @(
 )
 # and every HP_TEST_* override the caller's shell holds (CodeRabbit on PR 566; the CI step sets none)
 $clearVars += @([Environment]::GetEnvironmentVariables().Keys | ForEach-Object { [string]$_ } | Where-Object { $_ -like 'HP_TEST_*' })
-$runTimeoutMs = 15 * 60 * 1000
 
 function Read-Text {
     param([string]$Path)
@@ -109,13 +109,14 @@ function Get-Tail {
 #   Answers     text written to ~answers.txt and fed to standard input; '' = closed standard input
 #   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; match = regex of the recorded
 #               failure }; empty = the row asserts full success (see "Known issues" above)
+#   TimeoutSec  how long the whole run may take before it is stopped (timedOut); 900 = the 15 minutes above
 #   QuietGui    the program opens a window and prints nothing: its verification run ends at the 30 second cap, so the
 #               row asks for the TIMED OUT line and an empty stderr in place of the EXE's exit 0 line
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
         [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{},
-        [switch]$QuietGui
+        [switch]$QuietGui, [int]$TimeoutSec = 900
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
@@ -175,7 +176,7 @@ function Invoke-RealworldRun {
         try {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~realworld_launch.cmd') -WorkingDirectory $work -NoNewWindow -PassThru
             $null = $p.Handle   # keeps ExitCode readable after WaitForExit(ms)
-            if (-not $p.WaitForExit($runTimeoutMs)) {
+            if (-not $p.WaitForExit($TimeoutSec * 1000)) {
                 $d.timedOut = $true
                 & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
                 $null = $p.WaitForExit(30000)
@@ -235,9 +236,10 @@ function Invoke-RealworldRun {
     $pass = $fullPass
     if ($isKnown) {
         $d.knownIssueFixed = $fullPass
-        $d.knownIssueStateOk = ($d.statusState -eq $d.knownIssueState)
+        $d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut } else { ($d.statusState -eq $d.knownIssueState) }
         $d.knownIssueSeen = [bool](($combined + "`n" + $runErr) -match $d.knownIssueMatch)
-        $pass = $d.fixtureFound -and (-not $d.timedOut) -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen
+        $timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')
+        $pass = $d.fixtureFound -and $timedOutOk -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen
     }
     return @{ pass = [bool]$pass; details = $d }
 }
@@ -382,7 +384,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- no top-level script: a package run as python -m
 # rpchecker, argparse options, aiohttp pinned to a version with no wheels for current Python
-$r = Invoke-RealworldRun -Name 'site_checker_pkg' -Expect 'Online'
+$r = Invoke-RealworldRun -Name 'site_checker_pkg' -Expect 'Online' -KnownIssue @{
+    fix   = 'fix PR "package with __main__.py": when the only program is a package with __main__.py one folder down, build a launcher that runs it as python -m does (as PR 570 does for pyproject scripts); today the hint says to copy run_setup.bat into the package folder, where its absolute imports break. It also needs its -u option to print anything (PR 574 hint)'
+    state = 'no_python_files'
+    match = 'Hint: found a file named __main__\.py further down, at: rpchecker\\__main__\.py'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.site_checker_pkg'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -391,8 +397,13 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- six numbered scripts, data in a subfolder found
-# through __file__, pandas + numpy + scipy + matplotlib, plt.show() after printing
-$r = Invoke-RealworldRun -Name 'gradebook_pandas' -Entry '06-final-gradebook.py' -Expect 'In Section 1 there are'
+# through __file__, pandas + numpy + scipy + matplotlib, plt.show() after printing. With no keyboard the picker takes the
+# first of the six scripts, 01-loading-the-data.py, which prints nothing, so no entry or output is asserted.
+$r = Invoke-RealworldRun -Name 'gradebook_pandas' -KnownIssue @{
+    fix   = 'fix PR "data folder in a one-file EXE" or a limitation note: in the one-file EXE __file__ points into the temporary _MEI folder, so data\roster.csv is not found; bundle a data folder the program reads through __file__ (--add-data) or keep the DATA_FILE hint as the answer'
+    state = 'ok'
+    match = '\[HINT\]\[DATA_FILE\] Missing data file detected: .*_MEI.*roster\.csv'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.gradebook_pandas'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -411,7 +422,11 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a turtle drawing: a window and no console output
-$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui
+$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui -TimeoutSec 300 -KnownIssue @{
+    fix   = 'fix PR "silent GUI stop": stop the whole process tree at the 30 second cap; tools/exe_smokerun.ps1 kills only the one-file bootloader, the program it started keeps the window and the output pipes open, and the check waits forever (today ~smokerun_killed.txt is written and the run never ends)'
+    state = 'timeout'
+    match = 'Verifying the built standalone EXE \(PyInstaller\) now: if it stays completely silent for about 30 seconds'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -420,7 +435,11 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a script named qrcode.py that imports qrcode
-$r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n"
+$r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
+    fix   = 'limitation message: a script named like a package it imports (qrcode.py imports qrcode) imports itself; say so and ask to rename the file (today the EXE fails with a circular-import AttributeError, EXE unverified)'
+    state = 'ok'
+    match = 'AttributeError: partially initialized module ''qrcode'' from ''[^'']*qrcode\.py'' has no attribute ''QRCode'''
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = [bool]$r.pass
