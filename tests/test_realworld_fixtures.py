@@ -348,8 +348,6 @@ class ScenarioReadsTheFolder(unittest.TestCase):
                       "-and $d.knownIssueStateOk -and $d.knownIssueSeen", text)
         # a timeout is allowed only for a known issue recorded as one, and then it is what the state check asks for
         self.assertIn("$timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')", text)
-        self.assertIn("$d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut } else "
-                      "{ ($d.statusState -eq $d.knownIssueState) }", text)
         # a known issue that starts to pass says so instead of passing quietly
         self.assertIn("$d.knownIssueFixed = $fullPass", text)
         # the recorded text is looked for in the logs and in the program's own stderr
@@ -363,6 +361,23 @@ class ScenarioReadsTheFolder(unittest.TestCase):
                 m = re.search(r"-TimeoutSec (\d+)", call)
                 self.assertTrue(m and int(m.group(1)) <= 300, name)
         self.assertIn("$p.WaitForExit($TimeoutSec * 1000)", self._script())
+
+    def test_a_known_hang_needs_the_left_over_stop_marker(self):
+        # CodeRabbit on PR 576: the warning printed before the EXE starts is in every run, so a timeout known issue
+        # also needs ~smokerun_killed.txt still in the scratch folder: the silent stop fired and the check never
+        # returned (run_setup.bat deletes the marker once ~exe_smokerun.ps1 comes back). Any other hang stays red.
+        text = self._script()
+        self.assertIn("$d.smokerunKilledLeft = Test-Path -LiteralPath (Join-Path $work '~smokerun_killed.txt')", text)
+        self.assertIn("$d.knownIssueStateOk = if ($d.knownIssueState -eq 'timeout') { $d.timedOut -and "
+                      "$d.smokerunKilledLeft } else { ($d.statusState -eq $d.knownIssueState) }", text)
+
+    def test_processes_left_running_from_the_scratch_folder_are_stopped(self):
+        # CodeRabbit on PR 576: the one-file EXE's child outlives the stopped bootloader, so taskkill /T on the
+        # launch shell cannot reach it; anything still running from the scratch folder is stopped after the run.
+        text = self._script()
+        self.assertIn("Get-CimInstance Win32_Process", text)
+        self.assertRegex(text, r"ExecutablePath -like \(\$work \+ '\\\*'\)")
+        self.assertIn("$d.leftoverStopped", text)
 
     def test_a_scratch_folder_that_cannot_be_deleted_fails_the_row(self):
         # CodeRabbit on PR 566: if the old scratch folder survives, an earlier run's logs could satisfy a known-issue
