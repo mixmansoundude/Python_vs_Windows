@@ -230,6 +230,21 @@ class NotUtf8(Fixture):
         entry = self.write("\u00e9l\u00e8ve.py", self.NOTEPAD_ANSI, binary=True)
         self.assert_report(run_check(str(entry)), 2)
 
+    def test_cr_only_line_ends_count_lines(self):
+        # Python takes a lone CR as a line end too, so the accent sits on line 2 in both files.
+        for data in (b"x = 1\r# caf\xe9\r", b"x = 1\r\n# caf\xe9\r\n"):
+            with self.subTest(data=data):
+                self.assert_report(run_check(str(self.write("entry.py", data, binary=True))), 2)
+
+    def test_coding_line_after_a_utf8_bom_is_left_to_the_compiler(self):
+        # A BOM in front of a coding line is still a declaration: the compiler's own complaint
+        # (a BOM that says UTF-8 next to a line that says cp1252), exit 1, not the resave report.
+        entry = self.write("entry.py", b"\xef\xbb\xbf# coding: cp1252\n# caf\xe9\n", binary=True)
+        r = run_check(str(entry))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("SyntaxError", r.stderr)
+        self.assertNotIn("not saved as UTF-8", r.stderr)
+
 
 class NotUtf8CallSite(unittest.TestCase):
     """:preflight_compile shows the exit-4 report as written by the helper, with no syntax-error
