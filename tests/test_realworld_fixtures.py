@@ -315,6 +315,23 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
 
+    def test_a_scratch_folder_that_cannot_be_deleted_fails_the_row(self):
+        # CodeRabbit on PR 566: if the old scratch folder survives, an earlier run's logs could satisfy a known-issue
+        # row, so a failed delete stops the run with an error instead of carrying on.
+        text = self._script()
+        self.assertIn("Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop", text)
+        self.assertIn("if (Test-Path -LiteralPath $work) { throw ", text)
+
+    def test_every_hp_test_override_is_cleared_too(self):
+        # CodeRabbit on PR 566: an HP_TEST_* value in the caller's shell would reach run_setup.bat.
+        self.assertRegex(self._script(), r"\$clearVars \+= @\([^\n]*-like 'HP_TEST_\*'")
+
+    def test_workflow_uploads_the_json_file_the_xml_program_writes(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        for path in ("tests/~selftest_realworld_*/output.json", "tests\\~selftest_realworld_*\\output.json",
+                     "tests/~selftest_realworld_*/dist/output.json", "tests\\~selftest_realworld_*\\dist\\output.json"):
+            self.assertIn(path, text)
+
     def test_registry_names_every_row(self):
         text = REGISTRY.read_text(encoding="utf-8")
         for name in PROGRAMS:
