@@ -190,6 +190,11 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
+  launcher file, and exactly one folder here, named as a Python identifier, holds both an `__init__.py` and a
+  `__main__.py`, write a launcher file that runs that package as `python -m <package>` does.
+- **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
+  REQ-002.2.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -242,6 +247,15 @@ choice should never come out empty. A person who names a file should get that fi
 >   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
 >   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
 >   either, because a line scan cannot tell a header inside such a string from a real one.
+> - REQ-002.31: a package that its author starts with `python -m <package>` (the real-world program `site_checker_pkg`,
+>   Real Python's `rpchecker`, row `self.realworld.site_checker_pkg`) has its entry in `<package>\__main__.py`, which
+>   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
+>   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
+>   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` and is never called (PyInstaller
+>   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py`, or whose
+>   name cannot be imported (a hyphen, a space), does not count; two packages that each have one write nothing, and
+>   the run ends as REQ-002.1 says. A package one folder further down (a `src` layout) is not looked for.
 
 ---
 

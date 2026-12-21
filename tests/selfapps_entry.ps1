@@ -738,6 +738,111 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
+# Scenario R (REQ-002.31, REQ-002.32): a package started with python -m (the rpchecker layout, self.realworld.site_checker_pkg
+# in PR #576): no .py file at the top and no pyproject.toml, the code in a package folder whose __main__.py imports its
+# own modules by the package name and by a relative import. The bootstrapper writes run_pkgmain.py, which runs the
+# package as python -m pkgmain does, and uses it as the entry. A folder with only __main__.py (no __init__.py) and a
+# folder whose name is not an identifier do not count, so they do not make the package ambiguous.
+$scenarioR = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main') -LogName '~entry_pkg_main_bootstrap.log' -Files ([ordered]@{
+    'pkgmain\__init__.py' = ''
+    'pkgmain\core.py' = @'
+def greet():
+    return "from-pkgmain"
+'@
+    'pkgmain\helpers.py' = @'
+SUFFIX = "-ok"
+'@
+    'pkgmain\__main__.py' = @'
+import sys
+
+from pkgmain.core import greet
+
+from .helpers import SUFFIX
+
+
+def main():
+    print(greet() + SUFFIX + " name=" + __name__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'@
+    'scripts_only\__main__.py' = @'
+print("not a package")
+'@
+    'not-ident\__init__.py' = ''
+    'not-ident\__main__.py' = @'
+print("not an identifier")
+'@
+})
+$rootR = Join-Path -Path $here -ChildPath '~entry_pkg_main'
+$expectedR = 'run_pkgmain.py'
+$launcherR = Join-Path -Path $rootR -ChildPath 'run_pkgmain.py'
+$launcherRText = ''
+if (Test-Path -LiteralPath $launcherR) { $launcherRText = Get-Content -LiteralPath $launcherR -Raw -Encoding Ascii }
+$launcherROk = $launcherRText.Contains('runpy.run_module("pkgmain", run_name="__main__", alter_sys=True)') -and $launcherRText.Contains('import pkgmain.__main__')
+# The CI-skip path runs the chosen entry with the system Python into ~run.out.txt, so the row reads that output: the
+# launcher has to run __main__.py as the main module (its guard runs, both imports work), not just hold the right text.
+$runOutR = Join-Path -Path $rootR -ChildPath '~run.out.txt'
+$runOutRText = ''
+if (Test-Path -LiteralPath $runOutR) { $runOutRText = Get-Content -LiteralPath $runOutR -Raw -Encoding Ascii }
+$ranR = $runOutRText.Contains('from-pkgmain-ok name=__main__')
+$exitOkR = -not ([string]$scenarioR.bootstrapLog).Contains('[WARN] CI skip: system Python non-zero')
+$madeLineR = 'the package folder pkgmain has a __main__.py, so run_pkgmain.py was made to run it as python -m pkgmain does'
+$logsR = [string]$scenarioR.setupLog + "`n" + [string]$scenarioR.bootstrapLog
+$chosenR = [string]$scenarioR.crumb
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.package_main'
+    req     = 'REQ-002.31,REQ-002.32'
+    pass    = ($scenarioR.exitCode -eq 0) -and ($chosenR -eq $expectedR) -and $launcherROk -and $ranR -and $exitOkR -and $logsR.Contains($madeLineR)
+    desc    = 'No top-level .py, one package folder with __main__.py: run_<package>.py is made, runs the package as python -m does and is chosen as the entry (REQ-002.31, REQ-002.32)'
+    details = [ordered]@{
+        exitCode   = $scenarioR.exitCode
+        expected   = $expectedR
+        chosen     = $chosenR
+        launcherOk = $launcherROk
+        launcher   = ($launcherRText -replace '[^\x20-\x7E]', '|')
+        ran        = $ranR
+        exitOk     = $exitOkR
+        runOut     = (($runOutRText -replace '[^\x20-\x7E]', '|') -replace '^(.{0,200}).*$', '$1')
+        madeLine   = $logsR.Contains($madeLineR)
+        error      = $scenarioR.error
+    }
+})
+Check-PipreqsFailure -LogPath $scenarioR.setupPath -LogText $scenarioR.setupLog
+Check-HelperInvokeFailure -LogPath $scenarioR.bootstrapPath -LogText $scenarioR.bootstrapLog
+
+# Scenario S (REQ-002.31): two package folders that each have a __main__.py. The bootstrapper cannot know which one is
+# the program, so it writes no file and the run ends as before, with no Python files.
+$scenarioS = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main_two') -LogName '~entry_pkg_main_two_bootstrap.log' -Files ([ordered]@{
+    'pkga\__init__.py' = ''
+    'pkga\__main__.py' = @'
+print("a")
+'@
+    'pkgb\__init__.py' = ''
+    'pkgb\__main__.py' = @'
+print("b")
+'@
+})
+$rootS = Join-Path -Path $here -ChildPath '~entry_pkg_main_two'
+$madeS = @(Get-ChildItem -LiteralPath $rootS -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusS = $null
+$statusSPath = Join-Path -Path $rootS -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusSPath) { try { $statusS = Get-Content -LiteralPath $statusSPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusS = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.package_main.two'
+    req     = 'REQ-002.31'
+    pass    = ($scenarioS.exitCode -eq 0) -and ($madeS.Count -eq 0) -and $statusS -and ($statusS.state -eq 'no_python_files')
+    desc    = 'Two package folders with __main__.py: no file is made and the run ends with no Python files (REQ-002.31)'
+    details = [ordered]@{
+        exitCode = $scenarioS.exitCode
+        made     = @($madeS | ForEach-Object { $_.Name })
+        state    = $(if ($statusS) { $statusS.state } else { $null })
+        error    = $scenarioS.error
+    }
+})
+
 # REQ-011/REQ-010 behavioral tests moved to tests/selfapps_isolation.ps1 (runs unconditionally).
 # This file only covers REQ-002 entry-selection.
 

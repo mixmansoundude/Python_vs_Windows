@@ -73,6 +73,12 @@ prints the target's output; `.two` is the control that two different targets mak
 the subfolder hint; `.comment` is a `#` comment holding cmd.exe operators after the target, which must run nothing and stay out of the
 launcher; `.quotes` is a second target in single quotes, which the reader does not take, so nothing is made; `.multiline` is a
 multi-line string shaped like a scripts table, which is not one, so nothing is made),
+self.entry.package_main, self.entry.package_main.two
+(real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.31 and .32: a folder with no top-level `.py` file and no pyproject.toml
+command whose one package folder holds `__init__.py` and `__main__.py` gets `run_<package>.py`, which is chosen as the entry and, run by the
+CI-skip path's system Python, runs `__main__.py` as the main module, where both its imports, by package name and relative, work; a folder with only
+`__main__.py` and one named `not-ident` sit beside it and do not count; `.two` is the control that two such packages make no file and the run
+still ends with no Python files),
 self.entry.req011.crossdir, self.entry.req011.sameDir, self.entry.req011.case, self.isolation.req010.pythonpath,
 entry.single.direct, entry.expected, helper.invoke,
 self.envname.hyphen, self.envname.ampersand, self.envname.longname, self.envname.longtrim,
