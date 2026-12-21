@@ -1704,8 +1704,19 @@ missing first argument as no argument and an existing non-Python file as the ent
 cached EXE with the wrong arguments, and leaves the lock behind after the REQ-011 stop) and green once
 the first argument is validated before the fast path and every early stop releases the lock.
 
+Runs 7 to 12 (the open question of PR #559, item 1, answered B on 2026-12-21: the named file decides
+which program a cached EXE may stand for, README REQ-002.3): `noarg_reuses` (run 7, no argument after the
+`entry` build: `Fast path: reusing`, EXE untouched, entry.py's output), `other_entry_rebuilds` (run 8,
+`main`: no reuse, the line `Fast path: not reusing ... because it was built from entry.py, not main.py;
+it will be rebuilt.` once, a new EXE, main.py's output), `same_entry_reuses` (runs 9 and 10, `main` and
+then no argument: both reuse the EXE run 8 built), `no_record_rebuilds_once` (`~fast_check.entry.txt`
+deleted, as after an older run_setup.bat: run 11 `main` rebuilds with the line naming `a file this
+run_setup.bat has no record of` and writes the record again, run 12 `main` reuses). Expected red on the
+commit that adds them (the old fast path never reads the argument, so runs 8 and 11 reuse the EXE).
+
 ```
 self.entryarg.noext, self.entryarg.csv, self.entryarg.missing, self.entryarg.wildcard, self.entryarg.directory, self.entryarg.stops_release_lock
+self.entryarg.noarg_reuses, self.entryarg.other_entry_rebuilds, self.entryarg.same_entry_reuses, self.entryarg.no_record_rebuilds_once
 ```
 
 ## selfapps-conda-transient NDJSON rows (selfapps_conda_transient.ps1, real and justme-test lanes, GATING)

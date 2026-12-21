@@ -2748,6 +2748,30 @@ jobs:
             tests\~selftest_entryarg\~entryarg_dir2.log
             tests/~selftest_entryarg/~entryarg_dir2_setup.log
             tests\~selftest_entryarg\~entryarg_dir2_setup.log
+            tests/~selftest_entryarg/~entryarg_run7.log
+            tests\~selftest_entryarg\~entryarg_run7.log
+            tests/~selftest_entryarg/~entryarg_run7_setup.log
+            tests\~selftest_entryarg\~entryarg_run7_setup.log
+            tests/~selftest_entryarg/~entryarg_run8.log
+            tests\~selftest_entryarg\~entryarg_run8.log
+            tests/~selftest_entryarg/~entryarg_run8_setup.log
+            tests\~selftest_entryarg\~entryarg_run8_setup.log
+            tests/~selftest_entryarg/~entryarg_run9.log
+            tests\~selftest_entryarg\~entryarg_run9.log
+            tests/~selftest_entryarg/~entryarg_run9_setup.log
+            tests\~selftest_entryarg\~entryarg_run9_setup.log
+            tests/~selftest_entryarg/~entryarg_run10.log
+            tests\~selftest_entryarg\~entryarg_run10.log
+            tests/~selftest_entryarg/~entryarg_run10_setup.log
+            tests\~selftest_entryarg\~entryarg_run10_setup.log
+            tests/~selftest_entryarg/~entryarg_run11.log
+            tests\~selftest_entryarg\~entryarg_run11.log
+            tests/~selftest_entryarg/~entryarg_run11_setup.log
+            tests\~selftest_entryarg\~entryarg_run11_setup.log
+            tests/~selftest_entryarg/~entryarg_run12.log
+            tests\~selftest_entryarg\~entryarg_run12.log
+            tests/~selftest_entryarg/~entryarg_run12_setup.log
+            tests\~selftest_entryarg\~entryarg_run12_setup.log
             tests/~selftest_entryarg/~run.out.txt
             tests\~selftest_entryarg\~run.out.txt
             tests/~selftest_entryarg/~bootstrap.status.json
