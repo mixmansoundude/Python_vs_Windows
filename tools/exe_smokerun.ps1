@@ -91,9 +91,16 @@ while ((-not $p.HasExited) -or (-not $outDone) -or (-not $errDone)) {
         }
     }
     if ((-not $killed) -and (-not $sawOutput) -and (-not $p.HasExited) -and ($sw.ElapsedMilliseconds -ge $killMs)) {
-        try { $p.Kill(); '1' | Set-Content -Path '~smokerun_killed.txt' -Encoding ASCII } catch {}
+        # A one-file EXE's bootloader starts the program as a child that holds the pipes: stop the tree (PR 576 turtle).
+        $tk = [Environment]::SystemDirectory + '\taskkill.exe'
+        if (Test-Path $tk) { & $tk /T /F /PID $p.Id 2>&1 | Out-Null }
+        try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+        if ($p.WaitForExit(5000)) { '1' | Set-Content -Path '~smokerun_killed.txt' -Encoding ASCII }
         $killed = $true
+        $killAt = $sw.ElapsedMilliseconds
     }
+    # a grandchild outside the tree can still hold a pipe: stop waiting 5s after the stop, never hang the check
+    if ($killed -and ($sw.ElapsedMilliseconds -ge ($killAt + 5000))) { $outDone = $true; $errDone = $true }
     Start-Sleep -Milliseconds 20
 }
 $p.WaitForExit()

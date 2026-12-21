@@ -1760,6 +1760,13 @@ deliberately NOT migrated to this activity-aware behavior. All four wordings kee
 `Verifying the built standalone EXE` and `do not start real work in it`; the row needs exactly one such line before the
 program's own output for a fresh build and for a rebuild after a source change, and none for a cached-EXE repeat
 (`tests/test_edge_rows.py` `warning_batch_problems` pins the four wordings and their two halves).
+**The stop is a tree stop (PR 576's `turtle_star`).** A PyInstaller one-file EXE is a bootloader that starts the
+program as a child, and the child inherits the stdout/stderr pipes. `$p.Kill()` alone stopped only the bootloader, the
+child kept the pipes open, the read loop never saw end-of-file and the check (and the whole bootstrapper) hung. The kill
+branch now runs `taskkill /T /F /PID` from `[Environment]::SystemDirectory` (not PATH: `tests/test_exe_smokerun.py`
+runs the script with a bare PATH) before `Kill()`, writes `~smokerun_killed.txt` only once the process has exited, and
+stops waiting on the pipes 5 seconds after the stop, so a grandchild outside the tree can no longer hold the check.
+`KillWholeTree` in `tests/test_exe_smokerun.py` (Windows only) pins it with a silent parent and a silent child that share the pipes.
 
 ### Process-ID display for stuck-program recovery
 
