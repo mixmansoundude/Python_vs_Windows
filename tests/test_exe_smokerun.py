@@ -223,8 +223,11 @@ class KilledMarker(unittest.TestCase):
     def test_the_marker_is_written_only_in_the_kill_branch(self):
         text = SOURCE.read_text(encoding="utf-8")
         self.assertEqual(text.count("~smokerun_killed.txt"), 2)  # one comment line, one write
+        # the write sits in the kill branch, between the stop and the line that records it (PR 577 widened the
+        # branch with the tree stop, so a fixed character window after Kill() no longer fits)
         kill = text.index("$p.Kill()")
-        self.assertIn("~smokerun_killed.txt", text[kill:kill + 120])
+        branch_end = text.index("$killed = $true", kill)
+        self.assertIn("~smokerun_killed.txt", text[kill:branch_end])
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
@@ -367,8 +370,11 @@ time.sleep(90)
 
 def _pid_running(pid):
     # tasklist, not os.kill: on Windows os.kill(pid, 0) terminates the process instead of probing it.
-    out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
-    return re.search(r"\b%d\b" % pid, out) is not None
+    # a failed query must not read as "not running" (CodeRabbit, PR 577)
+    proc = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise AssertionError("tasklist failed (%d): %s" % (proc.returncode, proc.stderr))
+    return re.search(r"\b%d\b" % pid, proc.stdout) is not None
 
 
 @unittest.skipUnless(PWSH and sys.platform == "win32", "pwsh on Windows needed (a one-file EXE's process tree)")
