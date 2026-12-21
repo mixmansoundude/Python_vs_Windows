@@ -2753,6 +2753,15 @@ taken from the captures above; `data.csv` is illustrative):
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
 
+**A script named like a module it imports** (source excerpt; `qrcode.py` doing `import qrcode`, the real-world program
+`qrcode_shadow` of PR #576, where Python loads the script itself and stops with `partially initialized module 'qrcode'`):
+
+```
+[HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 
