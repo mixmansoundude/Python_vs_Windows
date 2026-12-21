@@ -438,11 +438,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a turtle drawing: a window and no console output
-$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui -TimeoutSec 300 -KnownIssue @{
-    fix   = 'fix PR "silent GUI stop": stop the whole process tree at the 30 second cap; tools/exe_smokerun.ps1 kills only the one-file bootloader, the program it started keeps the window and the output pipes open, and the check waits forever (today ~smokerun_killed.txt is written and the run never ends)'
-    state = 'timeout'
-    match = 'Verifying the built standalone EXE \(PyInstaller\) now: if it stays completely silent for about 30 seconds'
-}
+$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui -TimeoutSec 300
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = [bool]$r.pass

@@ -62,7 +62,7 @@ CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 # program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
 KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi",
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
-                "site_checker_pkg", "gradebook_pandas", "turtle_star", "qrcode_shadow"}
+                "site_checker_pkg", "gradebook_pandas", "qrcode_shadow"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -76,9 +76,6 @@ KNOWN_FAILURE_SAMPLES = {
     "site_checker_pkg": "Hint: found a file named __main__.py further down, at: rpchecker\\__main__.py",
     "gradebook_pandas": "Sun 12/20/2026 17:25:07.56 [HINT][DATA_FILE] Missing data file detected: "
                         "C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\_MEI0000100c2\\\\data\\\\roster.csv",
-    "turtle_star": "Sun 12/20/2026 17:25:57.16 [WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays "
-                   "completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt "
-                   "waiting on your input) keeps it running as long as needed.",
     "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
                      "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
                      "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",

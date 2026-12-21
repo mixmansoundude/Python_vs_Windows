@@ -46,6 +46,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -349,6 +350,49 @@ class ProcessIdMessage(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             captured = (Path(d) / "~run.out.txt").read_text(encoding="ascii")
             self.assertNotIn("Process ID", captured)
+
+
+# Item 136 batch 2 (turtle_star, PR 576): a PyInstaller one-file EXE is a bootloader that starts the real program as a
+# child, and the child inherits the output pipes. Kill() on the bootloader alone left the child running with the pipes
+# open, so the read loop never saw end-of-file and the check waited forever. This script has the same shape: a silent
+# parent that starts a silent child sharing its stdout and stderr, and writes the child's PID for the test to check.
+CHILD_HOLDS_PIPES_SCRIPT = """
+import os, subprocess, sys, time
+c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(90)"], stdout=sys.stdout, stderr=sys.stderr)
+with open(os.environ["PVW_CHILD_PID_FILE"], "w") as f:
+    f.write(str(c.pid))
+time.sleep(90)
+"""
+
+
+def _pid_running(pid):
+    # tasklist, not os.kill: on Windows os.kill(pid, 0) terminates the process instead of probing it.
+    out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
+    return re.search(r"\b%d\b" % pid, out) is not None
+
+
+@unittest.skipUnless(PWSH and sys.platform == "win32", "pwsh on Windows needed (a one-file EXE's process tree)")
+class KillWholeTree(unittest.TestCase):
+    def test_a_silent_child_holding_the_pipes_is_stopped_with_its_parent(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = _make_script(d, "tree", CHILD_HOLDS_PIPES_SCRIPT)
+            pid_file = Path(d) / "child.pid"
+            env = {"HP_SMOKERUN_KILL_MS": "3000", "PVW_CHILD_PID_FILE": str(pid_file)}
+            child = None
+            try:
+                # Before the fix this run never returned until the child's own 90 seconds were up.
+                proc = _run_smokerun(d, script, env, timeout=45)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(_result(d, env), "-1")
+                self.assertTrue((Path(d) / "~smokerun_killed.txt").exists())
+                child = int(pid_file.read_text(encoding="ascii").strip())
+                time.sleep(1)
+                self.assertFalse(_pid_running(child), "the child of the stopped program is still running")
+            finally:
+                if child is None and pid_file.exists():
+                    child = int(pid_file.read_text(encoding="ascii").strip() or "0")
+                if child:
+                    subprocess.run(["taskkill", "/F", "/PID", str(child)], capture_output=True)
 
 
 class PayloadSync(unittest.TestCase):
