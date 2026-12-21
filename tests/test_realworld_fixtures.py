@@ -79,9 +79,10 @@ KNOWN_FAILURE_SAMPLES = {
     "turtle_star": "Sun 12/20/2026 17:25:57.16 [WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays "
                    "completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt "
                    "waiting on your input) keeps it running as long as needed.",
-    "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
-                     "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
-                     "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",
+    # the hint the fix PR adds (PR 576's run logged only the AttributeError of the circular import)
+    "qrcode_shadow": "Mon 12/21/2026 23:00:00.00 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module "
+                     "qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for "
+                     "example to my_qrcode.py, and run run_setup.bat again.",
 }
 
 

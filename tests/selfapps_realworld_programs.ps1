@@ -452,9 +452,9 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a script named qrcode.py that imports qrcode
 $r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
-    fix   = 'limitation message: a script named like a package it imports (qrcode.py imports qrcode) imports itself; say so and ask to rename the file (today the EXE fails with a circular-import AttributeError, EXE unverified)'
+    fix   = 'limitation with a message: a script named like a module it imports (qrcode.py imports qrcode) imports itself, and only the person can rename it; the [HINT][NAME_CLASH] line names the file and asks for the rename (before it, the EXE failed with a circular-import AttributeError and no hint said why)'
     state = 'ok'
-    match = 'AttributeError: partially initialized module ''qrcode'' from ''[^'']*qrcode\.py'' has no attribute ''QRCode'''
+    match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
 }
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
