@@ -10,6 +10,7 @@
 # Item 131's self.collect.unused (lane 2, PR #556): true with details problems [] in 48856904898 (head 2598b9f), a full green run with a gate report of 0 missing in both stages; the first run of the head that lists it is the second observation (a listed id the run lacks turns the gate red with the id named)
 # Item 136's eight self.realworld.* rows (PR #566, the four known issues included): true in the contract-uv lane of 50561578518 (head 4025e67), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Item 136's second batch, eight more self.realworld.* rows (PR #576, four known issues included): true in the contract-uv lane of 50664274090 (head afe3998), with no pass:false row in that lane; the first run of the head that lists them is the second observation
+# Item 136's third batch, eight more self.realworld.* rows (PR #579, four known issues included): true in the contract-uv lane of 50943251211 (head e7165af), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -118,11 +119,19 @@ self.prime.spaced-path
 self.pytest.unit
 self.realworld.ascii_art_opencv
 self.realworld.cli_todo_click
+self.realworld.csv_to_excel_snippet
+self.realworld.excel_read_xlrd
+self.realworld.excel_reviews_openpyxl
+self.realworld.excel_write_xlwt
 self.realworld.gradebook_pandas
 self.realworld.guessing_game_input
+self.realworld.image_to_pdf_argv
 self.realworld.internet_check_compat
 self.realworld.local_module_names
+self.realworld.merge_csv_pandas
+self.realworld.merge_pdfs_pypdf2
 self.realworld.notepad_ansi
+self.realworld.pandas_excel_tutorial
 self.realworld.png_to_ico_pillow
 self.realworld.progress_bar_unicode
 self.realworld.pyjokes_repo

@@ -1436,7 +1436,7 @@ returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~s
 the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
 costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
 outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, and `leftoverRunning` counts what still runs two seconds later (0 = the
-stop worked). Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs, six copied from Real
+stop worked). Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs, seven copied from Real
 Python's tutorial code, Python-World and geekcomputers (MIT; three of them get a small sample file made for this repository,
 see `SOURCES.md`) and one written in forum style (`csv_to_excel_snippet`); `image_to_pdf_argv` wants its file as an argument
 and runs with none, the way a double-click starts it. Known issues from the third batch's first run (50915210202), all
