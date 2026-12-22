@@ -517,8 +517,9 @@ class ScriptWorkflowRegistry(unittest.TestCase):
 
     def test_the_readme_has_the_ten_shalls(self):
         readme = README.read_text(encoding="utf-8")
-        for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall",
-                                      "shall not", "shall")):
+        verbs = ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall", "shall not", "shall")
+        self.assertEqual(len(SHALLS), len(verbs))  # zip would skip a shall without a verb
+        for sid, verb in zip(SHALLS, verbs):
             self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
 
 

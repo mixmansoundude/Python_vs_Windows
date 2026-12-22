@@ -2255,7 +2255,7 @@ self.caveat.sentences
 
 README REQ-016.10 to REQ-016.19: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
 pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat briefing and the no-EXE briefing, first shows
-`Usage: run_setup.bat "<entry>" [arguments for your program]`, then quotes at most two of the program's own lines. Six default
+`Usage: run_setup.bat "<entry>" [arguments for your program]` (not for the xlrd note, REQ-016.18), then quotes at most two of the program's own lines. Six default
 bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in its own folder under
 `tests\~selftest_argshint`: argparse with a required argument and none given (the usage message NOTE, the reminder before the
 program's lines, its `usage:` line and its `error: the following arguments are required: infile` line), input() with closed
