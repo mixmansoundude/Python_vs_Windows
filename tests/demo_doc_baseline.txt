@@ -7,10 +7,8 @@
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
 "<V>" -m pip list
 (see the ERROR message above for why), but your code ran
-*** Add them, or the packages that provide them, to <V> and run this file again. ***
 *** Conda environment creation could not complete. This may be a temporary network issue.
 *** Could not generate requirements.txt. Continuing without dependencies...
-*** HEADS UP: while your program ran it asked for modules that are not installed: ***
 *** Install them now? That adds them to this program's own environment and to requirements.txt. ***
 *** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
 *** It rebuilds the EXE if there is one, and runs your program one more time to check. ***
@@ -292,7 +290,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] UV_FALLBACK reason=venv_create_failed
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
-[WARN] Your program needed the module <V> while it was running, and that module is not installed.
 [WARN] conda bulk: retry after transient failure also failed.
 [WARN] conda create: retry after transient failure also failed.
 [WARN] dist\<V>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.

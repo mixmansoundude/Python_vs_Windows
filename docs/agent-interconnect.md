@@ -2128,6 +2128,10 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says
   `opencv-python`). Any other name is installed as is, which is why the prompt lists every package first.
+  `:scan_runtime_missing_module` also runs `--packages` over the modules it found (to `~runtime_module_scan.pkg.txt`,
+  deleted at its end), so the REQ-018.11 warning and the end reminder name the package when it differs (`cgi` ->
+  `legacy-cgi`). Touch the table, touch both payloads: `HP_PARSE_WARN` is within about 25 characters of the CMD
+  8191-character line limit, so a longer `TRANSLATIONS` needs the table shortened elsewhere first.
 - **Install** (`:rti_install_one`): `uv pip install --python`, `conda install --override-channels -c
   conda-forge`, or `python -m pip install`, the same dispatch the warnfix repair uses. Successes are written
   to `~runtime_install_ok.txt`; none succeeding stops with state `install_failed`. `--append` then adds each

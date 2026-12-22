@@ -628,7 +628,9 @@ class DataFileAdvice(unittest.TestCase):
     def test_the_mei_branch_says_how_to_run_the_exe_yourself(self):
         run = [ln for ln in self.lines if "To run it yourself" in ln]
         self.assertEqual(len(run), 1, self.lines)
-        self.assertIn("dist\\%ENVNAME%.exe", run[0])
+        # The EXE is named by its folder: the hint must not name %ENVNAME%.exe (batch_problems keeps that to the
+        # existence check, so no line of the hints can start the program).
+        self.assertIn("in that dist folder, beside the .exe", run[0])
         self.assertIn("Python", run[0])
         self.assertIn("__file__", " ".join(self.lines))
 

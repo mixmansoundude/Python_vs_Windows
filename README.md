@@ -1001,7 +1001,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.11** [major] The bootstrapper **shall**, in the message under REQ-018.10, tell the user to add X, or
   the package that provides it, to the file the dependencies come from and to run again: `requirements.txt`, the
   `[project]` dependencies in `pyproject.toml` or the PEP 723 header of the script, whichever the run reported
-  as its dependency source.
+  as its dependency source. When the import-to-package table of `tools/runtime_module_scan.py` names a package with another
+  name, the message and the reminder at the end name that package (for example `legacy-cgi` for `cgi`, which Python 3.13
+  removed and which no PyPI package is named after).
 - **REQ-018.12** [major] The reading step of REQ-018.10 **shall** install nothing, edit no file and not start
   the program again.
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
