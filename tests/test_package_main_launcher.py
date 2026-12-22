@@ -88,7 +88,8 @@ class PackageMainInBatch(unittest.TestCase):
         # CodeRabbit PR 582: the EXE reuse check (tools/fast_check.ps1) leaves out some folders, so a package in one
         # of them would be built once and then never rebuilt when it changes. dist is also where the EXE goes.
         ps = (REPO / "tools" / "fast_check.ps1").read_text(encoding="utf-8")
-        pattern = re.search(r"\$infraPattern = '[^']*\(([^)]*)\)", ps).group(1)
+        line = next(ln for ln in ps.splitlines() if ln.startswith("$infraPattern = "))
+        pattern = next(g for g in re.findall(r"\(([^()]*)\)", line) if "pycache" in g)
         names = [n for n in pattern.replace("\\.", ".").split("|") if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n)]
         self.assertIn("dist", names)
         sub = self.text[self.text.index("\n:pml_candidate"):]

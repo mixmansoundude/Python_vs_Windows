@@ -257,7 +257,9 @@ choice should never come out empty. A person who names a file should get that fi
 >   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
 >   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
 >   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
->   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says. A
+>   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
+>   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
+>   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
 >   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
 >   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
 >   `runpy` finds them there is not verified.

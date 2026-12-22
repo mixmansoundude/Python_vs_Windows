@@ -2918,7 +2918,7 @@ set "HP_PML_PKG="
 set "HP_PML_MANY="
 set "HP_PML_UNKNOWN="
 set "HP_PML_DIR="
-for /d %%D in (*) do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
+for /f "delims=" %%D in ('dir /b /a:d 2^>nul') do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
   set "HP_PML_NAME=%%D"
   call :pml_candidate
 )
@@ -2973,6 +2973,9 @@ rem Python keyword (class) would make the launcher's import line a SyntaxError, 
 rem looking unique. The keyword test expands the name only after findstr accepted it as an identifier.
 set HP_PML_NAME| findstr /x /r /c:"HP_PML_NAME=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || goto :pml_unknown
 for %%K in (False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield) do if "%HP_PML_NAME%"=="%%K" goto :pml_unknown
+rem dist and __pycache__ are left out of the EXE reuse check (tools/fast_check.ps1), and dist is where the EXE goes,
+rem so a package there would be built once and never rebuilt; dir /a:d above counts hidden folders too.
+for %%X in (dist __pycache__) do if /i "%HP_PML_NAME%"=="%%X" goto :pml_unknown
 if defined HP_PML_PKG (
   set "HP_PML_MANY=1"
   exit /b 0
