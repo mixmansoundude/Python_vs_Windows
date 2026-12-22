@@ -186,7 +186,7 @@ function Get-ArgsHintProblems {
     for ($i = $note + 1; $i -lt [Math]::Min($all.Count, $note + 4); $i++) { if ($all[$i] -match $reminderRx) { $rem = $i; break } }
     if ($wantReminder -and $rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
     if (-not $wantReminder -and $console -match 'Usage: run_setup\.bat "[^"]*app\.py"') { [void]$out.Add('the ' + $kind + ' hint shows the launch-argument reminder, which does not apply to it') }
-    if ($kind -eq 'xlrd' -and ($console -notmatch 'openpyxl' -or $console -notmatch 'pandas' -or $console -notmatch 'add the line xlrd==1\.2\.0 to requirements\.txt' -or $console -notmatch 'xlrd 1\.2\.0 fails on Python 3\.9 and later when the defusedxml package is installed')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files, or the defusedxml caveat') }
+    if ($kind -eq 'xlrd' -and ($console -notmatch 'or have the program read \.xlsx with openpyxl or pandas' -or $console -notmatch 'add the line xlrd==1\.2\.0 to requirements\.txt' -or $console -notmatch 'xlrd 1\.2\.0 fails on Python 3\.9 and later when the defusedxml package is installed')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files, or the defusedxml caveat') }
     if ($intro -lt 0) {
         [void]$out.Add('the hint does not introduce the program''s lines with "Your program printed:"')
         return $out.ToArray()
