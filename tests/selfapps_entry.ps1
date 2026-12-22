@@ -148,7 +148,10 @@ function Invoke-EntryScenario {
 
         foreach ($name in $Files.Keys) {
             $content = $Files[$name]
-            Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath $name) -Value $content -Encoding Ascii -NoNewline
+            $dest = Join-Path -Path $Root -ChildPath $name
+            $destDir = Split-Path -Parent $dest
+            if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+            Set-Content -LiteralPath $dest -Value $content -Encoding Ascii -NoNewline
         }
 
         $setupLog = Join-Path -Path $Root -ChildPath '~setup.log'
@@ -510,6 +513,335 @@ $expectedK = 'test_a.py'
 Write-EntryRow -Id 'self.entry.testmodule.only' -Expected $expectedK -Scenario $scenarioK -Description 'When every file is a test module the rules still pick one, so something runs (REQ-002.28)' -Tag @{ req = 'REQ-002.28' } -ForbidText 'No clear entry found'
 Check-PipreqsFailure -LogPath $scenarioK.setupPath -LogText $scenarioK.setupLog
 Check-HelperInvokeFailure -LogPath $scenarioK.bootstrapPath -LogText $scenarioK.bootstrapLog
+
+# Scenario M (REQ-002.29): a package as downloaded from GitHub (the pyjokes layout, self.realworld.pyjokes_repo in
+# PR #566): no .py file at the top, the code in a package folder with relative imports, and the command declared only
+# in pyproject.toml's [project.scripts]. Two command names point at one target, which counts as one command. Lines
+# that look like commands in other tables (before the section and after it) must not count. The bootstrapper writes
+# run_pkgdemo.py, which starts that target, and uses it as the entry.
+$scenarioM = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_script') -LogName '~entry_pyproj_script_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project]
+name = "pkgdemo"
+dependencies = []
+
+[project.entry-points."pkgdemo.plugins"]
+before = "decoy.before:fn"
+
+[project.scripts]
+pkgdemo = "pkgdemo.cli:main"
+pkg-demo = "pkgdemo.cli:main"
+
+[tool.decoy]
+after = "decoy.after:fn"
+'@
+    'pkgdemo\__init__.py' = @'
+from .core import greet
+'@
+    'pkgdemo\core.py' = @'
+def greet():
+    return "from-pkgdemo"
+'@
+    'pkgdemo\cli.py' = @'
+from pkgdemo import greet
+
+
+def main():
+    print(greet())
+'@
+})
+$expectedM = 'run_pkgdemo.py'
+$launcherM = Join-Path -Path (Join-Path -Path $here -ChildPath '~entry_pyproj_script') -ChildPath 'run_pkgdemo.py'
+$launcherMText = ''
+if (Test-Path -LiteralPath $launcherM) { $launcherMText = Get-Content -LiteralPath $launcherM -Raw -Encoding Ascii }
+$launcherMOk = $launcherMText.Contains('from pkgdemo.cli import main as _pvw_entry') -and $launcherMText.Contains('sys.exit(_pvw_entry())')
+# The CI-skip path runs the chosen entry with the system Python into ~run.out.txt (a non-zero exit is only a [WARN]
+# there), so the row reads that output: the launcher has to start the target, not just hold the right text.
+$runOutM = Join-Path -Path (Join-Path -Path $here -ChildPath '~entry_pyproj_script') -ChildPath '~run.out.txt'
+$runOutMText = ''
+if (Test-Path -LiteralPath $runOutM) { $runOutMText = Get-Content -LiteralPath $runOutM -Raw -Encoding Ascii }
+$ranM = $runOutMText.Contains('from-pkgdemo')
+# ...and the launcher has to end with exit code 0: the CI-skip path prints this warning for a non-zero exit.
+$exitOkM = -not ([string]$scenarioM.bootstrapLog).Contains('[WARN] CI skip: system Python non-zero')
+$madeLineM = 'pyproject.toml names one command for this package (pkgdemo.cli:main), so run_pkgdemo.py was made to start it'
+$logsM = [string]$scenarioM.setupLog + "`n" + [string]$scenarioM.bootstrapLog
+$chosenM = [string]$scenarioM.crumb
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script'
+    req     = 'REQ-002.29,REQ-002.30'
+    pass    = ($scenarioM.exitCode -eq 0) -and ($chosenM -eq $expectedM) -and $launcherMOk -and $ranM -and $exitOkM -and $logsM.Contains($madeLineM)
+    desc    = 'No top-level .py, one command in pyproject.toml [project.scripts]: run_<command>.py is made, starts the target and is chosen as the entry (REQ-002.29, REQ-002.30)'
+    details = [ordered]@{
+        exitCode    = $scenarioM.exitCode
+        expected    = $expectedM
+        chosen      = $chosenM
+        launcherOk  = $launcherMOk
+        launcher    = ($launcherMText -replace '[^\x20-\x7E]', '|')
+        ran         = $ranM
+        exitOk      = $exitOkM
+        runOut      = (($runOutMText -replace '[^\x20-\x7E]', '|') -replace '^(.{0,200}).*$', '$1')
+        madeLine    = $logsM.Contains($madeLineM)
+        error       = $scenarioM.error
+    }
+})
+Check-PipreqsFailure -LogPath $scenarioM.setupPath -LogText $scenarioM.setupLog
+Check-HelperInvokeFailure -LogPath $scenarioM.bootstrapPath -LogText $scenarioM.bootstrapLog
+
+# Scenario N (REQ-002.29): two commands with different targets. The bootstrapper cannot know which one is the program,
+# so it writes no file and the run ends as before, with no Python files and the subfolder hint.
+$scenarioN = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_two') -LogName '~entry_pyproj_two_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project]
+name = "twocmd"
+
+[project.scripts]
+twocmd-a = "twocmd.a:main"
+twocmd-b = "twocmd.b:main"
+'@
+    'twocmd\__init__.py' = ''
+    'twocmd\a.py' = @'
+def main():
+    print("a")
+'@
+    'twocmd\b.py' = @'
+def main():
+    print("b")
+'@
+})
+$rootN = Join-Path -Path $here -ChildPath '~entry_pyproj_two'
+$madeN = @(Get-ChildItem -LiteralPath $rootN -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusN = $null
+$statusNPath = Join-Path -Path $rootN -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusNPath) { try { $statusN = Get-Content -LiteralPath $statusNPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusN = $null } }
+$logsN = [string]$scenarioN.setupLog + "`n" + [string]$scenarioN.bootstrapLog
+$hintN = $logsN.Contains('Hint: found .py file(s) in a subfolder')
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.two'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioN.exitCode -eq 0) -and ($madeN.Count -eq 0) -and $statusN -and ($statusN.state -eq 'no_python_files') -and $hintN
+    desc    = 'Two different commands in pyproject.toml [project.scripts]: no file is made, the run ends with no Python files and the subfolder hint (REQ-002.29)'
+    details = [ordered]@{
+        exitCode = $scenarioN.exitCode
+        made     = @($madeN | ForEach-Object { $_.Name })
+        state    = $(if ($statusN) { $statusN.state } else { $null })
+        hint     = $hintN
+        error    = $scenarioN.error
+    }
+})
+
+
+# Scenario O (REQ-002.29, CodeRabbit PR #570): a valid TOML comment right after the target holds cmd.exe operators.
+# The comment must not join the target, and nothing in it may run: no probe file appears, and the launcher still
+# starts odemo.cli:main.
+$scenarioO = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_comment') -LogName '~entry_pyproj_comment_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project.scripts]
+odemo = "odemo.cli:main"#&echo>psl_probe.txt&rem
+'@
+    'odemo\__init__.py' = ''
+    'odemo\cli.py' = @'
+def main():
+    print("from-odemo")
+'@
+})
+$rootO = Join-Path -Path $here -ChildPath '~entry_pyproj_comment'
+$probeO = Test-Path -LiteralPath (Join-Path -Path $rootO -ChildPath 'psl_probe.txt')
+$launcherOText = ''
+$launcherO = Join-Path -Path $rootO -ChildPath 'run_odemo.py'
+if (Test-Path -LiteralPath $launcherO) { $launcherOText = Get-Content -LiteralPath $launcherO -Raw -Encoding Ascii }
+$launcherOOk = $launcherOText.Contains('from odemo.cli import main as _pvw_entry') -and (-not $launcherOText.Contains('#&'))
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.comment'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioO.exitCode -eq 0) -and (-not $probeO) -and $launcherOOk -and ([string]$scenarioO.crumb -eq 'run_odemo.py')
+    desc    = 'A comment with cmd.exe operators after the [project.scripts] target runs nothing and stays out of the launcher (REQ-002.29)'
+    details = [ordered]@{
+        exitCode   = $scenarioO.exitCode
+        probeFile  = $probeO
+        launcherOk = $launcherOOk
+        launcher   = ($launcherOText -replace '[^\x20-\x7E]', '|')
+        chosen     = [string]$scenarioO.crumb
+        error      = $scenarioO.error
+    }
+})
+
+# Scenario P (REQ-002.29, CodeRabbit PR #570): a second, different target written with single quotes. This reader takes
+# only double quotes, so the single-quoted line cannot be read; it must make the target unknown rather than leave the
+# first line looking unique. Nothing is made, and the run ends with no Python files.
+$scenarioP = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_quotes') -LogName '~entry_pyproj_quotes_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project.scripts]
+qdemo-a = "qdemo.a:main"
+qdemo-b = 'qdemo.b:main'
+'@
+    'qdemo\__init__.py' = ''
+    'qdemo\a.py' = @'
+def main():
+    print("a")
+'@
+    'qdemo\b.py' = @'
+def main():
+    print("b")
+'@
+})
+$rootP = Join-Path -Path $here -ChildPath '~entry_pyproj_quotes'
+$madeP = @(Get-ChildItem -LiteralPath $rootP -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusP = $null
+$statusPPath = Join-Path -Path $rootP -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusPPath) { try { $statusP = Get-Content -LiteralPath $statusPPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusP = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.quotes'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioP.exitCode -eq 0) -and ($madeP.Count -eq 0) -and $statusP -and ($statusP.state -eq 'no_python_files')
+    desc    = 'A second target in a spelling the reader does not take (single quotes) makes the target unknown: nothing is made (REQ-002.29)'
+    details = [ordered]@{
+        exitCode = $scenarioP.exitCode
+        made     = @($madeP | ForEach-Object { $_.Name })
+        state    = $(if ($statusP) { $statusP.state } else { $null })
+        error    = $scenarioP.error
+    }
+})
+
+# Scenario Q (REQ-002.29, CodeRabbit PR #570): a multi-line string outside any scripts table holds text shaped like a
+# [project.scripts] header and a command line. It is valid TOML with no scripts table, so nothing may be made.
+$scenarioQ = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pyproj_multiline') -LogName '~entry_pyproj_multiline_bootstrap.log' -Files ([ordered]@{
+    'pyproject.toml' = @'
+[project]
+name = "mdemo"
+description = """
+[project.scripts]
+fake = "mdemo.cli:main"
+[project.other]
+"""
+'@
+    'mdemo\__init__.py' = ''
+    'mdemo\cli.py' = @'
+def main():
+    print("from-mdemo")
+'@
+})
+$rootQ = Join-Path -Path $here -ChildPath '~entry_pyproj_multiline'
+$madeQ = @(Get-ChildItem -LiteralPath $rootQ -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusQ = $null
+$statusQPath = Join-Path -Path $rootQ -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusQPath) { try { $statusQ = Get-Content -LiteralPath $statusQPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusQ = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.pyproject_script.multiline'
+    req     = 'REQ-002.29'
+    pass    = ($scenarioQ.exitCode -eq 0) -and ($madeQ.Count -eq 0) -and $statusQ -and ($statusQ.state -eq 'no_python_files')
+    desc    = 'A multi-line string shaped like a [project.scripts] table is not a table: nothing is made (REQ-002.29)'
+    details = [ordered]@{
+        exitCode = $scenarioQ.exitCode
+        made     = @($madeQ | ForEach-Object { $_.Name })
+        state    = $(if ($statusQ) { $statusQ.state } else { $null })
+        error    = $scenarioQ.error
+    }
+})
+
+# Scenario R (REQ-002.31, REQ-002.32): a package started with python -m (the rpchecker layout, self.realworld.site_checker_pkg
+# in PR #576): no .py file at the top and no pyproject.toml, the code in a package folder whose __main__.py imports its
+# own modules by the package name and by a relative import. The bootstrapper writes run_pkgmain.py, which runs the
+# package as python -m pkgmain does, and uses it as the entry. A folder with only __main__.py (no __init__.py) and a
+# folder whose name is not an identifier do not count, so they do not make the package ambiguous.
+$scenarioR = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main') -LogName '~entry_pkg_main_bootstrap.log' -Files ([ordered]@{
+    'pkgmain\__init__.py' = ''
+    'pkgmain\core.py' = @'
+def greet():
+    return "from-pkgmain"
+'@
+    'pkgmain\helpers.py' = @'
+SUFFIX = "-ok"
+'@
+    'pkgmain\__main__.py' = @'
+import sys
+
+from pkgmain.core import greet
+
+from .helpers import SUFFIX
+
+
+def main():
+    print(greet() + SUFFIX + " name=" + __name__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'@
+    'scripts_only\__main__.py' = @'
+print("not a package")
+'@
+    'not-ident\__init__.py' = ''
+    'not-ident\__main__.py' = @'
+print("not an identifier")
+'@
+})
+$rootR = Join-Path -Path $here -ChildPath '~entry_pkg_main'
+$expectedR = 'run_pkgmain.py'
+$launcherR = Join-Path -Path $rootR -ChildPath 'run_pkgmain.py'
+$launcherRText = ''
+if (Test-Path -LiteralPath $launcherR) { $launcherRText = Get-Content -LiteralPath $launcherR -Raw -Encoding Ascii }
+$launcherROk = $launcherRText.Contains('runpy.run_module("pkgmain", run_name="__main__", alter_sys=True)') -and $launcherRText.Contains('import pkgmain.__main__')
+# The CI-skip path runs the chosen entry with the system Python into ~run.out.txt, so the row reads that output: the
+# launcher has to run __main__.py as the main module (its guard runs, both imports work), not just hold the right text.
+$runOutR = Join-Path -Path $rootR -ChildPath '~run.out.txt'
+$runOutRText = ''
+if (Test-Path -LiteralPath $runOutR) { $runOutRText = Get-Content -LiteralPath $runOutR -Raw -Encoding Ascii }
+$ranR = $runOutRText.Contains('from-pkgmain-ok name=__main__')
+$exitOkR = -not ([string]$scenarioR.bootstrapLog).Contains('[WARN] CI skip: system Python non-zero')
+$madeLineR = 'the package folder pkgmain has a __main__.py, so run_pkgmain.py was made to run it as python -m pkgmain does'
+$logsR = [string]$scenarioR.setupLog + "`n" + [string]$scenarioR.bootstrapLog
+$chosenR = [string]$scenarioR.crumb
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.package_main'
+    req     = 'REQ-002.31,REQ-002.32'
+    pass    = ($scenarioR.exitCode -eq 0) -and ($chosenR -eq $expectedR) -and $launcherROk -and $ranR -and $exitOkR -and $logsR.Contains($madeLineR)
+    desc    = 'No top-level .py, one package folder with __main__.py: run_<package>.py is made, runs the package as python -m does and is chosen as the entry (REQ-002.31, REQ-002.32)'
+    details = [ordered]@{
+        exitCode   = $scenarioR.exitCode
+        expected   = $expectedR
+        chosen     = $chosenR
+        launcherOk = $launcherROk
+        launcher   = ($launcherRText -replace '[^\x20-\x7E]', '|')
+        ran        = $ranR
+        exitOk     = $exitOkR
+        runOut     = (($runOutRText -replace '[^\x20-\x7E]', '|') -replace '^(.{0,200}).*$', '$1')
+        madeLine   = $logsR.Contains($madeLineR)
+        error      = $scenarioR.error
+    }
+})
+Check-PipreqsFailure -LogPath $scenarioR.setupPath -LogText $scenarioR.setupLog
+Check-HelperInvokeFailure -LogPath $scenarioR.bootstrapPath -LogText $scenarioR.bootstrapLog
+
+# Scenario S (REQ-002.31): two package folders that each have a __main__.py. The bootstrapper cannot know which one is
+# the program, so it writes no file and the run ends as before, with no Python files.
+$scenarioS = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main_two') -LogName '~entry_pkg_main_two_bootstrap.log' -Files ([ordered]@{
+    'pkga\__init__.py' = ''
+    'pkga\__main__.py' = @'
+print("a")
+'@
+    'pkgb\__init__.py' = ''
+    'pkgb\__main__.py' = @'
+print("b")
+'@
+})
+$rootS = Join-Path -Path $here -ChildPath '~entry_pkg_main_two'
+$madeS = @(Get-ChildItem -LiteralPath $rootS -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusS = $null
+$statusSPath = Join-Path -Path $rootS -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusSPath) { try { $statusS = Get-Content -LiteralPath $statusSPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusS = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.package_main.two'
+    req     = 'REQ-002.31'
+    pass    = ($scenarioS.exitCode -eq 0) -and ($madeS.Count -eq 0) -and $statusS -and ($statusS.state -eq 'no_python_files')
+    desc    = 'Two package folders with __main__.py: no file is made and the run ends with no Python files (REQ-002.31)'
+    details = [ordered]@{
+        exitCode = $scenarioS.exitCode
+        made     = @($madeS | ForEach-Object { $_.Name })
+        state    = $(if ($statusS) { $statusS.state } else { $null })
+        error    = $scenarioS.error
+    }
+})
 
 # REQ-011/REQ-010 behavioral tests moved to tests/selfapps_isolation.ps1 (runs unconditionally).
 # This file only covers REQ-002 entry-selection.

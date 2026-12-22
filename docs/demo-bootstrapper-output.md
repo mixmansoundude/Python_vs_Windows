@@ -4502,6 +4502,42 @@ A __main__.py file usually starts a program. Copy run_setup.bat into that file's
 When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
 subfolder, ...`) prints first and this one follows it.
 
+**46a, second case: the command is named only in `pyproject.toml` (REQ-002.29).** A pyjokes checkout has no
+`.py` file at the top and no `__main__.py` anywhere: its code is the `pyjokes` package, with dot imports, and
+its command is declared in `pyproject.toml` as `pyjokes = "pyjokes.cli:main"` under `[project.scripts]`.
+When that table names exactly one target and its package is a folder here with an `__init__.py`, the run
+writes `run_pyjokes.py` (`import sys`, `from pyjokes.cli import main as _pvw_entry`, `sys.exit(_pvw_entry())`),
+counts it, and goes on as it does for one dropped file, so none of the hints above prints (rows
+`self.entry.pyproject_script` and its `.two`, `.comment` and `.quotes` controls in `tests/selfapps_entry.ps1`; source
+excerpt of `:pyproject_launcher`):
+
+```
+[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (pyjokes.cli:main), so run_pyjokes.py was made to start it; the EXE is built from that file.
+[INFO] Python file count: 1
+```
+
+The file stays in the folder, so the next run uses it like any other `.py` file. With two different targets, a
+command line in another spelling (single quotes, for example), a `src` layout or an inline table, nothing is written
+and the run ends with the hints above.
+
+**46a, third case: a package started with `python -m` (REQ-002.31).** Real Python's site checker (`site_checker_pkg`)
+has no `.py` file at the top and no `pyproject.toml`: its program is the `rpchecker` package, whose `__main__.py`
+imports `rpchecker.checker` by the package name. When exactly one folder here holds both `__init__.py` and
+`__main__.py`, and its name can be imported, the run writes `run_rpchecker.py` (`import runpy`, a never-called
+`_pvw_bundle` that imports `rpchecker.__main__` so PyInstaller bundles the package, and
+`runpy.run_module("rpchecker", run_name="__main__", alter_sys=True)`), counts it, and goes on as for one dropped
+file, so the `__main__.py` hint above does not print (rows `self.entry.package_main` and its `.two` control in
+`tests/selfapps_entry.ps1`; source excerpt of `:package_main_launcher`):
+
+```
+[INFO] REQ-002.31: no .py file here, but the package folder rpchecker has a __main__.py, so run_rpchecker.py was made to run it as python -m rpchecker does; the EXE is built from that file.
+[INFO] Python file count: 1
+```
+
+With two such packages, nothing is written and the run ends with the hints above. A program that needs its options
+to do anything, as `rpchecker` does (`-u` or `-f`), still gets them after the launcher's name on a later run
+(Scenario 42): `run_setup.bat run_rpchecker.py -f sample-urls.txt`.
+
 **46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
 `__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
 goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console

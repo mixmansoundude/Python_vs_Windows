@@ -185,6 +185,16 @@ choice should never come out empty. A person who names a file should get that fi
   `<name>_test.py` whose source imports `unittest` or `pytest`.
 - **REQ-002.28** [minor] The bootstrapper **shall**, when every `.py` file of the folder is a test module, apply
   REQ-002.11 and REQ-002.12 to all of them, so that some file still runs.
+- **REQ-002.29** [major] The bootstrapper **shall**, when the folder holds no `.py` file and the
+  `[project.scripts]` section of its `pyproject.toml` names exactly one target whose package is a folder here with an
+  `__init__.py`, write a launcher file that starts that target.
+- **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
+  REQ-002.2.
+- **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
+  launcher file, and exactly one folder here, named as a Python identifier, holds both an `__init__.py` and a
+  `__main__.py`, write a launcher file that runs that package as `python -m <package>` does.
+- **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
+  REQ-002.2.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -220,6 +230,32 @@ choice should never come out empty. A person who names a file should get that fi
 >   (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py` (REQ-002.10) and a folder with one `.py` file
 >   (REQ-002.2) are not affected, and the list of REQ-002.14 still shows the test modules, so a person who wants
 >   to run one can type its number. A test module that does not parse is not a test module.
+> - REQ-002.29: a project downloaded from GitHub as a whole (the real-world program `pyjokes`, row
+>   `self.realworld.pyjokes_repo`) keeps its code in a package folder with relative imports and declares its command
+>   only in `pyproject.toml`, for example `pyjokes = "pyjokes.cli:main"`. Copying `run_setup.bat` into the package
+>   folder breaks those imports, so the subfolder hint of REQ-002.1 was the wrong advice there. The launcher file of
+>   REQ-002.29 is `run_<command>.py`, here `run_pyjokes.py`, with a comment line and three lines of code (`import sys`,
+>   `from pyjokes.cli import main as _pvw_entry`, `sys.exit(_pvw_entry())`). It is written under a `~` name and renamed
+>   only once every line is written, and it stays in the folder, so the next run treats it like any other `.py` file
+>   and the person can change it. Two names for one target count as one command.
+> - What REQ-002.29 reads: only the lines between the `[project.scripts]` header and the next header, and only a
+>   command line of the form `name = "package.module:function"` (double quotes, spaces around `=`, a `#` comment after
+>   it allowed). Every line of that section that holds a `=` has to be such a line, or nothing is written, because a
+>   line in another spelling (single quotes, a tab, a quoted name) could name a second target. A `scripts` table
+>   written inline under `[project]` is not a `[project.scripts]` section, and a `src` layout has no package folder
+>   here; neither writes anything, and the run ends as REQ-002.1 says, with its hints. A name or target with a
+>   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
+>   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
+>   either, because a line scan cannot tell a header inside such a string from a real one.
+> - REQ-002.31: a package that its author starts with `python -m <package>` (the real-world program `site_checker_pkg`,
+>   Real Python's `rpchecker`, row `self.realworld.site_checker_pkg`) has its entry in `<package>\__main__.py`, which
+>   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
+>   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
+>   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` and is never called (PyInstaller
+>   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py`, or whose
+>   name cannot be imported (a hyphen, a space), does not count; two packages that each have one write nothing, and
+>   the run ends as REQ-002.1 says. A package one folder further down (a `src` layout) is not looked for.
 
 ---
 
