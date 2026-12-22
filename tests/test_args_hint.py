@@ -351,8 +351,10 @@ class Replay(unittest.TestCase):
             self.assertIn(needle, text)
         # REQ-016.19 (CodeRabbit on PR #585): xlrd 1.2.0 calls getiterator() when defusedxml is installed, and Python 3.9
         # removed it, so the pin fails there; the note says so.
-        self.assertIn("defusedxml", text)
-        self.assertIn("Python 3.9", text)
+        self.assertIn("xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; "
+                      "openpyxl and pandas do not.", text)
+        self.assertIn("add the line xlrd==1.2.0 to requirements.txt", text)
+        self.assertIn("or have the program read .xlsx with openpyxl or pandas", text)
 
     def test_the_sys_argv_pair_wins_over_the_xlrd_line(self):
         # REQ-016.15 (CodeRabbit on PR #585): with both in the output, the argv note and its reminder, not the xlrd note.
