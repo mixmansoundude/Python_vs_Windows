@@ -141,3 +141,32 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TellsTheUser(unittest.TestCase):
+    """README REQ-005.7.5 and REQ-005.7.6 (the maintainer on PR 584): the window says when pip stood in for uv, how to do
+    that install yourself, and, when a uv setting kept pip out, why: pip ignores uv's settings, so it could go online when uv
+    is offline or install a public package in place of a private one. [INSTALL] lines never reach the window, so these are
+    echo lines."""
+
+    def setUp(self):
+        self.body = _label(_text(), "uv_pip_tar_retry")
+        self.assertIsNotNone(self.body)
+        self.echoes = [l.strip() for l in self.body.splitlines() if re.search(r"(?i)\becho\b", l)]
+
+    def test_a_pip_install_is_shown_with_the_command_to_repeat_it(self):
+        ok = self.body.find('set "HP_UV_DEP_FAIL="')
+        tail = self.body[ok:]
+        self.assertRegex(tail, r"(?m)^echo  NOTE: uv could not unpack an old package archive, so pip installed requirements\.txt in its place\.")
+        self.assertIn('echo  To install it again yourself: "%HP_PY%" -m pip install -r requirements.txt', tail)
+
+    def test_a_kept_uv_says_why_and_the_risk(self):
+        kept = [l for l in self.echoes if l.startswith("if defined HP_UV_IDX echo ")]
+        text = "\n".join(kept)
+        self.assertIn("pip was not tried in its place because %HP_UV_IDX% configures uv", text)
+        self.assertIn("go online", text)
+        self.assertIn("a public package in place of a private one", text)
+        self.assertIn('"%HP_PY%" -m pip install -r requirements.txt', text)
+        exit_at = self.body.find("if defined HP_UV_IDX exit /b 0")
+        for line in kept:
+            self.assertLess(self.body.find(line), exit_at, "the reason must print before the subroutine returns")
