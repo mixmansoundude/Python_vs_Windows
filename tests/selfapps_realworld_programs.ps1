@@ -551,7 +551,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf')
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1,REQ-005.7.1'; pass = [bool]$r.pass
+    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1,REQ-005.7.1,REQ-005.7.2'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a mini project pinning PyPDF2 1.26.0 builds an EXE that merges the two sample PDFs into mergedPdf.pdf'
     details = $r.details
 })

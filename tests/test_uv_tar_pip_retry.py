@@ -64,7 +64,7 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
 
     def test_success_clears_the_failure_and_logs(self):
         self.assertIn('set "HP_UV_DEP_FAIL="', self.body)
-        self.assertIn("[INSTALL] REQ-005.7.1: pip installed requirements.txt.", self.body)
+        self.assertIn("[INSTALL] REQ-005.7.2: pip installed requirements.txt.", self.body)
         self.assertIn("uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt", self.body)
 
     def test_pip_failure_keeps_the_failure(self):
@@ -73,6 +73,36 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
         self.assertGreaterEqual(fail, 0)
         self.assertGreater(clear, fail)
         self.assertIn("exit /b 0", self.body[fail:clear])
+
+
+class IndexSettingsKeepUv(unittest.TestCase):
+    """README REQ-005.7.3 (CodeRabbit on PR #584): pip reads none of uv's index settings, so a run whose uv package index
+    was changed (a private index, extra index or find-links) keeps the uv result instead of letting pip resolve the whole
+    requirements.txt from its own default index."""
+
+    NAMES = ("UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX", "UV_EXTRA_INDEX_URL", "UV_FIND_LINKS")
+
+    def setUp(self):
+        self.body = _label(_text(), "uv_pip_tar_retry")
+        self.assertIsNotNone(self.body)
+
+    def test_every_index_setting_is_checked_before_pip(self):
+        m = re.search(r"for %%V in \(([^)]*)\) do if defined %%V set \"HP_UV_IDX=%%V\"", self.body)
+        self.assertIsNotNone(m, "the retry must look at uv's index settings")
+        self.assertEqual(tuple(m.group(1).split()), self.NAMES)
+        guard = self.body.find("if defined HP_UV_IDX exit /b 0")
+        pip = self.body.find('"%HP_PY%" -m pip install')
+        self.assertGreaterEqual(guard, 0)
+        self.assertLess(guard, pip, "the index guard must come before pip")
+
+    def test_the_skip_is_logged_with_the_setting_name(self):
+        self.assertIn("[INSTALL] REQ-005.7.3: %HP_UV_IDX% sets uv's package index, so pip is not used in its place.", self.body)
+
+    def test_the_guard_comes_after_the_tar_check(self):
+        tar = self.body.find('findstr /c:"Invalid tar file"')
+        guard = self.body.find("for %%V in (")
+        self.assertGreaterEqual(tar, 0)
+        self.assertGreater(guard, tar)
 
 
 if __name__ == "__main__":
