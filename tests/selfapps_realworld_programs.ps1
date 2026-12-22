@@ -514,11 +514,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- to_excel/read_excel (engines never imported), a
 # helper module countries.py whose name sorts before the program, no __main__ guard in either file
-$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia' -KnownIssue @{
-    fix   = 'quick fix PR "entry is a helper module": with no main.py and no __main__ guard, the alphabetical fallback (REQ-002.12) takes countries.py, which excel_files.py imports, so the EXE prints nothing; skip a file that another .py file in the folder imports'
-    state = 'ok'
-    match = 'REQ-002: No clear entry found; selecting ''countries\.py'' \(alphabetical fallback\)'
-}
+$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1'; pass = [bool]$r.pass
