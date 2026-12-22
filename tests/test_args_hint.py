@@ -335,6 +335,7 @@ class Replay(unittest.TestCase):
         text = "\n".join(printed)
         self.assertIn(".xls", printed[1])
         self.assertIn("openpyxl", text)
+        self.assertIn("xlrd==1.2.0", text)
 
 
 class Shape(unittest.TestCase):

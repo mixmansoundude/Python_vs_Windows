@@ -7683,22 +7683,40 @@ findstr /b /i /l /c:"usage:" "~run.err.txt" >nul 2>&1
 if not errorlevel 1 set "HP_AH_KIND=args"
 if not defined HP_AH_KIND findstr /b /l /c:"EOFError" "~run.err.txt" >nul 2>&1
 if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=input"
+rem README REQ-016.14 and REQ-016.15, Item 136 batch 3: a program that reads sys.argv[1] with nothing passed, image_to_pdf_argv,
+rem and xlrd 2 refusing an .xlsx, excel_read_xlrd. The second findstr of the sys.argv pair runs only when the first matched.
+if not defined HP_AH_KIND findstr /b /l /c:"IndexError" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if not errorlevel 1 findstr /l /c:"sys.argv[" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=argv"
+if not defined HP_AH_KIND findstr /l /c:"XLRDError: Excel xlsx file" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=xlrd"
 if not defined HP_AH_KIND exit /b 0
+set "HP_AH_R=1"
+if "%HP_AH_KIND%"=="xlrd" set "HP_AH_R="
 echo.
 if "%HP_AH_KIND%"=="args" echo  NOTE: your program printed a usage message, so it may need launch arguments.
 if "%HP_AH_KIND%"=="args" echo  To pass them, start this bootstrapper with them after your script:
 if "%HP_AH_KIND%"=="input" echo  NOTE: your program waited for keyboard input and got none, so it stopped.
 if "%HP_AH_KIND%"=="input" echo  If it can take its answers as launch arguments, start this bootstrapper with them after your script:
-echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
+if "%HP_AH_KIND%"=="argv" echo  NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
+if "%HP_AH_KIND%"=="argv" echo  To pass them, start this bootstrapper with them after your script:
+if "%HP_AH_KIND%"=="xlrd" echo  NOTE: your program opens an .xlsx workbook with xlrd, and xlrd 2.0 and later read only .xls files.
+if "%HP_AH_KIND%"=="xlrd" echo  To read it, add the line xlrd==1.2.0 to requirements.txt and run this bootstrapper again,
+if "%HP_AH_KIND%"=="xlrd" echo  or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
+if defined HP_AH_R echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
 echo  Your program printed:
 if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /b /i /l /c:"usage:" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
 if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /i /l /c:"error: " "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
 if "%HP_AH_KIND%"=="input" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"EOFError" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+if "%HP_AH_KIND%"=="argv" for /f "usebackq delims=" %%L in (`findstr /l /c:"sys.argv[" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+if "%HP_AH_KIND%"=="argv" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"IndexError" "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
+if "%HP_AH_KIND%"=="xlrd" for /f "usebackq delims=" %%L in (`findstr /l /c:"XLRDError: Excel xlsx file" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
 echo  The rest of its error output is in ~run.err.txt.
 >> "%LOG%" echo [%date% %time%] [INFO] REQ-016: argument hint printed after the failed check run (%HP_AH_KIND%).
 set "HP_AH_KIND="
 set "HP_AH_U="
 set "HP_AH_E="
+set "HP_AH_R="
 exit /b 0
 
 :print_no_exe_briefing

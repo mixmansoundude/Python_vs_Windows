@@ -19,8 +19,8 @@
 #   argv     reads sys.argv[1] and is started with no argument (REQ-016.14, the image_to_pdf_argv program of Item 136): the
 #            hint names sys.argv, shows the same reminder, and quotes the sys.argv[1] source line and the IndexError line
 #   xlrd     writes a minimal .xlsx with zipfile and opens it with xlrd (requirements.txt names xlrd; REQ-016.15, the
-#            excel_read_xlrd program of Item 136): the hint says xlrd 2.0 and later read only .xls, names openpyxl, quotes the
-#            XLRDError line, and shows no launch-argument reminder
+#            excel_read_xlrd program of Item 136): the hint says xlrd 2.0 and later read only .xls, quotes the
+#            XLRDError line, names xlrd==1.2.0 and openpyxl, and shows no launch-argument reminder
 #
 # Each case also needs its briefing on the console (SETUP COMPLETE -- WITH A CAVEAT, or for noexe NO STANDALONE .EXE -- AND
 # WE CAN'T CONFIRM YOUR CODE RAN CLEANLY), so a run that never reached the briefing cannot pass, and the hint cases need the
@@ -186,7 +186,7 @@ function Get-ArgsHintProblems {
     for ($i = $note + 1; $i -lt [Math]::Min($all.Count, $note + 4); $i++) { if ($all[$i] -match $reminderRx) { $rem = $i; break } }
     if ($wantReminder -and $rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
     if (-not $wantReminder -and $console -match 'Usage: run_setup\.bat "[^"]*app\.py"') { [void]$out.Add('the ' + $kind + ' hint shows the launch-argument reminder, which does not apply to it') }
-    if ($kind -eq 'xlrd' -and $console -notmatch 'openpyxl') { [void]$out.Add('the xlrd hint does not name openpyxl for .xlsx files') }
+    if ($kind -eq 'xlrd' -and ($console -notmatch 'openpyxl' -or $console -notmatch 'xlrd==1\.2\.0')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 and openpyxl for .xlsx files') }
     if ($intro -lt 0) {
         [void]$out.Add('the hint does not introduce the program''s lines with "Your program printed:"')
         return $out.ToArray()
