@@ -3416,14 +3416,21 @@ rem README REQ-005.7.1 (Item 136 batch 3): uv 0.14 refuses a source archive in t
 rem "Invalid tar file"), and pip unpacks it. Only that error goes to pip: another failure (an old pin with no wheel that pip
 rem would build from source for minutes) keeps the uv result. The uv venv is made with --seed, so its pip is there.
 findstr /c:"Invalid tar file" "~uv_install.txt" >nul 2>&1 || exit /b 0
-rem README REQ-005.7.3: pip reads none of uv's index settings, so with a changed uv index pip would resolve from its own default.
+rem README REQ-005.7.3: pip reads none of uv's settings, so a uv index, offline mode or config file keeps the uv result.
 set "HP_UV_IDX="
-for %%V in (UV_INDEX_URL UV_DEFAULT_INDEX UV_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS) do if defined %%V set "HP_UV_IDX=%%V"
-if defined HP_UV_IDX call :log "[INSTALL] REQ-005.7.3: %HP_UV_IDX% sets uv's package index, so pip is not used in its place."
+for %%V in (UV_INDEX_URL UV_DEFAULT_INDEX UV_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS UV_OFFLINE UV_CONFIG_FILE) do if defined %%V set "HP_UV_IDX=%%V"
+if not defined HP_UV_IDX if exist "uv.toml" set "HP_UV_IDX=uv.toml"
+if not defined HP_UV_IDX if exist "pyproject.toml" findstr /l /c:"[tool.uv" "pyproject.toml" >nul 2>&1 && set "HP_UV_IDX=pyproject.toml"
+if not defined HP_UV_IDX if defined APPDATA if exist "%APPDATA%\uv\uv.toml" set "HP_UV_IDX=the user uv.toml"
+if not defined HP_UV_IDX if defined PROGRAMDATA if exist "%PROGRAMDATA%\uv\uv.toml" set "HP_UV_IDX=the system uv.toml"
+if defined HP_UV_IDX call :log "[INSTALL] REQ-005.7.3: %HP_UV_IDX% configures uv, so pip is not used in its place."
 if defined HP_UV_IDX exit /b 0
 call :log "[INSTALL] REQ-005.7.1: uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt"
-"%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
-if errorlevel 1 (
+rem README REQ-005.7.4: --isolated reads no PIP_ variable and no pip.ini, as uv read none; only exit code 0 is a success,
+rem because a crash leaves a negative code that "if errorlevel 1" does not catch.
+"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1
+set "HP_PIP_RC=%ERRORLEVEL%"
+if not "%HP_PIP_RC%"=="0" (
   call :log "[INSTALL] REQ-005.7.1: pip could not install requirements.txt either."
   exit /b 0
 )

@@ -48,8 +48,10 @@ PREFIXES = ("gap:", "unit:", "inspection:")
 
 # Shall id -> reason it has no tagged row. Delete an entry when a row is tagged with the shall's id.
 UNTRACED_SHALLS: Dict[str, str] = {
-    "REQ-005.7.3": "unit: tests/test_uv_tar_pip_retry.py::IndexSettingsKeepUv pins the five uv index variables, the guard "
-                   "before pip and its log line; no CI lane sets a private uv index, so no behavior row shows the skip.",
+    "REQ-005.7.3": "unit: tests/test_uv_tar_pip_retry.py::IndexSettingsKeepUv pins the seven uv variables, the four uv config "
+                   "files, the guard before pip and its log line; no CI lane configures uv, so no behavior row shows the skip.",
+    "REQ-005.7.4": "unit: tests/test_uv_tar_pip_retry.py::PipRunsIsolatedAndChecksItsCode pins pip's --isolated flag; the "
+                   "merge_pdfs_pypdf2 row runs that pip line but sets no PIP_ variable, so it does not show the isolation.",
     "REQ-018.42": "unit: tests/test_prompt_clarity.py::BatchSideWording pins the line that discards the pending keys directly "
                   "before the read and that it reads nothing from redirected input; a key pressed at a real console cannot be "
                   "sent by a CI run, whose input is always redirected.",
