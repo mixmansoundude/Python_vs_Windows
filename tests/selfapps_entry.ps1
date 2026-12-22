@@ -741,8 +741,8 @@ Write-NdjsonRow ([ordered]@{
 # Scenario R (REQ-002.31, REQ-002.32): a package started with python -m (the rpchecker layout, self.realworld.site_checker_pkg
 # in PR #576): no .py file at the top and no pyproject.toml, the code in a package folder whose __main__.py imports its
 # own modules by the package name and by a relative import. The bootstrapper writes run_pkgmain.py, which runs the
-# package as python -m pkgmain does, and uses it as the entry. A folder with only __main__.py (no __init__.py) and a
-# folder whose name is not an identifier do not count, so they do not make the package ambiguous.
+# package as python -m pkgmain does, and uses it as the entry. A folder with only __main__.py (no __init__.py) is not a
+# package and does not count, so it does not make the package ambiguous.
 $scenarioR = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main') -LogName '~entry_pkg_main_bootstrap.log' -Files ([ordered]@{
     'pkgmain\__init__.py' = ''
     'pkgmain\core.py' = @'
@@ -770,10 +770,6 @@ if __name__ == "__main__":
 '@
     'scripts_only\__main__.py' = @'
 print("not a package")
-'@
-    'not-ident\__init__.py' = ''
-    'not-ident\__main__.py' = @'
-print("not an identifier")
 '@
 })
 $rootR = Join-Path -Path $here -ChildPath '~entry_pkg_main'
@@ -840,6 +836,37 @@ Write-NdjsonRow ([ordered]@{
         made     = @($madeS | ForEach-Object { $_.Name })
         state    = $(if ($statusS) { $statusS.state } else { $null })
         error    = $scenarioS.error
+    }
+})
+
+# Scenario T (REQ-002.31, CodeRabbit PR #582): one valid package and one folder with __init__.py and __main__.py whose
+# name this reader does not take (bad-name; a non-ASCII or keyword name is treated the same). Python might still run
+# such a package, so the valid one must not look unique: nothing is made and the run ends with no Python files.
+$scenarioT = Invoke-EntryScenario -Root (Join-Path -Path $here -ChildPath '~entry_pkg_main_unknown') -LogName '~entry_pkg_main_unknown_bootstrap.log' -Files ([ordered]@{
+    'pkgok\__init__.py' = ''
+    'pkgok\__main__.py' = @'
+print("ok")
+'@
+    'bad-name\__init__.py' = ''
+    'bad-name\__main__.py' = @'
+print("bad")
+'@
+})
+$rootT = Join-Path -Path $here -ChildPath '~entry_pkg_main_unknown'
+$madeT = @(Get-ChildItem -LiteralPath $rootT -Filter 'run_*.py' -File -ErrorAction SilentlyContinue)
+$statusT = $null
+$statusTPath = Join-Path -Path $rootT -ChildPath '~bootstrap.status.json'
+if (Test-Path -LiteralPath $statusTPath) { try { $statusT = Get-Content -LiteralPath $statusTPath -Raw -Encoding Ascii | ConvertFrom-Json } catch { $statusT = $null } }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.entry.package_main.unknown'
+    req     = 'REQ-002.31'
+    pass    = ($scenarioT.exitCode -eq 0) -and ($madeT.Count -eq 0) -and $statusT -and ($statusT.state -eq 'no_python_files')
+    desc    = 'A package folder whose name the reader does not take makes the program unknown: nothing is made (REQ-002.31)'
+    details = [ordered]@{
+        exitCode = $scenarioT.exitCode
+        made     = @($madeT | ForEach-Object { $_.Name })
+        state    = $(if ($statusT) { $statusT.state } else { $null })
+        error    = $scenarioT.error
     }
 })
 

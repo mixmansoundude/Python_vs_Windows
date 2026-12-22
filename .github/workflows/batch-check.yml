@@ -2723,6 +2723,12 @@ jobs:
             tests\~entry_pkg_main_two\~setup.log
             tests/~entry_pkg_main_two/~bootstrap.status.json
             tests\~entry_pkg_main_two\~bootstrap.status.json
+            tests/~entry_pkg_main_unknown/~entry_pkg_main_unknown_bootstrap.log
+            tests\~entry_pkg_main_unknown\~entry_pkg_main_unknown_bootstrap.log
+            tests/~entry_pkg_main_unknown/~setup.log
+            tests\~entry_pkg_main_unknown\~setup.log
+            tests/~entry_pkg_main_unknown/~bootstrap.status.json
+            tests\~entry_pkg_main_unknown\~bootstrap.status.json
             tests/~envsmoke/~envsmoke_bootstrap.log
             tests\~envsmoke\~envsmoke_bootstrap.log
             tests/~envsmoke/~envsmoke_fastpath.log

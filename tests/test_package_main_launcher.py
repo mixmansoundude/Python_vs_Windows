@@ -20,6 +20,7 @@ class PackageMainRows(unittest.TestCase):
     ROWS = (
         ("self.entry.package_main", "REQ-002.31,REQ-002.32"),
         ("self.entry.package_main.two", "REQ-002.31"),
+        ("self.entry.package_main.unknown", "REQ-002.31"),
     )
 
     def setUp(self):
@@ -63,6 +64,17 @@ class PackageMainInBatch(unittest.TestCase):
         check = sub.index('set HP_PML_NAME| findstr /x /r /c:"HP_PML_NAME=[A-Za-z_][A-Za-z0-9_]*"')
         copy = sub.index('set "HP_PML_PKG=%HP_PML_NAME%"')
         self.assertLess(check, copy)
+
+    def test_a_keyword_name_makes_the_package_unknown(self):
+        # CodeRabbit PR 582: import class.__main__ is a SyntaxError, so a keyword package must never get a launcher.
+        sub = self.text[self.text.index("\n:pml_candidate"):]
+        sub = sub[: sub.index("\n:pml_unknown")]
+        loop = next(ln for ln in sub.splitlines() if ln.startswith("for %%K in ("))
+        for kw in ("class", "import", "def", "None", "True", "async", "await", "lambda"):
+            with self.subTest(keyword=kw):
+                self.assertIn(" %s " % kw, loop.replace("(", "( ").replace(")", " )"))
+        self.assertIn("goto :pml_unknown", loop)
+        self.assertLess(sub.index("findstr /x /r"), sub.index("for %%K in ("))
 
     def test_the_launcher_runs_the_package_and_lets_pyinstaller_see_it(self):
         self.assertIn('echo runpy.run_module("%HP_PML_PKG%", run_name="__main__", alter_sys=True)', self.text)

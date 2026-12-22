@@ -4534,7 +4534,8 @@ file, so the `__main__.py` hint above does not print (rows `self.entry.package_m
 [INFO] Python file count: 1
 ```
 
-With two such packages, nothing is written and the run ends with the hints above. A program that needs its options
+With two such packages, or one beside a package folder whose name is not an ASCII identifier or is a keyword,
+nothing is written and the run ends with the hints above. A program that needs its options
 to do anything, as `rpchecker` does (`-u` or `-f`), still gets them after the launcher's name on a later run
 (Scenario 42): `run_setup.bat run_rpchecker.py -f sample-urls.txt`.
 

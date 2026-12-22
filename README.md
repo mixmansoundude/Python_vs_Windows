@@ -191,8 +191,9 @@ choice should never come out empty. A person who names a file should get that fi
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
 - **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
-  launcher file, and exactly one folder here, named as a Python identifier, holds both an `__init__.py` and a
-  `__main__.py`, write a launcher file that runs that package as `python -m <package>` does.
+  launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
+  ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
+  `python -m <package>` does.
 - **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
   REQ-002.2.
 
@@ -253,9 +254,13 @@ choice should never come out empty. A person who names a file should get that fi
 >   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
 >   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` and is never called (PyInstaller
 >   finds what to bundle by import statements, and `runpy` names the package only as a string), and
->   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py`, or whose
->   name cannot be imported (a hyphen, a space), does not count; two packages that each have one write nothing, and
->   the run ends as REQ-002.1 says. A package one folder further down (a `src` layout) is not looked for.
+>   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
+>   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
+>   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
+>   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says. A
+>   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
+>   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
+>   `runpy` finds them there is not verified.
 
 ---
 

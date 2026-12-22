@@ -2907,8 +2907,8 @@ rem REQ-002.31 and REQ-002.32 (real-world program site_checker_pkg, PR #576): a 
 rem rpchecker keeps its code in a package that is started with python -m rpchecker, so its only entry is
 rem rpchecker\__main__.py and it imports its own modules as rpchecker.checker. Copying run_setup.bat into the package
 rem folder (the __main__.py hint's advice) breaks those imports. When the folder holds no .py file and REQ-002.29 made
-rem nothing, exactly one subfolder one level down that holds both __init__.py and __main__.py, and whose name is a
-rem Python identifier, gets run_<package>.py, which runs the package the way python -m does (runpy, run_name
+rem nothing, exactly one subfolder one level down that holds both __init__.py and __main__.py, and whose name is an
+rem ASCII Python identifier and not a keyword, gets run_<package>.py, which runs the package the way python -m does (runpy, run_name
 rem __main__). The import inside _pvw_bundle is never run: it is there so PyInstaller sees the package and bundles it,
 rem because PyInstaller finds modules by their import statements and runpy names the package only as a string.
 rem derived requirement: the folder name reaches the lines below only after set NAME| findstr /x accepted it as an
@@ -2916,12 +2916,15 @@ rem identifier, so no cmd.exe operator and no % can reach an echo. Written under
 rem only when every line was written, as :pyproject_launcher does (the instance lock can be skipped).
 set "HP_PML_PKG="
 set "HP_PML_MANY="
+set "HP_PML_UNKNOWN="
 set "HP_PML_DIR="
 for /d %%D in (*) do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
   set "HP_PML_NAME=%%D"
   call :pml_candidate
 )
 if defined HP_PML_MANY call :log "[DEBUG] REQ-002.31: more than one package folder here has a __main__.py; no run_ file made."
+if defined HP_PML_UNKNOWN call :log "[DEBUG] REQ-002.31: a folder with __init__.py and __main__.py has a name this reader does not take; no run_ file made."
+if defined HP_PML_UNKNOWN goto :pml_clear
 if defined HP_PML_MANY goto :pml_clear
 if not defined HP_PML_PKG goto :pml_clear
 if exist "run_%HP_PML_PKG%.py" goto :pml_clear
@@ -2956,6 +2959,7 @@ call :log "[DEBUG] REQ-002.31: could not write the run_ file; no run_ file made.
 :pml_clear
 set "HP_PML_PKG="
 set "HP_PML_MANY="
+set "HP_PML_UNKNOWN="
 set "HP_PML_DIR="
 set "HP_PML_TMP="
 set "HP_PML_TRY="
@@ -2963,14 +2967,20 @@ set "HP_PML_NAME="
 exit /b 0
 :pml_candidate
 rem One package folder with __init__.py and __main__.py, staged in HP_PML_NAME by the loop above (never passed as a
-rem call argument). A name that is not an identifier cannot be imported, so it does not count. A second package makes
-rem the program unknown.
-set HP_PML_NAME| findstr /x /r /c:"HP_PML_NAME=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || exit /b 0
+rem call argument). A second package makes the program unknown. So does a name this reader does not take (CodeRabbit
+rem PR 582): a name that is not an ASCII identifier may still be a package Python can run (cafe with an accent), and a
+rem Python keyword (class) would make the launcher's import line a SyntaxError, so neither may leave another package
+rem looking unique. The keyword test expands the name only after findstr accepted it as an identifier.
+set HP_PML_NAME| findstr /x /r /c:"HP_PML_NAME=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || goto :pml_unknown
+for %%K in (False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield) do if "%HP_PML_NAME%"=="%%K" goto :pml_unknown
 if defined HP_PML_PKG (
   set "HP_PML_MANY=1"
   exit /b 0
 )
 set "HP_PML_PKG=%HP_PML_NAME%"
+exit /b 0
+:pml_unknown
+set "HP_PML_UNKNOWN=1"
 exit /b 0
 
 :check_hidden_ext_hint
