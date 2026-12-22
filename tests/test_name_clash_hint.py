@@ -67,7 +67,9 @@ class NameClashRuns(unittest.TestCase):
 
     def test_a_hash_inside_a_string_does_not_hide_a_later_self_import(self):
         # CodeRabbit, PR 581: a # inside quotes is not a comment, so the import after the semicolon still counts
-        for body in ("marker = '#'; import qrcode\nqrcode.QRCode()\n", 'marker = "#"; import qrcode\nqrcode.QRCode()\n'):
+        for body in ("marker = '#'; import qrcode\nqrcode.QRCode()\n", 'marker = "#"; import qrcode\nqrcode.QRCode()\n',
+                     # CodeRabbit, PR 581: a backslash-escaped quote does not end the string
+                     "x = 'a\\'b #'; import qrcode\n", 'x = "a\\"b #"; import qrcode\n'):
             with self.subTest(body=body):
                 self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
 
