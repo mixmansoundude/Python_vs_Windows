@@ -60,7 +60,7 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
         self.assertIn("|| exit /b 0", code[0])
 
     def test_pip_of_the_environment_installs_requirements(self):
-        self.assertIn('"%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1', self.body)
+        self.assertIn('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
 
     def test_success_clears_the_failure_and_logs(self):
         self.assertIn('set "HP_UV_DEP_FAIL="', self.body)
@@ -68,7 +68,7 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
         self.assertIn("uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt", self.body)
 
     def test_pip_failure_keeps_the_failure(self):
-        fail = self.body.find("if errorlevel 1 (")
+        fail = self.body.find('if not "%HP_PIP_RC%"=="0" (')
         clear = self.body.find('set "HP_UV_DEP_FAIL="')
         self.assertGreaterEqual(fail, 0)
         self.assertGreater(clear, fail)
@@ -80,7 +80,9 @@ class IndexSettingsKeepUv(unittest.TestCase):
     was changed (a private index, extra index or find-links) keeps the uv result instead of letting pip resolve the whole
     requirements.txt from its own default index."""
 
-    NAMES = ("UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX", "UV_EXTRA_INDEX_URL", "UV_FIND_LINKS")
+    # CodeRabbit's second review of PR #584 added UV_OFFLINE (pip would go online) and UV_CONFIG_FILE (an index in a file).
+    NAMES = ("UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX", "UV_EXTRA_INDEX_URL", "UV_FIND_LINKS", "UV_OFFLINE",
+             "UV_CONFIG_FILE")
 
     def setUp(self):
         self.body = _label(_text(), "uv_pip_tar_retry")
@@ -91,12 +93,44 @@ class IndexSettingsKeepUv(unittest.TestCase):
         self.assertIsNotNone(m, "the retry must look at uv's index settings")
         self.assertEqual(tuple(m.group(1).split()), self.NAMES)
         guard = self.body.find("if defined HP_UV_IDX exit /b 0")
-        pip = self.body.find('"%HP_PY%" -m pip install')
+        pip = self.body.find('"%HP_PY%" -m pip --isolated install')
         self.assertGreaterEqual(guard, 0)
         self.assertLess(guard, pip, "the index guard must come before pip")
 
     def test_the_skip_is_logged_with_the_setting_name(self):
-        self.assertIn("[INSTALL] REQ-005.7.3: %HP_UV_IDX% sets uv's package index, so pip is not used in its place.", self.body)
+        self.assertIn("[INSTALL] REQ-005.7.3: %HP_UV_IDX% configures uv, so pip is not used in its place.", self.body)
+
+    def test_uv_config_files_are_checked_before_pip(self):
+        # uv reads a uv.toml in the project, the user's and the system's config folder, and [tool.uv] in pyproject.toml.
+        for needle in ('if not defined HP_UV_IDX if exist "uv.toml"',
+                       'findstr /l /c:"[tool.uv" "pyproject.toml"',
+                       'if exist "%APPDATA%\\uv\\uv.toml"',
+                       'if exist "%PROGRAMDATA%\\uv\\uv.toml"'):
+            with self.subTest(needle=needle):
+                i = self.body.find(needle)
+                self.assertGreaterEqual(i, 0, needle)
+                self.assertLess(i, self.body.find("if defined HP_UV_IDX exit /b 0"))
+
+
+class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
+    """README REQ-005.7.4 and the exit code (CodeRabbit's second review of PR #584): pip runs with --isolated, so PIP_TARGET,
+    PIP_INDEX_URL and pip.ini are not read (uv read none of them either), and only exit code 0 is a success: a crash leaves
+    a negative code, which `if errorlevel 1` does not catch."""
+
+    def setUp(self):
+        self.body = _label(_text(), "uv_pip_tar_retry")
+        self.assertIsNotNone(self.body)
+
+    def test_pip_is_isolated(self):
+        self.assertIn('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
+        self.assertNotIn('"%HP_PY%" -m pip install', self.body)
+
+    def test_only_code_zero_clears_the_failure(self):
+        lines = [l.strip() for l in self.body.splitlines()]
+        i = lines.index('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1')
+        self.assertEqual(lines[i + 1], 'set "HP_PIP_RC=%ERRORLEVEL%"')
+        self.assertEqual(lines[i + 2], 'if not "%HP_PIP_RC%"=="0" (')
+        self.assertNotIn("if errorlevel 1 (", self.body)
 
     def test_the_guard_comes_after_the_tar_check(self):
         tar = self.body.find('findstr /c:"Invalid tar file"')
