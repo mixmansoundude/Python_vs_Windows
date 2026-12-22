@@ -548,14 +548,10 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- PyPDF2==1.26.0 and PdfFileMerger (removed in later
 # PyPDF2); merges the two sample PDFs next to it
-$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf') -KnownIssue @{
-    fix   = 'fix PR "pin uv cannot unpack": uv fails on the PyPDF2 1.26.0 source archive (Invalid tar file, pip installs it), then the warnfix repair installs the newest PyPDF2, which removed PdfFileMerger; retry a pinned package uv cannot unpack with pip and keep the requirements.txt pin in the repair (today state ok with the EXE unverified)'
-    state = 'ok'
-    match = 'PdfFileMerger is deprecated and was removed in PyPDF2 3\.0\.0'
-}
+$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf')
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1,REQ-005.7.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a mini project pinning PyPDF2 1.26.0 builds an EXE that merges the two sample PDFs into mergedPdf.pdf'
     details = $r.details
 })
