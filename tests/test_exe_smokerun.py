@@ -67,6 +67,7 @@ print("ARGV:" + "|".join(sys.argv[1:]))
 """
 
 HANG_SILENT_SCRIPT = """
+import time
 time.sleep(120)
 """
 
