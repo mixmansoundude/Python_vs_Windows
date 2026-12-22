@@ -710,11 +710,21 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   Purpose:
   - Resolve packages unavailable or incomplete in the primary provider
   - Uses the same resolved dependency set (no divergence)
-  - **REQ-005.7.1** [major] The bootstrapper **shall**, when `uv pip install -r requirements.txt` fails because uv
-    cannot unpack a source archive (uv prints `Invalid tar file`), install `requirements.txt` once more with the
-    environment's pip, and log `[INSTALL] REQ-005.7.1: pip installed requirements.txt.` when that succeeds.
+  - **REQ-005.7.1** [major] The bootstrapper **shall**, when the uv install of `requirements.txt` fails because uv
+    cannot unpack a source archive, install `requirements.txt` once more with the environment's pip.
+  - **REQ-005.7.2** [minor] The bootstrapper **shall** log that pip installed `requirements.txt` when the install of
+    REQ-005.7.1 succeeds.
+  - **REQ-005.7.3** [major] The bootstrapper **shall not** make the install of REQ-005.7.1 when an environment
+    variable changes uv's package index (`UV_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_EXTRA_INDEX_URL`,
+    `UV_FIND_LINKS`).
 
-    > Note (non-normative): uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
+    > Note (non-normative): uv says `Invalid tar file` for the archive it cannot unpack; `:uv_pip_tar_retry` reads
+    > that from `~uv_install.txt` and runs `pip install -r requirements.txt` with the uv venv's python. The log
+    > lines are `[INSTALL] REQ-005.7.2: pip installed requirements.txt.` and, for REQ-005.7.3,
+    > `[INSTALL] REQ-005.7.3: <variable> sets uv's package index, so pip is not used in its place.` pip reads none of
+    > uv's index settings, so it would resolve the whole file from its own default index; an index given inside
+    > `requirements.txt` (`--index-url`) is read by both and needs no guard. A `uv.toml` index is not looked for.
+    > uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
     > releases on PyPI still are (PyPDF2 1.26.0, the `merge_pdfs_pypdf2` real-world program of backlog Item 136); pip
     > unpacks it. Before this, the install failed, the warnfix repair then installed the newest PyPDF2, which no
     > longer has `PdfFileMerger`, and the EXE crashed. Any other uv failure keeps today's path: a pin with no wheel for

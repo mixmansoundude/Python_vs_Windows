@@ -3416,6 +3416,11 @@ rem README REQ-005.7.1 (Item 136 batch 3): uv 0.14 refuses a source archive in t
 rem "Invalid tar file"), and pip unpacks it. Only that error goes to pip: another failure (an old pin with no wheel that pip
 rem would build from source for minutes) keeps the uv result. The uv venv is made with --seed, so its pip is there.
 findstr /c:"Invalid tar file" "~uv_install.txt" >nul 2>&1 || exit /b 0
+rem README REQ-005.7.3: pip reads none of uv's index settings, so with a changed uv index pip would resolve from its own default.
+set "HP_UV_IDX="
+for %%V in (UV_INDEX_URL UV_DEFAULT_INDEX UV_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS) do if defined %%V set "HP_UV_IDX=%%V"
+if defined HP_UV_IDX call :log "[INSTALL] REQ-005.7.3: %HP_UV_IDX% sets uv's package index, so pip is not used in its place."
+if defined HP_UV_IDX exit /b 0
 call :log "[INSTALL] REQ-005.7.1: uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt"
 "%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
 if errorlevel 1 (
@@ -3423,7 +3428,7 @@ if errorlevel 1 (
   exit /b 0
 )
 set "HP_UV_DEP_FAIL="
-call :log "[INSTALL] REQ-005.7.1: pip installed requirements.txt."
+call :log "[INSTALL] REQ-005.7.2: pip installed requirements.txt."
 exit /b 0
 
 :update_find_entry_abs
