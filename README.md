@@ -252,7 +252,7 @@ choice should never come out empty. A person who names a file should get that fi
 >   Real Python's `rpchecker`, row `self.realworld.site_checker_pkg`) has its entry in `<package>\__main__.py`, which
 >   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
 >   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
->   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` and is never called (PyInstaller
+>   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` (as `_pvw_main`, so a package named `__debug__` still parses) and is never called (PyInstaller
 >   finds what to bundle by import statements, and `runpy` names the package only as a string), and
 >   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
 >   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name

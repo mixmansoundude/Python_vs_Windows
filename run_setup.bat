@@ -2943,7 +2943,7 @@ echo import runpy >> "%HP_PML_TMP%" || goto :pml_fail
 echo. >> "%HP_PML_TMP%" || goto :pml_fail
 echo. >> "%HP_PML_TMP%" || goto :pml_fail
 echo def _pvw_bundle(): >> "%HP_PML_TMP%" || goto :pml_fail
-echo     import %HP_PML_PKG%.__main__ >> "%HP_PML_TMP%" || goto :pml_fail
+echo     import %HP_PML_PKG%.__main__ as _pvw_main >> "%HP_PML_TMP%" || goto :pml_fail
 echo. >> "%HP_PML_TMP%" || goto :pml_fail
 echo. >> "%HP_PML_TMP%" || goto :pml_fail
 echo runpy.run_module("%HP_PML_PKG%", run_name="__main__", alter_sys=True) >> "%HP_PML_TMP%" || goto :pml_fail
