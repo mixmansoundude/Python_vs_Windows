@@ -2187,7 +2187,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   fails without breaking any other build; absence changes nothing (README REQ-019). The driver never runs the real `choice`
   (`tests/selfapps_choice_cancel.ps1`, Item 105, answers 0 and 255 as well), and the status of a bootstrap after a failed rebuild
   is recorded in the row's details, not asserted.
-- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 354 characters left under the 8191 limit. Item 82's
+- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 198 characters left under the 8191 limit. Item 82's
   last-error-line extraction does not fit; give it its own payload or shrink this one first.
 - **Not covered**: a native DLL a newly installed conda package needs is not bundled (`:dll_bundle_recover`
   does not run again), and with a `pyproject.toml` or PEP 723 dependency source the package stays installed

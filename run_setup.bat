@@ -6215,6 +6215,11 @@ rem Item 65 slice 1: one finding. %1 is a plain identifier from ~runtime_module_
 rem Each module is reported once per bootstrap run: ~runtime_missing_modules.txt remembers what was already
 rem said, so a second run of the same program, such as the elective checkpoint, does not repeat it.
 set "HP_RTM_MOD=%~1"
+rem The package is looked up before the repeat check returns, so after a provider cascade (uv to conda) the end
+rem reminder names the last provider's package: cv2 is opencv-python on uv and opencv on conda.
+set "HP_RTM_PKG=%HP_RTM_MOD%"
+if exist "~runtime_module_scan.pkg.txt" for /f "usebackq tokens=1,2" %%A in ("~runtime_module_scan.pkg.txt") do if "%%A"=="%HP_RTM_MOD%" set "HP_RTM_PKG=%%B"
+set "HP_RTM_PKG_%HP_RTM_MOD%=%HP_RTM_PKG%"
 if not exist "~runtime_missing_modules.txt" goto :rtm_report_new
 findstr /x /l /c:"%HP_RTM_MOD%" "~runtime_missing_modules.txt" >nul 2>&1
 if not errorlevel 1 exit /b 0
@@ -6223,9 +6228,6 @@ if not errorlevel 1 exit /b 0
 set "HP_RTM_FOUND=1"
 call :log "[WARN] Your program needed the module %HP_RTM_MOD% while it was running, and that module is not installed."
 call :rtm_where
-set "HP_RTM_PKG=%HP_RTM_MOD%"
-if exist "~runtime_module_scan.pkg.txt" for /f "usebackq tokens=1,2" %%A in ("~runtime_module_scan.pkg.txt") do if "%%A"=="%HP_RTM_MOD%" set "HP_RTM_PKG=%%B"
-set "HP_RTM_PKG_%HP_RTM_MOD%=%HP_RTM_PKG%"
 if /I "%HP_RTM_PKG%"=="%HP_RTM_MOD%" call :log "[WARN] The program may have kept running anyway. To fix it, add %HP_RTM_MOD%, or the package that provides it, to %HP_RTM_WHERE% and run this file again."
 if /I not "%HP_RTM_PKG%"=="%HP_RTM_MOD%" call :log "[WARN] The program may have kept running anyway. To fix it, add the package %HP_RTM_PKG%, which provides %HP_RTM_MOD%, to %HP_RTM_WHERE% and run this file again."
 if not defined HP_NDJSON exit /b 0
