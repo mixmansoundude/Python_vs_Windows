@@ -3424,6 +3424,10 @@ if not defined HP_UV_IDX if exist "pyproject.toml" findstr /l /c:"[tool.uv" "pyp
 if not defined HP_UV_IDX if defined APPDATA if exist "%APPDATA%\uv\uv.toml" set "HP_UV_IDX=the user uv.toml"
 if not defined HP_UV_IDX if defined PROGRAMDATA if exist "%PROGRAMDATA%\uv\uv.toml" set "HP_UV_IDX=the system uv.toml"
 if defined HP_UV_IDX call :log "[INSTALL] REQ-005.7.3: %HP_UV_IDX% configures uv, so pip is not used in its place."
+rem README REQ-005.7.6: say why in the window; [INSTALL] lines reach only the log.
+if defined HP_UV_IDX echo  NOTE: uv could not unpack an old package archive, and pip was not tried in its place because %HP_UV_IDX% configures uv.
+if defined HP_UV_IDX echo  pip ignores uv's settings, so it could go online when uv works offline, or install a public package in place of a private one.
+if defined HP_UV_IDX echo  To try it yourself, change the old pin in requirements.txt or run: "%HP_PY%" -m pip install -r requirements.txt
 if defined HP_UV_IDX exit /b 0
 call :log "[INSTALL] REQ-005.7.1: uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt"
 rem README REQ-005.7.4: --isolated reads no PIP_ variable and no pip.ini, as uv read none; only exit code 0 is a success,
@@ -3436,6 +3440,9 @@ if not "%HP_PIP_RC%"=="0" (
 )
 set "HP_UV_DEP_FAIL="
 call :log "[INSTALL] REQ-005.7.2: pip installed requirements.txt."
+rem README REQ-005.7.5: say so in the window, with the command that repeats the install.
+echo  NOTE: uv could not unpack an old package archive, so pip installed requirements.txt in its place.
+echo  To install it again yourself: "%HP_PY%" -m pip install -r requirements.txt
 exit /b 0
 
 :update_find_entry_abs

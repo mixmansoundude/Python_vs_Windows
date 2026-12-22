@@ -720,6 +720,10 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     `%PROGRAMDATA%\uv` folder, or by a `[tool.uv` table in the program's `pyproject.toml`.
   - **REQ-005.7.4** [major] The bootstrapper **shall** make the install of REQ-005.7.1 in pip's isolated mode, which
     reads no `PIP_` environment variable and no pip configuration file.
+  - **REQ-005.7.5** [minor] The bootstrapper **shall**, when the install of REQ-005.7.1 succeeds, tell the user in the
+    window that pip installed the program's requirements in uv's place and how to repeat that install themselves.
+  - **REQ-005.7.6** [minor] The bootstrapper **shall**, when REQ-005.7.3 keeps pip out, tell the user in the window which
+    setting kept it out, the risk that pip would have run, and how to try the install themselves.
 
     > Note (non-normative): uv says `Invalid tar file` for the archive it cannot unpack; `:uv_pip_tar_retry` reads
     > that from `~uv_install.txt` and runs `pip install -r requirements.txt` with the uv venv's python. The log
@@ -729,7 +733,11 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     > would go online; an index given inside `requirements.txt` (`--index-url`) is read by both and needs no guard. Any
     > `[tool.uv` table counts, not only an index, because telling them apart needs a TOML reader. Isolated mode
     > (REQ-005.7.4) keeps `PIP_TARGET`, `PIP_INDEX_URL` and `pip.ini` out, which uv never read either, and only pip's
-    > exit code 0 counts as a success: a crash leaves a negative code.
+    > exit code 0 counts as a success: a crash leaves a negative code. The window lines of REQ-005.7.5 and REQ-005.7.6
+    > are `echo` lines, because `[INSTALL]` lines reach only the log; demo doc Scenario 44 quotes them. The risk named
+    > is that pip could go online when uv works offline, or install a public package in place of a private one. No
+    > yes/no question guards the pip install: with the uv settings of REQ-005.7.3 left out, pip reads the same public
+    > index that uv reads, so the question would only add a step for the beginner.
     > uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
     > releases on PyPI still are (PyPDF2 1.26.0, the `merge_pdfs_pypdf2` real-world program of backlog Item 136); pip
     > unpacks it. Before this, the install failed, the warnfix repair then installed the newest PyPDF2, which no

@@ -123,7 +123,8 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
 
     def test_pip_is_isolated(self):
         self.assertIn('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
-        self.assertNotIn('"%HP_PY%" -m pip install', self.body)
+        run = "\n".join(l for l in self.body.splitlines() if not re.search(r"(?i)\becho\b", l))
+        self.assertNotIn('"%HP_PY%" -m pip install', run)  # the echo lines show the command; they do not run it
 
     def test_only_code_zero_clears_the_failure(self):
         lines = [l.strip() for l in self.body.splitlines()]
