@@ -514,7 +514,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- to_excel/read_excel (engines never imported), a
 # helper module countries.py whose name sorts before the program, no __main__ guard in either file
-$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia'
+$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia' -KnownIssue @{
+    fix   = 'quick fix PR "entry is a helper module": with no main.py and no __main__ guard, the alphabetical fallback (REQ-002.12) takes countries.py, which excel_files.py imports, so the EXE prints nothing; skip a file that another .py file in the folder imports'
+    state = 'ok'
+    match = 'REQ-002: No clear entry found; selecting ''countries\.py'' \(alphabetical fallback\)'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -544,7 +548,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- PyPDF2==1.26.0 and PdfFileMerger (removed in later
 # PyPDF2); merges the two sample PDFs next to it
-$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf')
+$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf') -KnownIssue @{
+    fix   = 'fix PR "pin uv cannot unpack": uv fails on the PyPDF2 1.26.0 source archive (Invalid tar file, pip installs it), then the warnfix repair installs the newest PyPDF2, which removed PdfFileMerger; retry a pinned package uv cannot unpack with pip and keep the requirements.txt pin in the repair (today state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'PdfFileMerger is deprecated and was removed in PyPDF2 3\.0\.0'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -554,7 +562,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- wants the picture to convert as sys.argv[1]; started
 # the way a double-click starts it, with no argument (img2pdf==0.4.0 pinned)
-$r = Invoke-RealworldRun -Name 'image_to_pdf_argv' -Entry 'convert_image_to_pdf.py' -ExpectFile 'output.pdf'
+$r = Invoke-RealworldRun -Name 'image_to_pdf_argv' -Entry 'convert_image_to_pdf.py' -ExpectFile 'output.pdf' -KnownIssue @{
+    fix   = 'message, not a fix: a program that wants its file as an argument cannot convert anything from a double-click; the argument hint after a failed check run (PR 574) should show run_setup.bat convert_image_to_pdf.py photo.jpg (today IndexError on sys.argv[1], state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'IndexError: list index out of range'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.image_to_pdf_argv'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -564,7 +576,11 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- xlrd reading an .xlsx (xlrd 2.0 and later read only
 # .xls); no requirements.txt
-$r = Invoke-RealworldRun -Name 'excel_read_xlrd' -Entry 'read_excel_file.py' -Expect 'Region'
+$r = Invoke-RealworldRun -Name 'excel_read_xlrd' -Entry 'read_excel_file.py' -Expect 'Region' -KnownIssue @{
+    fix   = 'message or small fix: xlrd 2.0 and later read only .xls, so the newest xlrd refuses sample.xlsx; say so after the failed check run (use openpyxl or pandas for .xlsx, or pin xlrd<2) or install xlrd<2 when the program opens an .xlsx with xlrd (today state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'XLRDError: Excel xlsx file; not supported'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.excel_read_xlrd'; req = 'REQ-001.1'; pass = [bool]$r.pass

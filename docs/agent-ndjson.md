@@ -1439,7 +1439,11 @@ outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, a
 stop worked). Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs, six copied from Real
 Python's tutorial code, Python-World and geekcomputers (MIT; three of them get a small sample file made for this repository,
 see `SOURCES.md`) and one written in forum style (`csv_to_excel_snippet`); `image_to_pdf_argv` wants its file as an argument
-and runs with none, the way a double-click starts it. Skips on non-Windows.
+and runs with none, the way a double-click starts it. Known issues from the third batch's first run (50915210202), all
+state `ok`: `pandas_excel_tutorial` (the alphabetical fallback takes the helper module `countries.py`), `merge_pdfs_pypdf2`
+(uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installs the newest PyPDF2, which removed `PdfFileMerger`),
+`image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
+Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo
