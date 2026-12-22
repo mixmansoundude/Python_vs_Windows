@@ -1,16 +1,8 @@
 """find_entry (REQ-002) -- deterministic entry-point selector.
 
 Run from the application directory; prints the chosen entry script (one line) to
-stdout and diagnostic [BOOT] lines to stderr. Selection order:
-
-  1. PREFERRED name match (main.py > app.py > run.py > cli.py).
-  2. The sole .py file, when there is exactly one.
-  3. The sole file containing a substantive `if __name__ == "__main__":` guard.
-  4. Deterministic alphabetical fallback -- prefer files that declared a __main__
-     guard, else any .py file -- so something always runs/builds rather than the
-     entry resolving to empty (which silently skips run + packaging).
-
-Rules 3 and 4 skip a test module (REQ-002.27) unless every file is one (REQ-002.28).
+stdout and diagnostic [BOOT] lines to stderr. The selection order is README REQ-002
+(REQ-002.10 to REQ-002.12, .27, .28, .33).
 
 Canonical source of the HP_FIND_ENTRY payload in run_setup.bat; after editing run
 `python tools/sync_payload.py HP_FIND_ENTRY tools/find_entry.py`.
@@ -70,22 +62,24 @@ def _parse(path):
         return None
 
 
+def _roots(path):
+    """Top-level names the file imports, anywhere in it."""
+    roots = set()
+    for node in ast.walk(_parse(path) or ast.Module([], [])):
+        if isinstance(node, ast.Import):
+            roots.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            roots.add((node.module or "").split(".")[0])
+    return roots
+
+
 def is_test_module(path):
     """REQ-002.27: test_X.py or X_test.py that imports unittest or pytest (a lab script
     named test_scope.py is a program, so the name alone is not enough)."""
     lower = path.lower()
     if not (lower.startswith("test_") or lower.endswith("_test.py")):
         return False
-    tree = _parse(path)
-    if tree is None:
-        return False
-    roots = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            roots.add((node.module or "").split(".")[0])
-    return bool(roots & {"unittest", "pytest"})
+    return bool(_roots(path) & {"unittest", "pytest"})
 
 
 def has_main(path):
@@ -150,6 +144,14 @@ def main():
     # This ambiguous path exits AMBIGUOUS_RC so the batch may offer the interactive
     # picker before accepting this alphabetical default.
     pool = candidates if candidates else base
+    # REQ-002.33: skip a helper another candidate imports (countries.py beside excel_files.py).
+    used = set()
+    for name in base:
+        used |= _roots(name) - {name[:-3]}
+    kept = [n for n in pool if n[:-3] not in used]
+    for n in sorted(set(pool) - set(kept)) if kept else ():
+        sys.stderr.write("[BOOT] REQ-002: skipping %r for the default: another file here imports it.\n" % n)
+    pool = kept or pool
     if pool:
         choice = sorted(pool)[0]
         sys.stderr.write(

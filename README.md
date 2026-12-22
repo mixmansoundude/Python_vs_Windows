@@ -185,6 +185,9 @@ choice should never come out empty. A person who names a file should get that fi
   `<name>_test.py` whose source imports `unittest` or `pytest`.
 - **REQ-002.28** [minor] The bootstrapper **shall**, when every `.py` file of the folder is a test module, apply
   REQ-002.11 and REQ-002.12 to all of them, so that some file still runs.
+- **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a file that
+  another candidate file of the folder imports, unless every file is imported by another, and log
+  `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.`
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -220,6 +223,12 @@ choice should never come out empty. A person who names a file should get that fi
 >   (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py` (REQ-002.10) and a folder with one `.py` file
 >   (REQ-002.2) are not affected, and the list of REQ-002.14 still shows the test modules, so a person who wants
 >   to run one can type its number. A test module that does not parse is not a test module.
+> - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
+>   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
+>   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
+>   test module, REQ-002.27) has `import <name>` or `from <name> import ...` anywhere in it, a function body included.
+>   The rule changes only the default: the run still reaches REQ-002.12, so the list of REQ-002.14 is still offered
+>   and still shows every file.
 
 ---
 

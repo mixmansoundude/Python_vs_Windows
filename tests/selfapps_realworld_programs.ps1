@@ -517,7 +517,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1,REQ-002.33'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a pandas tutorial that writes and reads Excel files through a helper module builds an EXE of excel_files.py that prints the countries it read back'
     details = $r.details
 })
