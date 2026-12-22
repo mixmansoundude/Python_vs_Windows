@@ -185,9 +185,9 @@ choice should never come out empty. A person who names a file should get that fi
   `<name>_test.py` whose source imports `unittest` or `pytest`.
 - **REQ-002.28** [minor] The bootstrapper **shall**, when every `.py` file of the folder is a test module, apply
   REQ-002.11 and REQ-002.12 to all of them, so that some file still runs.
-- **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a file that
-  another candidate file of the folder imports, unless every file is imported by another, and log
-  `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.`
+- **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
+  file that another candidate file of the folder imports, unless skipping would leave no candidate.
+- **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -228,7 +228,10 @@ choice should never come out empty. A person who names a file should get that fi
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
 >   test module, REQ-002.27) has `import <name>` or `from <name> import ...` anywhere in it, a function body included.
 >   The rule changes only the default: the run still reaches REQ-002.12, so the list of REQ-002.14 is still offered
->   and still shows every file.
+>   and still shows every file. The log line of REQ-002.34 is
+>   `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.` A folder whose EXE was built
+>   under the old default keeps running that EXE through the cached-EXE fast path until its sources change; to build
+>   the new default, delete the EXE in `dist` and run the bootstrapper again.
 
 ---
 
