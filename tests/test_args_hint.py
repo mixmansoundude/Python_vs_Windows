@@ -39,7 +39,7 @@ ROW_ID = "self.postflight.argshint"
 SHALL = "REQ-016.10"
 # CodeRabbit on PR #574: one subject and one predicate per shall, so the hint is four shalls and the row names all four.
 SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13", "REQ-016.14", "REQ-016.15", "REQ-016.16",
-          "REQ-016.17", "REQ-016.18")
+          "REQ-016.17", "REQ-016.18", "REQ-016.19")
 ROW_TAG = ", ".join(SHALLS)
 ERR_FILE = "~run.err.txt"
 REMINDER = '   Usage: run_setup.bat "app.py" [arguments for your program]'
@@ -349,6 +349,21 @@ class Replay(unittest.TestCase):
         # REQ-016.16 (CodeRabbit on PR #585): every remedy the shall names, and where the pin goes.
         for needle in ("xlrd==1.2.0 to requirements.txt", "openpyxl", "pandas"):
             self.assertIn(needle, text)
+        # REQ-016.19 (CodeRabbit on PR #585): xlrd 1.2.0 calls getiterator() when defusedxml is installed, and Python 3.9
+        # removed it, so the pin fails there; the note says so.
+        self.assertIn("defusedxml", text)
+        self.assertIn("Python 3.9", text)
+
+    def test_the_sys_argv_pair_wins_over_the_xlrd_line(self):
+        # REQ-016.15 (CodeRabbit on PR #585): with both in the output, the argv note and its reminder, not the xlrd note.
+        err = "    f = sys.argv[1]\nIndexError: list index out of range\n" + XLRD_TEXT
+        printed = self.check(err, "argv", ["    f = sys.argv[1]", "IndexError: list index out of range"])
+        self.assertNotIn("xlrd", "\n".join(printed))
+
+    def test_a_usage_line_wins_over_the_xlrd_line(self):
+        err = "usage: a.py FILE\na.py: error: the following arguments are required: FILE\n" + XLRD_TEXT
+        printed = self.check(err, "args", ["usage: a.py FILE", "a.py: error: the following arguments are required: FILE"])
+        self.assertNotIn("xlrd", "\n".join(printed))
 
     def test_the_readme_states_the_first_match_order(self):
         # CodeRabbit on PR #585: a usage line wins over the sys.argv pair, and both win over the xlrd line.
@@ -500,10 +515,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_row_is_registered(self):
         self.assertIn("\n" + ROW_ID + "\n", REGISTRY.read_text(encoding="utf-8"))
 
-    def test_the_readme_has_the_nine_shalls(self):
+    def test_the_readme_has_the_ten_shalls(self):
         readme = README.read_text(encoding="utf-8")
         for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall",
-                                      "shall not")):
+                                      "shall not", "shall")):
             self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
 
 
