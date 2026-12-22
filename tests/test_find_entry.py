@@ -17,11 +17,19 @@ REPO = Path(__file__).resolve().parent.parent
 FIND_ENTRY = REPO / "tools" / "find_entry.py"
 
 
+def _write(path, content):
+    """Text is written as UTF-8; bytes as given, for a source in another encoding."""
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
+
+
 def _run(files):
     """Write files into a temp dir, run find_entry there, return (stdout, stderr)."""
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
-            (Path(d) / name).write_text(content, encoding="utf-8")
+            _write(Path(d) / name, content)
         proc = subprocess.run(
             [sys.executable, str(FIND_ENTRY)],
             cwd=d,
@@ -35,7 +43,7 @@ def _rc(files):
     """Run find_entry in a temp dir; return (stdout pick, exit code)."""
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
-            (Path(d) / name).write_text(content, encoding="utf-8")
+            _write(Path(d) / name, content)
         proc = subprocess.run(
             [sys.executable, str(FIND_ENTRY)],
             cwd=d,
@@ -348,6 +356,28 @@ class FindEntryImportedHelper(unittest.TestCase):
         _out, err = _run(files)
         self.assertIn("[BOOT] REQ-002: skipping 'countries.py' for the default: another file here imports it.", err)
         self.assertIn("selecting 'excel_files.py' (alphabetical fallback)", err)
+
+    def test_every_skipped_file_is_logged(self):
+        files = {"a_one.py": "X = 1\n", "a_two.py": "Y = 2\n", "c_prog.py": "import a_one\nimport a_two\n"}
+        out, err = _run(files)
+        self.assertEqual(out, "c_prog.py")
+        for name in ("a_one.py", "a_two.py"):
+            self.assertIn("[BOOT] REQ-002: skipping %r for the default: another file here imports it." % name, err)
+
+    def test_a_source_in_its_declared_encoding_counts(self):
+        # A cp1252 file with a coding cookie: the import counts though the file is not UTF-8.
+        files = {"a_helper.py": "X = 1\n", "b_program.py": b"# -*- coding: cp1252 -*-\nimport a_helper\n\xe9 = 1\n"}
+        self.assertEqual(_rc(files), ("b_program.py", 3))
+
+    def test_a_stray_non_utf8_byte_in_a_comment_still_counts(self):
+        files = {"a_helper.py": "X = 1\n", "b_program.py": b"import a_helper\n# caf\xe9\n"}
+        self.assertEqual(_rc(files), ("b_program.py", 3))
+
+    def test_when_every_file_is_a_test_module_their_imports_do_not_count(self):
+        # REQ-002.28: with only test modules, REQ-002.33 skips none of them (REQ-002.27: their imports do not count).
+        guard = "if __name__ == '__main__':\n    unittest.main()\n"
+        files = {"test_a.py": "import unittest\n" + guard, "test_b.py": "import unittest\nimport test_a\n" + guard}
+        self.assertEqual(_rc(files), ("test_a.py", 3))
 
     def test_a_preferred_name_still_wins(self):
         files = {"countries.py": self.HELPER, "main.py": "import countries\n", "zz.py": "import main\n"}
