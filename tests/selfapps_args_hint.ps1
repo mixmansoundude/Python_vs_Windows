@@ -20,7 +20,7 @@
 #            hint names sys.argv, shows the same reminder, and quotes the sys.argv[1] source line and the IndexError line
 #   xlrd     writes a minimal .xlsx with zipfile and opens it with xlrd (requirements.txt names xlrd; REQ-016.15 to .18, the
 #            excel_read_xlrd program of Item 136): the hint says xlrd 2.0 and later read only .xls, quotes the
-#            XLRDError line, names xlrd==1.2.0 and openpyxl, and shows no launch-argument reminder
+#            XLRDError line, names xlrd==1.2.0, openpyxl and the defusedxml caveat, and shows no launch-argument reminder
 #
 # Each case also needs its briefing on the console (SETUP COMPLETE -- WITH A CAVEAT, or for noexe NO STANDALONE .EXE -- AND
 # WE CAN'T CONFIRM YOUR CODE RAN CLEANLY), so a run that never reached the briefing cannot pass, and the hint cases need the
@@ -54,12 +54,12 @@ function Write-NdjsonRow {
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     exit 1
 }
 
@@ -186,7 +186,7 @@ function Get-ArgsHintProblems {
     for ($i = $note + 1; $i -lt [Math]::Min($all.Count, $note + 4); $i++) { if ($all[$i] -match $reminderRx) { $rem = $i; break } }
     if ($wantReminder -and $rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
     if (-not $wantReminder -and $console -match 'Usage: run_setup\.bat "[^"]*app\.py"') { [void]$out.Add('the ' + $kind + ' hint shows the launch-argument reminder, which does not apply to it') }
-    if ($kind -eq 'xlrd' -and ($console -notmatch 'openpyxl' -or $console -notmatch 'pandas' -or $console -notmatch 'xlrd==1\.2\.0 to requirements\.txt')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files') }
+    if ($kind -eq 'xlrd' -and ($console -notmatch 'openpyxl' -or $console -notmatch 'pandas' -or $console -notmatch 'xlrd==1\.2\.0 to requirements\.txt' -or $console -notmatch 'defusedxml')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files, or the defusedxml caveat') }
     if ($intro -lt 0) {
         [void]$out.Add('the hint does not introduce the program''s lines with "Your program printed:"')
         return $out.ToArray()
@@ -255,7 +255,7 @@ foreach ($case in @($programs.Keys)) {
 $pass = ($allProblems.Count -eq 0)
 Write-NdjsonRow ([ordered]@{
     id      = 'self.postflight.argshint'
-    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18'
+    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'
     pass    = $pass
     desc    = 'After a failed check run, the caveat and no-EXE briefings remind how to pass launch arguments and quote the program''s own usage or EOFError line, start nothing, and print nothing extra otherwise'
     details = [ordered]@{ problems = @($allProblems.ToArray()); cases = $details }

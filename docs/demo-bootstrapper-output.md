@@ -4093,6 +4093,7 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  NOTE: your program opens an .xlsx workbook with xlrd, and xlrd 2.0 and later read only .xls files.
  To read it, add the line xlrd==1.2.0 to requirements.txt and run this bootstrapper again,
  or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
+ xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; openpyxl and pandas do not.
  Your program printed:
    xlrd.biffh.XLRDError: Excel xlsx file; not supported
  The rest of its error output is in ~run.err.txt.

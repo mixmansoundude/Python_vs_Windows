@@ -2253,7 +2253,7 @@ self.caveat.sentences
 
 ## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
 
-README REQ-016.10 to REQ-016.18: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
+README REQ-016.10 to REQ-016.19: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
 pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat briefing and the no-EXE briefing, first shows
 `Usage: run_setup.bat "<entry>" [arguments for your program]`, then quotes at most two of the program's own lines. Six default
 bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in its own folder under
@@ -2263,7 +2263,7 @@ standard input (the keyboard-input NOTE, the reminder, `EOFError: EOF when readi
 at all, REQ-016.13), and the argparse program with `HP_TEST_FORCE_PYINSTALLER_FAIL` and `HP_TEST_FORCE_NUITKA_FAIL` set, so no EXE
 exists and the hint must stand in the no-EXE briefing (REQ-016.11), a program that reads `sys.argv[1]` with nothing passed
 (REQ-016.14: the sys.argv NOTE, the reminder, its `sys.argv[1]` line and the `IndexError` line) and a program that opens an
-`.xlsx` with xlrd 2 from its `requirements.txt` (REQ-016.15 to .18: the xlrd NOTE naming `xlrd==1.2.0` in `requirements.txt`, openpyxl and pandas, the `XLRDError`
+`.xlsx` with xlrd 2 from its `requirements.txt` (REQ-016.15 to .19: the xlrd NOTE naming `xlrd==1.2.0` in `requirements.txt`, openpyxl and pandas, the defusedxml caveat, the `XLRDError`
 line, no reminder). Every case needs its briefing heading on the console, the hint
 cases need the setup log line `[INFO] REQ-016: argument hint printed after the failed check run (<kind>).`, and every program
 writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all six cases
