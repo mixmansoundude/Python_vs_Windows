@@ -22,6 +22,7 @@ fail. tests/selfapps_args_hint.ps1 shows the real thing on Windows (row self.pos
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -195,6 +196,16 @@ def real_stderr(code, stdin_devnull=False):
     return r.stderr
 
 
+def real_stderr_of_file(code):
+    """The stderr of code run as a file, app.py: a traceback shows a file's source lines on every Python, while `-c`
+    code shows none before Python 3.13 (the check run starts a real .py file or its EXE next to that file)."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "app.py"
+        path.write_text(code, encoding="utf-8")
+        r = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60, cwd=d)
+        return r.stderr
+
+
 ARGPARSE_REQUIRED = "import argparse\np = argparse.ArgumentParser()\np.add_argument('infile')\np.parse_args()\n"
 ARGPARSE_EXTRA = "import argparse, sys\nsys.argv += ['--bogus']\np = argparse.ArgumentParser()\np.parse_args()\n"
 INPUT_EOF = "name = input('Your name: ')\nprint('hi', name)\n"
@@ -313,7 +324,7 @@ class Replay(unittest.TestCase):
 
     def test_sys_argv_index_error_quotes_the_line_and_the_error(self):
         # REQ-016.14: Python 3.11 and later print a caret line under the source line; it holds no sys.argv and is not quoted.
-        err = real_stderr(ARGV_INDEX)
+        err = real_stderr_of_file(ARGV_INDEX)
         self.assertIn("IndexError: list index out of range", err)
         src = next(ln for ln in norm(err).split("\n") if "sys.argv[" in ln)
         printed = self.check(err, "argv", [src, "IndexError: list index out of range"])
