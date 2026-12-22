@@ -6155,10 +6155,10 @@ rem actually distinguishes a genuine extraction-directory component from a coinc
 rem substring or a no-suffix folder name, not the exact character class of the suffix.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "exit [int](-not ($env:HP_HINT_FILE_NAME -match '(?i)[\\/]_MEI[^\\/]+[\\/]'))"
 if errorlevel 1 (
-  call :log "[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of '%HP_HINT_FILE_NAME%' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, the folder of the .exe in the EXE and of the .py with Python. A path built from __file__ points into the EXE's temporary folder instead."
+  call :log "[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of '%HP_HINT_FILE_NAME%' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. A path built from __file__ points into the EXE's temporary folder instead."
 ) else (
   call :log "[HINT][DATA_FILE] The program reads '%HP_HINT_FILE_NAME%' from inside the EXE's temporary folder, usually because it finds its data through __file__, which points there in the EXE, and run_setup.bat does not bundle data files into the EXE."
-  call :log "[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent. Or run your script with Python, as the summary at the end shows."
+  call :log "[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. Or run your script with Python, as the summary at the end shows."
 )
 if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='DATA_FILE';file=$env:HP_HINT_FILE_NAME}|ConvertTo-Json -Compress)"
 :hint_check_mod

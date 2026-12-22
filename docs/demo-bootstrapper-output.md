@@ -2731,7 +2731,7 @@ taken from the captures above; `data.csv` is illustrative):
 ```
 [HINT][DATA_FILE] Missing data file detected: C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt
 [HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE's temporary folder, usually because it finds its data through __file__, which points there in the EXE, and run_setup.bat does not bundle data files into the EXE.
-[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent. Or run your script with Python, as the summary at the end shows.
+[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. Or run your script with Python, as the summary at the end shows.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
@@ -2749,7 +2749,7 @@ taken from the captures above; `data.csv` is illustrative):
 
 ```
 [HINT][DATA_FILE] Missing data file detected: data.csv
-[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, the folder of the .exe in the EXE and of the .py with Python. A path built from __file__ points into the EXE's temporary folder instead.
+[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. A path built from __file__ points into the EXE's temporary folder instead.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
