@@ -175,6 +175,12 @@ class PackagesAndAppend(unittest.TestCase):
         r, _ = self._run({"m.txt": b"cv2\nsklearn\n"}, "--packages", "m.txt", "conda")
         self.assertEqual(r.stdout.splitlines(), ["cv2 opencv", "sklearn scikit-learn"])
 
+    def test_cgi_and_cgitb_map_to_legacy_cgi(self):
+        # Python 3.13 removed cgi and cgitb. No PyPI package is named cgi; legacy-cgi is the maintained fork
+        # (aiohttp 3.7 imports cgi, so the real-world site checker stopped on it and was told to add "cgi").
+        r, _ = self._run({"m.txt": b"cgi\ncgitb\n"}, "--packages", "m.txt", "uv")
+        self.assertEqual(r.stdout.splitlines(), ["cgi legacy-cgi", "cgitb legacy-cgi"])
+
     def test_packages_drops_anything_that_is_not_a_plain_identifier(self):
         r, _ = self._run({"m.txt": b"ok_mod\nbad name\nx&y\n..\n"}, "--packages", "m.txt", "uv")
         self.assertEqual(r.stdout.splitlines(), ["ok_mod ok_mod"])
@@ -254,6 +260,21 @@ class BatchCallSites(unittest.TestCase):
         body = self.bat[i:self.bat.index("exit /b 0", i)]
         self.assertIn('"%DEP_SOURCE%"=="pyproject"', body)
         self.assertIn('"%DEP_SOURCE%"=="pep723"', body)
+
+    def test_the_advice_names_the_package_when_it_differs_from_the_module(self):
+        # The scan's --packages mode gives the package for each module, so "add cgi" becomes "add the package legacy-cgi".
+        i = re.search(r"(?m)^:scan_runtime_missing_module", self.bat).start()
+        body = self.bat[i:self.bat.index("\n:print_runtime_missing_reminder", i)]
+        self.assertIn('--packages "~runtime_module_scan.out.txt" "%HP_ENV_MODE%"', body)
+        warn = [ln for ln in body.splitlines() if "[WARN] The program may have kept running anyway." in ln]
+        self.assertEqual(len(warn), 2, warn)
+        self.assertTrue(any("add the package %HP_RTM_PKG%, which provides %HP_RTM_MOD%," in ln for ln in warn), warn)
+        j = re.search(r"(?m)^:print_runtime_missing_reminder", self.bat).start()
+        reminder = self.bat[j:self.bat.index("exit /b 0", j)]
+        self.assertIn('do call :rtm_heads_line "%%M"', reminder)
+        k = re.search(r"(?m)^:rtm_heads_line", self.bat).start()
+        heads = self.bat[k:self.bat.index("exit /b 0", k)]
+        self.assertIn("from the package %HP_RTM_HP%", heads)
 
     def test_the_install_edits_requirements_whatever_the_dependency_source(self):
         # Item 91: before Item 89 a pyproject.toml or PEP 723 list was copied over requirements.txt on every run, so an

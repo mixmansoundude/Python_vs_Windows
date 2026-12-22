@@ -601,5 +601,37 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("decide the hand-over" in f for f in batch_problems(text)))
 
 
+class DataFileAdvice(unittest.TestCase):
+    """The [HINT][DATA_FILE] advice must be right for the one-file EXE (review of the real-world batch, 2026-12-22).
+
+    In a one-file EXE, __file__ points into the temporary folder the EXE unpacks itself to, so advice to find data
+    "relative to your own script file" steers the user into the very failure the hint reports. Path(sys.argv[0]) is the
+    .py with Python and the .exe in the EXE (PyInstaller and Nuitka), so that is what both branches name. The _MEI branch
+    also tells the user what to do to run the EXE themselves (maintainer rule: say what odd step the program needs).
+    """
+
+    def setUp(self):
+        self.lines = [ln for ln in BATCH.read_text(encoding="utf-8", errors="replace").splitlines()
+                      if '[HINT][DATA_FILE]' in ln and ln.lstrip().startswith('call :log')]
+
+    def test_no_branch_recommends_a_path_relative_to_the_script_file(self):
+        for ln in self.lines:
+            self.assertNotIn("relative to your own script file", ln)
+
+    def test_both_branches_name_the_sys_argv0_folder(self):
+        mei = [ln for ln in self.lines if "does not bundle data files" in ln]
+        plain = [ln for ln in self.lines if "will not fix this" in ln]
+        self.assertEqual((len(mei), len(plain)), (1, 1), self.lines)
+        joined = " ".join(self.lines)
+        self.assertEqual(joined.count("Path(sys.argv[0]).resolve().parent"), 2, joined)
+
+    def test_the_mei_branch_says_how_to_run_the_exe_yourself(self):
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual(len(run), 1, self.lines)
+        self.assertIn("dist\\%ENVNAME%.exe", run[0])
+        self.assertIn("Python", run[0])
+        self.assertIn("__file__", " ".join(self.lines))
+
+
 if __name__ == "__main__":
     unittest.main()
