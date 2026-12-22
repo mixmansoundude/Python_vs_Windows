@@ -65,6 +65,12 @@ class NameClashRuns(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
 
+    def test_a_hash_inside_a_string_does_not_hide_a_later_self_import(self):
+        # CodeRabbit, PR 581: a # inside quotes is not a comment, so the import after the semicolon still counts
+        for body in ("marker = '#'; import qrcode\nqrcode.QRCode()\n", 'marker = "#"; import qrcode\nqrcode.QRCode()\n'):
+            with self.subTest(body=body):
+                self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
+
     def test_a_self_import_inside_a_comment_is_not_a_self_import(self):
         # CodeRabbit, PR 581: a semicolon after a # is part of the comment
         files = {"alpha.py": "import beta\nx = 1  # note; import alpha\nVALUE = 1\n",
