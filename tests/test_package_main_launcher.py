@@ -76,6 +76,30 @@ class PackageMainInBatch(unittest.TestCase):
         self.assertIn("goto :pml_unknown", loop)
         self.assertLess(sub.index("findstr /x /r"), sub.index("for %%K in ("))
 
+    def test_hidden_package_folders_are_counted(self):
+        # CodeRabbit PR 582: for /d skips hidden folders, so a hidden second package could leave the other looking
+        # unique. dir /a:d lists every folder, hidden ones too.
+        sub = self.text[self.text.index("\n:package_main_launcher"):]
+        sub = sub[: sub.index("\n:pml_reserve")]
+        self.assertNotRegex(sub, r"(?m)^for /d ")
+        self.assertRegex(sub, r"(?m)^for /f \"delims=\" %%D in \('dir /b /a:d 2\^>nul'\) do ")
+
+    def test_a_folder_the_exe_check_skips_makes_the_package_unknown(self):
+        # CodeRabbit PR 582: the EXE reuse check (tools/fast_check.ps1) leaves out some folders, so a package in one
+        # of them would be built once and then never rebuilt when it changes. dist is also where the EXE goes.
+        ps = (REPO / "tools" / "fast_check.ps1").read_text(encoding="utf-8")
+        pattern = re.search(r"\$infraPattern = '[^']*\(([^)]*)\)", ps).group(1)
+        names = [n for n in pattern.replace("\\.", ".").split("|") if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n)]
+        self.assertIn("dist", names)
+        sub = self.text[self.text.index("\n:pml_candidate"):]
+        sub = sub[: sub.index("\n:pml_unknown")]
+        loop = next((ln for ln in sub.splitlines() if ln.startswith("for %%X in (")), "")
+        for name in names:
+            with self.subTest(folder=name):
+                self.assertIn(" %s " % name, loop.replace("(", "( ").replace(")", " )"))
+        self.assertIn("goto :pml_unknown", loop)
+        self.assertLess(sub.index("findstr /x /r"), sub.index("for %%X in ("))
+
     def test_the_launcher_runs_the_package_and_lets_pyinstaller_see_it(self):
         self.assertIn('echo runpy.run_module("%HP_PML_PKG%", run_name="__main__", alter_sys=True)', self.text)
         self.assertIn("echo     import %HP_PML_PKG%.__main__", self.text)
