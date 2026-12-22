@@ -41,6 +41,7 @@ CRLF/LF-normalized, mirroring the .ps1 PayloadSync convention used across this r
 docs/agent-lessons-learned.md "Embedded Helper Update Workflow").
 """
 import base64
+import os
 import re
 import shutil
 import subprocess
@@ -384,6 +385,11 @@ class KillWholeTree(unittest.TestCase):
             script = _make_script(d, "tree", CHILD_HOLDS_PIPES_SCRIPT)
             pid_file = Path(d) / "child.pid"
             env = {"HP_SMOKERUN_KILL_MS": "3000", "PVW_CHILD_PID_FILE": str(pid_file)}
+            # taskkill needs the Windows base variables that every real console has; _run_smokerun's bare
+            # environment leaves them out (the first green try of PR 577 stopped only the parent this way).
+            for name in ("SystemRoot", "windir", "SystemDrive", "ComSpec"):
+                if os.environ.get(name):
+                    env[name] = os.environ[name]
             child = None
             try:
                 # Before the fix this run never returned until the child's own 90 seconds were up.
@@ -393,7 +399,8 @@ class KillWholeTree(unittest.TestCase):
                 self.assertTrue((Path(d) / "~smokerun_killed.txt").exists())
                 child = int(pid_file.read_text(encoding="ascii").strip())
                 time.sleep(1)
-                self.assertFalse(_pid_running(child), "the child of the stopped program is still running")
+                self.assertFalse(_pid_running(child), "the child of the stopped program is still running; runner "
+                                 "said: " + proc.stdout[-600:])
             finally:
                 if child is None and pid_file.exists():
                     child = int(pid_file.read_text(encoding="ascii").strip() or "0")
