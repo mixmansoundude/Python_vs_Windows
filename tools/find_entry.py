@@ -16,8 +16,7 @@ PREFERRED = ("main.py", "app.py", "run.py", "cli.py")
 
 def is_py(name):
     lower = name.lower()
-    # "._"-prefix: macOS AppleDouble metadata files (e.g. "._main.py"), a common
-    # cross-platform papercut when a Windows user unzips something a Mac user zipped.
+    # "._": macOS AppleDouble files ("._main.py") left in a zip made on a Mac.
     return (
         lower.endswith(".py")
         and not lower.startswith("~")
@@ -53,9 +52,12 @@ def _is_substantive(stmt):
 
 def _parse(path):
     try:
-        # utf-8-sig: a BOM breaks ast.parse
-        with open(path, "r", encoding="utf-8-sig", errors="ignore") as handle:
-            return ast.parse(handle.read())
+        with open(path, "rb") as handle:
+            src = handle.read()
+        try:
+            return ast.parse(src)  # bytes: honours a BOM and a coding cookie
+        except Exception:
+            return ast.parse(src.decode("utf-8-sig", "ignore"))
     except Exception:
         # Unparseable source is a poor entry candidate; do not resurrect the old
         # substring heuristic (which mis-fired on "__main__" in strings/comments).
@@ -133,20 +135,19 @@ def main():
         return 0
 
     # REQ-002.27/.28: test modules take no part below unless nothing else exists.
-    base = [name for name in files if not is_test_module(name)] or files
+    tests_out = [name for name in files if not is_test_module(name)]
+    base = tests_out or files
     candidates = [name for name in base if has_main(name)]
     if len(candidates) == 1:
         emit(candidates[0])
         return 0
 
-    # Deterministic fallback (REQ-002): no PREFERRED name and not exactly one
-    # substantive __main__ guard. Prefer files that declared a guard, else any file.
-    # This ambiguous path exits AMBIGUOUS_RC so the batch may offer the interactive
-    # picker before accepting this alphabetical default.
+    # Fallback (REQ-002.12): prefer files with a guard, else any file; exits
+    # AMBIGUOUS_RC so the batch may offer the picker before this default.
     pool = candidates if candidates else base
     # REQ-002.33: skip a helper another candidate imports (countries.py beside excel_files.py).
     used = set()
-    for name in base:
+    for name in tests_out:
         used |= _roots(name) - {name[:-3]}
     kept = [n for n in pool if n[:-3] not in used]
     for n in sorted(set(pool) - set(kept)) if kept else ():
