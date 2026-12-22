@@ -719,7 +719,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     `UV_OFFLINE`, `UV_CONFIG_FILE`), by a `uv.toml` in the program folder, the user's `%APPDATA%\uv` or the system's
     `%PROGRAMDATA%\uv` folder, or by a `[tool.uv` table in the program's `pyproject.toml`.
   - **REQ-005.7.4** [major] The bootstrapper **shall** make the install of REQ-005.7.1 in pip's isolated mode, which
-    reads no `PIP_` environment variable and no pip configuration file.
+    reads no `PIP_` environment variable and no per-user pip configuration file.
   - **REQ-005.7.5** [minor] The bootstrapper **shall**, when the install of REQ-005.7.1 succeeds, tell the user in the
     window that pip installed the program's requirements in uv's place and how to repeat that install themselves.
   - **REQ-005.7.6** [minor] The bootstrapper **shall**, when REQ-005.7.3 keeps pip out, tell the user in the window which
@@ -732,7 +732,8 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     > settings, so with a uv index it would resolve the whole file from its own default index and with `UV_OFFLINE` it
     > would go online; an index given inside `requirements.txt` (`--index-url`) is read by both and needs no guard. Any
     > `[tool.uv` table counts, not only an index, because telling them apart needs a TOML reader. Isolated mode
-    > (REQ-005.7.4) keeps `PIP_TARGET`, `PIP_INDEX_URL` and `pip.ini` out, which uv never read either, and only pip's
+    > (REQ-005.7.4) keeps `PIP_TARGET`, `PIP_INDEX_URL` and the per-user `pip.ini` out, which uv never read either;
+    > a machine-wide `pip.ini` (under `%ProgramData%\pip`) or one inside the environment can still apply (known limit), and only pip's
     > exit code 0 counts as a success: a crash leaves a negative code. The window lines of REQ-005.7.5 and REQ-005.7.6
     > are `echo` lines, because `[INSTALL]` lines reach only the log; demo doc Scenario 44 quotes them. The risk named
     > is that pip could go online when uv works offline, or install a public package in place of a private one. No

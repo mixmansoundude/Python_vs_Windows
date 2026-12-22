@@ -140,8 +140,6 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
         self.assertGreater(guard, tar)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TellsTheUser(unittest.TestCase):
@@ -171,3 +169,7 @@ class TellsTheUser(unittest.TestCase):
         exit_at = self.body.find("if defined HP_UV_IDX exit /b 0")
         for line in kept:
             self.assertLess(self.body.find(line), exit_at, "the reason must print before the subroutine returns")
+
+
+if __name__ == "__main__":
+    unittest.main()
