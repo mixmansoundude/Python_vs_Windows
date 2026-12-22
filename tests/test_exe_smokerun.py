@@ -359,70 +359,47 @@ class ProcessIdMessage(unittest.TestCase):
 # Item 136 batch 2 (turtle_star, PR 576): a PyInstaller one-file EXE is a bootloader that starts the real program as a
 # child, and the child inherits the output pipes. Kill() on the bootloader alone left the child running with the pipes
 # open, so the read loop never saw end-of-file and the check waited forever. This script has the same shape: a silent
-# parent that starts a silent child sharing its stdout and stderr, and writes the child's PID for the test to check.
+# parent that starts a silent child sharing its stdout and stderr. The child touches a heartbeat file several times a
+# second, so the test sees whether it still runs without looking it up by PID (PR 577: a PID can be reused and a
+# handle lookup proved unreliable on the runners).
 CHILD_HOLDS_PIPES_SCRIPT = """
 import os, subprocess, sys, time
-c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(90)"], stdout=sys.stdout, stderr=sys.stderr)
-with open(os.environ["PVW_CHILD_PID_FILE"], "w") as f:
-    f.write(str(c.pid))
+beat = os.environ["PVW_CHILD_BEAT_FILE"]
+child = "import sys, time\\nfor _ in range(450):\\n    open(sys.argv[1], 'w').write(str(time.time()))\\n    time.sleep(0.2)\\n"
+c = subprocess.Popen([sys.executable, "-c", child, beat], stdout=sys.stdout, stderr=sys.stderr)
 time.sleep(90)
 """
 
 
-def _open_process(pid):
-    # A handle, not a PID lookup: Windows reuses a freed PID quickly on a busy runner, so tasklist on the number can
-    # find another process (the first two runs of PR 577 reported a "still running" child while the pipes had closed).
-    import ctypes
-    synchronize, query_limited, terminate = 0x00100000, 0x1000, 0x0001
-    handle = ctypes.windll.kernel32.OpenProcess(synchronize | query_limited | terminate, False, pid)
-    if not handle:
-        raise AssertionError("could not open the child process %d (error %d)" % (pid, ctypes.GetLastError()))
-    return handle
-
-
-def _exited_within(handle, ms):
-    import ctypes
-    return ctypes.windll.kernel32.WaitForSingleObject(handle, ms) == 0  # WAIT_OBJECT_0
+def _beat(path):
+    try:
+        return path.read_text(encoding="ascii")
+    except OSError:
+        return ""
 
 
 @unittest.skipUnless(PWSH and sys.platform == "win32", "pwsh on Windows needed (a one-file EXE's process tree)")
 class KillWholeTree(unittest.TestCase):
     def test_a_silent_child_holding_the_pipes_is_stopped_with_its_parent(self):
-        import concurrent.futures
-        import ctypes
         with tempfile.TemporaryDirectory() as d:
             script = _make_script(d, "tree", CHILD_HOLDS_PIPES_SCRIPT)
-            pid_file = Path(d) / "child.pid"
-            env = {"HP_SMOKERUN_KILL_MS": "3000", "PVW_CHILD_PID_FILE": str(pid_file)}
+            beat = Path(d) / "child.beat"
+            env = {"HP_SMOKERUN_KILL_MS": "3000", "PVW_CHILD_BEAT_FILE": str(beat)}
             # taskkill needs the Windows base variables that every real console has; _run_smokerun's bare
             # environment leaves them out.
             for name in ("SystemRoot", "windir", "SystemDrive", "ComSpec"):
                 if os.environ.get(name):
                     env[name] = os.environ[name]
-            handle = None
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                # Before the fix this run never returned until the child's own 90 seconds were up.
-                future = pool.submit(_run_smokerun, d, script, env, 45)
-                try:
-                    # the child writes its PID long before the 3 second stop; open it while it surely still runs
-                    for _ in range(100):
-                        text = pid_file.read_text(encoding="ascii").strip() if pid_file.exists() else ""
-                        if text:
-                            handle = _open_process(int(text))
-                            break
-                        time.sleep(0.05)
-                    self.assertIsNotNone(handle, "the child never wrote its PID")
-                    proc = future.result()
-                    self.assertEqual(proc.returncode, 0, proc.stderr)
-                    self.assertEqual(_result(d, env), "-1")
-                    self.assertTrue((Path(d) / "~smokerun_killed.txt").exists())
-                    self.assertTrue(_exited_within(handle, 5000), "the child of the stopped program is still running; "
-                                    "runner said: " + proc.stdout[-600:])
-                finally:
-                    if handle:
-                        if not _exited_within(handle, 0):
-                            ctypes.windll.kernel32.TerminateProcess(handle, 1)
-                        ctypes.windll.kernel32.CloseHandle(handle)
+            # Before the fix this run never returned until the child's own 90 seconds were up.
+            proc = _run_smokerun(d, script, env, timeout=45)
+            said = " | runner stdout: " + proc.stdout[-600:] + " | stderr: " + proc.stderr[-300:]
+            self.assertEqual(proc.returncode, 0, said)
+            self.assertEqual(_result(d, env), "-1", said)
+            self.assertTrue((Path(d) / "~smokerun_killed.txt").exists(), said)
+            self.assertTrue(beat.exists(), "the child never started" + said)
+            first = _beat(beat)
+            time.sleep(2)
+            self.assertEqual(_beat(beat), first, "the child of the stopped program is still running" + said)
 
 
 class PayloadSync(unittest.TestCase):
