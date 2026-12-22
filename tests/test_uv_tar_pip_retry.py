@@ -64,8 +64,8 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
 
     def test_success_clears_the_failure_and_logs(self):
         self.assertIn('set "HP_UV_DEP_FAIL="', self.body)
-        self.assertIn("[INFO] REQ-005.7.1: pip installed requirements.txt.", self.body)
-        self.assertIn("uv could not unpack a source archive", self.body)
+        self.assertIn("[INSTALL] REQ-005.7.1: pip installed requirements.txt.", self.body)
+        self.assertIn("uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt", self.body)
 
     def test_pip_failure_keeps_the_failure(self):
         fail = self.body.find("if errorlevel 1 (")

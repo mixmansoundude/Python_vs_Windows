@@ -2097,8 +2097,13 @@ if exist "requirements.txt" (
     rem HP_DEP_SKIP is set by dep_check before this block; 'if not defined' evaluates at
     rem runtime so there is no block-parse-time expansion issue.
     if not defined HP_DEP_SKIP (
-      "%HP_UV_EXE%" pip install --python "%HP_PY%" -r requirements.txt >> "%LOG%" 2>&1
-      if errorlevel 1 (
+      rem REQ-005.7.1: uv's output is kept in ~uv_install.txt, and copied to the log, so :uv_pip_tar_retry can read it.
+      set "HP_UV_DEP_FAIL="
+      "%HP_UV_EXE%" pip install --python "%HP_PY%" -r requirements.txt > "~uv_install.txt" 2>&1
+      if errorlevel 1 set "HP_UV_DEP_FAIL=1"
+      type "~uv_install.txt" >> "%LOG%"
+      if defined HP_UV_DEP_FAIL call :uv_pip_tar_retry
+      if defined HP_UV_DEP_FAIL (
         echo *** Warning: Some requirements may have failed to install.
         set "HP_DM_INSTALL_FAILED=1"
         call :log "[WARN] uv pip install -r requirements.txt failed; some packages may be missing."
@@ -3404,6 +3409,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "if (-not $mode) { $mode = 'unknown' }" ^
   "$row = @{ id='env.mode'; pass=$true; details=@{ mode=$mode; py=$py } } | ConvertTo-Json -Compress -Depth 8;" ^
   "Add-Content -Path '%HP_NDJSON%' -Value $row -Encoding ASCII" >> "%LOG%" 2>&1
+exit /b 0
+
+:uv_pip_tar_retry
+rem README REQ-005.7.1 (Item 136 batch 3): uv 0.14 refuses a source archive in the pre-POSIX tar format (PyPDF2 1.26.0:
+rem "Invalid tar file"), and pip unpacks it. Only that error goes to pip: another failure (an old pin with no wheel that pip
+rem would build from source for minutes) keeps the uv result. The uv venv is made with --seed, so its pip is there.
+findstr /c:"Invalid tar file" "~uv_install.txt" >nul 2>&1 || exit /b 0
+call :log "[INSTALL] REQ-005.7.1: uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt"
+"%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
+if errorlevel 1 (
+  call :log "[INSTALL] REQ-005.7.1: pip could not install requirements.txt either."
+  exit /b 0
+)
+set "HP_UV_DEP_FAIL="
+call :log "[INSTALL] REQ-005.7.1: pip installed requirements.txt."
 exit /b 0
 
 :update_find_entry_abs

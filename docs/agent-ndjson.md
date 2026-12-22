@@ -1441,7 +1441,8 @@ Python's tutorial code, Python-World and geekcomputers (MIT; three of them get a
 see `SOURCES.md`) and one written in forum style (`csv_to_excel_snippet`); `image_to_pdf_argv` wants its file as an argument
 and runs with none, the way a double-click starts it. Known issues from the third batch's first run (50915210202), all
 state `ok`: `pandas_excel_tutorial` (the alphabetical fallback takes the helper module `countries.py`), `merge_pdfs_pypdf2`
-(uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installs the newest PyPDF2, which removed `PdfFileMerger`),
+(uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installed the newest PyPDF2, which removed
+`PdfFileMerger`; a must-pass row since README REQ-005.7.1 installs `requirements.txt` with pip after uv's `Invalid tar file`),
 `image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
 Skips on non-Windows.
 

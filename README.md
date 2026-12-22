@@ -710,6 +710,15 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   Purpose:
   - Resolve packages unavailable or incomplete in the primary provider
   - Uses the same resolved dependency set (no divergence)
+  - **REQ-005.7.1** [major] The bootstrapper **shall**, when `uv pip install -r requirements.txt` fails because uv
+    cannot unpack a source archive (uv prints `Invalid tar file`), install `requirements.txt` once more with the
+    environment's pip, and log `[INSTALL] REQ-005.7.1: pip installed requirements.txt.` when that succeeds.
+
+    > Note (non-normative): uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
+    > releases on PyPI still are (PyPDF2 1.26.0, the `merge_pdfs_pypdf2` real-world program of backlog Item 136); pip
+    > unpacks it. Before this, the install failed, the warnfix repair then installed the newest PyPDF2, which no
+    > longer has `PdfFileMerger`, and the EXE crashed. Any other uv failure keeps today's path: a pin with no wheel for
+    > the current Python (`pandas==1.1.0`) would make pip build it from source for minutes and still fail.
 
 ---
 
