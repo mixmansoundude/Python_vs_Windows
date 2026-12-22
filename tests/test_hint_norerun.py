@@ -622,14 +622,21 @@ class DataFileAdvice(unittest.TestCase):
         mei = [ln for ln in self.lines if "does not bundle data files" in ln]
         plain = [ln for ln in self.lines if "will not fix this" in ln]
         self.assertEqual((len(mei), len(plain)), (1, 1), self.lines)
-        joined = " ".join(self.lines)
-        self.assertEqual(joined.count("Path(sys.argv[0]).resolve().parent"), 2, joined)
+        recipe = "Path(sys.argv[0]).resolve().parent"
+        self.assertEqual(plain[0].count(recipe), 1, plain[0])
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual((len(run), run[0].count(recipe) if run else 0), (1, 1), self.lines)
 
     def test_both_branches_say_the_recipe_works_with_python_and_in_the_exe(self):
         # Maintainer, on PR 586: the replacement for __file__ must still work with the interpreter, and the hint says so.
         # sys.argv[0], not sys.frozen: Nuitka sets no sys.frozen, so a frozen check would miss a Nuitka EXE.
         both = "which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE"
-        self.assertEqual(" ".join(self.lines).count(both), 2, self.lines)
+        # Each branch on its own (CodeRabbit, PR 586): two copies in one branch must not hide a missing one in the other.
+        plain = [ln for ln in self.lines if "will not fix this" in ln]
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual((len(plain), len(run)), (1, 1), self.lines)
+        self.assertEqual(plain[0].count(both), 1, plain[0])
+        self.assertEqual(run[0].count(both), 1, run[0])
 
     def test_the_mei_branch_says_how_to_run_the_exe_yourself(self):
         run = [ln for ln in self.lines if "To run it yourself" in ln]

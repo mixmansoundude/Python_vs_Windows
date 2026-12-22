@@ -269,6 +269,12 @@ class BatchCallSites(unittest.TestCase):
         warn = [ln for ln in body.splitlines() if "[WARN] The program may have kept running anyway." in ln]
         self.assertEqual(len(warn), 2, warn)
         self.assertTrue(any("add the package %HP_RTM_PKG%, which provides %HP_RTM_MOD%," in ln for ln in warn), warn)
+        # The package is looked up before the repeat check returns (CodeRabbit, PR 586): after a provider cascade
+        # (uv to conda) the reminder must name the last provider's package, cv2 is opencv-python on uv, opencv on conda.
+        r = re.search(r"(?m)^:report_runtime_missing_module", self.bat).start()
+        report = self.bat[r:self.bat.index("\n:rtm_report_new", r)]
+        self.assertIn('set "HP_RTM_PKG_%HP_RTM_MOD%=%HP_RTM_PKG%"', report)
+        self.assertLess(report.index('set "HP_RTM_PKG_%HP_RTM_MOD%=%HP_RTM_PKG%"'), report.index("findstr /x /l"))
         j = re.search(r"(?m)^:print_runtime_missing_reminder", self.bat).start()
         reminder = self.bat[j:self.bat.index("exit /b 0", j)]
         self.assertIn('do call :rtm_heads_line "%%M"', reminder)
