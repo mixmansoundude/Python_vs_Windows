@@ -6172,10 +6172,12 @@ if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Wri
 :hint_check_name_clash
 rem PR 576's qrcode_shadow: a script named like a module it imports (qrcode.py doing import qrcode) imports itself, and
 rem Python says partially initialized module 'qrcode' from '...\qrcode.py'. Only when the module and the file name are the
-rem same identifier, name the file and ask for the rename; the file name is read in PowerShell from the environment and
-rem only an identifier comes back, so nothing the program printed reaches cmd.exe unchecked.
+rem same identifier AND that file in this folder imports its own name (CodeRabbit PR 581: alpha.py and beta.py importing
+rem each other give the same error with no shadowing), name the file and ask for the rename. The hint file is read in
+rem PowerShell from the environment and only an identifier comes back, so nothing the program printed reaches cmd.exe
+rem unchecked.
 set "HP_HINT_CLASH="
-for /f "usebackq delims=" %%C in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try{$t=[IO.File]::ReadAllText($env:HP_HINT_FILE)}catch{$t=''};$m=[regex]::Match($t,'partially initialized module ''([A-Za-z_][A-Za-z0-9_]*)'' from ''[^'']*[\\/]([A-Za-z_][A-Za-z0-9_]*)\.py''');if($m.Success -and ($m.Groups[1].Value -eq $m.Groups[2].Value)){$m.Groups[1].Value}"`) do set "HP_HINT_CLASH=%%C"
+for /f "usebackq delims=" %%C in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try{$t=[IO.File]::ReadAllText($env:HP_HINT_FILE)}catch{$t=''};$m=[regex]::Match($t,'partially initialized module ''([A-Za-z_][A-Za-z0-9_]*)'' from ''[^'']*[\\/]([A-Za-z_][A-Za-z0-9_]*)\.py''');if($m.Success -and ($m.Groups[1].Value -eq $m.Groups[2].Value)){$n=$m.Groups[1].Value;$f=$n+'.py';if((Test-Path -LiteralPath $f) -and ([IO.File]::ReadAllText($f) -match ('(?m)^\s*(import\s+'+$n+'\b|from\s+'+$n+'\s+import\b)'))){$n}}"`) do set "HP_HINT_CLASH=%%C"
 if not defined HP_HINT_CLASH goto :hint_packaging
 call :log "[HINT][NAME_CLASH] Your file %HP_HINT_CLASH%.py has the same name as the module %HP_HINT_CLASH% that it imports, so Python loads your file instead of the module. Rename %HP_HINT_CLASH%.py, for example to my_%HP_HINT_CLASH%.py, and run run_setup.bat again."
 if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='NAME_CLASH';module=$env:HP_HINT_CLASH}|ConvertTo-Json -Compress)"
