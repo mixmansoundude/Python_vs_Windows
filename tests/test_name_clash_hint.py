@@ -38,7 +38,7 @@ class NameClashText(unittest.TestCase):
         cmd = clash_command()
         self.assertIn("partially initialized module", cmd)
         self.assertIn("Test-Path -LiteralPath $f", cmd)
-        self.assertIn("import\\s+'+$n+'\\b|from\\s+'+$n+'\\s+import\\b", cmd)
+        self.assertIn("'+$n+'\\b|from\\s+'+$n+'\\s+import\\b", cmd)
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
@@ -51,10 +51,22 @@ class NameClashRuns(unittest.TestCase):
             env = dict(os.environ, HP_HINT_FILE="~exe_out.txt")
             proc = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", clash_command()], cwd=d,
                                   env=env, capture_output=True, text=True, timeout=60, check=False)
+            # an empty answer must come from the detector, not from a PowerShell error (CodeRabbit, PR 581)
+            self.assertEqual((proc.returncode, proc.stderr.strip()), (0, ""), proc.stderr)
             return proc.stdout.strip()
 
     def test_a_file_that_imports_its_own_name_is_named(self):
         self.assertEqual(self._run({"qrcode.py": "import qrcode\nqr = qrcode.QRCode()\n"}, SHADOW_ERR), "qrcode")
+
+    def test_a_self_import_in_a_list_or_after_a_semicolon_is_named(self):
+        # CodeRabbit, PR 581: both forms import the script itself too
+        for body in ("import os, qrcode\nqr = qrcode.QRCode()\n", "import os; import qrcode\nqr = qrcode.QRCode()\n",
+                     "import sys as s, qrcode\n", "from qrcode import QRCode\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
+
+    def test_a_longer_name_that_starts_with_the_module_is_not_a_self_import(self):
+        self.assertEqual(self._run({"qrcode.py": "import qrcodex\n"}, SHADOW_ERR), "")
 
     def test_two_files_that_import_each_other_are_not_called_a_name_clash(self):
         files = {"alpha.py": "import beta\nVALUE = 1\n", "beta.py": "import alpha\nprint(alpha.VALUE)\n"}
@@ -65,7 +77,7 @@ class NameClashRuns(unittest.TestCase):
             env = dict(os.environ, HP_HINT_FILE="~exe_out.txt")
             proc = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", clash_command()], cwd=d,
                                   env=env, capture_output=True, text=True, timeout=60, check=False)
-            self.assertEqual(proc.stdout.strip(), "")
+            self.assertEqual((proc.returncode, proc.stderr.strip(), proc.stdout.strip()), (0, "", ""), proc.stderr)
 
 
 if __name__ == "__main__":
