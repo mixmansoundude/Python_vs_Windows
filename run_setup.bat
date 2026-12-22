@@ -703,6 +703,8 @@ rem REQ-002.29: a package whose command is declared only in pyproject.toml gets 
 rem count is logged, so the empty-folder branch, the cached-EXE fast path and the entry search see it like any other file.
 set "HP_PSL_MADE="
 if "%PYCOUNT%"=="0" call :pyproject_launcher
+rem REQ-002.31: with no pyproject.toml command, a package with __main__.py one folder down gets run_<package>.py.
+if "%PYCOUNT%"=="0" if not defined HP_PSL_MADE call :package_main_launcher
 rem Count again rather than trusting HP_PSL_MADE: a second run whose lock check fell through may find the launcher
 rem that another run just wrote, and must count it too (CodeRabbit PR #570).
 if "%PYCOUNT%"=="0" for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
@@ -2898,6 +2900,77 @@ set "HP_PSL_FN=%HP_PSLV_F%"
 exit /b 0
 :psl_candidate_more
 if not "%HP_PSL_MOD%:%HP_PSL_FN%"=="%HP_PSLV_M%:%HP_PSLV_F%" set "HP_PSL_MANY=1"
+exit /b 0
+
+:package_main_launcher
+rem REQ-002.31 and REQ-002.32 (real-world program site_checker_pkg, PR #576): a project such as Real Python's
+rem rpchecker keeps its code in a package that is started with python -m rpchecker, so its only entry is
+rem rpchecker\__main__.py and it imports its own modules as rpchecker.checker. Copying run_setup.bat into the package
+rem folder (the __main__.py hint's advice) breaks those imports. When the folder holds no .py file and REQ-002.29 made
+rem nothing, exactly one subfolder one level down that holds both __init__.py and __main__.py, and whose name is a
+rem Python identifier, gets run_<package>.py, which runs the package the way python -m does (runpy, run_name
+rem __main__). The import inside _pvw_bundle is never run: it is there so PyInstaller sees the package and bundles it,
+rem because PyInstaller finds modules by their import statements and runpy names the package only as a string.
+rem derived requirement: the folder name reaches the lines below only after set NAME| findstr /x accepted it as an
+rem identifier, so no cmd.exe operator and no % can reach an echo. Written under a ~ folder of its own and renamed
+rem only when every line was written, as :pyproject_launcher does (the instance lock can be skipped).
+set "HP_PML_PKG="
+set "HP_PML_MANY="
+set "HP_PML_DIR="
+for /d %%D in (*) do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
+  set "HP_PML_NAME=%%D"
+  call :pml_candidate
+)
+if defined HP_PML_MANY call :log "[DEBUG] REQ-002.31: more than one package folder here has a __main__.py; no run_ file made."
+if defined HP_PML_MANY goto :pml_clear
+if not defined HP_PML_PKG goto :pml_clear
+if exist "run_%HP_PML_PKG%.py" goto :pml_clear
+set "HP_PML_TRY=0"
+:pml_reserve
+set /a HP_PML_TRY+=1
+if %HP_PML_TRY% GTR 20 goto :pml_fail
+set "HP_PML_DIR=~pvw_launcher_%RANDOM%%RANDOM%"
+mkdir "%HP_PML_DIR%" >nul 2>&1 && goto :pml_reserved
+set "HP_PML_DIR="
+goto :pml_reserve
+:pml_reserved
+set "HP_PML_TMP=%HP_PML_DIR%\launcher.tmp"
+echo # Made by run_setup.bat to run the package %HP_PML_PKG% as python -m %HP_PML_PKG% does; you can change or delete it. > "%HP_PML_TMP%" || goto :pml_fail
+echo import runpy >> "%HP_PML_TMP%" || goto :pml_fail
+echo. >> "%HP_PML_TMP%" || goto :pml_fail
+echo. >> "%HP_PML_TMP%" || goto :pml_fail
+echo def _pvw_bundle(): >> "%HP_PML_TMP%" || goto :pml_fail
+echo     import %HP_PML_PKG%.__main__ >> "%HP_PML_TMP%" || goto :pml_fail
+echo. >> "%HP_PML_TMP%" || goto :pml_fail
+echo. >> "%HP_PML_TMP%" || goto :pml_fail
+echo runpy.run_module("%HP_PML_PKG%", run_name="__main__", alter_sys=True) >> "%HP_PML_TMP%" || goto :pml_fail
+if exist "run_%HP_PML_PKG%.py" goto :pml_fail
+move "%HP_PML_TMP%" "run_%HP_PML_PKG%.py" >nul 2>&1 || goto :pml_fail
+if not exist "run_%HP_PML_PKG%.py" goto :pml_fail
+rmdir /s /q "%HP_PML_DIR%" >nul 2>&1
+call :log "[INFO] REQ-002.31: no .py file here, but the package folder %HP_PML_PKG% has a __main__.py, so run_%HP_PML_PKG%.py was made to run it as python -m %HP_PML_PKG% does; the EXE is built from that file."
+goto :pml_clear
+:pml_fail
+if defined HP_PML_DIR if exist "%HP_PML_DIR%\" rmdir /s /q "%HP_PML_DIR%" >nul 2>&1
+call :log "[DEBUG] REQ-002.31: could not write the run_ file; no run_ file made."
+:pml_clear
+set "HP_PML_PKG="
+set "HP_PML_MANY="
+set "HP_PML_DIR="
+set "HP_PML_TMP="
+set "HP_PML_TRY="
+set "HP_PML_NAME="
+exit /b 0
+:pml_candidate
+rem One package folder with __init__.py and __main__.py, staged in HP_PML_NAME by the loop above (never passed as a
+rem call argument). A name that is not an identifier cannot be imported, so it does not count. A second package makes
+rem the program unknown.
+set HP_PML_NAME| findstr /x /r /c:"HP_PML_NAME=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || exit /b 0
+if defined HP_PML_PKG (
+  set "HP_PML_MANY=1"
+  exit /b 0
+)
+set "HP_PML_PKG=%HP_PML_NAME%"
 exit /b 0
 
 :check_hidden_ext_hint
