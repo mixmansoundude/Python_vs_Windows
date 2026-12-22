@@ -65,6 +65,12 @@ class NameClashRuns(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
 
+    def test_a_self_import_inside_a_comment_is_not_a_self_import(self):
+        # CodeRabbit, PR 581: a semicolon after a # is part of the comment
+        files = {"alpha.py": "import beta\nx = 1  # note; import alpha\nVALUE = 1\n",
+                 "beta.py": "import alpha\nprint(alpha.VALUE)\n"}
+        self.assertEqual(self._run(files, CIRCULAR_ERR), "")
+
     def test_a_longer_name_that_starts_with_the_module_is_not_a_self_import(self):
         self.assertEqual(self._run({"qrcode.py": "import qrcodex\n"}, SHADOW_ERR), "")
 
