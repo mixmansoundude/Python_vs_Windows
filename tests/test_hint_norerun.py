@@ -625,6 +625,12 @@ class DataFileAdvice(unittest.TestCase):
         joined = " ".join(self.lines)
         self.assertEqual(joined.count("Path(sys.argv[0]).resolve().parent"), 2, joined)
 
+    def test_both_branches_say_the_recipe_works_with_python_and_in_the_exe(self):
+        # Maintainer, on PR 586: the replacement for __file__ must still work with the interpreter, and the hint says so.
+        # sys.argv[0], not sys.frozen: Nuitka sets no sys.frozen, so a frozen check would miss a Nuitka EXE.
+        both = "which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE"
+        self.assertEqual(" ".join(self.lines).count(both), 2, self.lines)
+
     def test_the_mei_branch_says_how_to_run_the_exe_yourself(self):
         run = [ln for ln in self.lines if "To run it yourself" in ln]
         self.assertEqual(len(run), 1, self.lines)
