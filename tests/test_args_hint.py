@@ -38,7 +38,8 @@ CALL = "call :pfb_args_hint"
 ROW_ID = "self.postflight.argshint"
 SHALL = "REQ-016.10"
 # CodeRabbit on PR #574: one subject and one predicate per shall, so the hint is four shalls and the row names all four.
-SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13", "REQ-016.14", "REQ-016.15")
+SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13", "REQ-016.14", "REQ-016.15", "REQ-016.16",
+          "REQ-016.17", "REQ-016.18")
 ROW_TAG = ", ".join(SHALLS)
 ERR_FILE = "~run.err.txt"
 REMINDER = '   Usage: run_setup.bat "app.py" [arguments for your program]'
@@ -345,8 +346,17 @@ class Replay(unittest.TestCase):
         printed = self.check(XLRD_TEXT, "xlrd", ["xlrd.biffh.XLRDError: Excel xlsx file; not supported"])
         text = "\n".join(printed)
         self.assertIn(".xls", printed[1])
-        self.assertIn("openpyxl", text)
-        self.assertIn("xlrd==1.2.0", text)
+        # REQ-016.16 (CodeRabbit on PR #585): every remedy the shall names, and where the pin goes.
+        for needle in ("xlrd==1.2.0 to requirements.txt", "openpyxl", "pandas"):
+            self.assertIn(needle, text)
+
+    def test_the_readme_states_the_first_match_order(self):
+        # CodeRabbit on PR #585: a usage line wins over the sys.argv pair, and both win over the xlrd line.
+        readme = README.read_text(encoding="utf-8")
+        line14 = next(ln for ln in readme.splitlines() if ln.startswith("- **REQ-016.14**"))
+        line15 = next(ln for ln in readme.splitlines() if ln.startswith("- **REQ-016.15**"))
+        self.assertIn("no pattern of REQ-016.10 matches", line14)
+        self.assertIn("no pattern of REQ-016.10 or REQ-016.14 matches", line15)
 
 
 class Shape(unittest.TestCase):
@@ -490,9 +500,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_row_is_registered(self):
         self.assertIn("\n" + ROW_ID + "\n", REGISTRY.read_text(encoding="utf-8"))
 
-    def test_the_readme_has_the_six_shalls(self):
+    def test_the_readme_has_the_nine_shalls(self):
         readme = README.read_text(encoding="utf-8")
-        for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not", "shall", "shall")):
+        for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall",
+                                      "shall not")):
             self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
 
 
