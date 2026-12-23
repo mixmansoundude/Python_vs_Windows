@@ -76,6 +76,11 @@ self.entry.ignored
 self.entry.override
 self.entry.picker.wait
 self.entry.picker.wait.control
+self.entry.pyproject_script
+self.entry.pyproject_script.comment
+self.entry.pyproject_script.multiline
+self.entry.pyproject_script.quotes
+self.entry.pyproject_script.two
 self.entry.req011.case
 self.entry.req011.crossdir
 self.entry.req011.sameDir

@@ -105,7 +105,7 @@ tests/
   selfapps_example_apps.ps1    Item 74: three curated example apps from fixtures/examples (stdlib only, two files with a sibling import, a tkinter window that closes itself) run through the bootstrapper with no skip hook (real lane, gating)
   expected_rows/<lane>.txt     Item 98: the row ids each selftest lane must write before run_tests.bat (one file per matrix lane, sorted; the selftest-gate job checks them)
   expected_rows_post/<lane>.txt Item 104: the same for the file run_tests.bat leaves behind (harness `batch.*`, `self.stub.*`, the selftest and selftests rows; checked against the `post_harness_rows-selftest-*` artifact)
-  selfapps_realworld_programs.ps1 Item 136: eight programs from outside the repo (pyjokes as a downloaded repository, Python-World mini projects with old pins and data files, geekcomputers beginner scripts, a forum-style progress bar, a Notepad cp1252 file) run through the bootstrapper with no skip hook; rows `self.realworld.*` (contract-uv lane, gating)
+  selfapps_realworld_programs.ps1 Item 136: programs from outside the repo (pyjokes as a downloaded repository, Python-World mini projects with old pins and data files, geekcomputers beginner scripts, a forum-style progress bar, a Notepad cp1252 file) run through the bootstrapper with no skip hook; rows `self.realworld.*` (contract-uv lane, gating)
   fixtures/realworld/          Item 136: the vendored real-world programs; SOURCES.md names each source, commit and license, licenses/ holds the source licenses
   fixtures/examples/           Item 74: the curated example apps a person can drop next to run_setup.bat (README.txt inside); CI scenarios read these files, nothing generates them inline
   selfapps_unlaunchable_exe.ps1 Item 87: a dist\<env>.exe that Windows cannot start (text-file stub) ends the EXE verification run and the fail-fast probe instead of hanging them (real lane, gating, 15-minute watchdog per run; HP_TEST_CORRUPT_BUILT_EXE hook)
@@ -852,7 +852,7 @@ but several represent real gaps worth closing before calling the path fully rele
 
 - **Item 136: real-world programs in CI (`tests/selfapps_realworld_programs.ps1`, contract-uv lane, gating).** The
   maintainer asked for real code from outside the repository, "simple but powerful": small GitHub projects, quick forum
-  scripts and messy beginner code. Eight programs are vendored under `tests/fixtures/realworld` (sources, commits and licenses
+  scripts and messy beginner code. The programs are vendored under `tests/fixtures/realworld` (sources, commits and licenses
   in its `SOURCES.md`). Decided 2026-12-18: each program the bootstrapper cannot handle yet runs as a known issue
   (`-KnownIssue @{ fix; state; match }`), whose row passes only while the run fails the recorded way and turns red when it
   succeeds (`knownIssueFixed`) or fails another way; each gets its own fix PR (red test first), which flips its row by
