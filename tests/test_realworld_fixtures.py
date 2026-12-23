@@ -47,6 +47,7 @@ PROGRAMS = {
     "png_to_ico_pillow": {"convert.py", "convertUI.py", "input.png", "requirements.txt"},
     "turtle_star": {"Turtle_Star.py"},
     "qrcode_shadow": {"qrcode.py"},
+    "qrcode_shadow_from": {"qrcode.py"},
     "internet_check_compat": {"check_internet_con.py"},
     "local_module_names": {"main.py", "utils.py", "config.py"},
 }
@@ -62,7 +63,9 @@ CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 # program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
 KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi",
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
-                "site_checker_pkg", "gradebook_pandas", "turtle_star", "qrcode_shadow"}
+                "site_checker_pkg", "gradebook_pandas", "turtle_star", "qrcode_shadow",
+                # review of the name-clash hint (PR 581): the from-import form of the same beginner mistake
+                "qrcode_shadow_from"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -83,6 +86,9 @@ KNOWN_FAILURE_SAMPLES = {
     "qrcode_shadow": "Mon 12/21/2026 23:00:00.00 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module "
                      "qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for "
                      "example to my_qrcode.py, and run run_setup.bat again.",
+    "qrcode_shadow_from": "Wed 12/23/2026 00:00:00.00 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the "
+                          "module qrcode that it imports, so Python loads your file instead of the module. Rename "
+                          "qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.",
 }
 
 

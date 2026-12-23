@@ -21,6 +21,12 @@ PWSH = shutil.which("pwsh")
 SHADOW_ERR = ("AttributeError: partially initialized module 'qrcode' from "
               "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000019d42\\qrcode.py' has no attribute 'QRCode' "
               "(most likely due to a circular import).\n")
+# `from qrcode import QRCode` in qrcode.py: the frozen EXE puts the path in parentheses after the message instead
+FROM_ERR = ("ImportError: cannot import name 'QRCode' from partially initialized module 'qrcode' "
+            "(most likely due to a circular import) "
+            "(C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000019d42\\qrcode.py)\n")
+FROM_CIRCULAR_ERR = ("ImportError: cannot import name 'VALUE' from partially initialized module 'alpha' "
+                     "(most likely due to a circular import) (C:\\Users\\me\\app\\alpha.py)\n")
 CIRCULAR_ERR = ("AttributeError: partially initialized module 'alpha' from "
                 "'C:\\Users\\me\\app\\alpha.py' has no attribute 'VALUE' (most likely due to a circular import).\n")
 
@@ -39,6 +45,17 @@ class NameClashText(unittest.TestCase):
         self.assertIn("partially initialized module", cmd)
         self.assertIn("Test-Path -LiteralPath $f", cmd)
         self.assertIn("'+$n+'\\b|from\\s+'+$n+'\\s+import\\b", cmd)
+
+    def test_the_error_pattern_reads_both_wordings_of_the_message(self):
+        # The first [regex]::Match of the command, read with Python's re (the pattern uses nothing the two engines read
+        # differently), so the wording is checked on a host without pwsh too.
+        pattern = re.search(r"\[regex\]::Match\(\$t,'((?:''|[^'])*)'\)", clash_command()).group(1).replace("''", "'")
+        in_parentheses = FROM_ERR.replace("RUNNER~1", "Jo (work)")
+        for err in (SHADOW_ERR, FROM_ERR, in_parentheses):
+            with self.subTest(err=err):
+                m = re.search(pattern, err)
+                self.assertIsNotNone(m, pattern)
+                self.assertEqual(m.groups(), ("qrcode", "qrcode"))
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
@@ -64,6 +81,14 @@ class NameClashRuns(unittest.TestCase):
                      "import sys as s, qrcode\n", "from qrcode import QRCode\n"):
             with self.subTest(body=body):
                 self.assertEqual(self._run({"qrcode.py": body}, SHADOW_ERR), "qrcode")
+
+    def test_the_from_import_wording_names_the_file(self):
+        body = "from qrcode import QRCode\nqr = QRCode()\n"
+        self.assertEqual(self._run({"qrcode.py": body}, FROM_ERR), "qrcode")
+
+    def test_two_files_that_import_names_from_each_other_are_not_called_a_name_clash(self):
+        files = {"alpha.py": "from beta import shown\nVALUE = 1\n", "beta.py": "from alpha import VALUE\nshown = VALUE\n"}
+        self.assertEqual(self._run(files, FROM_CIRCULAR_ERR), "")
 
     def test_a_hash_inside_a_string_does_not_hide_a_later_self_import(self):
         # CodeRabbit, PR 581: a # inside quotes is not a comment, so the import after the semicolon still counts
