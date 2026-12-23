@@ -2399,13 +2399,13 @@ the 30-day window -- most real projects, re-bootstrapped many times during ordin
 skip, one that genuinely checks `~conda.lastupdate`'s timestamp rather than assuming a fresh install:
 
 ```
-[INFO] Conda base update: skipped (last update < 30 days ago).
+[INFO] Conda base update: skipped (last update less than 30 days ago).
 ```
 
 Once that timestamp finally IS more than 30 days old, `:cbu_run` fires for real:
 
 ```
-[INFO] Conda base update: running (>=30 days since last update or no record).
+[INFO] Conda base update: running (30 days or more since the last update, or no record).
 [INFO] Conda base update complete.
 ```
 
@@ -2413,7 +2413,7 @@ Between those two lines, `conda update -n base --all --override-channels -c cond
 with its output redirected straight to `~setup.log` (`>> "%LOG%" 2>&1`) -- conda's own real
 update-solve output (package list, versions, download progress) never reaches the console, matching
 this doc's "Console vs. `~setup.log`" convention. If the update itself fails (a nonzero exit from
-that command), the second line is this instead -- the bootstrap is never blocked by a failed base
+that command, a crash included), the second line is this instead -- the bootstrap is never blocked by a failed base
 update either way:
 
 ```

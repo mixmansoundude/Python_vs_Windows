@@ -657,6 +657,11 @@ If you must surface such a value, forward it only through a tightly double-quote
 actual command, and log a separate operator-free display string instead (e.g. `HP_UV_PY_REQ`,
 quoted at the uv call site, vs. `HP_UV_PY_DISP`, safe for `:log`).
 
+**Literal text is checked (`tests/test_conda_update.py`)**: no message handed to `:log`, `:die`, `:handle_conda_failure` or
+`:warn_build_incomplete` may hold `<`, `>`, `|` or `&`. The conda base update's two messages did for months
+(`< 30 days` read a file named 30 and printed nothing, `>=30 days` wrote the line into a new file named `30` in the
+user's folder), because no lane ran that block. Write "less than" and "or more" in words.
+
 **Deferred tech debt -- do NOT "fix" `:log` globally with delayed expansion.** Blocked by three CI
 static checks (`batch.delayed.off`, `batch.delayed.enable_absent`, `batch.bang.scan` -- no `!` in
 live batch lines), which exist because process-wide delayed expansion previously caused

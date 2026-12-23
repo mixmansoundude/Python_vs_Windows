@@ -7709,7 +7709,7 @@ rem its Microsoft.PowerShell.Utility module, so both are equally exposed, not ju
 rem was actually caught failing).
 for /f "delims=" %%R in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "if ([System.IO.File]::Exists('%MINICONDA_ROOT%\~conda.lastupdate')) { try { $d = [datetime]([System.IO.File]::ReadAllText('%MINICONDA_ROOT%\~conda.lastupdate', [System.Text.Encoding]::ASCII)); if (([datetime]::Now - $d).TotalDays -ge 30) { 'update' } else { 'skip' } } catch { 'update' } } else { 'update' }"') do set "HP_CONDA_UPDATE_RESULT=%%R"
 if "%HP_CONDA_UPDATE_RESULT%"=="update" goto :cbu_run
-call :log "[INFO] Conda base update: skipped (last update < 30 days ago)."
+call :log "[INFO] Conda base update: skipped (last update less than 30 days ago)."
 goto :eof
 
 :cbu_firstinstall
@@ -7718,9 +7718,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "[System.IO.File]::WriteA
 goto :eof
 
 :cbu_run
-call :log "[INFO] Conda base update: running (>=30 days since last update or no record)."
+call :log "[INFO] Conda base update: running (30 days or more since the last update, or no record)."
 call "%CONDA_BAT%" update -n base --all --override-channels -c conda-forge -y >> "%LOG%" 2>&1
-if not errorlevel 1 (
+rem derived requirement: compare as text. "if errorlevel 1" is false for a negative exit code, so a
+rem crashed conda was recorded as a successful update and not tried again for 30 days.
+set "HP_CBU_RC=%ERRORLEVEL%"
+if "%HP_CBU_RC%"=="0" (
   powershell -NoProfile -ExecutionPolicy Bypass -Command "[System.IO.File]::WriteAllText('%MINICONDA_ROOT%\~conda.lastupdate', [datetime]::Now.ToString('yyyy-MM-ddTHH:mm:ss'), [System.Text.Encoding]::ASCII)" >nul 2>&1
   call :log "[INFO] Conda base update complete."
 ) else (
