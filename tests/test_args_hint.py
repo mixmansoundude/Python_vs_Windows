@@ -347,13 +347,16 @@ class Replay(unittest.TestCase):
         text = "\n".join(printed)
         self.assertIn(".xls", printed[1])
         # REQ-016.16 (CodeRabbit on PR #585): every remedy the shall names, and where the pin goes.
-        for needle in ("xlrd==1.2.0 to requirements.txt", "openpyxl", "pandas"):
+        for needle in ("xlrd==1.2.0 the only xlrd line in requirements.txt", "openpyxl", "pandas"):
             self.assertIn(needle, text)
         # REQ-016.19 (CodeRabbit on PR #585): xlrd 1.2.0 calls getiterator() when defusedxml is installed, and Python 3.9
         # removed it, so the pin fails there; the note says so.
         self.assertIn("xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; "
                       "openpyxl and pandas do not.", text)
-        self.assertIn("add the line xlrd==1.2.0 to requirements.txt", text)
+        # A second xlrd line is erased or ignored by the dependency merge, so "add the line" does not work when the
+        # file already names xlrd (it does after a run that found the package itself).
+        self.assertIn("make xlrd==1.2.0 the only xlrd line in requirements.txt", text)
+        self.assertNotIn("add the line", text)
         self.assertIn("or have the program read .xlsx with openpyxl or pandas", text)
 
     def test_the_sys_argv_pair_wins_over_the_xlrd_line(self):
