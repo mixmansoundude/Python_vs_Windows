@@ -309,11 +309,7 @@ $allPass = $true
 
 # ---------------------------------------------------------------- a whole GitHub repository as downloaded (pyproject,
 # a package with relative imports, no top-level script, UTF-8 sources with accented letters, a tests folder using pytest)
-$r = Invoke-RealworldRun -Name 'pyjokes_repo' -Expect '\S' -KnownIssue @{
-    fix   = 'fix PR "pyjokes subfolder": build the one entry point found one level down (after the PR 562 hint)'
-    state = 'no_python_files'
-    match = 'REQ-002: found \.py file\(s\) in an immediate subfolder'
-}
+$r = Invoke-RealworldRun -Name 'pyjokes_repo' -Expect '\S'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pyjokes_repo'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -333,11 +329,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- requirements.txt pinning versions that predate any
 # current Python (opencv-python==4.3.0.36, numpy==1.19.1); reads an image next to the script
-$r = Invoke-RealworldRun -Name 'ascii_art_opencv' -Entry 'make_art.py' -Expect 'Image Path not specified' -KnownIssue @{
-    fix   = 'fix PR "opencv": map cv2 to opencv-python in the repair, retry without the old pins, and end in error when the EXE dies on a missing import (today state ok, the false success)'
-    state = 'ok'
-    match = 'No module named ''cv2'''
-}
+$r = Invoke-RealworldRun -Name 'ascii_art_opencv' -Entry 'make_art.py' -Expect 'Image Path not specified'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.ascii_art_opencv'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -357,11 +349,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a beginner game that asks questions with input();
 # the answers come from a file, the way a person would type them
-$r = Invoke-RealworldRun -Name 'guessing_game_input' -Entry 'Guessing_Game.py' -Expect 'Choose a level' -Answers "Tester`n1`n1`n2`n3`n4`n5`n6`nno`n" -KnownIssue @{
-    fix   = 'fix PR "stdin": the dependency-scan helpers run with input cut off, so the typed answers reach the EXE (today EOFError at the first question)'
-    state = 'ok'
-    match = 'EOFError: EOF when reading a line'
-}
+$r = Invoke-RealworldRun -Name 'guessing_game_input' -Entry 'Guessing_Game.py' -Expect 'Choose a level' -Answers "Tester`n1`n1`n2`n3`n4`n5`n6`nno`n"
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.guessing_game_input'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -391,14 +379,14 @@ Write-NdjsonRow ([ordered]@{
 # ---------------------------------------------------------------- classroom code saved by Notepad in the ANSI code page
 # (cp1252, no coding line); kept in the repository as moyenne.py.cp1252 so tools that compile every .py skip it
 $r = Invoke-RealworldRun -Name 'notepad_ansi' -Entry 'moyenne.py' -Expect 'Moyenne' -Rename @{ 'moyenne.py.cp1252' = 'moyenne.py' } -KnownIssue @{
-    fix   = 'fix PR "ANSI encoding": a file saved in the Windows ANSI code page runs, or is named as such, instead of "has a syntax error"'
+    fix   = 'stopped on purpose (README REQ-021.7): the run says the file is not saved as UTF-8 instead of "has a syntax error"; a change that re-encodes the file would flip this row'
     state = 'error'
-    match = 'SyntaxError: Non-UTF-8 code starting with'
+    match = 'Your Python program file is not saved as UTF-8'
 }
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script saved in the Windows ANSI code page (cp1252, accented letters, no coding line) builds an EXE that prints its average'
+    desc = 'README REQ-001.1: a beginner script saved in the Windows ANSI code page (cp1252, accented letters, no coding line) does not build yet, and the run says the file is not saved as UTF-8 (REQ-021.7), not that it has a syntax error'
     details = $r.details
 })
 
@@ -417,14 +405,14 @@ Write-NdjsonRow ([ordered]@{
 # ---------------------------------------------------------------- no top-level script: a package run as python -m
 # rpchecker, argparse options, aiohttp pinned to a version with no wheels for current Python
 $r = Invoke-RealworldRun -Name 'site_checker_pkg' -Expect 'Online' -KnownIssue @{
-    fix   = 'fix PR "package with __main__.py": when the only program is a package with __main__.py one folder down, build a launcher that runs it as python -m does (as PR 570 does for pyproject scripts); today the hint says to copy run_setup.bat into the package folder, where its absolute imports break. It also needs its -u option to print anything (PR 574 hint)'
-    state = 'no_python_files'
-    match = 'Hint: found a file named __main__\.py further down, at: rpchecker\\__main__\.py'
+    fix   = 'an old pin that installs but cannot run on current Python: aiohttp 3.7.4 imports cgi, which Python 3.13 removed; the package launcher builds and runs rpchecker up to that import'
+    state = 'ok'
+    match = 'No module named ''cgi'''
 }
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.site_checker_pkg'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a package with __main__.py and no top-level script (aiohttp 3.7 pinned) builds an EXE that checks its sites'
+    desc = 'README REQ-001.1: a package with __main__.py and no top-level script (aiohttp 3.7 pinned) is built through a launcher and stops at the pinned aiohttp, which imports a module current Python removed'
     details = $r.details
 })
 

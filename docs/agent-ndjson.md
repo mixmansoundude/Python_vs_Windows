@@ -1438,18 +1438,23 @@ variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `gu
 `fileOk` (`xml_to_json` writes `output.json` instead of printing; `fileWhere` says whether it landed next to the program or in
 `dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
 `bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
-the program. Known issues (agreed 2026-12-18): `pyjokes_repo`, `ascii_art_opencv`, `guessing_game_input` and `notepad_ansi`
-are called with `-KnownIssue @{ fix; state; match }` and pass only while the run fails the recorded way: the full verdict
+the program. Known issues (agreed 2026-12-18): a program the bootstrapper cannot run yet, or stops on purpose, is called
+with `-KnownIssue @{ fix; state; match }` and passes only while the run fails the recorded way: the full verdict
 above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
 `~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
 fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
-argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). Second batch (2026-12-20): eight more
+argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). From the first batch `pyjokes_repo`
+(a launcher written from `pyproject.toml`, REQ-002.29), `ascii_art_opencv` (the repair installs `opencv-python`) and
+`guessing_game_input` (the typed answers reach the EXE, REQ-018.43) are must-pass rows now; `notepad_ansi` stays a known
+issue on purpose: the run stops before the build and says the file is not saved as UTF-8 (state `error`, REQ-021.7).
+Second batch (2026-12-20): eight more
 programs, six copied from Real Python's tutorial code, Python-World and geekcomputers (MIT) and one written in beginner
 style (`local_module_names`); `qrcode_shadow` also gets typed answers. `turtle_star` is a quiet GUI row (`-QuietGui`): a
 window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
 `quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
 (`quietStopOk`). Known issues from the second batch's first run (50653453392): `site_checker_pkg` (state
-`no_python_files`: a package with `__main__.py` and no top-level script), `gradebook_pandas` (state `ok`: the one-file EXE
+`ok` now: the package launcher of REQ-002.31 builds rpchecker, and the EXE stops at its pinned aiohttp 3.7, which imports
+`cgi`, a module Python 3.13 removed), `gradebook_pandas` (state `ok`: the one-file EXE
 reads `data\roster.csv` from the temporary `_MEI` folder, `[HINT][DATA_FILE]`), `qrcode_shadow` (state `ok`: `qrcode.py`
 imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills only the one-file bootloader and the check never
 returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~smokerun_killed.txt` still in the scratch folder:

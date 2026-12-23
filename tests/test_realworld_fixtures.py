@@ -65,11 +65,12 @@ PROGRAMS = {
 QUIET_GUI = {"turtle_star"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
-# Item 136, agreed 2026-12-18: the four programs the bootstrapper cannot handle yet run as known issues, so the PR that
-# adds them can merge with the other four green. A known-issue row passes only while its run fails the recorded way
+# Item 136, agreed 2026-12-18: a program the bootstrapper cannot handle yet runs as a known issue, so the PR that
+# adds it can merge with the others green. A known-issue row passes only while its run fails the recorded way
 # (AGENTS.md "No false green"). A fix PR flips its program in one commit: it deletes the -KnownIssue argument at the
 # program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
-KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi",
+# notepad_ansi is a run the bootstrapper stops on purpose (README REQ-021.7), recorded the same way.
+KNOWN_ISSUES = {"notepad_ansi",
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
                 "site_checker_pkg", "gradebook_pandas", "qrcode_shadow",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
@@ -77,14 +78,8 @@ KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "note
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
-    "pyjokes_repo": "Fri 12/18/2026  7:22:25.66 [INFO] REQ-002: found .py file(s) in an immediate subfolder; "
-                    "this script only scans its own folder.",
-    "ascii_art_opencv": "ModuleNotFoundError: No module named 'cv2'. Site initialization is disabled, did you forget "
-                        "to add the site-packages directory to sys.path or to enable your virtual environment?",
-    "guessing_game_input": "EOFError: EOF when reading a line",
-    "notepad_ansi": "SyntaxError: Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see "
-                    "https://peps.python.org/pep-0263/ for details",
-    "site_checker_pkg": "Hint: found a file named __main__.py further down, at: rpchecker\\__main__.py",
+    "notepad_ansi": "*** [ERROR] REQ-021: Your Python program file is not saved as UTF-8, so Python cannot read it. ***",
+    "site_checker_pkg": "ModuleNotFoundError: No module named 'cgi'",
     "gradebook_pandas": "Sun 12/20/2026 17:25:07.56 [HINT][DATA_FILE] Missing data file detected: "
                         "C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\_MEI0000100c2\\\\data\\\\roster.csv",
     "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "

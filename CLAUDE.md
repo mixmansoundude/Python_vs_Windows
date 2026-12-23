@@ -861,7 +861,8 @@ but several represent real gaps worth closing before calling the path fully rele
   yet the run ends state ok), `guessing_game_input` (piped answers never reached the EXE run, EOFError; likely read by a
   discovery helper) and `notepad_ansi` (cp1252 file stops at REQ-021 as a syntax error, state error). All eight rows were
   green in run 50561578518 and are listed in `tests/expected_rows/contract-uv.txt` (Item 98), so a run that stops before
-  writing them turns the gate red.
+  writing them turns the gate red. **Since the fix PRs merged**: the first three are must-pass rows, and `notepad_ansi`
+  stays a known issue on purpose (the run stops and says the file is not saved as UTF-8, REQ-021.7).
 
 ### Items 64-78: Aug-Sep 2026 real-user field report (filed 2026-10-08; Items 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80 and 81 shipped, see `docs/agent-closed-backlog.md`)
 
