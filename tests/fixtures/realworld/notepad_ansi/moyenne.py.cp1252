@@ -1,0 +1,9 @@
+# average of my test scores - cours de Python, exercice 3
+# fait par moi, élève débutant (saved with Notepad)
+scores = [12, 15, 9, 18]
+total = 0
+for s in scores:
+    total = total + s
+moyenne = total / len(scores)
+print("Moyenne générale :", moyenne)
+print("terminé")

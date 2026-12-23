@@ -1419,6 +1419,58 @@ self.examples.multifile_sibling
 self.examples.gui_exits
 ```
 
+## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
+
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds sixteen programs nobody wrote for the bootstrapper:
+thirteen copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and three written in forum and classroom style;
+`tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
+`tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
+variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
+`~answers.txt` on standard input, every other run a closed one. A row passes only when every named detail holds:
+`fixtureFound`, `timedOut` false (15-minute limit), bootstrapper exit 0, `statusState` `ok`, an EXE in `dist`,
+`entrySmokeExit0`, and where the program names them `entryOk` (`Chosen entry:`), `outputOk` (a pattern in `~run.out.txt`) and
+`fileOk` (`xml_to_json` writes `output.json` instead of printing; `fileWhere` says whether it landed next to the program or in
+`dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
+`bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
+the program. Known issues (agreed 2026-12-18): `pyjokes_repo`, `ascii_art_opencv`, `guessing_game_input` and `notepad_ansi`
+are called with `-KnownIssue @{ fix; state; match }` and pass only while the run fails the recorded way: the full verdict
+above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
+`~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
+fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
+argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). Second batch (2026-12-20): eight more
+programs, six copied from Real Python's tutorial code, Python-World and geekcomputers (MIT) and one written in beginner
+style (`local_module_names`); `qrcode_shadow` also gets typed answers. `turtle_star` is a quiet GUI row (`-QuietGui`): a
+window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
+`quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
+(`quietStopOk`). Known issues from the second batch's first run (50653453392): `site_checker_pkg` (state
+`no_python_files`: a package with `__main__.py` and no top-level script), `gradebook_pandas` (state `ok`: the one-file EXE
+reads `data\roster.csv` from the temporary `_MEI` folder, `[HINT][DATA_FILE]`), `qrcode_shadow` (state `ok`: `qrcode.py`
+imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills only the one-file bootloader and the check never
+returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~smokerun_killed.txt` still in the scratch folder:
+the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
+costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
+outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, and `leftoverRunning` counts what still runs two seconds later (0 = the
+stop worked). Skips on non-Windows.
+
+```
+self.realworld.pyjokes_repo
+self.realworld.xml_to_json
+self.realworld.ascii_art_opencv
+self.realworld.cli_todo_click
+self.realworld.guessing_game_input
+self.realworld.random_digit_spaces
+self.realworld.progress_bar_unicode
+self.realworld.notepad_ansi
+self.realworld.web_scraper_bs4
+self.realworld.site_checker_pkg
+self.realworld.gradebook_pandas
+self.realworld.png_to_ico_pillow
+self.realworld.turtle_star
+self.realworld.qrcode_shadow
+self.realworld.internet_check_compat
+self.realworld.local_module_names
+```
+
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
 
 CLAUDE.md Item 87 (README REQ-018.3 and REQ-018.5). A `dist\<env>.exe` that Windows cannot start (a text file, a
