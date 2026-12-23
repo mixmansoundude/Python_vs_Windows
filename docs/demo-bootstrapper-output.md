@@ -183,6 +183,7 @@ conflate:
   - [Scenario 43: Honest ambiguous-exit messaging (REQ-027)](#scenario-43-honest-ambiguous-exit-messaging-req-027)
     - [43a. No-EXE path, interpreter also failed](#43a-no-exe-path-interpreter-also-failed)
     - [43b. Cached-EXE fast path, kept despite a non-zero exit](#43b-cached-exe-fast-path-kept-despite-a-non-zero-exit)
+    - [43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)](#43c-argument-hint-after-a-failed-check-run-req-01610-to-req-01613)
 - [Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)](#part-x-confirmed-layered-multi-mechanism-recovery-chain-real-e2e-evidence)
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
@@ -4045,6 +4046,48 @@ rerun options are worded to distinguish a genuinely different tradeoff instead: 
 deleting the EXE reuses it (via the same fast path that got the user here) with no promise about
 whether it's actually faster overall, while deleting it first forces a full, slower, from-scratch
 dependency check.
+
+#### 43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)
+
+**What's tested:** `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) and `tests/test_args_hint.py`,
+which replays the real lines of `:pfb_args_hint` on the stderr of real argparse and `input()` programs.
+
+**Source:** REAL CI CAPTURE, run `50609759097`, job `156163217129` (`contract-uv` lane), files `tests/~selftest_argshint/~ah_args_console.log` and
+`~ah_input_console.log` of the `test-logs` artifact. The first block is the hint of a bootstrap whose folder is named `args`, so
+its EXE is `args.exe`; the two lines under `Your program printed:` are the program's own lines, read from its `~run.err.txt`.
+
+The check run saves the program's output in `~run.out.txt` and `~run.err.txt`. The EXE check run also shows it on the console
+while it runs, and so does the interactive interpreter run; the saved file lets the briefing repeat the lines that matter at
+the place where the run is summed up, after many lines of setup output. When a line of `~run.err.txt` starts with `usage:`
+(argparse, click, in any case) or with `EOFError`, both caveat briefings (`SETUP COMPLETE -- WITH A CAVEAT` and 43a's no-EXE
+caveat) end their caveat text with one more note. It says first how to pass launch arguments through the bootstrapper
+(Scenario 42), then quotes at most two of the program's own lines. It starts nothing and asks nothing, and with neither pattern
+in the file nothing extra is printed. An argparse program with one required argument, started with none:
+
+```
+ NOTE: your program printed a usage message, so it may need launch arguments.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+   usage: args.exe [-h] infile
+   args.exe: error: the following arguments are required: infile
+ The rest of its error output is in ~run.err.txt.
+```
+
+A program that calls `input()`, which gets no keyboard in the check run of an automated start (the `EOFError` line is the
+program's own, from its `~run.err.txt`):
+
+```
+ NOTE: your program waited for keyboard input and got none, so it stopped.
+ If it can take its answers as launch arguments, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+   EOFError: EOF when reading a line
+ The rest of its error output is in ~run.err.txt.
+```
+
+The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
+setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`.
 
 ---
 

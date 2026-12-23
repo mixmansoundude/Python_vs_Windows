@@ -1676,6 +1676,16 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
+      # README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to ~run.err.txt, not
+      # the window, so :pfb_args_hint reads that file and, in the caveat briefing, first shows how to pass launch arguments through the
+      # bootstrapper, then quotes at most two of the program's own lines. Three default bootstraps: argparse with a required
+      # argument and none given, input() with closed standard input, and a program that exits with 3 (no hint). contract-uv only.
+      - name: "Self-test: the argument hint after a failed check run (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_args_hint.ps1
+
       # Item 111 (README REQ-008.14): NOINPUT or HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
       # subfolder (REQ-008.7) with no, without waiting. Every bootstrap of a CI run carries HP_CI_LANE, so only that signal was ever
       # shown to skip the wait. Three driver runs of the real block cut out of run_setup.bat under cmd.exe with closed standard input
@@ -3144,6 +3154,7 @@ jobs:
             tests/~selftest_caveat/~cv_*
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
+            tests/~selftest_argshint/~ah_*
             tests/~visa_signals_evidence.txt
             tests/~selftest_visasignals/*/~driver*
             tests/~selftest_visasignals/*/~choice_args.txt
