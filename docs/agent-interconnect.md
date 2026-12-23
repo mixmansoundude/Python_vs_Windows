@@ -1364,6 +1364,11 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   hold `<>|&%^`), `~dep_merge.removed.txt` (names to remove from a header we wrote) and `~dep_merge.changed.txt` (a list
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
+- **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
+  README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
+  merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
+  `parse` turns a package's lines into one entry, and `uv add --script` keeps only the last of two lines. A marker, URL or
+  option line is left alone, and `dep_merge.py` keeps every such line of a package. A failure warns and goes on.
 - **Records**: `~dep_base.requirements.txt`, `~dep_base.pyproject.txt`, `~dep_base.pep723.txt`, written by
   `:dep_merge_snapshot` from `:success` (before `:release_lock`) only when the install fully succeeded
   (`HP_DM_INSTALL_FAILED` is set at every install failure site), the state is not `error`, the provider is not system, and
@@ -1387,7 +1392,7 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
 - **Coupled strings**: the report lines `Dependency lists merged`, `Conflict for`, `Removed`, `was removed from ... still lists
   it, so it stays`, the INFO `Dependency lists recorded for the next run`, the WARN `could not be merged` are matched by
   `self.depsource.*`, `self.pep723.pyproject.merge` and `self.depmerge.later.*`; the old `found; overrides requirements.txt`
-  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin 560 characters.
+  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin about 240 characters.
 - **Not changed on purpose**: the fast path (an unchanged folder never reaches the merge), REQ-004 version precedence, and the
   pipreqs fallback (only when nothing is declared). **Item 91**: the Item 65 runtime-install offer appends its package to
   `requirements.txt` for every dependency source; `:dep_merge_snapshot` records the file as it stands at `:success`, appended

@@ -2067,6 +2067,30 @@ Real capture:
 output rather than a false match (`pyproject.dep.noproj`, `exitCode:1, outExists:false`) -- the
 bootstrapper then falls through to `requirements.txt`/pipreqs as usual.
 
+The dependency lists are merged now, so the `overrides requirements.txt` line in the capture above is from an older version.
+
+**Two lines for one package** (README REQ-005.1.19 and .20; CI rows `self.depmerge.later.second_line` and
+`.two_bounds`, `tests/selfapps_dep_merge_later.ps1`; the lines below are what the helper prints, not a CI capture). When one
+list names a package twice, the lines are joined before anything reads them. With `requirements.txt` holding `six>=1.16.0`
+and `six<1.17.0`:
+
+```
+[INFO] six has more than one line in requirements.txt; the file now holds one line: six>=1.16.0,<1.17.0
+```
+
+When one of the lines pins an exact version, the last such pin is used and the console says what is not used:
+
+```
+[WARN] six has more than one line in requirements.txt; the file now holds one line: six==1.16.0 (>=1.17.0 is not used, because an exact version is pinned)
+```
+
+A list in `pyproject.toml` or a PEP 723 header is not edited by this step, so the same line says `they are read as one line`.
+If the step itself fails, the run goes on with the lists as written and says:
+
+```
+*** [WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
+```
+
 ---
 
 ### Scenario 22: PEP 723 dependency write-back (REQ-005.11) -- the fresh-install trigger

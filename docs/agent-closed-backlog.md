@@ -8688,3 +8688,14 @@ key press three times and ran pipreqs and the dependency step with an empty inte
 in run 51239879620 (3 key prompts, 1 expected). Fix: the failures on the way log and set state `error` without pausing,
 and `:no_interpreter_stop` explains, calls `:die` once and ends the run. Converting `:die` into a real process halt was
 not done; it is in `docs/agent-cold-storage.md`.
+
+### Item 138 (filed 2026-12-23; a second line for a package in one dependency list was erased or ignored)
+
+Found by simulating `tools/dep_merge.py` while reviewing PR #585. One list's lines for a package were reduced to the first one,
+so a pin added below an existing line was erased when `requirements.txt` was rewritten; with two bounds on two lines,
+`uv add --script` kept only the last in the PEP 723 header, the header outranks `requirements.txt`, and the next run dropped
+the other bound. Red rows `self.depmerge.later.second_line` and `.two_bounds` (README REQ-005.1.19 and .20), pushed alone,
+run 51289692345. Fix: `tools/dep_join.py` (`HP_DEP_JOIN`), run by `:dm_join_lines` before anything reads the lists. A new
+payload and not a change to `dep_merge.py` alone, because the header write-back needs the joined line too and neither
+`HP_DEP_MERGE` (about 560 characters free then) nor `HP_PEP723_WRITEBACK` (about 800) had room for the parsing. Not
+covered: the same package on two lines with different markers is left as written.
