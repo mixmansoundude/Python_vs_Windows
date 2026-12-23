@@ -416,7 +416,7 @@ Write-NdjsonRow ([ordered]@{
 # through __file__, pandas + numpy + scipy + matplotlib, plt.show() after printing. With no keyboard the picker takes the
 # first of the six scripts, 01-loading-the-data.py, which prints nothing, so no entry or output is asserted.
 $r = Invoke-RealworldRun -Name 'gradebook_pandas' -KnownIssue @{
-    fix   = 'fix PR "data folder in a one-file EXE" or a limitation note: in the one-file EXE __file__ points into the temporary _MEI folder, so data\roster.csv is not found; bundle a data folder the program reads through __file__ (--add-data) or keep the DATA_FILE hint as the answer'
+    fix   = 'documented limitation (README Known Limitations, "A data folder found through __file__"): in the one-file EXE __file__ points into the temporary _MEI folder, so data\roster.csv is not found; the DATA_FILE hint names the path, and the person runs the program with Python or changes it to look next to the EXE'
     state = 'ok'
     match = '\[HINT\]\[DATA_FILE\] Missing data file detected: .*_MEI.*roster\.csv'
 }
