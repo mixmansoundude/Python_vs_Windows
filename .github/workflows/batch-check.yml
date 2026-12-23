@@ -2739,6 +2739,28 @@ jobs:
             tests\~entry_pyproj_multiline\~setup.log
             tests/~entry_pyproj_multiline/~bootstrap.status.json
             tests\~entry_pyproj_multiline\~bootstrap.status.json
+            tests/~entry_pkg_main/~entry_pkg_main_bootstrap.log
+            tests\~entry_pkg_main\~entry_pkg_main_bootstrap.log
+            tests/~entry_pkg_main/~setup.log
+            tests\~entry_pkg_main\~setup.log
+            tests/~entry_pkg_main/~bootstrap.status.json
+            tests\~entry_pkg_main\~bootstrap.status.json
+            tests/~entry_pkg_main/run_pkgmain.py
+            tests\~entry_pkg_main\run_pkgmain.py
+            tests/~entry_pkg_main/~run.out.txt
+            tests\~entry_pkg_main\~run.out.txt
+            tests/~entry_pkg_main_two/~entry_pkg_main_two_bootstrap.log
+            tests\~entry_pkg_main_two\~entry_pkg_main_two_bootstrap.log
+            tests/~entry_pkg_main_two/~setup.log
+            tests\~entry_pkg_main_two\~setup.log
+            tests/~entry_pkg_main_two/~bootstrap.status.json
+            tests\~entry_pkg_main_two\~bootstrap.status.json
+            tests/~entry_pkg_main_unknown/~entry_pkg_main_unknown_bootstrap.log
+            tests\~entry_pkg_main_unknown\~entry_pkg_main_unknown_bootstrap.log
+            tests/~entry_pkg_main_unknown/~setup.log
+            tests\~entry_pkg_main_unknown\~setup.log
+            tests/~entry_pkg_main_unknown/~bootstrap.status.json
+            tests\~entry_pkg_main_unknown\~bootstrap.status.json
             tests/~envsmoke/~envsmoke_bootstrap.log
             tests\~envsmoke\~envsmoke_bootstrap.log
             tests/~envsmoke/~envsmoke_fastpath.log

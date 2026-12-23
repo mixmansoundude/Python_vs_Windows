@@ -192,6 +192,12 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
+  launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
+  ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
+  `python -m <package>` does.
+- **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
+  REQ-002.2.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -244,6 +250,21 @@ choice should never come out empty. A person who names a file should get that fi
 >   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
 >   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
 >   either, because a line scan cannot tell a header inside such a string from a real one.
+> - REQ-002.31: a package that its author starts with `python -m <package>` (the real-world program `site_checker_pkg`,
+>   Real Python's `rpchecker`, row `self.realworld.site_checker_pkg`) has its entry in `<package>\__main__.py`, which
+>   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
+>   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
+>   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` (as `_pvw_main`, so a package named `__debug__` still parses) and is never called (PyInstaller
+>   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
+>   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
+>   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
+>   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
+>   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
+>   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
+>   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
+>   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
+>   `runpy` finds them there is not verified.
 
 ---
 
