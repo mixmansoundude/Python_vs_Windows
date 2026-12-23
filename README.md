@@ -613,6 +613,11 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
   - **REQ-005.1.18** [minor] The bootstrapper **shall**, when it keeps a package as REQ-005.1.11 describes, say
     `<package> was removed from <input> but <input> still lists it, so it stays` on the console, where the second
     `<input>` is the input that keeps the package.
+  - **REQ-005.1.19** [major] The bootstrapper **shall**, when one input holds more than one line for a package, keep the
+    version constraint of every such line, on this run and on later runs, except where REQ-005.1.20 applies. A line with only
+    the name adds no constraint.
+  - **REQ-005.1.20** [major] The bootstrapper **shall**, when it merges the inputs and one input holds two or more lines for
+    a package of which one pins an exact version, use the last such pin for that input.
   - Notes (not requirements): a folder that was last run before the merge existed has no record, so its first run
     after the change is a cold run (the union). The run that deletes a package from one input while `pyproject.toml`, which
     the bootstrapper does not rewrite, or an input changed since its record still lists it brings the package back, with

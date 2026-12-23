@@ -395,6 +395,85 @@ class ChangedFlag(unittest.TestCase):
         self.assertFalse(c.changed)
 
 
+class TwoLinesOfOnePackage(unittest.TestCase):
+    """Item 138, README REQ-005.1.19 and .20: a second line for a package in one input used to be ignored, and was
+    erased when the file was rewritten. `uv add --script` keeps only the last of two lines, so the helper writes the
+    constraints of one package as one line."""
+
+    def tearDown(self):
+        for c in getattr(self, "cases", []):
+            c.close()
+
+    def case(self, **kw):
+        c = Case(**kw)
+        self.cases = getattr(self, "cases", []) + [c]
+        return c
+
+    def test_two_bounds_become_one_line(self):
+        c = self.case(req=lines("six>=1.16.0", "six<1.17.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six>=1.16.0,<1.17.0", "iniconfig"])
+
+    def test_a_pin_added_below_the_bare_name_wins_over_the_recorded_header_bound(self):
+        c = self.case(req=lines("six", "six==1.16.0"), pep723=lines("six>=1.17.0"), base_req=lines("six"),
+                      base_pep723=lines("six>=1.17.0"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0"])
+        self.assertTrue(c.changed)
+        self.assertTrue(c.report_has("six has more than one line in requirements.txt", "six==1.16.0"), c.report)
+
+    def test_a_pin_added_to_requirements_alone_is_a_change_and_the_file_stays_as_written(self):
+        # the install reads the file itself and both lines can hold, so only the skip has to be refused
+        c = self.case(req=lines("six", "six==1.16.0"), base_req=lines("six"))
+        self.assertEqual(c.run(), 0)
+        self.assertTrue(c.changed)
+        self.assertEqual(c.merged, ["six", "six==1.16.0"])
+
+    def test_a_pin_added_below_a_recorded_pin_replaces_it(self):
+        c = self.case(req=lines("six==1.17.0", "six==1.16.0"), base_req=lines("six==1.17.0"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0"])
+        self.assertTrue(c.report_has("six has more than one line", "six==1.16.0"), c.report)
+
+    def test_a_bound_added_below_a_recorded_bound_keeps_both(self):
+        c = self.case(req=lines("numpy>=1.20", "numpy<2"), base_req=lines("numpy>=1.20"))
+        self.assertEqual(c.run(), 0)
+        self.assertTrue(c.changed)
+        self.assertEqual(c.merged, ["numpy>=1.20", "numpy<2"])
+
+    def test_extras_on_an_older_line_are_kept_with_the_pin(self):
+        c = self.case(req=lines("pandas[excel]", "pandas==2.2.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["pandas[excel]==2.2.0", "iniconfig"])
+
+    def test_two_lines_equal_to_the_recorded_header_line_are_not_a_conflict(self):
+        both = "six>=1.16.0,<1.17.0"
+        c = self.case(req=lines("six>=1.16.0", "six<1.17.0"), pep723=lines(both),
+                      base_req=lines("six>=1.16.0", "six<1.17.0"), base_pep723=lines(both))
+        self.assertEqual(c.run(), 0)
+        self.assertFalse(c.changed)
+        self.assertEqual(c.merged, [both])
+        self.assertFalse(c.report_has("Conflict"), c.report)
+
+    def test_a_bare_name_next_to_a_pin_leaves_the_pin(self):
+        c = self.case(req=lines("six", "six==1.16.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0", "iniconfig"])
+
+    def test_lines_with_markers_all_stay(self):
+        old = 'numpy<2; python_version<"3.9"'
+        new = 'numpy>=2; python_version>="3.9"'
+        c = self.case(req=lines(old, new), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, [old, new, "iniconfig"])
+
+    def test_a_bare_name_next_to_a_marker_line_stays(self):
+        marked = 'six==1.16.0; sys_platform == "win32"'
+        c = self.case(req=lines("six", marked), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six", marked, "iniconfig"])
+
+
 class InternalError(unittest.TestCase):
     def test_a_blocked_requirements_file_exits_3_and_leaves_no_temp_file(self):
         c = Case(req=lines("six"), pep723=lines("toolz"))

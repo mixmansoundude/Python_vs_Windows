@@ -773,6 +773,12 @@ but several represent real gaps worth closing before calling the path fully rele
   runs" Item 35's process requires before considering promotion -- that decision is a live next
   step for a future loop.
 
+- **Item 138: a second `requirements.txt` line for a package is ignored or erased (found 2026-12-23 by simulating
+  `tools/dep_merge.py`).** One input's lines for a package are reduced to the first one, so a pin added below an existing
+  line is erased when the file is rewritten; with two bounds on two lines, `uv add --script` keeps only the last in the
+  header, and the next run drops the other. Red rows `self.depmerge.later.second_line` and `.two_bounds` (README
+  REQ-005.1.19 and .20); fix in the same pull request.
+
 - **Item 97 follow-ups: the repair loop's first pass shipped (PR #522) and follow-up (a) shipped (PR #542); the extras below are NOT built and none is blocked.**
   `:hidden_import_consent` (README REQ-018.2 and REQ-018.9) asks ONE question per bootstrap before the `--hidden-import`
   repair loop's first extra start of the program: default No after 30 seconds; no wait and no repair under `NOINPUT`,

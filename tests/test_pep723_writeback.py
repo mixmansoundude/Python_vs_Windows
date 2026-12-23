@@ -62,6 +62,33 @@ class ReadPackages(unittest.TestCase):
             self.assertEqual(read_packages(path), ["requests", "certifi"])
 
 
+class ReadPackagesOneSpecPerPackage(unittest.TestCase):
+    """Item 138, README REQ-005.1.19: `uv add --script` keeps only the last of two lines for one package, so the
+    header lost the other bound. The lines of one package go to uv as one spec."""
+
+    def _read(self, *items):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "pkgs.txt"
+            p.write_text("\n".join(items) + "\n", encoding="utf-8")
+            return read_packages(str(p))
+
+    def test_two_bounds_become_one_spec(self):
+        self.assertEqual(self._read("six>=1.16.0", "certifi", "six<1.17.0"), ["six>=1.16.0,<1.17.0", "certifi"])
+
+    def test_the_name_matches_in_any_case_and_punctuation(self):
+        self.assertEqual(self._read("Typing_Extensions>=4", "typing-extensions<5"), ["Typing_Extensions>=4,<5"])
+
+    def test_a_bare_line_adds_nothing(self):
+        self.assertEqual(self._read("six", "six==1.16.0"), ["six==1.16.0"])
+
+    def test_extras_are_kept(self):
+        self.assertEqual(self._read("pandas[excel]", "pandas==2.2.0"), ["pandas[excel]==2.2.0"])
+
+    def test_marker_lines_and_single_lines_stay_as_written(self):
+        items = ['numpy<2; python_version<"3.9"', 'numpy>=2; python_version>="3.9"', "requests >= 2.0"]
+        self.assertEqual(self._read(*items), items)
+
+
 class StripPep723Block(unittest.TestCase):
     def test_removes_simple_block(self):
         text = (
