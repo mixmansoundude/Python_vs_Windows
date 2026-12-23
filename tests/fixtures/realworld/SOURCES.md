@@ -4,7 +4,8 @@ CLAUDE.md Item 136. `tests/selfapps_realworld_programs.ps1` (contract-uv lane) c
 next to a copy of `run_setup.bat` and runs the bootstrapper the way a beginner would. Nothing is downloaded at CI time:
 the files are vendored here, pinned to the commit they were taken from. The first eight came with PR #566; the second eight (from
 `web_scraper_bs4` down) were added on 2026-12-20, and the third eight (from `excel_reviews_openpyxl` down, Excel, data
-processing and file-in, file-out conversions) on 2026-12-21.
+processing and file-in, file-out conversions) on 2026-12-21. `qrcode_shadow_from` was added on 2026-12-23 from the review
+of the name-clash hint (PR #581).
 
 Two kinds of program:
 
@@ -33,6 +34,7 @@ This file, `licenses/` and `.gitattributes` sit outside the program folders and 
 | `png_to_ico_pillow` | copied | https://github.com/Python-World/python-mini-projects `projects/convert_png_images_to_ico_format` | `e0cfd4b0fe5e0bb4d443daba594e83332d5fb720` | MIT (`licenses/python-mini-projects-MIT.txt`) | none (the scenario deletes the shipped `output.ico` from its scratch copy before the run) | two scripts in one folder (`convert.py` converts `input.png`, `convertUI.py` is a tkinter window), `requirements.txt` pinning `Pillow==7.2.0` (no wheels for any current Python), the import name `PIL` differs from the package name |
 | `turtle_star` | copied | https://github.com/geekcomputers/Python `Turtle_Star.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | a beginner turtle drawing: a window, no console output, and `turtle.done()` keeps it open until it is closed |
 | `qrcode_shadow` | copied | same repository, `qrcode.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | a script named `qrcode.py` that does `import qrcode`, so it imports itself instead of the package; also imports `cv2` and reads its text with `input()` |
+| `qrcode_shadow_from` | written in style | a beginner script saved under the name of the package it uses | n/a | this repository's license | n/a | a script named `qrcode.py` that does `from qrcode import QRCode`, for which the EXE prints a different circular-import error than for `import qrcode` |
 | `internet_check_compat` | copied | same repository, `check_internet_con.py` | `ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87` | MIT (`licenses/geekcomputers-Python-MIT.txt`) | none | standard library only, with a Python 2 fallback `from urllib2 import ...` inside `except ImportError` (a module that is not on PyPI), an optional command-line argument, a network check of google.com |
 | `local_module_names` | written in style | beginner code split into files the way tutorials suggest | n/a | this repository's license | n/a | `main.py` imports its own `config.py` and `utils.py`, names that are also packages on PyPI; standard library only |
 | `excel_reviews_openpyxl` | copied | https://github.com/realpython/materials `openpyxl-excel-spreadsheets-python` (Real Python's openpyxl tutorial) | `2d143860665bb99a63c9d57313ad5bc753867b72` | MIT (`licenses/realpython-materials-MIT.txt`) | only the files `excel_to_pandas.py` needs: that script, `mapping.py` (which it imports), the workbook and `requirements.txt`; the tutorial's other twenty scripts are left out | reads `reviews-sample.xlsx` next to it with openpyxl and turns the sheet into a pandas DataFrame, imports a local module `mapping`, `requirements.txt` with exact pins (openpyxl, pandas, Pillow) |

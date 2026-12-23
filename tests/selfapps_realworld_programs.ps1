@@ -59,7 +59,8 @@
 #        self.realworld.cli_todo_click, self.realworld.guessing_game_input, self.realworld.random_digit_spaces,
 #        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi, self.realworld.web_scraper_bs4,
 #        self.realworld.site_checker_pkg, self.realworld.gradebook_pandas, self.realworld.png_to_ico_pillow,
-#        self.realworld.turtle_star, self.realworld.qrcode_shadow, self.realworld.internet_check_compat,
+#        self.realworld.turtle_star, self.realworld.qrcode_shadow, self.realworld.qrcode_shadow_from,
+#        self.realworld.internet_check_compat,
 #        self.realworld.local_module_names, self.realworld.excel_reviews_openpyxl,
 #        self.realworld.pandas_excel_tutorial, self.realworld.csv_to_excel_snippet, self.realworld.merge_csv_pandas,
 #        self.realworld.merge_pdfs_pypdf2, self.realworld.image_to_pdf_argv, self.realworld.excel_read_xlrd,
@@ -285,6 +286,7 @@ function Write-Skip {
         [ordered]@{ id = 'self.realworld.png_to_ico_pillow'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.qrcode_shadow_from'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.internet_check_compat'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.excel_reviews_openpyxl'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
@@ -452,14 +454,27 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a script named qrcode.py that imports qrcode
 $r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
-    fix   = 'limitation message: a script named like a package it imports (qrcode.py imports qrcode) imports itself; say so and ask to rename the file (today the EXE fails with a circular-import AttributeError, EXE unverified)'
+    fix   = 'limitation with a message: a script named like a module it imports (qrcode.py imports qrcode) imports itself, and only the person can rename it; the [HINT][NAME_CLASH] line names the file and asks for the rename (before it, the EXE failed with a circular-import AttributeError and no hint said why)'
     state = 'ok'
-    match = 'AttributeError: partially initialized module ''qrcode'' from ''[^'']*qrcode\.py'' has no attribute ''QRCode'''
+    match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
 }
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a beginner script saved as qrcode.py (the name of the package it imports) builds an EXE that makes its QR code'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- the same mistake written as from qrcode import
+$r = Invoke-RealworldRun -Name 'qrcode_shadow_from' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
+    fix   = 'limitation with a message: qrcode.py does from qrcode import QRCode, so it imports itself and only the person can rename it; the EXE words this failure differently from import qrcode, and the [HINT][NAME_CLASH] line must name the file for it too'
+    state = 'ok'
+    match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.qrcode_shadow_from'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a beginner script saved as qrcode.py that does from qrcode import QRCode is told to rename the file'
     details = $r.details
 })
 

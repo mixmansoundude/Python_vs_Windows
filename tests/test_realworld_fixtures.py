@@ -47,6 +47,7 @@ PROGRAMS = {
     "png_to_ico_pillow": {"convert.py", "convertUI.py", "input.png", "requirements.txt"},
     "turtle_star": {"Turtle_Star.py"},
     "qrcode_shadow": {"qrcode.py"},
+    "qrcode_shadow_from": {"qrcode.py"},
     "internet_check_compat": {"check_internet_con.py"},
     "local_module_names": {"main.py", "utils.py", "config.py"},
     # third batch (Item 136 follow-up, 2026-12-21): Excel, data processing and file-in, file-out conversions
@@ -73,6 +74,8 @@ CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 KNOWN_ISSUES = {"notepad_ansi",
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
                 "site_checker_pkg", "gradebook_pandas", "qrcode_shadow",
+                # review of the name-clash hint (PR 581): the from-import form of the same beginner mistake
+                "qrcode_shadow_from",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
                 "image_to_pdf_argv", "excel_read_xlrd"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
@@ -82,9 +85,13 @@ KNOWN_FAILURE_SAMPLES = {
     "site_checker_pkg": "ModuleNotFoundError: No module named 'cgi'",
     "gradebook_pandas": "Sun 12/20/2026 17:25:07.56 [HINT][DATA_FILE] Missing data file detected: "
                         "C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\_MEI0000100c2\\\\data\\\\roster.csv",
-    "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
-                     "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
-                     "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",
+    # the hint the fix PR adds (PR 576's run logged only the AttributeError of the circular import)
+    "qrcode_shadow": "Mon 12/21/2026 23:00:00.00 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module "
+                     "qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for "
+                     "example to my_qrcode.py, and run run_setup.bat again.",
+    "qrcode_shadow_from": "Wed 12/23/2026 00:00:00.00 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the "
+                          "module qrcode that it imports, so Python loads your file instead of the module. Rename "
+                          "qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.",
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
 }

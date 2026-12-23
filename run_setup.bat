@@ -6540,12 +6540,25 @@ if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Wri
 :hint_check_mod
 findstr /i /c:"ModuleNotFoundError" /c:"No module named" "%HP_HINT_FILE%" >nul 2>&1
 if not errorlevel 1 goto :hint_hidden_import
-goto :hint_packaging
+goto :hint_check_name_clash
 :hint_hidden_import
 for /f "usebackq delims=" %%M in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText('%HP_HINT_FILE%');$m=[regex]::Match($t,'No module named ''([^'']+)''');if($m.Success){$m.Groups[1].Value}else{'<module>'}"`) do set "HP_HINT_MOD=%%M"
 call :log "[HINT][HIDDEN_IMPORT] Hidden import likely missing: %HP_HINT_MOD%"
 call :log "[HINT][HIDDEN_IMPORT] If your program needs %HP_HINT_MOD%, add it to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes."
 if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='HIDDEN_IMPORT';module=$env:HP_HINT_MOD}|ConvertTo-Json -Compress)"
+:hint_check_name_clash
+rem PR 576's qrcode_shadow: a script named like a module it imports (qrcode.py doing import qrcode) imports itself, and
+rem Python says partially initialized module 'qrcode' from '...\qrcode.py'. For from qrcode import QRCode the same words are
+rem followed by most likely due to a circular import and the path in brackets. Only when the module and the file name are the
+rem same identifier AND that file in this folder imports its own name (CodeRabbit PR 581: alpha.py and beta.py importing
+rem each other give the same error with no shadowing), name the file and ask for the rename. The hint file is read in
+rem PowerShell from the environment and only an identifier comes back, so nothing the program printed reaches cmd.exe
+rem unchecked. Before a semicolon, a # starts a comment unless it sits in quotes (\x27 and \x22 are the single and double quote marks), and a backslash escapes the next character in quotes.
+set "HP_HINT_CLASH="
+for /f "usebackq delims=" %%C in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try{$t=[IO.File]::ReadAllText($env:HP_HINT_FILE)}catch{$t=''};$m=[regex]::Match($t,'partially initialized module ''([A-Za-z_][A-Za-z0-9_]*)'' (?:from ''[^'']*|\(most likely due to a circular import\) \([^\r\n]*)[\\/]([A-Za-z_][A-Za-z0-9_]*)\.py[''\)]');if($m.Success -and ($m.Groups[1].Value -eq $m.Groups[2].Value)){$n=$m.Groups[1].Value;$f=$n+'.py';if((Test-Path -LiteralPath $f) -and ([IO.File]::ReadAllText($f) -match ('(?m)^((?:[^#\x27\x22\r\n]|\x27(?:[^\x27\\\r\n]|\\.)*\x27|\x22(?:[^\x22\\\r\n]|\\.)*\x22)*;)?\s*(import\s+([\w.]+(\s+as\s+\w+)?\s*,\s*)*'+$n+'\b|from\s+'+$n+'\s+import\b)'))){$n}}"`) do set "HP_HINT_CLASH=%%C"
+if not defined HP_HINT_CLASH goto :hint_packaging
+call :log "[HINT][NAME_CLASH] Your file %HP_HINT_CLASH%.py has the same name as the module %HP_HINT_CLASH% that it imports, so Python loads your file instead of the module. Rename %HP_HINT_CLASH%.py, for example to my_%HP_HINT_CLASH%.py, and run run_setup.bat again."
+if defined HINT_JSON powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host ([PSCustomObject]@{hint_type='NAME_CLASH';module=$env:HP_HINT_CLASH}|ConvertTo-Json -Compress)"
 :hint_packaging
 call :log "[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program."
 call :log "[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment."
@@ -6554,6 +6567,7 @@ if exist "%HP_HINT_FILE%" del "%HP_HINT_FILE%" >nul 2>&1
 set "HP_HINT_FILE="
 set "HP_HINT_FILE_NAME="
 set "HP_HINT_MOD="
+set "HP_HINT_CLASH="
 exit /b 0
 :scan_runtime_missing_module
 rem CLAUDE.md Item 65 slice 1 (README REQ-018): a program can print "ModuleNotFoundError: No module named X"

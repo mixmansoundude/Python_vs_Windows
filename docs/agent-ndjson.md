@@ -1449,7 +1449,8 @@ argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). 
 issue on purpose: the run stops before the build and says the file is not saved as UTF-8 (state `error`, REQ-021.7).
 Second batch (2026-12-20): eight more
 programs, six copied from Real Python's tutorial code, Python-World and geekcomputers (MIT) and one written in beginner
-style (`local_module_names`); `qrcode_shadow` also gets typed answers. `turtle_star` is a quiet GUI row (`-QuietGui`): a
+style (`local_module_names`); `qrcode_shadow` also gets typed answers, and `qrcode_shadow_from` is the
+same mistake written as `from qrcode import QRCode` (2026-12-23, review of PR 581; same known-issue line). `turtle_star` is a quiet GUI row (`-QuietGui`): a
 window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
 `quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
 (`quietStopOk`). Known issues from the second batch's first run (50653453392): `site_checker_pkg` (state
@@ -1487,6 +1488,7 @@ self.realworld.gradebook_pandas
 self.realworld.png_to_ico_pillow
 self.realworld.turtle_star
 self.realworld.qrcode_shadow
+self.realworld.qrcode_shadow_from
 self.realworld.internet_check_compat
 self.realworld.local_module_names
 self.realworld.excel_reviews_openpyxl
