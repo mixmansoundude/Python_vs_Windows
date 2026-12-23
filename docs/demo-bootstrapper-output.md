@@ -4112,8 +4112,32 @@ program's own, from its `~run.err.txt`):
  The rest of its error output is in ~run.err.txt.
 ```
 
+Two more patterns (REQ-016.14 and REQ-016.15, from the `image_to_pdf_argv` and `excel_read_xlrd` real-world programs). These
+two blocks are the replay of `tests/test_args_hint.py` on the real lines, not yet a Windows capture: a program that reads
+`sys.argv[1]` and was started with nothing passed, and a program that opens an `.xlsx` with xlrd 2:
+
+```
+ NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+       filepath = sys.argv[1]
+   IndexError: list index out of range
+ The rest of its error output is in ~run.err.txt.
+```
+
+```
+ NOTE: your program opens an .xlsx workbook with xlrd, and xlrd 2.0 and later read only .xls files.
+ To read it, make xlrd==1.2.0 the only xlrd line in requirements.txt and run this bootstrapper again,
+ or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
+ xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; openpyxl and pandas do not.
+ Your program printed:
+   xlrd.biffh.XLRDError: Excel xlsx file; not supported
+ The rest of its error output is in ~run.err.txt.
+```
+
 The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
-setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`.
+setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`, `(argv)`, `(xlrd)`.
 
 ---
 
