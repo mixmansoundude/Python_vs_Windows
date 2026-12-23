@@ -106,7 +106,7 @@ captured blocks of Scenarios 4 and 37 were taken before the change and show the 
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
-topics last -- rather than the order each was originally reviewed. Eleven Parts total; see the table
+topics last -- rather than the order each was originally reviewed. Thirteen Parts total; see the table
 of contents for the full current list. Extend with a new Part as new feature areas get reviewed,
 rather than growing any existing Part indefinitely.
 
@@ -189,6 +189,8 @@ conflate:
   - [Scenario 45: The last-chance offer after a failed run, and the window question](#scenario-45-the-last-chance-offer-after-a-failed-run-and-the-window-question)
 - [Part XII: A project laid out as a package (change 6)](#part-xii-a-project-laid-out-as-a-package-change-6)
   - [Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package](#scenario-46-a-__main__py-further-down-and-an-entry-file-that-belongs-to-a-package)
+- [Part XIII: Packages a program asks for while it runs (the runtime install offer)](#part-xiii-packages-a-program-asks-for-while-it-runs-the-runtime-install-offer)
+  - [Scenario 47: A program that names a missing module while it runs, and the one question that follows](#scenario-47-a-program-that-names-a-missing-module-while-it-runs-and-the-one-question-that-follows)
 
 ---
 
@@ -4465,10 +4467,11 @@ An automated run prints the three question lines, asks nothing and says so:
 [INFO] Last chance: automated run, no window question asked.
 ```
 
-**Why the offer spells all this out**: the three answers are not three different outcomes, because two of
-them change nothing. The offer says which, so that a reader who is unsure does not have to guess that `W`
-stores something. Whether `W` should also remember a confirmed failure, so that a later run changes
-behavior, is an open question (`docs/open-questions.md`); today it does not.
+**Why the offer spells all this out**: the answers do not all change a later run. `W` ends this run with the
+summary of a verified build and remembers nothing (README REQ-018.40), `R` runs the program once more and
+asks again (REQ-018.41), `N` changes nothing, and only `C` changes what a later run starts with, and only
+when the program then works under Miniconda. The offer says which, so that a reader who is unsure does not
+have to guess that `W` stores something.
 
 ---
 
@@ -4532,3 +4535,264 @@ cannot be used in an import (for example `my-app` or `a.b.py`), the note first s
 (`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
 inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
 Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).
+
+---
+
+## Part XIII: Packages a program asks for while it runs (the runtime install offer)
+
+### Scenario 47: A program that names a missing module while it runs, and the one question that follows
+
+**What's tested:** what the console says when a program that ends with exit code 0 still printed
+`ModuleNotFoundError` while it ran, and what the one question that follows changes. README REQ-018.10 to
+REQ-018.22 and REQ-018.37, with REQ-018.9 for an automated run. `tests/selfapps_runtime_modnotfound.ps1`
+(`real` lane): `self.runtime.modnotfound` (REQ-018.10), `self.runtime.modnotfound.pyproject` (REQ-018.11: the
+advice names the file the dependencies come from), `self.runtime.scan.skipped` and `self.runtime.scan.fastpath`
+(REQ-018.13). `tests/selfapps_runtime_install.ps1` (`real` lane): `self.runtime.install.accept` (REQ-018.17 and
+REQ-018.20), `.decline` (REQ-018.12 and REQ-018.15), `.pyproject` and `.pep723` (REQ-018.18), `.submodules`
+(REQ-018.19), `.wording` (REQ-018.37) and `.risk`. `tests/selfapps_runtime_install_edges.ps1` (`contract-uv`
+lane): `self.runtime.install.once` (REQ-018.14), `.notoffered` (REQ-018.16), `.listing` (REQ-018.22),
+`.stillmissing` (REQ-018.20), `.failed` and `.rebuildfailed` (REQ-018.21).
+
+**Source:** REAL CI CAPTURE of the push run `48989129906` of `main`. The blocks about an accepted offer and about an
+automated run come from job `150679351970` (`real` lane). The blocks about packages that cannot be installed come
+from job `150679352109` (`contract-uv` lane): the setup-log lines about the install that
+`tests/~runtime_install_edges_evidence.txt` keeps, so the advice lines of the console are not in them, and the
+lines of the offer itself, which that script gets by cutting the real offer out of `run_setup.bat` and running
+it on its own with a stand-in for the console read. No captured run reaches the question line itself, because the
+accepting run is answered by a test setting and the others are automated, so that line, and the two warnings
+that no run provokes, are source excerpts marked `[Extrapolated Branch]`. One line that only forces the failure
+of the rebuild in one scenario is left out of its block, and the text says so there.
+
+A program can print `ModuleNotFoundError` and still end with exit code 0: a window toolkit catches an exception
+that is raised inside a button's callback, prints its traceback and keeps running. The bootstrapper therefore
+reads the error output of every run it makes, whatever the exit code (README REQ-018.10), and names a module
+that is not installed right after the run and again at the end of the bootstrap. Reading starts nothing, edits
+nothing and installs nothing (REQ-018.12). In the first block the check run of a new EXE ends with exit code 0:
+the program's button handler asked for `xlsxwriter` by a name it builds while it runs, so no scan of the source
+could have found the import. The program prints its own line, then the traceback, and the bootstrapper goes on
+with what it read:
+
+**The end of a check run that exited 0 but named a missing module** (REAL CI CAPTURE, run `48989129906`, job `150679351970` (`real` lane), `tests/~selftest_runtime_install_accept/~install_accept_bootstrap.log`; the question's own line is not in the capture, see below):
+
+```
+Sat 12/12/2026 15:15:40.71 [WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt waiting on your input) keeps it running as long as needed. If your program is interactive, try answering its prompts through to its own quit/exit option now so we can confirm it exits cleanly. Either way, do not start real work in it yet or any unsaved work will be lost.
+[INFO] Process ID 6028. If it seems stuck: Task Manager > Details tab > find this PID > End Task (this window stays open).
+runtime app ok
+Traceback (most recent call last):
+  File "app.py", line 10, in on_click
+    importlib.import_module(name)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "importlib\__init__.py", line 88, in import_module
+  File "<frozen importlib._bootstrap>", line 1394, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1358, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1247, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'xlsxwriter'. Site initialization is disabled, did you forget to add the site-packages directory to sys.path or to enable your virtual environment?
+Sat 12/12/2026 15:15:42.08 [INFO] EXE smokerun: exited 0 (ok)
+Sat 12/12/2026 15:15:42.08 [INFO] Entry smoke exit=0
+Sat 12/12/2026 15:15:42.09 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+Sat 12/12/2026 15:15:42.67 [WARN] Your program needed the module xlsxwriter while it was running, and that module is not installed.
+Sat 12/12/2026 15:15:42.68 [WARN] The program may have kept running anyway. To fix it, add xlsxwriter, or the package that provides it, to requirements.txt and run this file again.
+
+*** Your program asked for packages that are not installed: ***
+***   xlsxwriter
+*** Install them now? That adds them to this program's own environment and to requirements.txt. ***
+*** It rebuilds the EXE if there is one, and runs your program one more time to check. ***
+*** That extra run repeats whatever your program does, so say no if running it twice could cause harm. ***
+```
+
+The two `[WARN]` lines under the run's own output are the report of README REQ-018.10 and REQ-018.11. The first
+names the module. The second says what to do about it by hand, and it names the file the dependencies come from:
+here `requirements.txt`, and for a folder whose dependencies come from `pyproject.toml` or from a PEP 723 header
+it says that instead (the automated run further down). The five lines after the blank line are the offer
+(REQ-018.14, REQ-018.22 and REQ-018.37). They list every package a yes would install, say where each one goes
+(the program's own environment and `requirements.txt`), say that the EXE is rebuilt when there is one and that
+the program runs one more time to check, and end with the risk sentence that every offer which starts the
+program again carries: say no if running it twice could cause harm.
+
+The question itself is one line. It is asked once per bootstrap and it waits at most 30 seconds (REQ-018.14):
+
+**The question** (source excerpt of `:runtime_install_offer`, `[Extrapolated Branch]`):
+
+```
+  Install and check? [Y/N, defaults to N after 30s]
+```
+
+Only an explicit yes starts anything. N, a bare Enter, Ctrl+C and no answer within 30 seconds all end the offer
+with one log line: nothing is installed, no file is edited, nothing is rebuilt and the module is only named, as
+before (REQ-018.15, `self.runtime.install.decline`). An automated run reads no answer at all: a run with
+`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set declines each elective offer without waiting (REQ-018.9). The
+next block is such a run for a folder whose dependencies come from `pyproject.toml`: the same report, the same
+five lines, the decline in the log, and the advice names `pyproject.toml`:
+
+**The offer in an automated run, for a folder whose dependencies come from pyproject.toml** (REAL CI CAPTURE, run `48989129906`, job `150679351970` (`real` lane), `tests/~selftest_runtime_modnotfound_pyproject/~modnotfound_pyproject_bootstrap.log`):
+
+```
+Sat 12/12/2026 15:14:48.47 [WARN] Your program needed the module xlsxwriter while it was running, and that module is not installed.
+Sat 12/12/2026 15:14:48.48 [WARN] The program may have kept running anyway. To fix it, add xlsxwriter, or the package that provides it, to the dependencies in pyproject.toml and run this file again.
+
+*** Your program asked for packages that are not installed: ***
+***   xlsxwriter
+*** Install them now? That adds them to this program's own environment and to requirements.txt. ***
+*** It rebuilds the EXE if there is one, and runs your program one more time to check. ***
+*** That extra run repeats whatever your program does, so say no if running it twice could cause harm. ***
+Sat 12/12/2026 15:14:49.04 [INFO] Runtime install: declined. Nothing was changed.
+```
+
+Now a yes. The accepting run of the `real` lane is answered by a test setting, so its log shows the yes directly
+under the offer and no typed answer. A yes does five things in this order (REQ-018.17 to REQ-018.20). It installs
+each listed package into the program's own environment. It adds each one to `requirements.txt` unless the file
+already lists it, whatever file the dependencies came from; the merge of the dependency lists (README REQ-005.1)
+keeps that line on the next run, which `self.runtime.install.pyproject` and `.pep723` show by bootstrapping the
+folder a second time. It rebuilds the EXE with `--hidden-import` and `--collect-submodules` for each module,
+because a module that the program loads by a computed name is invisible to PyInstaller and installing the package
+alone would leave it out of the EXE (`self.runtime.install.submodules` builds a control without the second flag to
+show that it matters). It runs the program once more to check; the yes covers that run. And it says in the log
+whether the output still names a missing module:
+
+**A yes** (REAL CI CAPTURE, run `48989129906`, job `150679351970` (`real` lane), `tests/~selftest_runtime_install_accept/~install_accept_bootstrap.log`, directly after the first block):
+
+```
+Sat 12/12/2026 15:15:43.25 [INFO] Runtime install: accepted.
+Sat 12/12/2026 15:15:43.26 [INFO] Runtime install: installing xlsxwriter into the uv environment.
+Sat 12/12/2026 15:15:43.32 [INFO] Runtime install: installed xlsxwriter.
+Sat 12/12/2026 15:15:43.39 [INFO] Runtime install: added xlsxwriter to requirements.txt.
+Sat 12/12/2026 15:15:43.40 [INFO] Runtime install: rebuilding the standalone EXE with the new packages. This may take a minute or two...
+Sat 12/12/2026 15:15:52.25 [REPAIR] rebuild complete after runtime install. The standalone EXE was rebuilt.
+Sat 12/12/2026 15:15:52.26 [INFO] Runtime install: running your program once more to check.
+Sat 12/12/2026 15:15:52.29 [INFO] EXE smokerun: testing dist\_selftest_runtime_install_accept.exe
+Sat 12/12/2026 15:15:52.29 [INFO] Running entry script smoke test via packaged EXE.
+Sat 12/12/2026 15:15:52.32 [WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt waiting on your input) keeps it running as long as needed. If your program is interactive, try answering its prompts through to its own quit/exit option now so we can confirm it exits cleanly. Either way, do not start real work in it yet or any unsaved work will be lost.
+[INFO] Process ID 8100. If it seems stuck: Task Manager > Details tab > find this PID > End Task (this window stays open).
+runtime app ok
+Sat 12/12/2026 15:15:53.83 [INFO] EXE smokerun: exited 0 (ok)
+Sat 12/12/2026 15:15:53.83 [INFO] Entry smoke exit=0
+Sat 12/12/2026 15:15:53.84 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+Sat 12/12/2026 15:15:54.43 [INFO] Runtime install: verified. The program no longer reports a missing module.
+```
+
+A package that cannot be installed does not hide the others. In the `stillmissing` run of the install-edge script the
+program names two modules: `xlsxwriter`, which installs, and `pvw_still_missing_`, a made-up name that no package
+index has. The first is installed, added to `requirements.txt` and built into the EXE, the check run still names
+the second, and so the verdict is the last warning and not `verified` (REQ-018.20):
+
+**Two missing modules, one of them cannot be installed** (REAL CI CAPTURE, run `48989129906`, job `150679352109` (`contract-uv` lane), `tests/~runtime_install_edges_evidence.txt`, section `stillmissing`; the file keeps only the setup-log lines about the install):
+
+```
+[Sat 12/12/2026 15:10:30.44] [WARN] Your program needed the module xlsxwriter while it was running, and that module is not installed.
+[Sat 12/12/2026 15:10:30.79] [WARN] Your program needed the module pvw_still_missing_ while it was running, and that module is not installed.
+[Sat 12/12/2026 15:10:31.50] [INFO] Runtime install: accepted.
+[Sat 12/12/2026 15:10:31.51] [INFO] Runtime install: installing xlsxwriter into the uv environment.
+[Sat 12/12/2026 15:10:31.97] [INFO] Runtime install: installed xlsxwriter.
+[Sat 12/12/2026 15:10:31.98] [INFO] Runtime install: installing pvw_still_missing_ into the uv environment.
+[Sat 12/12/2026 15:10:32.02] [WARN] Runtime install: could not install pvw_still_missing_.
+[Sat 12/12/2026 15:10:32.09] [INFO] Runtime install: added xlsxwriter to requirements.txt.
+[Sat 12/12/2026 15:10:32.11] [INFO] Runtime install: rebuilding the standalone EXE with the new packages. This may take a minute or two...
+[Sat 12/12/2026 15:10:42.79] [REPAIR] rebuild complete after runtime install. The standalone EXE was rebuilt.
+[Sat 12/12/2026 15:10:42.80] [INFO] Runtime install: running your program once more to check.
+[Sat 12/12/2026 15:10:42.82] [INFO] EXE smokerun: testing dist\_selftest_rtiedge_stillmissing.exe
+[Sat 12/12/2026 15:10:44.59] [INFO] EXE smokerun: exited 0 (ok)
+[Sat 12/12/2026 15:10:44.60] [INFO] Entry smoke exit=0
+[Sat 12/12/2026 15:10:44.61] [STATUS] Run Status: SUCCESS (Exit Code: 0)
+[Sat 12/12/2026 15:10:45.24] [WARN] Your program needed the module pvw_still_missing_ while it was running, and that module is not installed.
+[Sat 12/12/2026 15:10:45.54] [WARN] Runtime install: the program still reports a missing module after the install.
+```
+
+When no package can be installed (here the made-up name `pvw_ghost_pkg_` stands for a module that no package
+index provides) the offer ends there: nothing is added to `requirements.txt`, nothing is rebuilt, the program is
+not started again and no other Python provider is tried (REQ-018.21):
+
+**Nothing could be installed** (REAL CI CAPTURE, run `48989129906`, job `150679352109` (`contract-uv` lane), `tests/~runtime_install_edges_evidence.txt`, section `failed`):
+
+```
+[Sat 12/12/2026 15:11:11.86] [WARN] Your program needed the module pvw_ghost_pkg_ while it was running, and that module is not installed.
+[Sat 12/12/2026 15:11:12.52] [INFO] Runtime install: accepted.
+[Sat 12/12/2026 15:11:12.53] [INFO] Runtime install: installing pvw_ghost_pkg_ into the uv environment.
+[Sat 12/12/2026 15:11:12.56] [WARN] Runtime install: could not install pvw_ghost_pkg_.
+[Sat 12/12/2026 15:11:12.57] [WARN] Runtime install: no package could be installed. Nothing else was changed.
+```
+
+When the install works and the rebuild of the EXE fails, the offer ends there too: the log says that the EXE may
+not include the new packages, the run's status is `error`, and no cascade starts (REQ-018.21). The install-edge script
+forces the failure with a test setting that gives PyInstaller an option it rejects, and the one line that announces that
+setting is left out of the block:
+
+**The install, then a rebuild that fails** (REAL CI CAPTURE, run `48989129906`, job `150679352109` (`contract-uv` lane), `tests/~runtime_install_edges_evidence.txt`, section `rebuildfailed`):
+
+```
+[Sat 12/12/2026 15:11:38.88] [WARN] Your program needed the module xlsxwriter while it was running, and that module is not installed.
+[Sat 12/12/2026 15:11:39.53] [INFO] Runtime install: accepted.
+[Sat 12/12/2026 15:11:39.54] [INFO] Runtime install: installing xlsxwriter into the uv environment.
+[Sat 12/12/2026 15:11:39.60] [INFO] Runtime install: installed xlsxwriter.
+[Sat 12/12/2026 15:11:39.68] [INFO] Runtime install: added xlsxwriter to requirements.txt.
+[Sat 12/12/2026 15:11:39.70] [INFO] Runtime install: rebuilding the standalone EXE with the new packages. This may take a minute or two...
+```
+
+The failure is reported on the next line of the setup log:
+
+```
+[Sat 12/12/2026 15:11:40.03] [ERROR] Runtime install: the rebuild failed, so the standalone EXE may not include the new packages.
+```
+
+Two more warnings belong to the accepted path, and no capture provokes them. The first appears when
+`requirements.txt` cannot be written: the packages stay installed in this environment and the log says that a
+later run may ask again. The second appears when the check run after the rebuild did not happen. Then nothing
+says `verified`, because the answer to "does the program still need a module" is unknown, and the names from the
+first run are restored so that the closing reminder at the end of the run still lists them:
+
+**The two warnings of the accepted path** (source excerpt of `:runtime_install_offer`, `[Extrapolated Branch]`):
+
+```
+[WARN] Runtime install: could not add the package to requirements.txt, so a later run may ask again.
+[WARN] Runtime install: the check run did not happen, so the result is not verified.
+```
+
+The list in the offer names packages, not modules. A module is named by the package that provides it when the two
+differ (`cv2` is `opencv-python`, `PIL` is `pillow`), and any other module name is used as the package name
+(REQ-018.22). The next block is the offer of the install-edge script for three missing modules, `cv2`, `PIL` and
+a made-up one:
+
+**The list in the offer** (REAL CI CAPTURE, run `48989129906`, job `150679352109` (`contract-uv` lane), `tests/~runtime_install_edges_evidence.txt`, section `gate listing`: the real offer cut out of `run_setup.bat` and run on its own, so only the offer's own lines are in it):
+
+```
+*** Your program asked for packages that are not installed: ***
+***   opencv-python
+***   pillow
+***   pvw_listing_other_
+*** Install them now? That adds them to this program's own environment and to requirements.txt. ***
+*** It rebuilds the EXE if there is one, and runs your program one more time to check. ***
+*** That extra run repeats whatever your program does, so say no if running it twice could cause harm. ***
+```
+
+The offer is not made at all when the selected interpreter is a system Python, when no interpreter was selected,
+or when the EXE was built by the fallback build system (Nuitka). A system Python is shared with other programs,
+and the rebuild of this offer passes PyInstaller's options, which a Nuitka-built EXE would get wrongly. The log
+says that no offer was made and nothing is asked (REQ-018.16):
+
+**No offer** (REAL CI CAPTURE, run `48989129906`, job `150679352109` (`contract-uv` lane), `tests/~runtime_install_edges_evidence.txt`, section `gate system_exe`):
+
+```
+[INFO] Runtime install: not offered for this build or provider.
+```
+
+The names are also repeated at the end of the bootstrap, in the closing reminder (README REQ-018.10 says "right
+after the run and again at the end"). This is the end of the automated run of the `pyproject.toml` folder above:
+
+**The reminder at the end of the run** (REAL CI CAPTURE, run `48989129906`, job `150679351970` (`real` lane), `tests/~selftest_runtime_modnotfound_pyproject/~modnotfound_pyproject_bootstrap.log`):
+
+```
+*** HEADS UP: while your program ran it asked for modules that are not installed: ***
+***   xlsxwriter
+*** Add them, or the packages that provide them, to the dependencies in pyproject.toml and run this file again. ***
+```
+
+Two kinds of module are never named: a module of the standard library (a missing `tkinter` in the embedded Python
+is a different problem, and advice to add a package would be wrong) and a module that sits next to the script.
+The check is also skipped on the cached-EXE fast path, which runs before any interpreter is selected (REQ-018.13,
+`self.runtime.scan.skipped` and `self.runtime.scan.fastpath`).
+
+**Why the offer asks before it does anything**: the run that follows a yes is a second run of the user's program,
+and the bootstrapper cannot know whether the program is safe to run twice. So the offer says what it would change
+and that it runs the program again, in the same lines that list the packages, asks once, and treats everything
+except an explicit yes as no.
+
+---
