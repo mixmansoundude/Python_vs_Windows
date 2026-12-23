@@ -2465,6 +2465,25 @@ never imports stays out of the EXE: `self.collect.unused` reads the EXE's own li
 self.collect.unused
 ```
 
+## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)
+
+README REQ-005.9, found by the real-world program `ascii_art_opencv` (Item 136, run 50218579852): under uv the warnfix repair
+asked PyPI for `opencv`, the conda-forge name, so cv2 was never installed. `run_setup.bat` `:warnfix_pypi_names` now swaps
+`opencv` for `opencv-python` in `~missing_modules.txt` for every provider but conda, before the repair installs (in the batch, not
+in `tools/parse_warn.py`, whose payload line has no room left under the 8191-character limit). `self.warnfix.pypi_name` is one
+default bootstrap in `tests/~selftest_warnfix_pypi` of a program that imports cv2 and prints `WARNFIX_PYPI_OK` and its version,
+with `opencv-python==4.3.0.36` in `requirements.txt` (no wheel for a current Python). It passes only when the pinned install
+failed (the precondition: the repair is what had to supply cv2), the setup log shows `[INFO] Attempting to install: opencv-python`
+and `[INFO] Installed: opencv-python` and never `Attempting to install: opencv`, the EXE's verification run exited 0, `~run.out.txt`
+holds `WARNFIX_PYPI_OK`, and the bootstrap ended with state `ok` and exit code 0. `details.problems` names each broken rule and
+`details.asked` lists every name the repair asked for. Evidence: 7 files under `tests/~selftest_warnfix_pypi/` in the `test-logs`
+artifact. Skips with `skip=true` off Windows. The judge (`Get-WarnfixPypiProblems`) is run on synthetic runs by
+`tests/test_warnfix_pypi_row.py`.
+
+```
+self.warnfix.pypi_name
+```
+
 ## Runtime missing-module row (run_setup.bat, written only when HP_NDJSON is defined)
 
 CLAUDE.md Item 65 slice 1. `:report_runtime_missing_module` writes `self.runtime.module_missing`

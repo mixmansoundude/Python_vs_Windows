@@ -1757,6 +1757,17 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
+      # README REQ-005.9: the warnfix repair installs a missing module under the name of the index the provider installs from.
+      # Found by the real-world program ascii_art_opencv (Item 136): under uv the repair asked PyPI for "opencv", the conda-forge
+      # name, and cv2 was never installed. One default bootstrap of a program that imports cv2, with the old pin
+      # opencv-python==4.3.0.36 in requirements.txt (no wheel for a current Python), so the repair is what has to install it.
+      # contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
+      - name: "Self-test: the warnfix repair installs cv2 as opencv-python under uv (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_warnfix_pypi_name.ps1
+
       # Item 134: the short Windows recipes of docs/lessons-uv-pyinstaller-recipe.md (get uv, make a throwaway environment, build a
       # PyInstaller one-file EXE from a PEP 723 script without the bootstrapper, without editing the header and without running the
       # program). The script reads each recipe out of the doc, runs it under Windows PowerShell 5.1 in a folder of its own and
@@ -3156,6 +3167,24 @@ jobs:
             tests/~selftest_uvrecipe/*/requirements.txt
             tests/~selftest_uvrecipe/*/runtime.txt
             tests/~selftest_uvrecipe/*/solve_my_probs.py
+            tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
+            tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_launch.cmd
+            tests/~selftest_warnfix_pypi/~setup.log
+            tests\~selftest_warnfix_pypi\~setup.log
+            tests/~selftest_warnfix_pypi/~run.out.txt
+            tests\~selftest_warnfix_pypi\~run.out.txt
+            tests/~selftest_warnfix_pypi/~run.err.txt
+            tests\~selftest_warnfix_pypi\~run.err.txt
+            tests/~selftest_warnfix_pypi/~bootstrap.status.json
+            tests\~selftest_warnfix_pypi\~bootstrap.status.json
+            tests/~selftest_warnfix_pypi/~warnfile.txt
+            tests\~selftest_warnfix_pypi\~warnfile.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.pypi.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.pypi.txt
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt
