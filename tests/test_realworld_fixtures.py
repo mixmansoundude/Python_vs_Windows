@@ -73,7 +73,7 @@ KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "note
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
                 "site_checker_pkg", "gradebook_pandas", "qrcode_shadow",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
-                "merge_pdfs_pypdf2", "image_to_pdf_argv", "excel_read_xlrd"}
+                "image_to_pdf_argv", "excel_read_xlrd"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -90,8 +90,6 @@ KNOWN_FAILURE_SAMPLES = {
     "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
                      "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
                      "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",
-    "merge_pdfs_pypdf2": "PyPDF2.errors.DeprecationError: PdfFileMerger is deprecated and was removed in PyPDF2 3.0.0. "
-                         "Use PdfMerger instead.",
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
 }

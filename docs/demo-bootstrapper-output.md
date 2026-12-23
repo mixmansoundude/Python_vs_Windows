@@ -4136,6 +4136,23 @@ hits its first real gap -- `pygrib` has no Windows wheel on PyPI:
 [REPAIR] rebuild complete after warnfix.
 ```
 
+When uv cannot unpack an old package archive (README REQ-005.7.1, PyPDF2 1.26.0 in the `merge_pdfs_pypdf2`
+real-world program) and pip installs `requirements.txt` in its place, the window says so (REQ-005.7.5; text of
+the lines, not a capture):
+
+```
+ NOTE: uv could not unpack an old package archive, so pip installed requirements.txt in its place.
+ To install it again yourself: ".uv_env\Scripts\python.exe" -m pip install -r requirements.txt
+```
+
+When a uv setting keeps pip out (REQ-005.7.3), the window says why instead (REQ-005.7.6):
+
+```
+ NOTE: uv could not unpack an old package archive, and pip was not tried in its place because UV_OFFLINE configures uv.
+ pip ignores uv's settings, so it could go online when uv works offline, or install a public package in place of a private one.
+ To try it yourself, change the old pin in requirements.txt or run: ".uv_env\Scripts\python.exe" -m pip install -r requirements.txt
+```
+
 Warnfix (Scenario 17) genuinely fixed `xlrd` in the same round it genuinely failed on `pygrib` --
 both outcomes are real, not staged. With one dependency still unresolved under uv, the cascade
 (Scenario 15) offers, and is accepted -- but the CURRENT (still uv-built) EXE is verified once more

@@ -1759,6 +1759,15 @@ version of a venv with `Get-VenvInterpreterVersion` in `tests/selfapps_contract_
 places alone, and check a new reader against a venv folder of each shape** (`tests/test_pyver_rows.py` runs three-part, minor-only, no-cfg and empty folders through pwsh). Two venvs of one row that
 are read by two different pieces of code are a comparison nobody can trust: the bug showed up only because one of them happened to have the fallback.
 
+## uv 0.14 refuses an old-format source archive that pip installs (README REQ-005.7.1, Item 136 batch 3)
+
+`uv pip install PyPDF2==1.26.0` fails under uv 0.14.0 with `Failed to extract archive`, `Invalid tar file`, `invalid tar
+identity: found [0, 0, 0, 0, 0, 0, 0, 0]`: the sdist is a pre-POSIX (v7) tar with no `ustar` magic. uv 0.11.32 still
+installs it, and so does pip. The bootstrapper downloads uv's latest release, so a uv update can turn a working pin into a
+failed install with no change on our side. **Rule: when a uv install fails on a pin that pip handles, retry with the uv
+venv's own pip only for that exact error** (`:uv_pip_tar_retry` reads `~uv_install.txt`); a blanket pip retry makes pip
+build sdists of pins that have no wheel for the current Python (`pandas==1.1.0`) for minutes and still fail.
+
 ## A function of a Windows-only script that a unit test runs through `pwsh` on Linux must be handed a POSIX folder (Item 122)
 
 `New-PresentDriver` in `tests/selfapps_visa_present.ps1` builds its file paths with `Join-Path $Dir '~driver_ledger.txt'`. The unit test that

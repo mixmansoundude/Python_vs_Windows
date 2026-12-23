@@ -767,6 +767,40 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   Purpose:
   - Resolve packages unavailable or incomplete in the primary provider
   - Uses the same resolved dependency set (no divergence)
+  - **REQ-005.7.1** [major] The bootstrapper **shall**, when the uv install of `requirements.txt` fails because uv
+    cannot unpack a source archive, install `requirements.txt` once more with the environment's pip.
+  - **REQ-005.7.2** [minor] The bootstrapper **shall** log that pip installed `requirements.txt` when the install of
+    REQ-005.7.1 succeeds.
+  - **REQ-005.7.3** [major] The bootstrapper **shall not** make the install of REQ-005.7.1 when uv is configured by an
+    environment variable (`UV_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`,
+    `UV_OFFLINE`, `UV_CONFIG_FILE`), by a `uv.toml` in the program folder, the user's `%APPDATA%\uv` or the system's
+    `%PROGRAMDATA%\uv` folder, or by a `[tool.uv` table in the program's `pyproject.toml`.
+  - **REQ-005.7.4** [major] The bootstrapper **shall** make the install of REQ-005.7.1 in pip's isolated mode, which
+    reads no `PIP_` environment variable and no per-user pip configuration file.
+  - **REQ-005.7.5** [minor] The bootstrapper **shall**, when the install of REQ-005.7.1 succeeds, tell the user in the
+    window that pip installed the program's requirements in uv's place and how to repeat that install themselves.
+  - **REQ-005.7.6** [minor] The bootstrapper **shall**, when REQ-005.7.3 keeps pip out, tell the user in the window which
+    setting kept it out, the risk that pip would have run, and how to try the install themselves.
+
+    > Note (non-normative): uv says `Invalid tar file` for the archive it cannot unpack; `:uv_pip_tar_retry` reads
+    > that from `~uv_install.txt` and runs `pip install -r requirements.txt` with the uv venv's python. The log
+    > lines are `[INSTALL] REQ-005.7.2: pip installed requirements.txt.` and, for REQ-005.7.3,
+    > `[INSTALL] REQ-005.7.3: <setting> configures uv, so pip is not used in its place.` pip reads none of uv's
+    > settings, so with a uv index it would resolve the whole file from its own default index and with `UV_OFFLINE` it
+    > would go online; an index given inside `requirements.txt` (`--index-url`) is read by both and needs no guard. Any
+    > `[tool.uv` table counts, not only an index, because telling them apart needs a TOML reader. Isolated mode
+    > (REQ-005.7.4) keeps `PIP_TARGET`, `PIP_INDEX_URL` and the per-user `pip.ini` out, which uv never read either;
+    > a machine-wide `pip.ini` (under `%ProgramData%\pip`) or one inside the environment can still apply (known limit), and only pip's
+    > exit code 0 counts as a success: a crash leaves a negative code. The window lines of REQ-005.7.5 and REQ-005.7.6
+    > are `echo` lines, because `[INSTALL]` lines reach only the log; demo doc Scenario 44 quotes them. The risk named
+    > is that pip could go online when uv works offline, or install a public package in place of a private one. No
+    > yes/no question guards the pip install: with the uv settings of REQ-005.7.3 left out, pip reads the same public
+    > index that uv reads, so the question would only add a step for the beginner.
+    > uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
+    > releases on PyPI still are (PyPDF2 1.26.0, the `merge_pdfs_pypdf2` real-world program of backlog Item 136); pip
+    > unpacks it. Before this, the install failed, the warnfix repair then installed the newest PyPDF2, which no
+    > longer has `PdfFileMerger`, and the EXE crashed. Any other uv failure keeps today's path: a pin with no wheel for
+    > the current Python (`pandas==1.1.0`) would make pip build it from source for minutes and still fail.
 
 ---
 
