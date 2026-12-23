@@ -1740,6 +1740,18 @@ and that nothing sits between. Adding the guard moved a line that two mutation c
 they failed with "anchor not found" and not with a finding: when a fix inserts a line into a block that mutation cases edit, run them
 before pushing and keep each anchor to one unique line.
 
+## `popd` leaves ERRORLEVEL as it was, and a relative log path follows the current folder (Item 132 slice 3)
+
+The pipreqs staging scan ran `pipreqs`, then `popd`, then `if errorlevel 1` to report a failed `popd`: `popd` does not
+reset ERRORLEVEL in this `.bat` file, so a scan that crashed with exit 1 printed `popd failed`, which was false. (The
+same check after `pushd` is sound: `pushd` set it to 0 on success, where `robocopy` had just left 1.) And `LOG` is the
+relative `~setup.log`, so the `call :log` that announced the scan between `pushd` and `popd` wrote into a `~setup.log`
+inside the temporary copy, deleted with it: the console showed the line and the app's setup log lost it. **Rules: test
+`popd` by comparing `%CD%` with the folder saved before `pushd`; log nothing while the current folder is a temporary
+one.** Row `self.pipreqs.output.locked_crash` (`commandLogged`, `popdWarned`) holds both.
+
+---
+
 ## `if errorlevel 1` after a program launch misses a negative exit code; copy `%ERRORLEVEL%` and compare it as text (Item 113)
 
 `if errorlevel N` compares as a signed 32-bit number and is true for N or MORE. A program that cannot start because a DLL is missing exits with

@@ -1688,8 +1688,10 @@ deleted nor overwritten): `locked_named` (summary `Phase: failed`, a console `[W
 `REQUESTS_CA_BUNDLE` to a file that does not exist, which makes pipreqs crash on its PyPI lookup
 in every scan (uv ignores the variable): `locked_crash` (`crashSeen` proves the crash happened, from the traceback in `~pipreqs_direct.log`,
 then neither `~dependency_resolved.txt` nor `requirements.txt` lists the old `six`, the summary says
-`Phase: failed`, and a console `[WARN]` names `requirements.auto.txt`; `stagingRan` and `popdWarned`: the
-fallback scan ran and no `popd failed` line was printed, since `popd` does not reset the errorlevel of the crashed scan). Skips with
+`Phase: failed`, and a console `[WARN]` names `requirements.auto.txt`; `stagingRan`, `commandLogged` and
+`popdWarned`: the fallback scan ran (the console shows its command), `~setup.log` keeps that command (the
+scan runs in the copy's folder and the log path is relative) and no `popd failed` line was printed, since
+`popd` does not reset the errorlevel of the crashed scan). Skips with
 `skip=true, reason=non-windows-host` off Windows. Expected red on the commit that adds it (the
 copy-back failure was only a log line and the old file was accepted; the temp folder name was
 fixed; a delete that failed was not remembered, so a crashed scan promoted the old file) and green

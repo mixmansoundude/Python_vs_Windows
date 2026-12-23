@@ -1588,7 +1588,10 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   that scan runs after `pushd` into the copy, which `:after_pipreqs_run` deletes, so a relative name put the
   log inside the copy and a failed staging scan ended with `<log tail unavailable>` in the summary and no
   traceback in the setup log. `self.pipreqs.output.locked_crash` requires the crash reason to be visible in the
-  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason.
+  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason. `LOG` itself is
+  relative (`~setup.log`), so a `call :log` made between that `pushd` and `popd` writes into the copy's setup log:
+  the staging command is logged before the `pushd`, and `popd` is checked by comparing `%CD%` with the folder saved
+  before it, because `popd` leaves the scan's ERRORLEVEL as it was.
   **An absolute path is a user-chosen folder name, so `:write_pipreqs_summary` hands the summary and log paths to
   PowerShell through `$env:HP_SUMMARY_PATH`/`$env:HP_PIPREQS_FAILURE_LOG` and uses `-LiteralPath`**, never pasted into a
   single-quoted literal (a folder named `O'Brien` ends the literal early and the log tail is silently lost; a
