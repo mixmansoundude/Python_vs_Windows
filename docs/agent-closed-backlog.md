@@ -5074,6 +5074,18 @@ updated `self.exe.smokerun.exedata.xfail` scenarios both pass for real.
 
 ## Known Findings (diagnosed, no action warranted)
 
+### Two answered open questions (2026-12-23)
+
+- **Stray keys before the other two questions after a run (open since 2026-12-17): answered B** ("seems prudent unless it
+  will break CI"). The checkpoint's `Run again via the interpreter now?` and the window question `Did it open and work?`
+  discard pending keys before they read, like the last-chance offer (README REQ-018.44 and REQ-018.45, rows
+  `self.typedkeys.*`, PR #589). The questions about the optimized build, the runtime install and the repair loop were not
+  part of that question and do not discard keys yet.
+- **`run_setup.bat <file>` with a cached EXE of another program in the folder (from the review of PR #559): answered B.**
+  A named file that is not the one the EXE was built from rebuilds it; a run without an argument keeps reusing the fresh
+  EXE until a program file changes. Implemented in PR #578 (rows `self.entryarg.noarg_reuses`, `.other_entry_rebuilds`,
+  `.same_entry_reuses`, `.no_record_rebuilds_once`).
+
 - **The `requires-python = ">=X.Y"` line in a PEP 723 header is uv's own, and the bootstrapper never reads it (2026-12-04, maintainer
   question from a `real` run log in which `runtime.txt` pinned a version and the written header said `>=`).** `uv add --script <file> -p <python>`
   writes `requires-python = ">=<minor of the -p interpreter>"` once, when it creates the header, and never touches it again

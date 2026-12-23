@@ -1379,8 +1379,7 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (192-char
-margin), `HP_FIND_ENTRY` (87-char margin since Item 125 and its BOM fix, which had to cut the module docstring and fold
-the import scan into one set to fit), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
+margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
 (`HP_RUNTIME_MODULE_SCAN` 354, `HP_DEP_MERGE` 560, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
@@ -1740,6 +1739,19 @@ and that nothing sits between. Adding the guard moved a line that two mutation c
 they failed with "anchor not found" and not with a finding: when a fix inserts a line into a block that mutation cases edit, run them
 before pushing and keep each anchor to one unique line.
 
+## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44, .45)
+
+A `set /p` that follows a run of the program reads whatever was typed while the program ran. A test cannot show that with a
+redirected standard input. It can with a console of its own: start the driver in a hidden window, then from another process
+call `FreeConsole`, `AttachConsole(<driver pid>)`, open `CONIN$` and write `INPUT_RECORD`s with `WriteConsoleInputW`
+(`tests/selfapps_typed_keys.ps1`). Type the stray answer before the question, the real answer after the question has waited a few
+seconds, and require that the question was still waiting. A control run with two bare `set /p` lines shows that typed keys reach a
+question at all; without it, a test whose keys never arrive passes for the wrong reason. It runs on a hosted `windows-latest`
+runner. The fix is one `[Console]::ReadKey($true)` loop guarded by `-not [Console]::IsInputRedirected`, so a piped answer is
+never consumed.
+
+---
+
 ## `popd` leaves ERRORLEVEL as it was, and a relative log path follows the current folder (Item 132 slice 3)
 
 The pipreqs staging scan ran `pipreqs`, then `popd`, then `if errorlevel 1` to report a failed `popd`: `popd` does not
@@ -1771,6 +1783,15 @@ A `uv venv` on a managed CPython writes `version_info = 3.14` (no patch) to `pyv
 version of a venv with `Get-VenvInterpreterVersion` in `tests/selfapps_contract_uv.ps1` (cfg first, then `Scripts\python.exe --version`) for every venv a row compares, never from one of the two
 places alone, and check a new reader against a venv folder of each shape** (`tests/test_pyver_rows.py` runs three-part, minor-only, no-cfg and empty folders through pwsh). Two venvs of one row that
 are read by two different pieces of code are a comparison nobody can trust: the bug showed up only because one of them happened to have the fallback.
+
+## uv 0.14 refuses an old-format source archive that pip installs (README REQ-005.7.1, Item 136 batch 3)
+
+`uv pip install PyPDF2==1.26.0` fails under uv 0.14.0 with `Failed to extract archive`, `Invalid tar file`, `invalid tar
+identity: found [0, 0, 0, 0, 0, 0, 0, 0]`: the sdist is a pre-POSIX (v7) tar with no `ustar` magic. uv 0.11.32 still
+installs it, and so does pip. The bootstrapper downloads uv's latest release, so a uv update can turn a working pin into a
+failed install with no change on our side. **Rule: when a uv install fails on a pin that pip handles, retry with the uv
+venv's own pip only for that exact error** (`:uv_pip_tar_retry` reads `~uv_install.txt`); a blanket pip retry makes pip
+build sdists of pins that have no wheel for the current Python (`pandas==1.1.0`) for minutes and still fail.
 
 ## A function of a Windows-only script that a unit test runs through `pwsh` on Linux must be handed a POSIX folder (Item 122)
 
@@ -2009,3 +2030,10 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 - **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
+
+## A frozen EXE words a self-shadowing import two ways; a hint that reads the error must read both (PR 590)
+
+`qrcode.py` doing `import qrcode` ends as `AttributeError: partially initialized module 'qrcode' from '...\qrcode.py' has no attribute ...`.
+`from qrcode import QRCode` in the same file ends as `ImportError: cannot import name 'QRCode' from partially initialized module 'qrcode'
+(most likely due to a circular import) (...\qrcode.py)`: no `from '...'`, the path follows in brackets. Neither carries the "consider
+renaming" text a plain interpreter adds, so probe wording with a real PyInstaller build, and give a row each form of the statement.

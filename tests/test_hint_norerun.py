@@ -601,5 +601,52 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("decide the hand-over" in f for f in batch_problems(text)))
 
 
+class DataFileAdvice(unittest.TestCase):
+    """The [HINT][DATA_FILE] advice must be right for the one-file EXE (review of the real-world batch, 2026-12-22).
+
+    In a one-file EXE, __file__ points into the temporary folder the EXE unpacks itself to, so advice to find data
+    "relative to your own script file" steers the user into the very failure the hint reports. Path(sys.argv[0]) is the
+    .py with Python and the .exe in the EXE (PyInstaller and Nuitka), so that is what both branches name. The _MEI branch
+    also tells the user what to do to run the EXE themselves (maintainer rule: say what odd step the program needs).
+    """
+
+    def setUp(self):
+        self.lines = [ln for ln in BATCH.read_text(encoding="utf-8", errors="replace").splitlines()
+                      if '[HINT][DATA_FILE]' in ln and ln.lstrip().startswith('call :log')]
+
+    def test_no_branch_recommends_a_path_relative_to_the_script_file(self):
+        for ln in self.lines:
+            self.assertNotIn("relative to your own script file", ln)
+
+    def test_both_branches_name_the_sys_argv0_folder(self):
+        mei = [ln for ln in self.lines if "does not bundle data files" in ln]
+        plain = [ln for ln in self.lines if "will not fix this" in ln]
+        self.assertEqual((len(mei), len(plain)), (1, 1), self.lines)
+        recipe = "Path(sys.argv[0]).resolve().parent"
+        self.assertEqual(plain[0].count(recipe), 1, plain[0])
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual((len(run), run[0].count(recipe) if run else 0), (1, 1), self.lines)
+
+    def test_both_branches_say_the_recipe_works_with_python_and_in_the_exe(self):
+        # Maintainer, on PR 586: the replacement for __file__ must still work with the interpreter, and the hint says so.
+        # sys.argv[0], not sys.frozen: Nuitka sets no sys.frozen, so a frozen check would miss a Nuitka EXE.
+        both = "which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE"
+        # Each branch on its own (CodeRabbit, PR 586): two copies in one branch must not hide a missing one in the other.
+        plain = [ln for ln in self.lines if "will not fix this" in ln]
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual((len(plain), len(run)), (1, 1), self.lines)
+        self.assertEqual(plain[0].count(both), 1, plain[0])
+        self.assertEqual(run[0].count(both), 1, run[0])
+
+    def test_the_mei_branch_says_how_to_run_the_exe_yourself(self):
+        run = [ln for ln in self.lines if "To run it yourself" in ln]
+        self.assertEqual(len(run), 1, self.lines)
+        # The EXE is named by its folder: the hint must not name %ENVNAME%.exe (batch_problems keeps that to the
+        # existence check, so no line of the hints can start the program).
+        self.assertIn("in that dist folder, beside the .exe", run[0])
+        self.assertIn("Python", run[0])
+        self.assertIn("__file__", " ".join(self.lines))
+
+
 if __name__ == "__main__":
     unittest.main()

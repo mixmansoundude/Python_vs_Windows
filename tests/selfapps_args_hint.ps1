@@ -5,7 +5,7 @@
 # who double-clicked run_setup.bat never sees the program's own "usage:" line or the EOFError of an input() that got no
 # keyboard. :pfb_args_hint reads the saved ~run.err.txt (the pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat
 # briefing, says first how to pass launch arguments through the bootstrapper and then quotes at most two of the program's own
-# lines. Four default bootstraps, each in its own folder, of a program that fails its check run:
+# lines. Six default bootstraps, each in its own folder, of a program that fails its check run:
 #
 #   args     argparse with one required argument, started with none: the hint opens with the usage message NOTE, shows the
 #            reminder 'Usage: run_setup.bat "app.py" [arguments for your program]' before the program's lines, and quotes
@@ -16,18 +16,24 @@
 #            REQ-016.13)
 #   noexe    the args program with both builds forced to fail (HP_TEST_FORCE_PYINSTALLER_FAIL, HP_TEST_FORCE_NUITKA_FAIL), so
 #            the interpreter run is the check run and the hint must stand in the no-EXE briefing (REQ-016.11)
+#   argv     reads sys.argv[1] and is started with no argument (REQ-016.14, the image_to_pdf_argv program of Item 136): the
+#            hint names sys.argv, shows the same reminder, and quotes the sys.argv[1] source line and the IndexError line
+#   xlrd     writes a minimal .xlsx with zipfile and opens it with xlrd (requirements.txt names xlrd; REQ-016.15 to .18, the
+#            excel_read_xlrd program of Item 136): the hint says xlrd 2.0 and later read only .xls, quotes the
+#            XLRDError line, names xlrd==1.2.0, openpyxl and the defusedxml caveat, and shows no launch-argument reminder
 #
 # Each case also needs its briefing on the console (SETUP COMPLETE -- WITH A CAVEAT, or for noexe NO STANDALONE .EXE -- AND
 # WE CAN'T CONFIRM YOUR CODE RAN CLEANLY), so a run that never reached the briefing cannot pass, and the hint cases need the
 # setup log line that names the kind. Each program writes a line to ~ah_starts.txt at an absolute path before anything else,
 # and every case needs exactly one start: the hint reads the saved file and starts nothing (REQ-016.12). One row,
-# self.postflight.argshint, passes only when all four cases have no problem. tests/test_args_hint.py replays the real lines
+# self.postflight.argshint, passes only when all six cases have no problem. tests/test_args_hint.py replays the real lines
 # of :pfb_args_hint on the stderr of the same programs.
 #
 # derived requirement: ids and req tags stay literal at each Write-NdjsonRow call site (tools/check_ndjson_registry.py and the
 # requirement-trace tests scan text, not PowerShell).
 #
-# Lane: contract-uv only (the lane with the most wall-clock headroom). The programs use the standard library only.
+# Lane: contract-uv only (the lane with the most wall-clock headroom). The programs use the standard library only, except
+# the xlrd case, which installs xlrd from its requirements.txt.
 # Emits: self.postflight.argshint
 param()
 $ErrorActionPreference = 'Continue'
@@ -48,12 +54,12 @@ function Write-NdjsonRow {
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     exit 1
 }
 
@@ -67,6 +73,12 @@ $programs = [ordered]@{
     input   = "name = input('Your name: ')`nprint('hello', name)`n"
     nomatch = "import sys`nprint('ARGSHINT_NOMATCH', flush=True)`nsys.exit(3)`n"
     noexe   = $argsProgram
+    argv    = "import sys`nfilepath = sys.argv[1]`nprint('ARGSHINT_ARGV', filepath)`n"
+    xlrd    = "import zipfile`nimport xlrd`nzipfile.ZipFile('book.xlsx', 'w').writestr('xl/workbook.xml', '<x/>')`nwb = xlrd.open_workbook('book.xlsx')`nprint('ARGSHINT_XLRD', wb.nsheets)`n"
+}
+# Files a case needs beside app.py.
+$caseFiles = @{
+    xlrd = [ordered]@{ 'requirements.txt' = "xlrd`n" }
 }
 # The settings that make a case: noexe fails both builds so that no EXE exists; every other case clears them.
 $caseVars = @{
@@ -142,7 +154,7 @@ function Invoke-Run {
     return [pscustomobject]$res
 }
 
-# What is wrong with the hint of one case. $Case is args, input, nomatch or noexe; $Starts is the number of lines in the
+# What is wrong with the hint of one case. $Case is args, input, nomatch, noexe, argv or xlrd; $Starts is the number of lines in the
 # program's ledger. Returns a list of problems (empty when right).
 function Get-ArgsHintProblems {
     param([string]$Case, $Run, [int]$Starts)
@@ -155,6 +167,7 @@ function Get-ArgsHintProblems {
     }
     if ($Starts -ne 1) { [void]$out.Add(('the program was started {0} times; the hint must start nothing, so a failed check run is one start' -f $Starts)) }
     $kind = if ($Case -eq 'noexe') { 'args' } else { $Case }
+    $wantReminder = ($kind -ne 'xlrd')
     $all = @($console -split "`r?`n")
     $note = -1
     for ($i = 0; $i -lt $all.Count; $i++) { if ($all[$i] -match '^\s*NOTE: your program ') { $note = $i; break } }
@@ -166,12 +179,14 @@ function Get-ArgsHintProblems {
         if ($Run.Setup -match 'argument hint printed') { [void]$out.Add('the setup log names an argument hint for a program with neither pattern') }
         return $out.ToArray()
     }
-    $noteRx = if ($kind -eq 'args') { 'printed a usage message' } else { 'waited for keyboard input' }
+    $noteRx = switch ($kind) { 'args' { 'printed a usage message' } 'input' { 'waited for keyboard input' } 'argv' { 'sys\.argv' } default { 'xlrd 2\.0 and later read only \.xls' } }
     if ($note -lt 0) { return @('no NOTE line of the hint was printed') }
     if ($all[$note] -notmatch $noteRx) { [void]$out.Add('the NOTE line does not say ' + $noteRx + ': ' + $all[$note]) }
     $rem = -1
     for ($i = $note + 1; $i -lt [Math]::Min($all.Count, $note + 4); $i++) { if ($all[$i] -match $reminderRx) { $rem = $i; break } }
-    if ($rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
+    if ($wantReminder -and $rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
+    if (-not $wantReminder -and $console -match 'Usage: run_setup\.bat "[^"]*app\.py"') { [void]$out.Add('the ' + $kind + ' hint shows the launch-argument reminder, which does not apply to it') }
+    if ($kind -eq 'xlrd' -and ($console -notmatch 'or have the program read \.xlsx with openpyxl or pandas' -or $console -notmatch 'make xlrd==1\.2\.0 the only xlrd line in requirements\.txt' -or $console -notmatch 'xlrd 1\.2\.0 fails on Python 3\.9 and later when the defusedxml package is installed')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files, or the defusedxml caveat') }
     if ($intro -lt 0) {
         [void]$out.Add('the hint does not introduce the program''s lines with "Your program printed:"')
         return $out.ToArray()
@@ -188,8 +203,13 @@ function Get-ArgsHintProblems {
     if ($kind -eq 'args') {
         if ($joined -notmatch '(?m)^\s+usage: ') { [void]$out.Add('the program''s usage: line was not quoted') }
         if ($joined -notmatch 'error: the following arguments are required: infile') { [void]$out.Add('the program''s error line was not quoted') }
-    } else {
+    } elseif ($kind -eq 'input') {
         if ($joined -notmatch '(?m)^\s+EOFError: EOF when reading a line') { [void]$out.Add('the EOFError line was not quoted') }
+    } elseif ($kind -eq 'argv') {
+        if ($joined -notmatch 'filepath = sys\.argv\[1\]') { [void]$out.Add('the program''s sys.argv[1] line was not quoted') }
+        if ($joined -notmatch '(?m)^\s+IndexError: list index out of range') { [void]$out.Add('the IndexError line was not quoted') }
+    } else {
+        if ($joined -notmatch 'XLRDError: Excel xlsx file; not supported') { [void]$out.Add('the XLRDError line was not quoted') }
     }
     if ($console -notmatch 'rest of its error output is in ~run\.err\.txt') { [void]$out.Add('the hint does not name ~run.err.txt for the rest') }
     if ($Run.Setup -notmatch [regex]::Escape('[INFO] REQ-016: argument hint printed after the failed check run (' + $kind + ')')) {
@@ -212,6 +232,9 @@ foreach ($case in @($programs.Keys)) {
     if ($ledger.Contains("'")) { throw 'the work folder path holds an apostrophe' }
     $first = "open(r'" + $ledger + "', 'a').write('start\n')`n"
     [System.IO.File]::WriteAllText((Join-Path $dir 'app.py'), $first + [string]$programs[$case], $utf8)
+    if ($caseFiles.ContainsKey($case)) {
+        foreach ($f in @($caseFiles[$case].Keys)) { [System.IO.File]::WriteAllText((Join-Path $dir $f), [string]$caseFiles[$case][$f], $utf8) }
+    }
     $run = Invoke-Run -Dir $dir -Extra $caseVars[$case]
     $starts = @((Read-Text $ledger) -split "`r?`n" | Where-Object { $_ -eq 'start' }).Count
     # The work files go up one folder under one name pattern, so the upload step needs one line for all three cases.
@@ -232,7 +255,7 @@ foreach ($case in @($programs.Keys)) {
 $pass = ($allProblems.Count -eq 0)
 Write-NdjsonRow ([ordered]@{
     id      = 'self.postflight.argshint'
-    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13'
+    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'
     pass    = $pass
     desc    = 'After a failed check run, the caveat and no-EXE briefings remind how to pass launch arguments and quote the program''s own usage or EOFError line, start nothing, and print nothing extra otherwise'
     details = [ordered]@{ problems = @($allProblems.ToArray()); cases = $details }

@@ -41,6 +41,7 @@ CRLF/LF-normalized, mirroring the .ps1 PayloadSync convention used across this r
 docs/agent-lessons-learned.md "Embedded Helper Update Workflow").
 """
 import base64
+import os
 import re
 import shutil
 import subprocess
@@ -222,8 +223,11 @@ class KilledMarker(unittest.TestCase):
     def test_the_marker_is_written_only_in_the_kill_branch(self):
         text = SOURCE.read_text(encoding="utf-8")
         self.assertEqual(text.count("~smokerun_killed.txt"), 2)  # one comment line, one write
+        # the write sits in the kill branch, between the stop and the line that records it (PR 577 widened the
+        # branch with the tree stop, so a fixed character window after Kill() no longer fits)
         kill = text.index("$p.Kill()")
-        self.assertIn("~smokerun_killed.txt", text[kill:kill + 120])
+        branch_end = text.index("$killed = $true", kill)
+        self.assertIn("~smokerun_killed.txt", text[kill:branch_end])
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
@@ -349,6 +353,42 @@ class ProcessIdMessage(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             captured = (Path(d) / "~run.out.txt").read_text(encoding="ascii")
             self.assertNotIn("Process ID", captured)
+
+
+# Item 136 batch 2 (turtle_star, PR 576): a PyInstaller one-file EXE is a bootloader that starts the real program as a
+# child, and the child inherits the output pipes. Kill() on the bootloader alone left the child running with the pipes
+# open, so the read loop never saw end-of-file and the check waited forever. This script has the same shape: a silent
+# parent that starts a silent child sharing its stdout and stderr. What this test pins is the symptom: the check
+# returns, with -1 and the stop marker, instead of waiting for the child's own end. Whether the tree stop reaches the
+# child is shown on the real program (self.realworld.turtle_star, contract-uv lane): on the runners this synthetic
+# child kept running after the stop while the real turtle EXE was stopped and its row passed (PR 577 runs 50964547919
+# and 50977008259), so asserting it here would test the runner's process setup, not the fix.
+CHILD_HOLDS_PIPES_SCRIPT = """
+import subprocess, sys, time
+c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL,
+                     stdout=sys.stdout, stderr=sys.stderr)
+time.sleep(60)
+"""
+
+
+@unittest.skipUnless(PWSH and sys.platform == "win32", "pwsh on Windows needed (a one-file EXE's process tree)")
+class KillWholeTree(unittest.TestCase):
+    def test_a_silent_child_holding_the_pipes_does_not_hold_the_check(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            script = _make_script(d, "tree", CHILD_HOLDS_PIPES_SCRIPT)
+            env = {"HP_SMOKERUN_KILL_MS": "3000"}
+            # taskkill needs the Windows base variables that every real console has; _run_smokerun's bare
+            # environment leaves them out.
+            for name in ("SystemRoot", "windir", "SystemDrive", "ComSpec"):
+                if os.environ.get(name):
+                    env[name] = os.environ[name]
+            # Before the fix this run never returned until the child's own 60 seconds were up (red run 50914284711:
+            # TimeoutExpired after 45 seconds).
+            proc = _run_smokerun(d, script, env, timeout=45)
+            said = " | runner stdout: " + proc.stdout[-600:] + " | stderr: " + proc.stderr[-300:]
+            self.assertEqual(proc.returncode, 0, said)
+            self.assertEqual(_result(d, env), "-1", said)
+            self.assertTrue((Path(d) / "~smokerun_killed.txt").exists(), said)
 
 
 class PayloadSync(unittest.TestCase):

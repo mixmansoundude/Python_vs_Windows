@@ -91,8 +91,19 @@ while ((-not $p.HasExited) -or (-not $outDone) -or (-not $errDone)) {
         }
     }
     if ((-not $killed) -and (-not $sawOutput) -and (-not $p.HasExited) -and ($sw.ElapsedMilliseconds -ge $killMs)) {
-        try { $p.Kill(); '1' | Set-Content -Path '~smokerun_killed.txt' -Encoding ASCII } catch {}
+        # stop the tree (a one-file EXE's child holds the pipes); mark only a stop that worked
+        $stopped = $false
+        $tk = [Environment]::SystemDirectory + '\taskkill.exe'
+        if (Test-Path $tk) { & $tk /T /F /PID $p.Id 2>&1 | Out-Null; $stopped = ($LASTEXITCODE -eq 0) }
+        try { if (-not $p.HasExited) { $p.Kill(); $stopped = $true } } catch {}
+        if ($stopped -and $p.WaitForExit(5000)) { '1' | Set-Content -Path '~smokerun_killed.txt' -Encoding ASCII }
         $killed = $true
+        $killAt = $sw.ElapsedMilliseconds
+    }
+    # never hang on a pipe held outside the tree
+    if ($killed -and (-not ($outDone -and $errDone)) -and ($sw.ElapsedMilliseconds -ge ($killAt + 5000))) {
+        Write-Host '[WARN] Part of the program may still be running. Close its window before you run it again.'
+        $outDone = $true; $errDone = $true
     }
     Start-Sleep -Milliseconds 20
 }
