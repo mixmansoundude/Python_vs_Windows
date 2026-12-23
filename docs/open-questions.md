@@ -13,8 +13,7 @@ Each question names what it blocks and the default an implementing agent should 
 chat one at a time; the later ones wait their turn.
 
 1. **Behaviors the tests check but the README never states** (gap map "Spec gaps", item 5): the console
-   message tiering, the `PVW_PYTHON_EXE` and `PVW_WORKSPACE` overrides, the PVW QuickStart workflow, the
-   progress heartbeat during long conda and pip steps, and pyserial detection. Which become shalls?
+   message tiering and the PVW QuickStart workflow. Which become shalls?
    Default: leave them as unspecified rows in the coverage map until each requirement section is worked.
 2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the README Terms define a
    non-interactive run as one with any of `NOINPUT`, `HP_NONINTERACTIVE` (the documented user controls) or
