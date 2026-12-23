@@ -74,9 +74,12 @@ def real_warn_line(bat, module):
 def real_reminder_lines(bat, modules):
     block = cut_block(bat, ":print_runtime_missing_reminder", ":rtm_where")
     heading = one_live(block, r"^echo \*\*\* HEADS UP: ")[len("echo "):]
-    item = re.search(r"do echo (\*\*\*   %%M)$", one_live(block, r"for /f .* do echo \*\*\*   %%M"))
+    # Each module goes through :rtm_heads_line; a module whose package has the same name (every module here) prints
+    # the plain line, and one whose package differs (cgi in legacy-cgi) adds ", from the package X".
+    one_live(block, r'for /f .* do call :rtm_heads_line "%%M"$')
+    item = re.search(r"echo (\*\*\*   %~1)$", one_live(block, r'^if /I "%HP_RTM_HP%"=="%~1" echo \*\*\*   %~1$'))
     tail = one_live(block, r"^echo \*\*\* Add them, ")[len("echo "):].replace("%HP_RTM_WHERE%", "requirements.txt")
-    return [heading] + [item.group(1).replace("%%M", m) for m in modules] + [tail]
+    return [heading] + [item.group(1).replace("%~1", m) for m in modules] + [tail]
 
 
 def real_launch_line(bat):

@@ -37,6 +37,8 @@ _PIP = {
     "docx": "python-docx", "pptx": "python-pptx", "skimage": "scikit-image", "zmq": "pyzmq",
     "win32api": "pywin32", "win32con": "pywin32", "win32com": "pywin32", "win32gui": "pywin32",
     "pythoncom": "pywin32", "pywintypes": "pywin32",
+    # Removed from the stdlib in 3.13; no PyPI package is named cgi.
+    "cgi": "legacy-cgi", "cgitb": "legacy-cgi",
 }
 _CONDA = {"cv2": "opencv"}  # conda-forge calls it opencv; opencv-python is a PyPI-only name
 

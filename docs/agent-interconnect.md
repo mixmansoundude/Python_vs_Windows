@@ -2160,6 +2160,10 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says
   `opencv-python`). Any other name is installed as is, which is why the prompt lists every package first.
+  `:scan_runtime_missing_module` also runs `--packages` over the modules it found (to `~runtime_module_scan.pkg.txt`,
+  deleted at its end), so the REQ-018.11 warning and the end reminder name the package when it differs (`cgi` ->
+  `legacy-cgi`). Touch the table, touch both payloads: `HP_PARSE_WARN` is within about 25 characters of the CMD
+  8191-character line limit, so a longer `TRANSLATIONS` needs the table shortened elsewhere first.
 - **Install** (`:rti_install_one`): `uv pip install --python`, `conda install --override-channels -c
   conda-forge`, or `python -m pip install`, the same dispatch the warnfix repair uses. Successes are written
   to `~runtime_install_ok.txt`; none succeeding stops with state `install_failed`. `--append` then adds each
@@ -2215,7 +2219,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   fails without breaking any other build; absence changes nothing (README REQ-019). The driver never runs the real `choice`
   (`tests/selfapps_choice_cancel.ps1`, Item 105, answers 0 and 255 as well), and the status of a bootstrap after a failed rebuild
   is recorded in the row's details, not asserted.
-- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 354 characters left under the 8191 limit. Item 82's
+- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 198 characters left under the 8191 limit. Item 82's
   last-error-line extraction does not fit; give it its own payload or shrink this one first.
 - **Not covered**: a native DLL a newly installed conda package needs is not bundled (`:dll_bundle_recover`
   does not run again), and with a `pyproject.toml` or PEP 723 dependency source the package stays installed

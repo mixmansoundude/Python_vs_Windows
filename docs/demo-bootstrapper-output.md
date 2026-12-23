@@ -2753,7 +2753,8 @@ taken from the captures above; `data.csv` is illustrative):
 
 ```
 [HINT][DATA_FILE] Missing data file detected: C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt
-[HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE, and run_setup.bat does not bundle data files into the EXE. Keep the file next to the built .exe and make the program open it from there, or run your script with Python instead of the EXE.
+[HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE's temporary folder, usually because it finds its data through __file__, which points there in the EXE, and run_setup.bat does not bundle data files into the EXE.
+[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. Or run your script with Python, as the summary at the end shows.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
@@ -2771,9 +2772,23 @@ taken from the captures above; `data.csv` is illustrative):
 
 ```
 [HINT][DATA_FILE] Missing data file detected: data.csv
-[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or read the file via a path relative to your own script file, not the working directory.
+[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. A path built from __file__ points into the EXE's temporary folder instead.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A module that is installed under another package name** (source excerpt of `:report_runtime_missing_module` and
+`:print_runtime_missing_reminder`, which read the program's error output after any run, EXE or interpreter, not only after
+a failed EXE). Python 3.13 removed `cgi`, and a library such as aiohttp 3.7 still imports it; no PyPI package is named
+`cgi`, so the advice names `legacy-cgi`, the package that provides it, from the scan's import-to-package table. A module
+the table does not list keeps the older wording, "add X, or the package that provides it":
+
+```
+[WARN] Your program needed the module cgi while it was running, and that module is not installed.
+[WARN] The program may have kept running anyway. To fix it, add the package legacy-cgi, which provides cgi, to requirements.txt and run this file again.
+*** HEADS UP: while your program ran it asked for modules that are not installed: ***
+***   cgi, from the package legacy-cgi
+*** Add them, or the packages that provide them, to requirements.txt and run this file again. ***
 ```
 
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
