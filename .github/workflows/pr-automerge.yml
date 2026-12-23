@@ -4,6 +4,9 @@
 # Auto-merge fires for all open, non-draft, same-repo PRs unless
 # labeled 'no-automerge'. On PR open, waits 10 minutes to allow
 # automated code reviews to post first.
+# The label also wins when it is added AFTER auto-merge was armed (a check_suite run arms a PR seconds after it opens,
+# without the 10 minute wait, and GitHub then merges it on its own when the checks pass): the last step before the
+# diagnostics disarms a PR that is armed and labeled, in every run, so a labeled event or the next check_suite run closes the gap.
 ---
 name: PR Auto-merge
 
@@ -267,6 +270,51 @@ jobs:
                 core.info(`#${number}: enable failed via GITHUB_TOKEN (GraphQL): ${msg}`);
               }
             }
+        env:
+          numbers: ${{ steps.prs.outputs.numbers }}
+
+      - name: Disarm auto-merge on a PR labeled no-automerge
+        if: ${{ always() }}
+        uses: actions/github-script@v9
+        with:
+          # The job's own token on purpose (the workflow declares pull-requests: write): the enable steps recover from a PAT that fails
+          # authentication by falling back to the legacy PAT, and a guard that took the preferred PAT would fail at its first read then.
+          github-token: ${{ github.token }}
+          script: |
+            const owner = context.repo.owner;
+            const repo  = context.repo.repo;
+            const nums = JSON.parse(process.env.numbers || '[]');
+            const disable = `
+              mutation($id:ID!){
+                disablePullRequestAutoMerge(input:{pullRequestId:$id}){ clientMutationId }
+              }
+            `;
+
+            // The label means a person must decide: a PR that carries it is never left armed. This step only ever
+            // disarms; it never enables and never merges (PR #447). Each PR is handled on its own, because a status or
+            // check_suite event can name several: a failure on one is collected and the next PR still gets its attempt.
+            // The step then fails once, which is what a person has to see when the label cannot be honored.
+            const failures = [];
+            for (const number of nums) {
+              try {
+                const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                const labels = (pr.labels || []).map(l => (l.name||'').toLowerCase());
+                if (pr.state !== 'open') { core.info(`#${number}: guard skip (not open)`); continue; }
+                if (!labels.includes('no-automerge')) { core.info(`#${number}: guard skip (no label)`); continue; }
+                if (!pr.auto_merge) { core.info(`#${number}: guard ok (label present, not armed)`); continue; }
+
+                await github.graphql(disable, { id: pr.node_id });
+                const { data: after } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                if (after.auto_merge) {
+                  failures.push(`#${number}: carries the label but auto-merge is still armed after the disable call`);
+                } else {
+                  core.info(`#${number}: carries the label, so armed auto-merge was disabled [OK]`);
+                }
+              } catch (e) {
+                failures.push(`#${number}: the guard could not finish: ${String(e && e.message || e)}`);
+              }
+            }
+            if (failures.length) { core.setFailed(failures.join(' | ')); }
         env:
           numbers: ${{ steps.prs.outputs.numbers }}
 

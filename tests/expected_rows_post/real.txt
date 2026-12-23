@@ -83,6 +83,8 @@ self.corrupt.uv.detect
 self.corrupt.uv.real_probe
 self.dep.diff.trace
 self.elevation.logged
+self.empty_repo.deep_main_hint
+self.empty_repo.deep_main_hint_neg
 self.empty_repo.msg
 self.empty_repo.no_spurious_warn
 self.empty_repo.pytxt_hint

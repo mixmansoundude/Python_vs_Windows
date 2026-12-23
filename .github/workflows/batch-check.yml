@@ -1676,6 +1676,16 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
+      # README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to ~run.err.txt, not
+      # the window, so :pfb_args_hint reads that file and, in the caveat briefing, first shows how to pass launch arguments through the
+      # bootstrapper, then quotes at most two of the program's own lines. Three default bootstraps: argparse with a required
+      # argument and none given, input() with closed standard input, and a program that exits with 3 (no hint). contract-uv only.
+      - name: "Self-test: the argument hint after a failed check run (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_args_hint.ps1
+
       # Item 111 (README REQ-008.14): NOINPUT or HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
       # subfolder (REQ-008.7) with no, without waiting. Every bootstrap of a CI run carries HP_CI_LANE, so only that signal was ever
       # shown to skip the wait. Three driver runs of the real block cut out of run_setup.bat under cmd.exe with closed standard input
@@ -1756,6 +1766,17 @@ jobs:
         shell: pwsh
         run: |
           & tests\selfapps_picker_wait.ps1
+
+      # README REQ-005.9: the warnfix repair installs a missing module under the name of the index the provider installs from.
+      # Found by the real-world program ascii_art_opencv (Item 136): under uv the repair asked PyPI for "opencv", the conda-forge
+      # name, and cv2 was never installed. One default bootstrap of a program that imports cv2, with the old pin
+      # opencv-python==4.3.0.36 in requirements.txt (no wheel for a current Python), so the repair is what has to install it.
+      # contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
+      - name: "Self-test: the warnfix repair installs cv2 as opencv-python under uv (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_warnfix_pypi_name.ps1
 
       # Item 134: the short Windows recipes of docs/lessons-uv-pyinstaller-recipe.md (get uv, make a throwaway environment, build a
       # PyInstaller one-file EXE from a PEP 723 script without the bootstrapper, without editing the header and without running the
@@ -2671,6 +2692,42 @@ jobs:
             tests\~entryB\~setup.log
             tests/~entryB/~pipreqs.diff.txt
             tests\~entryB\~pipreqs.diff.txt
+            tests/~entry_pyproj_script/~entry_pyproj_script_bootstrap.log
+            tests\~entry_pyproj_script\~entry_pyproj_script_bootstrap.log
+            tests/~entry_pyproj_script/~setup.log
+            tests\~entry_pyproj_script\~setup.log
+            tests/~entry_pyproj_script/~bootstrap.status.json
+            tests\~entry_pyproj_script\~bootstrap.status.json
+            tests/~entry_pyproj_script/run_pkgdemo.py
+            tests\~entry_pyproj_script\run_pkgdemo.py
+            tests/~entry_pyproj_script/~run.out.txt
+            tests\~entry_pyproj_script\~run.out.txt
+            tests/~entry_pyproj_two/~entry_pyproj_two_bootstrap.log
+            tests\~entry_pyproj_two\~entry_pyproj_two_bootstrap.log
+            tests/~entry_pyproj_two/~setup.log
+            tests\~entry_pyproj_two\~setup.log
+            tests/~entry_pyproj_two/~bootstrap.status.json
+            tests\~entry_pyproj_two\~bootstrap.status.json
+            tests/~entry_pyproj_comment/~entry_pyproj_comment_bootstrap.log
+            tests\~entry_pyproj_comment\~entry_pyproj_comment_bootstrap.log
+            tests/~entry_pyproj_comment/~setup.log
+            tests\~entry_pyproj_comment\~setup.log
+            tests/~entry_pyproj_comment/~bootstrap.status.json
+            tests\~entry_pyproj_comment\~bootstrap.status.json
+            tests/~entry_pyproj_comment/run_odemo.py
+            tests\~entry_pyproj_comment\run_odemo.py
+            tests/~entry_pyproj_quotes/~entry_pyproj_quotes_bootstrap.log
+            tests\~entry_pyproj_quotes\~entry_pyproj_quotes_bootstrap.log
+            tests/~entry_pyproj_quotes/~setup.log
+            tests\~entry_pyproj_quotes\~setup.log
+            tests/~entry_pyproj_quotes/~bootstrap.status.json
+            tests\~entry_pyproj_quotes\~bootstrap.status.json
+            tests/~entry_pyproj_multiline/~entry_pyproj_multiline_bootstrap.log
+            tests\~entry_pyproj_multiline\~entry_pyproj_multiline_bootstrap.log
+            tests/~entry_pyproj_multiline/~setup.log
+            tests\~entry_pyproj_multiline\~setup.log
+            tests/~entry_pyproj_multiline/~bootstrap.status.json
+            tests\~entry_pyproj_multiline\~bootstrap.status.json
             tests/~envsmoke/~envsmoke_bootstrap.log
             tests\~envsmoke\~envsmoke_bootstrap.log
             tests/~envsmoke/~envsmoke_fastpath.log
@@ -2748,6 +2805,30 @@ jobs:
             tests\~selftest_entryarg\~entryarg_dir2.log
             tests/~selftest_entryarg/~entryarg_dir2_setup.log
             tests\~selftest_entryarg\~entryarg_dir2_setup.log
+            tests/~selftest_entryarg/~entryarg_run7.log
+            tests\~selftest_entryarg\~entryarg_run7.log
+            tests/~selftest_entryarg/~entryarg_run7_setup.log
+            tests\~selftest_entryarg\~entryarg_run7_setup.log
+            tests/~selftest_entryarg/~entryarg_run8.log
+            tests\~selftest_entryarg\~entryarg_run8.log
+            tests/~selftest_entryarg/~entryarg_run8_setup.log
+            tests\~selftest_entryarg\~entryarg_run8_setup.log
+            tests/~selftest_entryarg/~entryarg_run9.log
+            tests\~selftest_entryarg\~entryarg_run9.log
+            tests/~selftest_entryarg/~entryarg_run9_setup.log
+            tests\~selftest_entryarg\~entryarg_run9_setup.log
+            tests/~selftest_entryarg/~entryarg_run10.log
+            tests\~selftest_entryarg\~entryarg_run10.log
+            tests/~selftest_entryarg/~entryarg_run10_setup.log
+            tests\~selftest_entryarg\~entryarg_run10_setup.log
+            tests/~selftest_entryarg/~entryarg_run11.log
+            tests\~selftest_entryarg\~entryarg_run11.log
+            tests/~selftest_entryarg/~entryarg_run11_setup.log
+            tests\~selftest_entryarg\~entryarg_run11_setup.log
+            tests/~selftest_entryarg/~entryarg_run12.log
+            tests\~selftest_entryarg\~entryarg_run12.log
+            tests/~selftest_entryarg/~entryarg_run12_setup.log
+            tests\~selftest_entryarg\~entryarg_run12_setup.log
             tests/~selftest_entryarg/~run.out.txt
             tests\~selftest_entryarg\~run.out.txt
             tests/~selftest_entryarg/~bootstrap.status.json
@@ -3097,6 +3178,7 @@ jobs:
             tests/~selftest_caveat/~cv_*
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
+            tests/~selftest_argshint/~ah_*
             tests/~visa_signals_evidence.txt
             tests/~selftest_visasignals/*/~driver*
             tests/~selftest_visasignals/*/~choice_args.txt
@@ -3120,6 +3202,24 @@ jobs:
             tests/~selftest_uvrecipe/*/requirements.txt
             tests/~selftest_uvrecipe/*/runtime.txt
             tests/~selftest_uvrecipe/*/solve_my_probs.py
+            tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
+            tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd
+            tests\~selftest_warnfix_pypi\~warnfix_pypi_launch.cmd
+            tests/~selftest_warnfix_pypi/~setup.log
+            tests\~selftest_warnfix_pypi\~setup.log
+            tests/~selftest_warnfix_pypi/~run.out.txt
+            tests\~selftest_warnfix_pypi\~run.out.txt
+            tests/~selftest_warnfix_pypi/~run.err.txt
+            tests\~selftest_warnfix_pypi\~run.err.txt
+            tests/~selftest_warnfix_pypi/~bootstrap.status.json
+            tests\~selftest_warnfix_pypi\~bootstrap.status.json
+            tests/~selftest_warnfix_pypi/~warnfile.txt
+            tests\~selftest_warnfix_pypi\~warnfile.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.txt
+            tests/~selftest_warnfix_pypi/~missing_modules.pypi.txt
+            tests\~selftest_warnfix_pypi\~missing_modules.pypi.txt
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt

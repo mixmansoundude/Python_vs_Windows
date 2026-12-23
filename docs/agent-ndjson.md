@@ -65,6 +65,14 @@ self.entry.testmodule.guard, self.entry.testmodule.library, self.entry.testmodul
 (real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.27 and .28, Item 125: a test module is not taken as the entry while the folder holds a
 program file; `.guard` and `.library` are the two that were red before the fix, `.script` is the control that a test_*.py file without a framework import stays
 a candidate, `.only` is the control that a folder of nothing but test modules still runs one),
+self.entry.pyproject_script, self.entry.pyproject_script.two, self.entry.pyproject_script.comment, self.entry.pyproject_script.quotes,
+self.entry.pyproject_script.multiline
+(real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.29 and .30: a folder with no top-level `.py` file whose pyproject.toml
+names one command in `[project.scripts]` gets `run_<command>.py`, which is chosen as the entry and, run by the CI-skip path's system Python,
+prints the target's output; `.two` is the control that two different targets make no file and the run still ends with no Python files and
+the subfolder hint; `.comment` is a `#` comment holding cmd.exe operators after the target, which must run nothing and stay out of the
+launcher; `.quotes` is a second target in single quotes, which the reader does not take, so nothing is made; `.multiline` is a
+multi-line string shaped like a scripts table, which is not one, so nothing is made),
 self.entry.req011.crossdir, self.entry.req011.sameDir, self.entry.req011.case, self.isolation.req010.pythonpath,
 entry.single.direct, entry.expected, helper.invoke,
 self.envname.hyphen, self.envname.ampersand, self.envname.longname, self.envname.longtrim,
@@ -97,6 +105,9 @@ self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
 self.preflight.package, self.preflight.package.launcher (real and conda-full lanes -- selfapps_preflight.ps1;
 REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
 with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
+self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
+in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
+the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
 self.entrysmoke.no_interpreter_guard,
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.noinput, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
@@ -919,9 +930,12 @@ way through, not just that output is teed -- builds a real PyInstaller EXE from 
 asserting ORDERING via `IndexOf`, not just presence. Provider-agnostic by construction, so one
 passing lane represents all lanes. Does NOT prove a live human's own typing timing -- proves the
 plumbing doesn't silently drop or reorder stdin/stdout (see `docs/agent-interconnect.md`'s
-"Live-echo redesign" section).
+"Live-echo redesign" section). `self.interactive.stdin.depscan` (README REQ-018.43) runs the same program with
+the dependency scan on (no `HP_SKIP_PIPREQS`), so pipreqs writes `requirements.auto.txt`, it becomes
+`requirements.txt` and the two are compared with `fc`; it passes only when that path really ran (`depScanRan`).
 
 ```
+self.interactive.stdin.depscan
 self.interactive.stdin.roundtrip
 ```
 
@@ -1705,8 +1719,19 @@ missing first argument as no argument and an existing non-Python file as the ent
 cached EXE with the wrong arguments, and leaves the lock behind after the REQ-011 stop) and green once
 the first argument is validated before the fast path and every early stop releases the lock.
 
+Runs 7 to 12 (the open question of PR #559, item 1, answered B on 2026-12-21: the named file decides
+which program a cached EXE may stand for, README REQ-002.3): `noarg_reuses` (run 7, no argument after the
+`entry` build: `Fast path: reusing`, EXE untouched, entry.py's output), `other_entry_rebuilds` (run 8,
+`main`: no reuse, the line `Fast path: not reusing ... because it was built from entry.py, not main.py;
+it will be rebuilt.` once, a new EXE, main.py's output), `same_entry_reuses` (runs 9 and 10, `main` and
+then no argument: both reuse the EXE run 8 built), `no_record_rebuilds_once` (`~fast_check.entry.txt`
+deleted, as after an older run_setup.bat: run 11 `main` rebuilds with the line naming `a file this
+run_setup.bat has no record of` and writes the record again, run 12 `main` reuses). Expected red on the
+commit that adds them (the old fast path never reads the argument, so runs 8 and 11 reuse the EXE).
+
 ```
 self.entryarg.noext, self.entryarg.csv, self.entryarg.missing, self.entryarg.wildcard, self.entryarg.directory, self.entryarg.stops_release_lock
+self.entryarg.noarg_reuses, self.entryarg.other_entry_rebuilds, self.entryarg.same_entry_reuses, self.entryarg.no_record_rebuilds_once
 ```
 
 ## selfapps-conda-transient NDJSON rows (selfapps_conda_transient.ps1, real and justme-test lanes, GATING)
@@ -2252,6 +2277,27 @@ self.caveat.runline
 self.caveat.sentences
 ```
 
+## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
+
+README REQ-016.10 to REQ-016.13: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
+pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat briefing and the no-EXE briefing, first shows
+`Usage: run_setup.bat "<entry>" [arguments for your program]`, then quotes at most two of the program's own lines. Four default
+bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in its own folder under
+`tests\~selftest_argshint`: argparse with a required argument and none given (the usage message NOTE, the reminder before the
+program's lines, its `usage:` line and its `error: the following arguments are required: infile` line), input() with closed
+standard input (the keyboard-input NOTE, the reminder, `EOFError: EOF when reading a line`), a program that exits with 3 (no hint
+at all, REQ-016.13), and the argparse program with `HP_TEST_FORCE_PYINSTALLER_FAIL` and `HP_TEST_FORCE_NUITKA_FAIL` set, so no EXE
+exists and the hint must stand in the no-EXE briefing (REQ-016.11). Every case needs its briefing heading on the console, the hint
+cases need the setup log line `[INFO] REQ-016: argument hint printed after the failed check run (<kind>).`, and every program
+writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all four cases
+have no problem; `details.cases` holds each case's start count, problems and, when red, a console excerpt.
+`tests/test_args_hint.py` replays the real lines of `:pfb_args_hint` on the stderr of the same programs. The row skips with
+`skip=true` off Windows.
+
+```
+self.postflight.argshint
+```
+
 ## selfapps-visa-signals NDJSON rows (selfapps_visa_signals.ps1, contract-uv lane only, GATING)
 
 Item 111, README REQ-008.14: with `NOINPUT` or `HP_NONINTERACTIVE` set, the question of REQ-008.7 (install the NI-VISA driver
@@ -2450,6 +2496,25 @@ never imports stays out of the EXE: `self.collect.unused` reads the EXE's own li
 
 ```
 self.collect.unused
+```
+
+## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)
+
+README REQ-005.9, found by the real-world program `ascii_art_opencv` (Item 136, run 50218579852): under uv the warnfix repair
+asked PyPI for `opencv`, the conda-forge name, so cv2 was never installed. `run_setup.bat` `:warnfix_pypi_names` now swaps
+`opencv` for `opencv-python` in `~missing_modules.txt` for every provider but conda, before the repair installs (in the batch, not
+in `tools/parse_warn.py`, whose payload line has no room left under the 8191-character limit). `self.warnfix.pypi_name` is one
+default bootstrap in `tests/~selftest_warnfix_pypi` of a program that imports cv2 and prints `WARNFIX_PYPI_OK` and its version,
+with `opencv-python==4.3.0.36` in `requirements.txt` (no wheel for a current Python). It passes only when the pinned install
+failed (the precondition: the repair is what had to supply cv2), the setup log shows `[INFO] Attempting to install: opencv-python`
+and `[INFO] Installed: opencv-python` and never `Attempting to install: opencv`, the EXE's verification run exited 0, `~run.out.txt`
+holds `WARNFIX_PYPI_OK`, and the bootstrap ended with state `ok` and exit code 0. `details.problems` names each broken rule and
+`details.asked` lists every name the repair asked for. Evidence: 7 files under `tests/~selftest_warnfix_pypi/` in the `test-logs`
+artifact. Skips with `skip=true` off Windows. The judge (`Get-WarnfixPypiProblems`) is run on synthetic runs by
+`tests/test_warnfix_pypi_row.py`.
+
+```
+self.warnfix.pypi_name
 ```
 
 ## Runtime missing-module row (run_setup.bat, written only when HP_NDJSON is defined)
