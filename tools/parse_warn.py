@@ -35,6 +35,8 @@ TRANSLATIONS = {
     "skimage": "scikit-image",
     "Cryptodome": "pycryptodome",
     "zmq": "pyzmq",
+    "cgi": "legacy-cgi",
+    "cgitb": "legacy-cgi",
 }
 # pywin32 ships dozens of top-level modules; every one of them is the one package pywin32.
 TRANSLATIONS.update(dict.fromkeys((

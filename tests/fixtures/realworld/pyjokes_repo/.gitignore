@@ -1,0 +1,11 @@
+*.pyc
+*.egg-info
+build
+dist
+.idea
+.cache
+.coverage*
+.tox
+www
+.pytest_cache
+.DS_Store

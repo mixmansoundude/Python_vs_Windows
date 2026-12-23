@@ -192,6 +192,15 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
+  launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
+  ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
+  `python -m <package>` does.
+- **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
+  REQ-002.2.
+- **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
+  file that another candidate file of the folder imports, unless skipping would leave no candidate.
+- **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -244,6 +253,30 @@ choice should never come out empty. A person who names a file should get that fi
 >   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
 >   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
 >   either, because a line scan cannot tell a header inside such a string from a real one.
+> - REQ-002.31: a package that its author starts with `python -m <package>` (the real-world program `site_checker_pkg`,
+>   Real Python's `rpchecker`, row `self.realworld.site_checker_pkg`) has its entry in `<package>\__main__.py`, which
+>   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
+>   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
+>   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` (as `_pvw_main`, so a package named `__debug__` still parses) and is never called (PyInstaller
+>   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
+>   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
+>   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
+>   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
+>   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
+>   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
+>   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
+>   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
+>   `runpy` finds them there is not verified.
+> - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
+>   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
+>   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
+>   test module, REQ-002.27) has `import <name>` or `from <name> import ...` anywhere in it, a function body included.
+>   The rule changes only the default: the run still reaches REQ-002.12, so the list of REQ-002.14 is still offered
+>   and still shows every file. The log line of REQ-002.34 is
+>   `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.` A folder whose EXE was built
+>   under the old default keeps running that EXE through the cached-EXE fast path until its sources change; to build
+>   the new default, delete the EXE in `dist` and run the bootstrapper again.
 
 ---
 
@@ -739,6 +772,40 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   Purpose:
   - Resolve packages unavailable or incomplete in the primary provider
   - Uses the same resolved dependency set (no divergence)
+  - **REQ-005.7.1** [major] The bootstrapper **shall**, when the uv install of `requirements.txt` fails because uv
+    cannot unpack a source archive, install `requirements.txt` once more with the environment's pip.
+  - **REQ-005.7.2** [minor] The bootstrapper **shall** log that pip installed `requirements.txt` when the install of
+    REQ-005.7.1 succeeds.
+  - **REQ-005.7.3** [major] The bootstrapper **shall not** make the install of REQ-005.7.1 when uv is configured by an
+    environment variable (`UV_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`,
+    `UV_OFFLINE`, `UV_CONFIG_FILE`), by a `uv.toml` in the program folder, the user's `%APPDATA%\uv` or the system's
+    `%PROGRAMDATA%\uv` folder, or by a `[tool.uv` table in the program's `pyproject.toml`.
+  - **REQ-005.7.4** [major] The bootstrapper **shall** make the install of REQ-005.7.1 in pip's isolated mode, which
+    reads no `PIP_` environment variable and no per-user pip configuration file.
+  - **REQ-005.7.5** [minor] The bootstrapper **shall**, when the install of REQ-005.7.1 succeeds, tell the user in the
+    window that pip installed the program's requirements in uv's place and how to repeat that install themselves.
+  - **REQ-005.7.6** [minor] The bootstrapper **shall**, when REQ-005.7.3 keeps pip out, tell the user in the window which
+    setting kept it out, the risk that pip would have run, and how to try the install themselves.
+
+    > Note (non-normative): uv says `Invalid tar file` for the archive it cannot unpack; `:uv_pip_tar_retry` reads
+    > that from `~uv_install.txt` and runs `pip install -r requirements.txt` with the uv venv's python. The log
+    > lines are `[INSTALL] REQ-005.7.2: pip installed requirements.txt.` and, for REQ-005.7.3,
+    > `[INSTALL] REQ-005.7.3: <setting> configures uv, so pip is not used in its place.` pip reads none of uv's
+    > settings, so with a uv index it would resolve the whole file from its own default index and with `UV_OFFLINE` it
+    > would go online; an index given inside `requirements.txt` (`--index-url`) is read by both and needs no guard. Any
+    > `[tool.uv` table counts, not only an index, because telling them apart needs a TOML reader. Isolated mode
+    > (REQ-005.7.4) keeps `PIP_TARGET`, `PIP_INDEX_URL` and the per-user `pip.ini` out, which uv never read either;
+    > a machine-wide `pip.ini` (under `%ProgramData%\pip`) or one inside the environment can still apply (known limit), and only pip's
+    > exit code 0 counts as a success: a crash leaves a negative code. The window lines of REQ-005.7.5 and REQ-005.7.6
+    > are `echo` lines, because `[INSTALL]` lines reach only the log; demo doc Scenario 44 quotes them. The risk named
+    > is that pip could go online when uv works offline, or install a public package in place of a private one. No
+    > yes/no question guards the pip install: with the uv settings of REQ-005.7.3 left out, pip reads the same public
+    > index that uv reads, so the question would only add a step for the beginner.
+    > uv 0.14 refuses a source archive packed in the pre-POSIX tar format, which some old
+    > releases on PyPI still are (PyPDF2 1.26.0, the `merge_pdfs_pypdf2` real-world program of backlog Item 136); pip
+    > unpacks it. Before this, the install failed, the warnfix repair then installed the newest PyPDF2, which no
+    > longer has `PdfFileMerger`, and the EXE crashed. Any other uv failure keeps today's path: a pin with no wheel for
+    > the current Python (`pandas==1.1.0`) would make pip build it from source for minutes and still fail.
 
 ---
 
@@ -1030,7 +1097,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.11** [major] The bootstrapper **shall**, in the message under REQ-018.10, tell the user to add X, or
   the package that provides it, to the file the dependencies come from and to run again: `requirements.txt`, the
   `[project]` dependencies in `pyproject.toml` or the PEP 723 header of the script, whichever the run reported
-  as its dependency source.
+  as its dependency source. When the import-to-package table of `tools/runtime_module_scan.py` names a package with another
+  name, the message and the reminder at the end name that package (for example `legacy-cgi` for `cgi`, which Python 3.13
+  removed and which no PyPI package is named after).
 - **REQ-018.12** [major] The reading step of REQ-018.10 **shall** install nothing, edit no file and not start
   the program again.
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
@@ -1125,6 +1194,12 @@ bootstrapper should therefore run the program once per invocation and should ask
   input is redirected.
 - **REQ-018.43** [major] The bootstrapper **shall** pass to the verification run of REQ-018.5 every line of its
   standard input that none of its own questions has read.
+- **REQ-018.44** [minor] The bootstrapper **shall**, before it reads the answer to the post-execution checkpoint of
+  REQ-018.8 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.45** [minor] The bootstrapper **shall**, before it reads the answer to the window question of REQ-018.28
+  from the console, discard the keys pressed before the question was asked, and **shall not** discard anything when
+  its input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1144,10 +1219,14 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   "it worked" is the user's word that the program did what it should, so the run ends like a verified one; nothing
 >   is remembered between runs, so the next fresh build asks again. "Run it again with Python" lets a user who
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
->   come from the EXE. A key pressed while the program ran, for example Enter, could answer the question before it
->   was read. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
->   (`tests/selfapps_lastchance.ps1`, `real` lane); the discarded keys can be seen only at a real console, so
->   `tests/test_prompt_clarity.py` pins the line that discards them and that it reads nothing from redirected input.
+>   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
+>   (`tests/selfapps_lastchance.ps1`, `real` lane).
+> - REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran, for example Enter or a `y` typed at
+>   a program that no longer listened, stays in the console and would answer the next question before the user had
+>   read it. Each of the three questions that follow a run discards those keys first. A redirected input is not a
+>   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
+>   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
+>   question.
 > - REQ-018.8 and REQ-018.2: the second-run prompts (the post-execution checkpoint and the optimized build, whose
 >   prompt says that building starts the program once more for up to 30 seconds to check it works, so the user
 >   should say no if running it twice could cause harm) are the consent prompts of REQ-018.2.
@@ -1346,14 +1425,21 @@ program that is valid.
 - **REQ-016.10** [minor] The bootstrapper **shall**, in the caveat briefing of REQ-016.7, when a line of the program's saved error output starts with `usage:` (in any case) or with `EOFError`, show how to pass launch arguments through the bootstrapper before it quotes at most two of the program's own lines.
 - **REQ-016.11** [minor] The bootstrapper **shall** show the hint of REQ-016.10 in the no-EXE briefing of a run whose program exited with an error (REQ-027).
 - **REQ-016.12** [minor] The bootstrapper **shall not** start the program again or ask a question to show the hint of REQ-016.10.
-- **REQ-016.13** [minor] The bootstrapper **shall not** print the hint of REQ-016.10 when no line of the saved error output starts with either pattern.
+- **REQ-016.13** [minor] The bootstrapper **shall not** print the hint of REQ-016.10 when the saved error output matches none of the patterns of REQ-016.10, REQ-016.14 and REQ-016.15.
+- **REQ-016.14** [minor] The bootstrapper **shall**, in the briefings of REQ-016.10 and REQ-016.11, when no pattern of REQ-016.10 matches, a line of the program's saved error output starts with `IndexError` and a line contains `sys.argv[`, show how to pass launch arguments through the bootstrapper before it quotes the first of each line.
+- **REQ-016.15** [minor] The bootstrapper **shall**, in the briefings of REQ-016.10 and REQ-016.11, when no pattern of REQ-016.10 or REQ-016.14 matches and the program's saved error output holds `XLRDError: Excel xlsx file`, say that xlrd 2.0 and later read only `.xls` files.
+- **REQ-016.16** [minor] The bootstrapper **shall**, with the note of REQ-016.15, name pinning xlrd to 1.2.0 among the program's requirements, openpyxl and pandas as ways to read an `.xlsx` file.
+- **REQ-016.17** [minor] The bootstrapper **shall**, with the note of REQ-016.15, quote the program's `XLRDError` line.
+- **REQ-016.18** [minor] The bootstrapper **shall not** show the reminder of how to pass launch arguments with the note of REQ-016.15.
+- **REQ-016.19** [minor] The bootstrapper **shall**, with the note of REQ-016.15, say that `xlrd==1.2.0` fails on Python 3.9 and later when the defusedxml package is installed.
 
 > **Notes (non-normative).**
 > - Rationale: the audience is a beginner who was handed Python code. A frozen EXE brings two common confusions (a window that flashes shut, output that appears late) and a slow first appearance that looks like a hang. A partial or failed dependency install can still reach the briefing, so the caveat does not vouch for the installation.
 > - Mechanism (`:print_postflight_briefing`, called when `dist\<env>.exe` exists and the cached EXE was not reused; the no-EXE briefing and the cached-EXE note are REQ-027). Section names the tests match: `Your standalone application is ready:`, `SETUP COMPLETE -- WITH A CAVEAT`, `RUNNING YOUR APP`, `STARTUP MAY BE SLOW`, `KEEP these files`, `SAFE TO DELETE`.
 > - Log contract: `[INFO] REQ-016: Post-flight briefing printed.` and, with a caveat, `[WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.`
 > - Tests: `self.ux.postflight` (`tests/selfapps_ux_hardening.ps1`, reads the real-environment smoke run) checks the EXE, keep, delete, Command Prompt, buffering and slow-start text (REQ-016.1 to REQ-016.4); `self.postflight.runline.verbatim` (`tests/selfapps_postflight_runline.ps1`) runs the printed command as printed (REQ-016.5). The caveat rows (`tests/selfapps_gui_timeout_hint.ps1`, `tests/selfapps_hidden_import*.ps1`) keep the requirement number: none of them checks the REQ-016.7 sentences or the command of REQ-016.6. REQ-016.8 is `self.stoppause.*` (`tests/selfapps_stop_pause.ps1`, contract-uv lane): six ends of a run started without the CI marker and with standard input open must wait for a key, the same six with the marker, with only `NOINPUT` (`.noinput`) or with only `HP_NONINTERACTIVE` (`.nonint`) must not. Every pause reads one flag, `HP_NOPAUSE`, set once near the top of `run_setup.bat` from the three signals (CLAUDE.md Item 135). REQ-016.9 is `self.conda.installfail.nopause` (`tests/selfapps_conda_install_fail.ps1`, real lane): a run whose Miniconda install is forced to fail, started without the CI marker and with standard input closed, must show no `Press any key` text between the failure message and the start of the next provider; a control run without the failure shows the same window is observable.
-> - The argument hint (REQ-016.10 to REQ-016.13, `:pfb_args_hint`) reads the check run's saved `~run.err.txt` (the pattern of CLAUDE.md Item 97 follow-up (a)) and prints the line `Usage: run_setup.bat "<entry file>" [arguments for your program]` before the program's own `usage:` and `error:` lines, or its `EOFError` line. It repeats lines the console may already have shown, at the place where the run is summed up. Test: `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) bootstraps four programs: argparse with a required argument, `input()` with closed standard input, a program with neither pattern, and the argparse program with both builds forced to fail, which reaches the no-EXE briefing; each program writes a line to a ledger first and every case needs exactly one start.
+> - The argument hint (REQ-016.10 to REQ-016.13, `:pfb_args_hint`) reads the check run's saved `~run.err.txt` (the pattern of CLAUDE.md Item 97 follow-up (a)) and prints the line `Usage: run_setup.bat "<entry file>" [arguments for your program]` before the program's own `usage:` and `error:` lines, or its `EOFError` line. It repeats lines the console may already have shown, at the place where the run is summed up. Test: `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) bootstraps six programs: argparse with a required argument, `input()` with closed standard input, a program with neither pattern, the argparse program with both builds forced to fail, which reaches the no-EXE briefing, a program that reads `sys.argv[1]` with nothing passed and a program that opens an `.xlsx` with xlrd; each program writes a line to a ledger first and every case needs exactly one start.
+> - REQ-016.14 to REQ-016.19 (backlog Item 136, the `image_to_pdf_argv` and `excel_read_xlrd` real-world programs of PR #579): a converter that takes its file as `sys.argv[1]` crashes with `IndexError` when it is double-clicked, and a beginner script that opens an `.xlsx` with today's xlrd stops on `XLRDError: Excel xlsx file; not supported`. Both runs end with the caveat briefing and nothing in it said why. The patterns are tried in order, `usage:`, `EOFError`, the `sys.argv` pair, then the xlrd line, and the first that matches decides the note, so a run that prints a usage line and the `sys.argv` pair gets the usage note. The `sys.argv` hint quotes the program's own source line, which a traceback shows when the `.py` file sits next to the EXE (the check run starts in the program folder). xlrd 1.2.0, the last release that reads `.xlsx`, still reads the sample workbook on Python 3.13 and 3.15 (checked by hand, 2026-12-22), so the hint offers it first, as the line `xlrd==1.2.0` in `requirements.txt` (REQ-016.16). With the defusedxml package installed, which a program's other dependencies can pull in, xlrd 1.2.0 calls `getiterator()`, which Python 3.9 removed, and fails with `AttributeError` (checked by hand on Python 3.13, 2026-12-22), so REQ-016.19 says so and the openpyxl and pandas remedies stay on screen; installing it without asking was left out because it would change a dependency the user did not name.
 
 ---
 
@@ -2196,6 +2282,7 @@ above for why that distinction matters here specifically, not just as a generic 
 - **`requirements.txt` is input only**: The resolved conda environment may differ from the original author's intent. This is intentional -- getting the code to run takes priority over preserving outdated constraints.
 - **Windows only**: There is no macOS or Linux support.
 - **Self-modifying programs can get a stale cached EXE**: the cached `dist\<env>.exe` is reused only while your `.py` files (and `requirements.txt`/`pyproject.toml`/`runtime.txt`) match the hash recorded after the last build. That hash is recorded at the end of the build run, after the verification run of your program. A program that rewrites one of its own `.py` files when it runs (for example, bumping a version string in a sibling module) therefore gets the rewritten source recorded, so the next run can reuse an EXE built from the source as it was before the rewrite. Later runs may alternate between reusing and rebuilding. This is accepted; deleting `dist\<env>.exe` forces a fresh build.
+- **A data folder found through `__file__` is not in the one-file EXE**: a program that finds its data next to its own source, such as `Path(__file__).parent / "data" / "roster.csv"`, runs fine with Python, but in the standalone EXE `__file__` points into the temporary folder the EXE unpacks itself to (`...\Temp\_MEI...` for PyInstaller, `...\Temp\onefile_...` for Nuitka), and the bootstrapper does not copy data files into the EXE. The EXE then stops with a missing-file error and the `[HINT][DATA_FILE]` line names the path it looked for when it can read it from the error (REQ-007.9). Run the program with Python from its folder, or change it to find its data through `Path(sys.argv[0]).resolve().parent`, worked out once at the top of the program before anything changes the working folder, which is the script's folder when it is started with Python and the EXE's folder in a one-file EXE from PyInstaller or Nuitka, so keep the data folder beside the script for Python runs and beside `dist\<env>.exe` for the EXE (Nuitka sets no `sys.frozen`, so a check on `sys.frozen` alone misses it). Copying the folder into the EXE was not chosen: the program would then read a hidden copy, and a change to the files next to it would be ignored.
 - **NI-VISA may require admin rights**: The NI-VISA optional install may require an elevated shell on machines where non-admin installs are blocked by policy.
 
 ---

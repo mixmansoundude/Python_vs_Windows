@@ -113,6 +113,11 @@ self.entry.guard
 self.entry.helper.invoke.absent
 self.entry.ignored
 self.entry.override
+self.entry.pyproject_script
+self.entry.pyproject_script.comment
+self.entry.pyproject_script.multiline
+self.entry.pyproject_script.quotes
+self.entry.pyproject_script.two
 self.entry.req011.case
 self.entry.req011.crossdir
 self.entry.req011.sameDir
@@ -249,6 +254,7 @@ self.pipreqs.output.readonly_replaced
 self.pipreqs.output.temp_isolated
 self.preflight.attribution
 self.preflight.cwd_not_writable
+self.preflight.encoding
 self.preflight.lf_only
 self.preflight.no_powershell
 self.preflight.package

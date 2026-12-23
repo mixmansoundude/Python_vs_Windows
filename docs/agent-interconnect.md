@@ -1790,6 +1790,15 @@ deliberately NOT migrated to this activity-aware behavior. All four wordings kee
 `Verifying the built standalone EXE` and `do not start real work in it`; the row needs exactly one such line before the
 program's own output for a fresh build and for a rebuild after a source change, and none for a cached-EXE repeat
 (`tests/test_edge_rows.py` `warning_batch_problems` pins the four wordings and their two halves).
+**The stop is a tree stop (PR 576's `turtle_star`).** A PyInstaller one-file EXE is a bootloader that starts the
+program as a child, and the child inherits the stdout/stderr pipes. `$p.Kill()` alone stopped only the bootloader, the
+child kept the pipes open, the read loop never saw end-of-file and the check (and the whole bootstrapper) hung. The kill
+branch now runs `taskkill /T /F /PID` from `[Environment]::SystemDirectory` (not PATH: `tests/test_exe_smokerun.py`
+runs the script with a bare PATH) before `Kill()`, writes `~smokerun_killed.txt` only when taskkill (exit 0) or `Kill()`
+stopped it and it has exited (a program that ended by itself in that moment is not marked, CodeRabbit PR 577), and
+stops waiting on the pipes 5 seconds after the stop with `[WARN] Part of the program may still be running...`, so a
+process outside the tree can no longer hold the check. The payload line has 85 characters left under the CMD budget.
+`KillWholeTree` in `tests/test_exe_smokerun.py` (Windows only) pins it with a silent parent and a silent child that share the pipes.
 
 ### Process-ID display for stuck-program recovery
 
@@ -2036,6 +2045,13 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
+**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44, .45).** The checkpoint's
+`set /p`, the window question and the last-chance offer each run the same `[Console]::ReadKey($true)` line directly in front of the
+read (the last two before `set "HP_LC_RAW="`). It reads nothing when standard input is redirected. A new question after a run gets the
+same line, an entry in `tests/test_typed_keys.py` and a scenario in `tests/selfapps_typed_keys.ps1`, which types into a hidden
+console with `WriteConsoleInputW`. The optimized-build offer (`set /p`) and the runtime-install and repair questions (timed `choice`)
+do not discard yet, so a key typed during an earlier run can still answer them.
+
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
 as an extra diagnostic check.`), so the question read as a request to run the program for no stated purpose. The block is now the
@@ -2158,6 +2174,10 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says
   `opencv-python`). Any other name is installed as is, which is why the prompt lists every package first.
+  `:scan_runtime_missing_module` also runs `--packages` over the modules it found (to `~runtime_module_scan.pkg.txt`,
+  deleted at its end), so the REQ-018.11 warning and the end reminder name the package when it differs (`cgi` ->
+  `legacy-cgi`). Touch the table, touch both payloads: `HP_PARSE_WARN` is within about 25 characters of the CMD
+  8191-character line limit, so a longer `TRANSLATIONS` needs the table shortened elsewhere first.
 - **Install** (`:rti_install_one`): `uv pip install --python`, `conda install --override-channels -c
   conda-forge`, or `python -m pip install`, the same dispatch the warnfix repair uses. Successes are written
   to `~runtime_install_ok.txt`; none succeeding stops with state `install_failed`. `--append` then adds each
@@ -2213,7 +2233,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   fails without breaking any other build; absence changes nothing (README REQ-019). The driver never runs the real `choice`
   (`tests/selfapps_choice_cancel.ps1`, Item 105, answers 0 and 255 as well), and the status of a bootstrap after a failed rebuild
   is recorded in the row's details, not asserted.
-- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 354 characters left under the 8191 limit. Item 82's
+- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 198 characters left under the 8191 limit. Item 82's
   last-error-line extraction does not fit; give it its own payload or shrink this one first.
 - **Not covered**: a native DLL a newly installed conda package needs is not bundled (`:dll_bundle_recover`
   does not run again), and with a `pyproject.toml` or PEP 723 dependency source the package stays installed
