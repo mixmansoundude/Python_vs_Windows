@@ -152,6 +152,12 @@ def script_problems(batch, script):
         sites = re.findall(r"id = '%s'; req = '([^']*)'" % re.escape(row_id), text)
         if sites != [req, req]:
             found.append("%s must be emitted at two literal sites with req %s, found %s" % (row_id, req, sites))
+    judged = re.findall(r"id = 'self\.typedkeys\.(?!control')(\w+)'; req = '[^']*'; pass = \(\$(\w+)\.Count -eq 0\)", text)
+    if sorted(name for name, _ in judged) != sorted(QUESTIONS):
+        found.append("every question row must pass on its own problem list, found %s" % [name for name, _ in judged])
+    for name, var in judged:
+        if not re.search(r"(?m)^\$%s \+= \$controlNote$" % var, text):
+            found.append("%s: a failed control run must fail this row; $%s never takes $controlNote" % (name, var))
     if not re.search(r"\{ exit 1 \}\nexit 0\s*$", text):
         found.append("the script must end with its own exit 1 / exit 0")
     return found
@@ -265,6 +271,10 @@ class TheRulesCanFail(unittest.TestCase):
     def test_a_script_that_stops_clearing_a_decider_is_reported(self):
         script = read(SCRIPT).replace('set "HP_TEST_CHECKPOINT_ANSWER="', "rem gone")
         self.assertTrue(any("HP_TEST_CHECKPOINT_ANSWER" in f for f in script_problems(self.batch, script)))
+
+    def test_a_row_that_ignores_the_control_run_is_reported(self):
+        script = mutate(norm(read(SCRIPT)), "$lcProblems += $controlNote\n", "")
+        self.assertTrue(any(f.startswith("lastchance: a failed control") for f in script_problems(self.batch, script)))
 
     def test_a_tag_change_is_reported(self):
         script = norm(read(SCRIPT)).replace("id = 'self.typedkeys.window'; req = 'REQ-018.45'",
