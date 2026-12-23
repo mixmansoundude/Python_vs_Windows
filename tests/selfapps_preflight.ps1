@@ -8,6 +8,9 @@
 # self.preflight.syntax      the report is shown, the run stops gracefully, the doomed build is never reached
 # self.preflight.attribution README REQ-021.3: the report itself says the mistake is in the user's own program and
 #                            not in installing dependencies or building the EXE (read from the same run's console)
+# self.preflight.encoding    README REQ-021.7: an entry saved by Notepad in the ANSI code page (cp1252, no coding line) is
+#                            reported as not saved as UTF-8, with how to resave it, and not as a syntax error (PR #566,
+#                            real-world program notepad_ansi)
 #
 # Lane: real and conda-full only.
 param()
@@ -43,6 +46,13 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
         req     = 'REQ-021.3'
         pass    = $true
         desc    = 'REQ-021 pre-flight: the report says the mistake is in the own program (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+    })
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.preflight.encoding'
+        req     = 'REQ-021.7'
+        pass    = $true
+        desc    = 'REQ-021 pre-flight: a file not saved as UTF-8 is reported as such (skipped on non-Windows)'
         details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
     })
     foreach ($skipId in @('self.preflight.package', 'self.preflight.package.launcher')) {
@@ -303,5 +313,50 @@ Write-NdjsonRow ([ordered]@{
     details = $lnDetails
 })
 
-if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass)) { exit 1 }
+# REQ-021.7: the real-world program notepad_ansi (PR #566) is classroom code saved by Notepad in the ANSI code page:
+# cp1252 bytes (e acute is 0xE9), no coding line. Python reads a .py file as UTF-8, so it cannot run as saved. The
+# report must say the file is not saved as UTF-8 and how to resave it, name the line, stop the run before the build,
+# and must not call it a syntax error (the old report did, quoting "'utf-8' codec can't decode byte 0xe9").
+$encDir = Join-Path $here '~selftest_preflight_enc'
+if (Test-Path $encDir) { Remove-Item -Recurse -Force $encDir }
+New-Item -ItemType Directory -Force -Path $encDir | Out-Null
+Copy-Item -Path $batchPath -Destination $encDir -Force
+$encBytes = [byte[]](@(0x23,0x20,0x6E,0x6F,0x74,0x65,0x73,0x0D,0x0A) +
+    [System.Text.Encoding]::ASCII.GetBytes('print("Moyenne g') + @(0xE9) + [System.Text.Encoding]::ASCII.GetBytes('n') + @(0xE9) +
+    [System.Text.Encoding]::ASCII.GetBytes('rale :", 13.5)') + @(0x0D,0x0A))
+[System.IO.File]::WriteAllBytes((Join-Path $encDir 'moyenne.py'), $encBytes)
+$encExit = Invoke-PkgSetup -Dir $encDir -LogName '~enc_bootstrap.log'
+$encConsole = Read-Text (Join-Path $encDir '~enc_bootstrap.log')
+$encSetup = Read-Text (Join-Path $encDir '~setup.log')
+$encState = ''
+$encStatusF = Join-Path $encDir '~bootstrap.status.json'
+if (Test-Path $encStatusF) { try { $encState = (Get-Content -LiteralPath $encStatusF -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { $encState = 'unparseable' } }
+$encSaysUtf8 = $encConsole -match [regex]::Escape('not saved as UTF-8')
+$encHowTo = $encConsole -match [regex]::Escape('Save As')
+$encLine = $encConsole -match '(?i)\bline 2\b'
+$encInSetupLog = $encSetup -match [regex]::Escape('not saved as UTF-8')
+$encNotSyntax = -not ($encConsole -match [regex]::Escape('Your Python program has a syntax error'))
+$encNoBuild = -not ($encConsole -match [regex]::Escape('PyInstaller execution failed')) -and -not (Test-Path (Join-Path $encDir 'dist'))
+$encPass = ($encState -eq 'error') -and $encSaysUtf8 -and $encHowTo -and $encLine -and $encInSetupLog -and $encNotSyntax -and $encNoBuild
+$encAt = $encConsole.IndexOf('REQ-021', [System.StringComparison]::Ordinal)
+$encShown = if ($encAt -ge 0) { $encConsole.Substring($encAt, [Math]::Min(700, $encConsole.Length - $encAt)) } else { '' }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.encoding'
+    req     = 'REQ-021.7'
+    pass    = $encPass
+    desc    = 'REQ-021 pre-flight: an entry saved by Notepad as ANSI (cp1252) is reported as not saved as UTF-8, with how to resave it, and the run stops'
+    details = [ordered]@{
+        bootstrapExit  = $encExit
+        state          = $encState
+        saysNotUtf8    = $encSaysUtf8
+        saysHowToFix   = $encHowTo
+        namesLine2     = $encLine
+        inSetupLog     = $encInSetupLog
+        notSyntaxError = $encNotSyntax
+        noBuild        = $encNoBuild
+        reportText     = $encShown
+    }
+})
+
+if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass)) { exit 1 }
 exit 0

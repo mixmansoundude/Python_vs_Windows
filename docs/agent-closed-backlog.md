@@ -8678,6 +8678,13 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
   `batch.ux.pause.gated` row of `tests/harness.ps1`; the pins of `tests/test_stop_pause.py`, `tests/test_sysbuild_accept.py` and `tests/test_choice_cancel.py`; the ten ids in `docs/agent-ndjson.md` and in every baseline that lists
   their CI-marker sibling (listed with the fix commit, citing the red run, as PR #526 did); CLAUDE.md's test table; `docs/open-questions.md` Q2 (the connectivity retry stays open).
 
+### Open question from PR #559, item 1 (answered B 2026-12-21; PR #578, a named file never runs a cached EXE built from another file)
+
+- `run_setup.bat <file>` no longer reuses a fresh cached EXE that was built from another entry file. `~fast_check.entry.txt`
+  records the entry after a real build and `:fast_entry_check` compares it with the first argument; an EXE with no record is
+  rebuilt once when a file is named; a run without an argument keeps reusing the fresh EXE. README REQ-002.3, rows
+  `self.entryarg.noarg_reuses`, `.other_entry_rebuilds`, `.same_entry_reuses`, `.no_record_rebuilds_once`; red run `50914698846`.
+
 ### Item 46 (`:die` returns, so a failed run went on and asked for a key press more than once)
 
 `:die` ends with `exit /b`, which returns from its own call only. Closed by goto stopgaps in batches, the maintainer's

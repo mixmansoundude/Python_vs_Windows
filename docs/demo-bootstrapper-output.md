@@ -183,6 +183,7 @@ conflate:
   - [Scenario 43: Honest ambiguous-exit messaging (REQ-027)](#scenario-43-honest-ambiguous-exit-messaging-req-027)
     - [43a. No-EXE path, interpreter also failed](#43a-no-exe-path-interpreter-also-failed)
     - [43b. Cached-EXE fast path, kept despite a non-zero exit](#43b-cached-exe-fast-path-kept-despite-a-non-zero-exit)
+    - [43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)](#43c-argument-hint-after-a-failed-check-run-req-01610-to-req-01613)
 - [Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)](#part-x-confirmed-layered-multi-mechanism-recovery-chain-real-e2e-evidence)
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
@@ -1198,8 +1199,8 @@ goto-based on purpose" entry -- is long fixed; the current, correct text is show
 *** Using drag-and-drop file: <filename>
 ```
 
-**A name typed without `.py` works too (README REQ-002.5).** In a folder with no up-to-date build, `run_setup.bat entry` runs
-`entry.py`, even with a `main.py` in the folder that plain auto-detection would prefer. `self.entryarg.noext`
+**A name typed without `.py` works too (README REQ-002.5).** `run_setup.bat entry` runs `entry.py`, even with a `main.py`
+in the folder that plain auto-detection would prefer. `self.entryarg.noext`
 (`tests/selfapps_entryarg.ps1`) is that run, in a fresh folder; the console shows how the argument was read:
 
 **Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
@@ -1210,11 +1211,22 @@ Sat 12/12/2026  1:36:50.02 [INFO] Python file count: 2
 Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; using the .py file of that name.
 ```
 
-**One limit of the argument, read from the code and not shown by a CI row.** The check for a cached `dist\<name>.exe` runs after the
-argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (none
-of the program's own files has changed since it was built: no `.py` file whose name does not start with `~`, no `requirements.txt`,
-`pyproject.toml` or `runtime.txt`) the cached program runs, the one it was built from, whatever file the argument names. Delete
-`dist\<name>.exe`, or change one of those files (the bootstrapper's own `~` helper files do not count), to make the argument decide again.
+**The argument decides which program a cached EXE may stand for (README REQ-002.3; decided 2026-12-21, open question of PR #559,
+item 1).** After a real build, run_setup.bat writes the name of the entry file next to the hash, in `~fast_check.entry.txt`. A run
+with a first argument reuses a fresh `dist\<name>.exe` only when it was built from that same file; otherwise it is rebuilt from the
+named file, and one line says why. A run without an argument keeps reusing the fresh EXE, whatever file it was built from, until one
+of the program's own files changes. An EXE from an older run_setup.bat has no record, so the first run that names a file rebuilds it
+once. `self.entryarg.other_entry_rebuilds` is `run_setup.bat main` after `entry.py` was built; the console shows:
+
+**Source:** REAL CI CAPTURE, run `50956008410`, job `157328560424` (`real` lane),
+`tests/~selftest_entryarg/~entryarg_run8.log` (line 7):
+
+```
+Tue 12/22/2026  4:19:11.47 [INFO] Fast path: not reusing dist\_selftest_entryarg.exe because it was built from entry.py, not main.py; it will be rebuilt.
+```
+
+With no record (`self.entryarg.no_record_rebuilds_once`, `~entryarg_run11.log` of the same run), the line reads `because it was
+built from a file this run_setup.bat has no record of, not main.py; it will be rebuilt.`
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the
@@ -2564,6 +2576,15 @@ part of the capture: `*** The mistake is in your own program. It is not a proble
 dependencies or with building the EXE. ***`.) `~bootstrap.status.json` correctly reads `state: error`; the dependency install and
 environment creation that ran BEFORE this check are left intact (nothing is torn down), so a fixed
 file on the next run reuses them.
+
+A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
+
+```
+*** [ERROR] REQ-021: Your Python program file is not saved as UTF-8, so Python cannot read it. ***
+*** File: "moyenne.py", line 2. Notepad often saves as ANSI or Unicode, which is not UTF-8. ***
+*** The mistake is in how the file was saved, not in installing dependencies or building the EXE. ***
+*** To fix it in Notepad: File, Save As, set Encoding to UTF-8, Save, then run this batch again. ***
+```
 
 **A real bug, found via this exact sweep, confirmed against a real, unrelated capture (not
 fabricated for this scenario), and fixed.** The capture below is historical, from before the fix,
@@ -4078,6 +4099,48 @@ deleting the EXE reuses it (via the same fast path that got the user here) with 
 whether it's actually faster overall, while deleting it first forces a full, slower, from-scratch
 dependency check.
 
+#### 43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)
+
+**What's tested:** `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) and `tests/test_args_hint.py`,
+which replays the real lines of `:pfb_args_hint` on the stderr of real argparse and `input()` programs.
+
+**Source:** REAL CI CAPTURE, run `50609759097`, job `156163217129` (`contract-uv` lane), files `tests/~selftest_argshint/~ah_args_console.log` and
+`~ah_input_console.log` of the `test-logs` artifact. The first block is the hint of a bootstrap whose folder is named `args`, so
+its EXE is `args.exe`; the two lines under `Your program printed:` are the program's own lines, read from its `~run.err.txt`.
+
+The check run saves the program's output in `~run.out.txt` and `~run.err.txt`. The EXE check run also shows it on the console
+while it runs, and so does the interactive interpreter run; the saved file lets the briefing repeat the lines that matter at
+the place where the run is summed up, after many lines of setup output. When a line of `~run.err.txt` starts with `usage:`
+(argparse, click, in any case) or with `EOFError`, both caveat briefings (`SETUP COMPLETE -- WITH A CAVEAT` and 43a's no-EXE
+caveat) end their caveat text with one more note. It says first how to pass launch arguments through the bootstrapper
+(Scenario 42), then quotes at most two of the program's own lines. It starts nothing and asks nothing, and with neither pattern
+in the file nothing extra is printed. An argparse program with one required argument, started with none:
+
+```
+ NOTE: your program printed a usage message, so it may need launch arguments.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+   usage: args.exe [-h] infile
+   args.exe: error: the following arguments are required: infile
+ The rest of its error output is in ~run.err.txt.
+```
+
+A program that calls `input()`, which gets no keyboard in the check run of an automated start (the `EOFError` line is the
+program's own, from its `~run.err.txt`):
+
+```
+ NOTE: your program waited for keyboard input and got none, so it stopped.
+ If it can take its answers as launch arguments, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+   EOFError: EOF when reading a line
+ The rest of its error output is in ~run.err.txt.
+```
+
+The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
+setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`.
+
 ---
 
 ## Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)
@@ -4545,6 +4608,24 @@ A __main__.py file usually starts a program. Copy run_setup.bat into that file's
 
 When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
 subfolder, ...`) prints first and this one follows it.
+
+**46a, second case: the command is named only in `pyproject.toml` (REQ-002.29).** A pyjokes checkout has no
+`.py` file at the top and no `__main__.py` anywhere: its code is the `pyjokes` package, with dot imports, and
+its command is declared in `pyproject.toml` as `pyjokes = "pyjokes.cli:main"` under `[project.scripts]`.
+When that table names exactly one target and its package is a folder here with an `__init__.py`, the run
+writes `run_pyjokes.py` (`import sys`, `from pyjokes.cli import main as _pvw_entry`, `sys.exit(_pvw_entry())`),
+counts it, and goes on as it does for one dropped file, so none of the hints above prints (rows
+`self.entry.pyproject_script` and its `.two`, `.comment` and `.quotes` controls in `tests/selfapps_entry.ps1`; source
+excerpt of `:pyproject_launcher`):
+
+```
+[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (pyjokes.cli:main), so run_pyjokes.py was made to start it; the EXE is built from that file.
+[INFO] Python file count: 1
+```
+
+The file stays in the folder, so the next run uses it like any other `.py` file. With two different targets, a
+command line in another spelling (single quotes, for example), a `src` layout or an inline table, nothing is written
+and the run ends with the hints above.
 
 **46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
 `__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run

@@ -7,6 +7,7 @@
 # Item 129's self.repair.args: true in 46038129945 (PR 545's green run, head 10312c5) and 46053712137 (main push run, head 831e9ff)
 # Item 124's self.runtime.scan.skipped, .fastpath, self.runtime.install.submodules, self.nivisa.scan.skips and .lookalike (self.runtime.scan.skipped was red once, run 45973055196, and green in every run since) (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
 # Field feedback of 2026-12-03's self.checkpoint.reason, self.hint.runtime_mismatch and self.lastchance.choices (lane 2, PR #552, merged as 16ad2f4): true in 47536468364 and 47563583927, full green runs of that PR with no red row anywhere; the gate report of the second names exactly these as not listed (real 3, conda-full 2)
+# PR #578's 4 rows (self.entryarg.noarg_reuses/other_entry_rebuilds/same_entry_reuses/no_record_rebuilds_once), README REQ-002.3, listed with the follow-up commit: the step that writes them failed on the red commit 28e1d61 (run 50914698846) and passed on the fix 537146d (run 50925477779, real lane)
 diag.conda.available
 diag.conda.available.gate
 pyproject.dep.detect
@@ -124,7 +125,11 @@ self.entry.testmodule.script
 self.entryarg.csv
 self.entryarg.directory
 self.entryarg.missing
+self.entryarg.no_record_rebuilds_once
+self.entryarg.noarg_reuses
 self.entryarg.noext
+self.entryarg.other_entry_rebuilds
+self.entryarg.same_entry_reuses
 self.entryarg.stops_release_lock
 self.entryarg.wildcard
 self.env.smoke.conda
@@ -177,6 +182,7 @@ self.lastchance.choices
 self.lastchance.enter
 self.lastchance.errline
 self.lastchance.exit0
+self.lastchance.rerun
 self.lastchance.risk
 self.lastchance.worked
 self.launch.argv.cap
@@ -245,6 +251,8 @@ self.preflight.attribution
 self.preflight.cwd_not_writable
 self.preflight.lf_only
 self.preflight.no_powershell
+self.preflight.package
+self.preflight.package.launcher
 self.preflight.ps_capability_fail
 self.preflight.ps_check_fail
 self.preflight.pycache.litter

@@ -699,6 +699,13 @@ if not defined HP_ELEVATED call :log "[INFO] Elevated: no"
 set "PYCOUNT=0"
 for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
 if "%PYCOUNT%"=="" set "PYCOUNT=0"
+rem REQ-002.29: a package whose command is declared only in pyproject.toml gets run_<command>.py here, before the
+rem count is logged, so the empty-folder branch, the cached-EXE fast path and the entry search see it like any other file.
+set "HP_PSL_MADE="
+if "%PYCOUNT%"=="0" call :pyproject_launcher
+rem Count again rather than trusting HP_PSL_MADE: a second run whose lock check fell through may find the launcher
+rem that another run just wrote, and must count it too (CodeRabbit PR #570).
+if "%PYCOUNT%"=="0" for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
 call :log "[INFO] Python file count: %PYCOUNT%"
 rem CLAUDE.md Item 66 (README REQ-009, decided 2026-10-09 Q3 and 2026-10-17 Q11): PVW_PROVIDER is the super-user switch
 rem that forces one provider for this run, and the only accepted value is conda. Checked before the cached-EXE fast
@@ -805,7 +812,11 @@ if not "%PYCOUNT%"=="0" (
 rem Item 68: a cached EXE that is not reused used to be rebuilt without a word. Say so once, here at the
 rem first check; :try_fast_exe runs again later in the build gate and would repeat it. HP_FAST_EXE_PATH is
 rem set only when the EXE exists, so a first build prints nothing.
-if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt."
+rem README REQ-002.3 (open question of PR #559, item 1, answered B on 2026-12-21): :fast_entry_check sets
+rem HP_FAST_BUILT_FROM when the EXE is fresh but a first argument names another file than the one it was
+rem built from, and then this one line names both files instead of the line about changed files.
+if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED if defined HP_FAST_BUILT_FROM call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because it was built from %HP_FAST_BUILT_FROM%, not %HP_FAST_WANT%; it will be rebuilt."
+if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED if not defined HP_FAST_BUILT_FROM call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt."
 rem Slice 2b-C: HP_FASTPATH_USED alone is no longer proof of a clean run -- the interactive
 rem fail-fast probe can leave it set even when the reused EXE later exited non-zero (it is
 rem classified alive/healthy at the probe and is never discarded/rebuilt for a later failure;
@@ -1978,7 +1989,9 @@ if not exist "requirements.txt" if not exist "requirements.auto.txt" echo (no di
 if exist "requirements.txt" if not exist "requirements.auto.txt" echo (no diff: requirements.auto.txt does not exist, nothing to compare requirements.txt with) > "~pipreqs.diff.txt"
 if not exist "requirements.txt" if exist "requirements.auto.txt" echo (no diff: requirements.txt does not exist, nothing to compare requirements.auto.txt with) > "~pipreqs.diff.txt"
 if exist "requirements.txt" if exist "requirements.auto.txt" (
-  fc "requirements.txt" "requirements.auto.txt" > "~pipreqs.diff.txt" 2>&1
+  rem derived requirement: README REQ-018.43 -- fc.exe reads a redirected stdin to its end, so without the nul input
+  rem it took the answers piped to the program, the real-world guessing game of PR 566. tests/test_fc_stdin.py keeps it.
+  fc "requirements.txt" "requirements.auto.txt" <nul > "~pipreqs.diff.txt" 2>&1
   rem derived requirement: use fc.exe's own exit code -- 0=identical, 1=differ, 2=comparison
   rem error -- not a findstr match on its English "FC: no differences encountered" message --
   rem that text is localized on non-English Windows, so a findstr match would never fire there
@@ -2634,7 +2647,7 @@ rem replaces it. A runtime.txt the user wrote or changed never matches and is ke
 :runtime_txt_writeback_release
 if not exist "runtime.txt" exit /b 0
 if not exist "~runtime_writeback.txt" exit /b 0
-fc "runtime.txt" "~runtime_writeback.txt" >nul 2>&1
+fc "runtime.txt" "~runtime_writeback.txt" <nul >nul 2>&1
 if errorlevel 1 exit /b 0
 call :log "[INFO] runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote. Ignoring it so conda can choose a version it has."
 del /f /q "runtime.txt" >nul 2>&1
@@ -2763,6 +2776,136 @@ set "NAME=%~1"
 if "%NAME%"=="" exit /b 0
 if "%NAME:~0,1%"=="~" exit /b 0
 set /a PYCOUNT+=1 >nul
+exit /b 0
+
+:pyproject_launcher
+rem REQ-002.29 and REQ-002.30 (real-world program pyjokes, PR #566): a project downloaded from GitHub as a whole keeps
+rem its code in a package folder with relative imports and declares its command only in pyproject.toml, for example
+rem pyjokes = "pyjokes.cli:main" under [project.scripts]. Copying run_setup.bat into the package folder (the subfolder
+rem hint's advice) breaks those imports, so when the folder holds no .py file and that table names exactly one
+rem target whose package is a folder here, this writes run_<command>.py that starts it and sets HP_PSL_MADE.
+rem derived requirement: no Python exists yet at this point of a first run, so pyproject.toml is read with findstr
+rem alone. Line numbers place each line between the [project.scripts] header and the next header. Every line of that
+rem table that holds a "=" must be an accepted command line, or nothing is written: a spelling this reader does not
+rem take (single quotes, a tab, a quoted key) could name a second target, so it makes the target unknown instead of
+rem letting the remaining match look unique. "#" is a token delimiter, so a trailing comment never joins the
+rem target, and each field is checked again on its own (set NAME| findstr /x, so the value is never expanded
+rem unquoted) before it is used: only letters, digits, _ . and - get through, so no cmd.exe operator and no % reaches
+rem the lines below. No $ anchor: findstr's $ does not match before a bare LF, and a downloaded pyproject.toml is
+rem often LF only. The file is written under a ~ name (never counted) and renamed only when every line was written.
+if not exist "pyproject.toml" exit /b 0
+if exist "pyproject.toml\" exit /b 0
+set "HP_PSL_START="
+set "HP_PSL_END="
+set "HP_PSL_CMD="
+set "HP_PSL_MOD="
+set "HP_PSL_FN="
+set "HP_PSL_MANY="
+set "HP_PSL_EQ=0"
+set "HP_PSL_OK=0"
+set "HP_PSL_DIR="
+for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[project\.scripts\]" "pyproject.toml" 2^>nul') do if not defined HP_PSL_START set "HP_PSL_START=%%N"
+if not defined HP_PSL_START goto :psl_clear
+rem derived requirement (CodeRabbit PR #570): a TOML multi-line string, opened by three double or three single
+rem quotes, can hold text that looks like a [project.scripts] header and command lines without being one, and a
+rem line scan cannot tell. A file that holds one writes nothing, so membership in the real table is never guessed.
+rem The first search string is two literal double quotes: an even count keeps cmd.exe outside a quoted run at the
+rem redirects. It also matches an empty string "", which then writes nothing too; that is the safe side.
+findstr /l /c:"\"\"" /c:"'''" "pyproject.toml" >nul 2>&1
+if not errorlevel 1 goto :psl_multiline
+for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[" "pyproject.toml" 2^>nul') do if not defined HP_PSL_END if %%N GTR %HP_PSL_START% set "HP_PSL_END=%%N"
+if not defined HP_PSL_END set "HP_PSL_END=2147483647"
+for /f "delims=:" %%N in ('findstr /n /c:"=" "pyproject.toml" 2^>nul') do if %%N GTR %HP_PSL_START% if %%N LSS %HP_PSL_END% set /a HP_PSL_EQ+=1
+for /f "tokens=1-4 delims=:=# " %%A in ('findstr /n /r /c:"^ *[-A-Za-z0-9_.][-A-Za-z0-9_.]* *= *\"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*\"" "pyproject.toml" 2^>nul') do (
+  set "HP_PSL_N=%%A"
+  set "HP_PSLV_C=%%B"
+  set "HP_PSLV_M=%%C"
+  set "HP_PSLV_F=%%D"
+  call :psl_candidate
+)
+if not defined HP_PSL_MOD goto :psl_clear
+if not "%HP_PSL_EQ%"=="%HP_PSL_OK%" set "HP_PSL_MANY=1"
+if defined HP_PSL_MANY call :log "[DEBUG] REQ-002.29: pyproject.toml [project.scripts] names more than one target, or a line this reader does not take; no run_ file made."
+if defined HP_PSL_MANY goto :psl_clear
+for /f "delims=." %%T in ("%HP_PSL_MOD%") do set "HP_PSL_TOP=%%T"
+if not exist "%HP_PSL_TOP%\__init__.py" call :log "[DEBUG] REQ-002.29: no package folder %HP_PSL_TOP% with __init__.py here; no run_ file made."
+if not exist "%HP_PSL_TOP%\__init__.py" goto :psl_clear
+if exist "run_%HP_PSL_CMD%.py" goto :psl_clear
+rem derived requirement: the target is imported under its own name (_pvw_entry), so a function called sys cannot
+rem hide the module. The redirect sits at the end of each line with a space before it, so no line ends in a digit
+rem that would read as a handle number.
+rem derived requirement (CodeRabbit PR #570): the instance lock can be skipped (:lock_indeterminate), so two runs in
+rem one folder may both get here, and %RANDOM% is seeded from the clock, so two runs started in the same second draw
+rem the same numbers. Each run reserves its own ~ folder with mkdir, which fails when the name is taken, and draws
+rem again (up to 20 times); its temp file lives in that folder, so no run writes or deletes another run's file.
+rem Both write the same lines, so whichever rename lands last leaves the same launcher.
+set "HP_PSL_TRY=0"
+:psl_reserve
+set /a HP_PSL_TRY+=1
+if %HP_PSL_TRY% GTR 20 goto :psl_fail
+set "HP_PSL_DIR=~pvw_launcher_%RANDOM%%RANDOM%"
+mkdir "%HP_PSL_DIR%" >nul 2>&1 && goto :psl_reserved
+rem The name belongs to another run: forget it, so :psl_fail can never remove that run's folder.
+set "HP_PSL_DIR="
+goto :psl_reserve
+:psl_reserved
+set "HP_PSL_TMP=%HP_PSL_DIR%\launcher.tmp"
+echo # Made by run_setup.bat from pyproject.toml [project.scripts]; you can change or delete it. > "%HP_PSL_TMP%" || goto :psl_fail
+echo import sys >> "%HP_PSL_TMP%" || goto :psl_fail
+echo from %HP_PSL_MOD% import %HP_PSL_FN% as _pvw_entry >> "%HP_PSL_TMP%" || goto :psl_fail
+echo sys.exit(_pvw_entry()) >> "%HP_PSL_TMP%" || goto :psl_fail
+if exist "run_%HP_PSL_CMD%.py" goto :psl_fail
+move "%HP_PSL_TMP%" "run_%HP_PSL_CMD%.py" >nul 2>&1 || goto :psl_fail
+if not exist "run_%HP_PSL_CMD%.py" goto :psl_fail
+rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
+set "HP_PSL_MADE=1"
+call :log "[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (%HP_PSL_MOD%:%HP_PSL_FN%), so run_%HP_PSL_CMD%.py was made to start it; the EXE is built from that file."
+goto :psl_clear
+:psl_multiline
+call :log "[DEBUG] REQ-002.29: pyproject.toml holds a multi-line string; no run_ file made."
+goto :psl_clear
+:psl_fail
+if defined HP_PSL_DIR if exist "%HP_PSL_DIR%\" rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
+call :log "[DEBUG] REQ-002.29: could not write the run_ file; no run_ file made."
+:psl_clear
+set "HP_PSL_START="
+set "HP_PSL_END="
+set "HP_PSL_CMD="
+set "HP_PSL_MOD="
+set "HP_PSL_FN="
+set "HP_PSL_MANY="
+set "HP_PSL_EQ="
+set "HP_PSL_OK="
+set "HP_PSL_TOP="
+set "HP_PSL_TMP="
+set "HP_PSL_DIR="
+set "HP_PSL_TRY="
+set "HP_PSL_N="
+set "HP_PSLV_C="
+set "HP_PSLV_M="
+set "HP_PSLV_F="
+exit /b 0
+:psl_candidate
+rem One command line of pyproject.toml, staged in HP_PSL_N and HP_PSLV_C/M/F by the loop above (never passed as call
+rem arguments). Only the lines inside the [project.scripts] table count. Quotes are removed inside a quoted set, which
+rem keeps any other character of the value inside those quotes; then each field must match its pattern as a whole
+rem line of `set` output before any line expands it, so a value such as main#&echo cannot run.
+if %HP_PSL_N% LEQ %HP_PSL_START% exit /b 0
+if %HP_PSL_N% GEQ %HP_PSL_END% exit /b 0
+set "HP_PSLV_C=%HP_PSLV_C:"=%"
+set "HP_PSLV_M=%HP_PSLV_M:"=%"
+set "HP_PSLV_F=%HP_PSLV_F:"=%"
+set HP_PSLV_C| findstr /x /r /c:"HP_PSLV_C=[-A-Za-z0-9_.][-A-Za-z0-9_.]*" >nul 2>&1 || exit /b 0
+set HP_PSLV_M| findstr /x /r /c:"HP_PSLV_M=[A-Za-z_][A-Za-z0-9_.]*" >nul 2>&1 || exit /b 0
+set HP_PSLV_F| findstr /x /r /c:"HP_PSLV_F=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || exit /b 0
+set /a HP_PSL_OK+=1
+if defined HP_PSL_MOD goto :psl_candidate_more
+set "HP_PSL_CMD=%HP_PSLV_C%"
+set "HP_PSL_MOD=%HP_PSLV_M%"
+set "HP_PSL_FN=%HP_PSLV_F%"
+exit /b 0
+:psl_candidate_more
+if not "%HP_PSL_MOD%:%HP_PSL_FN%"=="%HP_PSLV_M%:%HP_PSLV_F%" set "HP_PSL_MANY=1"
 exit /b 0
 
 :check_hidden_ext_hint
@@ -4241,6 +4384,8 @@ exit /b 0
 set "HP_FASTPATH_USED="
 set "HP_FAST_EXE="
 set "HP_FAST_EXE_PATH="
+set "HP_FAST_BUILT_FROM="
+set "HP_FAST_WANT="
 if "%PYCOUNT%"=="0" exit /b 0
 set "HP_FAST_EXE=dist\%ENVNAME%.exe"
 if not exist "%HP_FAST_EXE%" exit /b 0
@@ -4262,6 +4407,8 @@ if exist "%HP_FAST_CHECK_OUT%" del "%HP_FAST_CHECK_OUT%" >nul 2>&1
 if /I "%HP_FASTPATH_TOKEN%"=="fresh" (
   set "HP_FASTPATH_USED=1"
 )
+if not defined HP_FASTPATH_USED exit /b 0
+call :fast_entry_check
 if not defined HP_FASTPATH_USED exit /b 0
 if /I not "%HP_BUILDER%"=="auto" call :log "[INFO] PVW_BUILDER=%HP_BUILDER%: the cached EXE is still fresh, so no build runs this time. Delete dist\%ENVNAME%.exe to build again."
 rem REQ-012: super-user hook -- reuse the fresh cached EXE but do not run it.
@@ -4330,6 +4477,53 @@ if not "%HP_SMOKE_RC%"=="0" if not defined HP_PROBE_EXCEEDED (
   set "HP_SMOKE_RC="
 )
 exit /b 0
+:fast_entry_check
+rem README REQ-002.3 (open question of PR #559, item 1, answered B on 2026-12-21): the named file decides.
+rem Called by :try_fast_exe once the EXE is fresh. With no first argument nothing changes: a run without an
+rem argument keeps the cached EXE until a file changes. With one, the EXE is kept only when
+rem ~fast_check.entry.txt (written by :write_fast_hash after a real build) names the same file, compared
+rem without case. A missing record means an older run_setup.bat built the EXE, so it is rebuilt once.
+rem Only HP_FASTPATH_USED and the two names are set here; the caller logs the reason once.
+rem derived requirement: top-level lines and gotos only, no set-then-read inside a parenthesized block
+rem (docs/agent-lessons-learned.md, "Parse-time vs. runtime variable expansion").
+if not defined HP_ENTRY_FILE_ARG exit /b 0
+for %%A in ("%HP_ENTRY_FILE_ARG%") do set "HP_FAST_WANT=%%~nxA"
+set "HP_FAST_RECORDED="
+if exist "~fast_check.entry.txt" for /f "usebackq delims=" %%E in ("~fast_check.entry.txt") do set "HP_FAST_RECORDED=%%E"
+if not defined HP_FAST_RECORDED goto :fast_entry_check_norecord
+if /I "%HP_FAST_RECORDED%"=="%HP_FAST_WANT%" goto :fast_entry_check_same
+set "HP_FAST_BUILT_FROM=%HP_FAST_RECORDED%"
+set "HP_FAST_RECORDED="
+set "HP_FASTPATH_USED="
+exit /b 0
+:fast_entry_check_norecord
+set "HP_FAST_BUILT_FROM=a file this run_setup.bat has no record of"
+set "HP_FASTPATH_USED="
+exit /b 0
+:fast_entry_check_same
+set "HP_FAST_RECORDED="
+set "HP_FAST_WANT="
+exit /b 0
+:write_fast_entry
+rem README REQ-002.3: record the entry file the EXE in dist was just built from, for :fast_entry_check. A
+rem file in this folder is recorded by its name alone, as a first argument names it (REQ-002.3 to
+rem REQ-002.5 accept only files in this folder); a file elsewhere by its full path, which no argument
+rem matches. The old record goes first, so a failed write leaves none and the next named run rebuilds.
+rem set /p writes the quoted text as is (no trailing newline), so a name with an ampersand or a parenthesis needs no escaping.
+if exist "~fast_check.entry.txt" del "~fast_check.entry.txt" >nul 2>&1
+if not defined HP_ENTRY exit /b 0
+set "HP_FAST_REC_NAME="
+set "HP_FAST_REC_DIR="
+set "HP_FAST_REC_HERE="
+for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_NAME=%%~nxA"
+for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_DIR=%%~dpA"
+for %%A in ("~fast_check.entry.txt") do set "HP_FAST_REC_HERE=%%~dpA"
+if /I not "%HP_FAST_REC_DIR%"=="%HP_FAST_REC_HERE%" for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_NAME=%%~fA"
+<nul set /p "=%HP_FAST_REC_NAME%" > "~fast_check.entry.txt" 2>> "%LOG%"
+set "HP_FAST_REC_NAME="
+set "HP_FAST_REC_DIR="
+set "HP_FAST_REC_HERE="
+exit /b 0
 :write_fast_hash
 rem derived requirement (CLAUDE.md Active Backlog Item 39): called only when the caller's own
 rem HP_FRESH_BUILD_OK gate confirms a genuine build succeeded THIS run (see :run_entry_smoke's
@@ -4344,6 +4538,8 @@ rem vs. runtime variable expansion" entry for why a set-then-read-in-the-same-bl
 rem pattern is unsafe, and this repo's own house preference for goto/call-based dispatch
 rem over inlined blocks wherever a payload emit + invoke sequence is involved.
 if not exist "dist\%ENVNAME%.exe" exit /b 0
+rem README REQ-002.3: the entry record goes with the hash, written only after a real build (see :write_fast_entry).
+call :write_fast_entry
 set "HP_FAST_CHECK_PS=~fast_check.ps1"
 if exist "%HP_FAST_CHECK_PS%" del "%HP_FAST_CHECK_PS%" >nul 2>&1
 call :emit_from_base64 "%HP_FAST_CHECK_PS%" HP_FAST_CHECK
@@ -4673,6 +4869,8 @@ if not defined HP_BUILD_OK (
     rem not one: a second if on an else-if line would capture the later else branches.
     if defined HP_WARNFIX_NEEDED if /I "%HP_BUILDER%"=="nuitka" call :log "[INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild."
     if /I "%HP_BUILDER%"=="nuitka" set "HP_WARNFIX_NEEDED="
+    rem README REQ-005.9: ~parse_warn.py gives conda-forge names; a provider that installs from PyPI gets PyPI's.
+    if defined HP_WARNFIX_NEEDED if /I not "%HP_ENV_MODE%"=="conda" call :warnfix_pypi_names
     if exist "~warnfix_repair_failed.flag" del "~warnfix_repair_failed.flag" >nul 2>&1
     if defined HP_WARNFIX_NEEDED (
       set "HP_WARNFIX_APPLIED=1"
@@ -4843,7 +5041,7 @@ rem code early and clearly, before the doomed PyInstaller build. ~preflight_chec
 rem entry in memory: the same parser as the interpreter, none of the user's code runs, and NO .pyc is
 rem written. py_compile wrote one into __pycache__, so it failed a valid program whenever it could
 rem not write there and left the file behind when it could (Item 83, REQ-021.4 and REQ-021.5).
-rem Exit 0 is valid, 1 is a syntax error, anything else means the check could not decide and the
+rem Exit 0 is valid, 1 is a syntax error, 4 is a file not saved as UTF-8 (REQ-021.7), anything else means the check could not decide and the
 rem run goes on. No setlocal: HP_PREFLIGHT_FAILED must persist to the caller. Capture %ERRORLEVEL%
 rem immediately (the del/set below would clobber it).
 set "HP_PREFLIGHT_FAILED="
@@ -4868,6 +5066,9 @@ if "%HP_PREFLIGHT_RC%"=="0" (
   call :preflight_package_hint
   exit /b 0
 )
+rem REQ-021.7: exit 4 is a file that is not UTF-8 and declares no encoding (Notepad saved it as ANSI or Unicode).
+rem Python cannot run it, but it is not a syntax error, so the helper's own report replaces the panel below.
+if "%HP_PREFLIGHT_RC%"=="4" goto :preflight_not_utf8
 if not "%HP_PREFLIGHT_RC%"=="1" goto :preflight_undecided
 echo.
 echo *** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
@@ -4878,6 +5079,17 @@ if exist "~preflight.err.txt" type "~preflight.err.txt"
 if exist "~preflight.err.txt" type "~preflight.err.txt" >> "%LOG%"
 echo.
 echo *** Fix the syntax error shown above, then run this batch again. ***
+if exist "~preflight.err.txt" del "~preflight.err.txt" >nul 2>&1
+set "HP_PREFLIGHT_RC="
+set "HP_PREFLIGHT_FAILED=1"
+exit /b 0
+:preflight_not_utf8
+rem The run stops as for a syntax error, REQ-021.6. The report names the file, so the file name
+rem stays out of :log, which echoes unquoted: an ampersand in a name would run as a command.
+echo.
+if exist "~preflight.err.txt" type "~preflight.err.txt"
+if exist "~preflight.err.txt" type "~preflight.err.txt" >> "%LOG%"
+echo.
 if exist "~preflight.err.txt" del "~preflight.err.txt" >nul 2>&1
 set "HP_PREFLIGHT_RC="
 set "HP_PREFLIGHT_FAILED=1"
@@ -5040,6 +5252,43 @@ if not defined HP_RTI_VERIFYING call :run_postexec_checkpoint interpreter
 rem CLAUDE.md Item 82 slice 1: the run's real outcome for the last-chance offer.
 set "HP_LC_EXIT=%HP_SMOKE_RC%"
 set "HP_LC_SITE=interpreter"
+exit /b 0
+rem README REQ-005.9: the warnfix repair installs with uv or pip for every provider but conda, so a name that
+rem differs between conda-forge and PyPI is swapped here. cv2 is opencv on conda-forge, opencv-python on PyPI, and PyPI
+rem has no opencv. Found by the real-world program ascii_art_opencv (Item 136, run 50218579852). Done in the batch and
+rem not in ~parse_warn.py, whose payload line has no room left under the 8191-character limit (tools/sync_payload.py).
+rem The same split lives in tools/runtime_module_scan.py (_PIP and _CONDA) for the consented install of REQ-018.14.
+rem echo. writes each name to the file, so a name such as on or off is written, never taken as an echo switch.
+:warnfix_pypi_names
+findstr /x /l /c:"opencv" "~missing_modules.txt" >nul 2>&1
+if errorlevel 1 exit /b 0
+if exist "~missing_modules.pypi.txt" del "~missing_modules.pypi.txt" >nul 2>&1
+for /f "usebackq delims=" %%M in ("~missing_modules.txt") do (
+  if "%%M"=="opencv" (
+    >> "~missing_modules.pypi.txt" echo.opencv-python
+  ) else (
+    >> "~missing_modules.pypi.txt" echo.%%M
+  )
+)
+rem CodeRabbit, PR #573: publish the new list only when it is whole (same line count as the old one) and the move
+rem worked; otherwise the old list stays and the repair asks for opencv as before, so a list is never cut short.
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
+for /f %%C in ('type "~missing_modules.txt" ^| find /c /v ""') do set "HP_WPN_OLD=%%C"
+if exist "~missing_modules.pypi.txt" for /f %%C in ('type "~missing_modules.pypi.txt" ^| find /c /v ""') do set "HP_WPN_NEW=%%C"
+if not defined HP_WPN_NEW goto :wpn_keep
+if not "%HP_WPN_OLD%"=="%HP_WPN_NEW%" goto :wpn_keep
+move /y "~missing_modules.pypi.txt" "~missing_modules.txt" >nul 2>&1
+if errorlevel 1 goto :wpn_keep
+call :log "[TRACE] REQ-005.9: warnfix asks %HP_ENV_MODE% for opencv-python, the PyPI name of cv2."
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
+exit /b 0
+:wpn_keep
+if exist "~missing_modules.pypi.txt" del "~missing_modules.pypi.txt" >nul 2>&1
+call :log "[TRACE] REQ-005.9: the PyPI name list was not written whole; warnfix keeps the list of ~parse_warn.py."
+set "HP_WPN_OLD="
+set "HP_WPN_NEW="
 exit /b 0
 :warnfix_cascade_detect
 rem REQ-009/REQ-005.10 (slice 1: detect only). After the warnfix rebuild, re-parse the
@@ -6794,7 +7043,7 @@ rem Helper payloads are base64-encoded so run_setup.bat stays self-contained.
 rem Regenerate with python - <<'PY' snippets as noted in README.md (base64 docs: https://docs.python.org/3/library/base64.html).
 set "HP_PYPROJ_DEPS=IiIicHlwcm9qX2RlcHMgKEhQX1BZUFJPSl9ERVBTKSAtLSB3cml0ZXMgW3Byb2plY3RdLmRlcGVuZGVuY2llcyBvZiAuL3B5cHJvamVjdC50b21sLCBvbmUgcGVyIGxpbmUuCgpVc2FnZTogcHl0aG9uIHB5cHJval9kZXBzLnB5IFtvdXRwdXRfcGF0aF0gICAoZGVmYXVsdCB+cmVxdWlyZW1lbnRzLnB5cHJvamVjdC50eHQpCkV4aXQgY29kZXM6IDAgd3JpdHRlbjsgMSBub3RoaW5nIHVzYWJsZSAobm8gZmlsZSwgbm8ga2V5LCBlbXB0eSBsaXN0KTsgMiBtYWxmb3JtZWQgVE9NTCAodG9tbGxpYgpyYWlzZWQsIG9yIHdpdGhvdXQgdG9tbGxpYiBhbiB1bmNsb3NlZCBbcHJvamVjdCBoZWFkZXIgb3IgZGVwZW5kZW5jaWVzIGFycmF5KTsgMyB1bmV4cGVjdGVkIGVycm9yLAprZXB0IGFwYXJ0IGZyb20gMSBzbyBhIHJlYWwgZmFpbHVyZSBuZXZlciBsb29rcyBsaWtlICJub3RoaW5nIHRvIGRvIi4KClVzZXMgdG9tbGxpYiB3aGVuIHRoZSBpbnRlcnByZXRlciBoYXMgaXQgKDMuMTErKS4gT3RoZXJ3aXNlLCBvciB3aGVuIHRvbWxsaWIgZmluZHMgbm8ga2V5LCBhCmNoYXItYnktY2hhciB3YWxrIHJlYWRzIHRoZSBhcnJheTogZXh0cmFzIGFuZCBtdWx0aS1jb25zdHJhaW50IHNwZWNpZmllcnMgc3RheSBpbnRhY3QsICIjIiBjb21tZW50cwphcmUgc2tpcHBlZCwgVE9NTCBlc2NhcGVzIGluIGRvdWJsZS1xdW90ZWQgaXRlbXMgYXJlIGRlY29kZWQgKHNhbWUgY29kZSBhcyBwZXA3MjNfZXh0cmFjdC5weSkuCldoeSBhbmQgd2hhdCBpdCBtdXN0IG1hdGNoOiBkb2NzL3BsYW4tdG9tbC1yZWFkaW5nLWh5Z2llbmUubWQgKHRlc3RzL3Rlc3RfdG9tbF9vcmFjbGUucHkpLgoKQ2Fub25pY2FsIHNvdXJjZSBvZiB0aGUgSFBfUFlQUk9KX0RFUFMgcGF5bG9hZCBpbiBydW5fc2V0dXAuYmF0OyB0ZXN0cy90ZXN0X3B5cHJval9kZXBzLnB5IGNoZWNrcwp0aGF0IHRoZSBwYXlsb2FkIG1hdGNoZXMgdGhpcyBmaWxlLiBLZWVwIGl0IHNtYWxsOiB0aGUgcGF5bG9hZCBsaW5lIG11c3Qgc3RheSB1bmRlciA4MTkxIGNoYXJhY3RlcnMuCiIiIgppbXBvcnQgcmUsIHN5cywgcGF0aGxpYgoKdHJ5OgogICAgaW1wb3J0IHRvbWxsaWIKZXhjZXB0IEltcG9ydEVycm9yOgogICAgdG9tbGxpYiA9IE5vbmUKCl9FU0MgPSB7J2InOiAnXGInLCAndCc6ICdcdCcsICduJzogJ1xuJywgJ2YnOiAnXGYnLCAncic6ICdccicsICciJzogJyInLCAnXFwnOiAnXFwnfQoKCmRlZiB1bmVzY2FwZShzKToKICAgICIiIkRlY29kZSBUT01MIGJhc2ljLXN0cmluZyBlc2NhcGVzOyBhbiB1bmtub3duIGVzY2FwZSBpcyBsZWZ0IGFzIHdyaXR0ZW4uIiIiCiAgICBkZWYgb25lKG0pOgogICAgICAgIGcgPSBtLmdyb3VwKDEpCiAgICAgICAgaWYgZ1swXSBpbiAndVUnIGFuZCBsZW4oZykgPiAxOgogICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICByZXR1cm4gY2hyKGludChnWzE6XSwgMTYpKQogICAgICAgICAgICBleGNlcHQgKFZhbHVlRXJyb3IsIE92ZXJmbG93RXJyb3IpOgogICAgICAgICAgICAgICAgcmV0dXJuIG0uZ3JvdXAoMCkKICAgICAgICByZXR1cm4gX0VTQy5nZXQoZywgbS5ncm91cCgwKSkKICAgIHJldHVybiByZS5zdWIocidcXCh1WzAtOUEtRmEtZl17NH18VVswLTlBLUZhLWZdezh9fC4pJywgb25lLCBzKQoKCm91dCA9IHN5cy5hcmd2WzFdIGlmIGxlbihzeXMuYXJndikgPiAxIGVsc2UgJ35yZXF1aXJlbWVudHMucHlwcm9qZWN0LnR4dCcKdHJ5OgogICAgdHJ5OgogICAgICAgICMgZGVyaXZlZCByZXF1aXJlbWVudDogbm8gUGF0aC5leGlzdHMoKSBjaGVjayAtLSBQeXRob24gMy4xNCBtYWRlIGl0IHN3YWxsb3cgYSBQZXJtaXNzaW9uRXJyb3IsCiAgICAgICAgIyB3aGljaCB3b3VsZCB0dXJuIGEgcmVhbCBmYWlsdXJlIChleGl0IDMpIGludG8gIm5vdCBmb3VuZCIgKGV4aXQgMSkuCiAgICAgICAgdHh0ID0gcGF0aGxpYi5QYXRoKCdweXByb2plY3QudG9tbCcpLnJlYWRfdGV4dChlbmNvZGluZz0ndXRmLTgnLCBlcnJvcnM9J3JlcGxhY2UnKQogICAgZXhjZXB0IEZpbGVOb3RGb3VuZEVycm9yOgogICAgICAgIHN5cy5leGl0KDEpCiAgICBkZXBzID0gTm9uZQogICAgaWYgdG9tbGxpYjoKICAgICAgICB0cnk6CiAgICAgICAgICAgIGRlcHMgPSB0b21sbGliLmxvYWRzKHR4dCkuZ2V0KCdwcm9qZWN0Jywge30pLmdldCgnZGVwZW5kZW5jaWVzJykKICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICBzeXMuZXhpdCgyKQogICAgaWYgZGVwcyBpcyBOb25lOgogICAgICAgIG0gPSByZS5zZWFyY2gocideXFtwcm9qZWN0XF0nLCB0eHQsIHJlLk1VTFRJTElORSkKICAgICAgICBpZiBub3QgbToKICAgICAgICAgICAgIyBkZXJpdmVkIHJlcXVpcmVtZW50OiB3aXRob3V0IHRvbWxsaWIsICJbcHJvamVjdCIgd2l0aCBubyBjbG9zaW5nIGJyYWNrZXQgaXMgc3RpbGwgbWFsZm9ybWVkLgogICAgICAgICAgICBpZiByZS5zZWFyY2gocideXFtwcm9qZWN0XHMqJCcsIHR4dCwgcmUuTVVMVElMSU5FKToKICAgICAgICAgICAgICAgIHN5cy5leGl0KDIpCiAgICAgICAgICAgIHN5cy5leGl0KDEpCiAgICAgICAgc2VjID0gdHh0W20uZW5kKCk6XQogICAgICAgIHN0b3AgPSByZS5zZWFyY2gocideXFsnLCBzZWMsIHJlLk1VTFRJTElORSkKICAgICAgICBpZiBzdG9wOgogICAgICAgICAgICBzZWMgPSBzZWNbOnN0b3Auc3RhcnQoKV0KICAgICAgICBkbSA9IHJlLnNlYXJjaChyJ15ccypkZXBlbmRlbmNpZXNccyo9XHMqXFsnLCBzZWMsIHJlLk1VTFRJTElORSkKICAgICAgICBpZiBub3QgZG06CiAgICAgICAgICAgIHN5cy5leGl0KDEpCiAgICAgICAgcmVzdCA9IHNlY1tkbS5lbmQoKTpdCiAgICAgICAgZGVwcyA9IFtdCiAgICAgICAgY2xvc2VkID0gRmFsc2UKICAgICAgICBpID0gMAogICAgICAgIHdoaWxlIGkgPCBsZW4ocmVzdCk6CiAgICAgICAgICAgIGMgPSByZXN0W2ldCiAgICAgICAgICAgIGlmIGMgaW4gKCciJywgIiciKToKICAgICAgICAgICAgICAgIHEgPSBjCiAgICAgICAgICAgICAgICBpICs9IDEKICAgICAgICAgICAgICAgIHN0YXJ0ID0gaQogICAgICAgICAgICAgICAgd2hpbGUgaSA8IGxlbihyZXN0KSBhbmQgcmVzdFtpXSAhPSBxOgogICAgICAgICAgICAgICAgICAgIGlmIHEgPT0gJyInIGFuZCByZXN0W2ldID09ICdcXCc6CiAgICAgICAgICAgICAgICAgICAgICAgIGkgKz0gMQogICAgICAgICAgICAgICAgICAgIGkgKz0gMQogICAgICAgICAgICAgICAgaXRlbSA9IHJlc3Rbc3RhcnQ6aV0KICAgICAgICAgICAgICAgIGRlcHMuYXBwZW5kKHVuZXNjYXBlKGl0ZW0pIGlmIHEgPT0gJyInIGVsc2UgaXRlbSkKICAgICAgICAgICAgICAgIGkgKz0gMQogICAgICAgICAgICBlbGlmIGMgPT0gJyMnOgogICAgICAgICAgICAgICAgIyBBIGNvbW1lbnQgbWF5IGhvbGQgYSAiXSIgKHRoZSBhcnJheSdzIGVuZCBpcyB0aGUgZmlyc3QgdW5xdW90ZWQgb25lIG91dHNpZGUgY29tbWVudHMpLgogICAgICAgICAgICAgICAgbmwgPSByZXN0LmZpbmQoJ1xuJywgaSkKICAgICAgICAgICAgICAgIGlmIG5sID09IC0xOgogICAgICAgICAgICAgICAgICAgIGJyZWFrCiAgICAgICAgICAgICAgICBpID0gbmwgKyAxCiAgICAgICAgICAgIGVsaWYgYyA9PSAnXSc6CiAgICAgICAgICAgICAgICBjbG9zZWQgPSBUcnVlCiAgICAgICAgICAgICAgICBicmVhawogICAgICAgICAgICBlbHNlOgogICAgICAgICAgICAgICAgaSArPSAxCiAgICAgICAgaWYgbm90IGNsb3NlZDoKICAgICAgICAgICAgc3lzLmV4aXQoMikKICAgIGlmIG5vdCBkZXBzOgogICAgICAgIHN5cy5leGl0KDEpCiAgICBwYXRobGliLlBhdGgob3V0KS53cml0ZV90ZXh0KCdcbicuam9pbihkZXBzKSArICdcbicsIGVuY29kaW5nPSdhc2NpaScsIGVycm9ycz0ncmVwbGFjZScpCiAgICBzeXMuZXhpdCgwKQpleGNlcHQgRXhjZXB0aW9uOgogICAgIyBTeXN0ZW1FeGl0IGlzIG5vdCBhbiBFeGNlcHRpb24sIHNvIHRoZSBkZWxpYmVyYXRlIGV4aXRzIGFib3ZlIHBhc3MgdGhyb3VnaC4KICAgIHN5cy5leGl0KDMpCg=="
 set "HP_PEP723_EXTRACT=IiIicGVwNzIzX2V4dHJhY3QgKEhQX1BFUDcyM19FWFRSQUNUKSAtLSBleHRyYWN0cyB0aGUgZGVwZW5kZW5jaWVzIG9mIGEgUEVQIDcyMwppbmxpbmUgc2NyaXB0LW1ldGFkYXRhIGJsb2NrLCBvbmUgZGVwZW5kZW5jeSBwZXIgbGluZSwgdG8gYW4gb3V0cHV0IGZpbGUuCgpVc2FnZTogcHl0aG9uIHBlcDcyM19leHRyYWN0LnB5IDxlbnRyeS5weT4gPG91dHB1dF9wYXRoPgoKRXhpdCBjb2RlczoKICAwIC0gZGVwZW5kZW5jaWVzIHdyaXR0ZW4gdG8gdGhlIG91dHB1dCBmaWxlCiAgMSAtIG5vdGhpbmcgdXNhYmxlIChubyBibG9jaywgdW50ZXJtaW5hdGVkIGJsb2NrLCBubyBkZXBlbmRlbmNpZXMga2V5LCBvciBhbgogICAgICBlbXB0eSBsaXN0KTsgYSBvbmUtbGluZSByZWFzb24gaXMgcHJpbnRlZCBvbiBzdGRvdXQgZm9yIHRoZSBzZXR1cCBsb2cKICAzIC0gdW5leHBlY3RlZCBpbnRlcm5hbCBlcnJvciAobmV2ZXIgY29uZnVzZWQgd2l0aCB0aGUgYmVuaWduIGV4aXQgMSkKCkFjY2VwdHMgdGhlIHNoYXBlcyByZWFsIHRvb2xzIHdyaXRlLCBub3QganVzdCBvbmUgaGFuZC10eXBlZCBsYXlvdXQ6IENSTEYgb3IKTEYsIGAjYCBmb2xsb3dlZCBieSBhbnkgYW1vdW50IG9mIHdoaXRlc3BhY2UsIHNpbmdsZSBvciBkb3VibGUgcXVvdGVkIGl0ZW1zLAphIHRyYWlsaW5nIGNvbW1hLCBhIGNvbW1lbnQgYWZ0ZXIgYW4gaXRlbSwgdHJhaWxpbmcgd2hpdGVzcGFjZSBvbiB0aGUgZmVuY2UKbGluZXMgKGFzdHJhbC1zaC91diMxMDkxOCksIGFuZCBkZXBlbmRlbmNpZXMgb24gb25lIGxpbmUgb3IgbWFueS4gT25seSB0aGUKdG9wLWxldmVsIGBkZXBlbmRlbmNpZXNgIGtleSBjb3VudHM7IGEgW3Rvb2wuKl0gdGFibGUgZW5kcyB0aGUgc2VhcmNoLgpEb3VibGUtcXVvdGVkIGl0ZW1zIGhhdmUgdGhlaXIgVE9NTCBlc2NhcGVzIGRlY29kZWQgKGEgbWFya2VyIGxpa2UKcHl0aG9uX3ZlcnNpb24gPCBcIjMuMTBcIiBtdXN0IHJlYWNoIHBpcCB1bmVzY2FwZWQpOyBzaW5nbGUtcXVvdGVkIGl0ZW1zIGFyZQpsaXRlcmFsLiBBbiBhcnJheSB3aXRoIG5vIGNsb3NpbmcgYnJhY2tldCBpcyByZWplY3RlZCAoZXhpdCAxKSwgbmV2ZXIgcGFydGx5IHVzZWQuCgpSdW5zIG9uIGFueSBpbnRlcnByZXRlciB0aGUgYm9vdHN0cmFwcGVyIG1heSBob2xkLCBzbyBubyB0b21sbGliIGFuZCBubwozLjEwKyBzeW50YXg6IHRoZSBhcnJheSB3YWxrIGlzIGNoYXItYnktY2hhciwgYXMgaW4gcHlwcm9qX2RlcHMucHkuCgpDYW5vbmljYWwgc291cmNlIGZvciB0aGUgSFBfUEVQNzIzX0VYVFJBQ1QgYmFzZTY0IHBheWxvYWQgZW1iZWRkZWQgaW4KcnVuX3NldHVwLmJhdDsgdGVzdHMvdGVzdF9wZXA3MjNfZXh0cmFjdC5weSBhc3NlcnRzIHRoZSBwYXlsb2FkIG1hdGNoZXMuCiIiIgppbXBvcnQgcmUKaW1wb3J0IHN5cwoKCmRlZiBibG9ja190ZXh0KGxpbmVzKToKICAgICIiIlJldHVybiB0aGUgVE9NTCB0ZXh0IG9mIHRoZSBmaXJzdCBgc2NyaXB0YCBibG9jaywgb3IgYSByZWFzb24gc3RyaW5nLiIiIgogICAgc3RhcnQgPSBOb25lCiAgICBmb3IgaSwgbG4gaW4gZW51bWVyYXRlKGxpbmVzKToKICAgICAgICBpZiBsbi5yc3RyaXAoKSA9PSAnIyAvLy8gc2NyaXB0JzoKICAgICAgICAgICAgc3RhcnQgPSBpICsgMQogICAgICAgICAgICBicmVhawogICAgaWYgc3RhcnQgaXMgTm9uZToKICAgICAgICByZXR1cm4gTm9uZSwgJ25vICIjIC8vLyBzY3JpcHQiIGxpbmUnCiAgICBlbmQgPSBOb25lCiAgICBpID0gc3RhcnQKICAgIHdoaWxlIGkgPCBsZW4obGluZXMpIGFuZCBsaW5lc1tpXS5zdGFydHN3aXRoKCcjJyk6CiAgICAgICAgaWYgbGluZXNbaV0ucnN0cmlwKCkgPT0gJyMgLy8vJzoKICAgICAgICAgICAgZW5kID0gaQogICAgICAgIGkgKz0gMQogICAgaWYgZW5kIGlzIE5vbmU6CiAgICAgICAgcmV0dXJuIE5vbmUsICdibG9jayBoYXMgbm8gY2xvc2luZyAiIyAvLy8iIGxpbmUnCiAgICByZXR1cm4gJ1xuJy5qb2luKHJlLnN1YihyJ14jWyBcdF0/JywgJycsIGxuKSBmb3IgbG4gaW4gbGluZXNbc3RhcnQ6ZW5kXSksIE5vbmUKCgpfRVNDID0geydiJzogJ1xiJywgJ3QnOiAnXHQnLCAnbic6ICdcbicsICdmJzogJ1xmJywgJ3InOiAnXHInLCAnIic6ICciJywgJ1xcJzogJ1xcJ30KCgpkZWYgdW5lc2NhcGUocyk6CiAgICAiIiJEZWNvZGUgVE9NTCBiYXNpYy1zdHJpbmcgZXNjYXBlczsgYW4gdW5rbm93biBlc2NhcGUgaXMgbGVmdCBhcyB3cml0dGVuLiIiIgogICAgZGVmIG9uZShtKToKICAgICAgICBnID0gbS5ncm91cCgxKQogICAgICAgIGlmIGdbMF0gaW4gJ3VVJyBhbmQgbGVuKGcpID4gMToKICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgcmV0dXJuIGNocihpbnQoZ1sxOl0sIDE2KSkKICAgICAgICAgICAgZXhjZXB0IChWYWx1ZUVycm9yLCBPdmVyZmxvd0Vycm9yKToKICAgICAgICAgICAgICAgIHJldHVybiBtLmdyb3VwKDApCiAgICAgICAgcmV0dXJuIF9FU0MuZ2V0KGcsIG0uZ3JvdXAoMCkpCiAgICByZXR1cm4gcmUuc3ViKHInXFwodVswLTlBLUZhLWZdezR9fFVbMC05QS1GYS1mXXs4fXwuKScsIG9uZSwgcykKCgpkZWYgd2Fsa19hcnJheShyZXN0KToKICAgICIiIkNvbGxlY3QgdGhlIHF1b3RlZCBzdHJpbmdzIG9mIGEgVE9NTCBhcnJheSBib2R5OyByZXR1cm4gKGRlcHMsIGNsb3NlZCkuCgogICAgY2xvc2VkIGlzIEZhbHNlIHdoZW4gdGhlIHRleHQgZW5kcyBiZWZvcmUgdGhlIGNsb3NpbmcgXSwgc28gdGhlIGNhbGxlciBjYW4gcmVqZWN0CiAgICBhIHRydW5jYXRlZCBhcnJheSBpbnN0ZWFkIG9mIGluc3RhbGxpbmcgdGhlIGl0ZW1zIHJlYWQgc28gZmFyLgogICAgIiIiCiAgICBkZXBzID0gW10KICAgIGNsb3NlZCA9IEZhbHNlCiAgICBpID0gMAogICAgd2hpbGUgaSA8IGxlbihyZXN0KToKICAgICAgICBjID0gcmVzdFtpXQogICAgICAgIGlmIGMgaW4gKCciJywgIiciKToKICAgICAgICAgICAgcSA9IGMKICAgICAgICAgICAgaSArPSAxCiAgICAgICAgICAgIHMgPSBpCiAgICAgICAgICAgIHdoaWxlIGkgPCBsZW4ocmVzdCkgYW5kIHJlc3RbaV0gIT0gcToKICAgICAgICAgICAgICAgIGlmIHEgPT0gJyInIGFuZCByZXN0W2ldID09ICdcXCc6CiAgICAgICAgICAgICAgICAgICAgaSArPSAxCiAgICAgICAgICAgICAgICBpICs9IDEKICAgICAgICAgICAgaXRlbSA9IHJlc3RbczppXQogICAgICAgICAgICBpZiBxID09ICciJzoKICAgICAgICAgICAgICAgIGl0ZW0gPSB1bmVzY2FwZShpdGVtKQogICAgICAgICAgICBkZXBzLmFwcGVuZChpdGVtLnN0cmlwKCkpCiAgICAgICAgICAgIGkgKz0gMQogICAgICAgIGVsaWYgYyA9PSAnIyc6CiAgICAgICAgICAgIG5sID0gcmVzdC5maW5kKCdcbicsIGkpCiAgICAgICAgICAgIGlmIG5sID09IC0xOgogICAgICAgICAgICAgICAgYnJlYWsKICAgICAgICAgICAgaSA9IG5sICsgMQogICAgICAgIGVsaWYgYyA9PSAnXSc6CiAgICAgICAgICAgIGNsb3NlZCA9IFRydWUKICAgICAgICAgICAgYnJlYWsKICAgICAgICBlbHNlOgogICAgICAgICAgICBpICs9IDEKICAgIHJldHVybiBbZCBmb3IgZCBpbiBkZXBzIGlmIGRdLCBjbG9zZWQKCgpkZWYgZXh0cmFjdChwYXRoKToKICAgIHdpdGggb3BlbihwYXRoLCBlbmNvZGluZz0ndXRmLTgtc2lnJywgZXJyb3JzPSdyZXBsYWNlJykgYXMgZjoKICAgICAgICBsaW5lcyA9IGYucmVhZCgpLnNwbGl0bGluZXMoKQogICAgdGV4dCwgd2h5ID0gYmxvY2tfdGV4dChsaW5lcykKICAgIGlmIHRleHQgaXMgTm9uZToKICAgICAgICByZXR1cm4gW10sIHdoeQogICAgdG9wID0gcmUuc3BsaXQocideWyBcdF0qXFsnLCB0ZXh0LCBtYXhzcGxpdD0xLCBmbGFncz1yZS5NVUxUSUxJTkUpWzBdCiAgICBtID0gcmUuc2VhcmNoKHInXlsgXHRdKmRlcGVuZGVuY2llc1sgXHRdKj1bIFx0XSpcWycsIHRvcCwgcmUuTVVMVElMSU5FKQogICAgaWYgbm90IG06CiAgICAgICAgcmV0dXJuIFtdLCAnYmxvY2sgaGFzIG5vIHRvcC1sZXZlbCBkZXBlbmRlbmNpZXMgbGlzdCcKICAgIGRlcHMsIGNsb3NlZCA9IHdhbGtfYXJyYXkodG9wW20uZW5kKCk6XSkKICAgIGlmIG5vdCBjbG9zZWQ6CiAgICAgICAgcmV0dXJuIFtdLCAnZGVwZW5kZW5jaWVzIGxpc3QgaGFzIG5vIGNsb3NpbmcgIl0iJwogICAgaWYgbm90IGRlcHM6CiAgICAgICAgcmV0dXJuIFtdLCAnZGVwZW5kZW5jaWVzIGxpc3QgaXMgZW1wdHknCiAgICByZXR1cm4gZGVwcywgTm9uZQoKCnRyeToKICAgIGZvdW5kLCByZWFzb24gPSBleHRyYWN0KHN5cy5hcmd2WzFdKQogICAgaWYgbm90IGZvdW5kOgogICAgICAgIHByaW50KCdwZXA3MjNfZXh0cmFjdDogbm8gZGVwZW5kZW5jaWVzICglcyknICUgcmVhc29uKQogICAgICAgIHN5cy5leGl0KDEpCiAgICB3aXRoIG9wZW4oc3lzLmFyZ3ZbMl0sICd3JywgZW5jb2Rpbmc9J2FzY2lpJywgZXJyb3JzPSdyZXBsYWNlJykgYXMgb3V0OgogICAgICAgIG91dC53cml0ZSgnXG4nLmpvaW4oZm91bmQpICsgJ1xuJykKICAgIHByaW50KCdwZXA3MjNfZXh0cmFjdDogJWQgZGVwZW5kZW5jaWVzJyAlIGxlbihmb3VuZCkpCiAgICBzeXMuZXhpdCgwKQpleGNlcHQgRXhjZXB0aW9uOgogICAgc3lzLmV4aXQoMykK"
-set "HP_PREFLIGHT_CHECK=IiIicHJlZmxpZ2h0X2NoZWNrIChIUF9QUkVGTElHSFRfQ0hFQ0spIC0tIFJFUS0wMjEgc3RhdGljIHN5bnRheCBjaGVjayBvZiB0aGUgZW50cnkgZmlsZS4KClVzYWdlOiBweXRob24gcHJlZmxpZ2h0X2NoZWNrLnB5IDxlbnRyeS5weT4KICAgICAgIHB5dGhvbiBwcmVmbGlnaHRfY2hlY2sucHkgLS1wYWNrYWdlIDxlbnRyeS5weT4KCkV4aXQgY29kZXM6CiAgMCAtIHRoZSBlbnRyeSBmaWxlJ3Mgc3ludGF4IGlzIHZhbGlkCiAgMSAtIHRoZSBlbnRyeSBmaWxlIGhhcyBhIHN5bnRheCBlcnJvcjsgdGhlIGludGVycHJldGVyJ3Mgb3duIG1lc3NhZ2UgZ29lcyB0byBzdGRlcnIKICAzIC0gdGhlIGNoZWNrIGNvdWxkIG5vdCBkZWNpZGUgKHVucmVhZGFibGUgZmlsZSwgd3JvbmcgYXJndW1lbnRzLCBpbnRlcm5hbCBlcnJvcik7IHRoZQogICAgICBjYWxsZXIgbG9ncyBhIHdhcm5pbmcgYW5kIGNhcnJpZXMgb24sIHNvIGEgYnJva2VuIGNoZWNrIG5ldmVyIGJsb2NrcyBhIHZhbGlkIHByb2dyYW0KICAyIC0gKC0tcGFja2FnZSkgYSBtb2R1bGUtbGV2ZWwgZG90IGltcG9ydDogYSBsYXVuY2hlciBub3RlIGdvZXMgdG8gc3Rkb3V0IChjaGFuZ2UgNiksIGFuZCB0aGUKICAgICAgY2FsbGVyIHNob3dzIGl0IGFuZCBjYXJyaWVzIG9uIChSRVEtMDIxLjQpLiBBbnkgb3RoZXIgZmlsZTogZXhpdCAwLCBubyBvdXRwdXQuCgpXaHkgbm90IGBweXRob24gLW0gcHlfY29tcGlsZWA6IHB5X2NvbXBpbGUgd3JpdGVzIGEgLnB5YyBpbnRvIF9fcHljYWNoZV9fIG5leHQgdG8gdGhlIGVudHJ5LgpJdCBleGl0cyAxIGZvciBhIHBlcmZlY3RseSB2YWxpZCBmaWxlIHdoZW4gaXQgY2Fubm90IHdyaXRlIHRoZXJlIChhIHJlYWQtb25seSBfX3B5Y2FjaGVfXywKb3IgYSBGSUxFIG5hbWVkIF9fcHljYWNoZV9fKSwgd2hpY2ggdGhlIGJvb3RzdHJhcHBlciB0aGVuIHJlcG9ydGVkIGFzIGEgc3ludGF4IGVycm9yIHRoYXQKd2FzIG5vdCB0aGVyZSAoSXRlbSA4MyksIGFuZCB3aGVuIGl0IGNhbiB3cml0ZSBpdCBsZWF2ZXMgdGhlIC5weWMgYmVoaW5kIGluIHRoZSB1c2VyJ3MKZm9sZGVyIChSRVEtMDIxLjUpLiBjb21waWxlKCkgdXNlcyB0aGUgc2FtZSBwYXJzZXIgYW5kIHdyaXRlcyBub3RoaW5nLiBUaGUgY2hlY2sgZXhlY3V0ZXMKbm9uZSBvZiB0aGUgdXNlcidzIGNvZGUuCgpSdW5zIG9uIGFueSBpbnRlcnByZXRlciB0aGUgYm9vdHN0cmFwcGVyIG1heSBob2xkLCBzbyBubyAzLjEwKyBzeW50YXguCgpDYW5vbmljYWwgc291cmNlIGZvciB0aGUgSFBfUFJFRkxJR0hUX0NIRUNLIGJhc2U2NCBwYXlsb2FkIGVtYmVkZGVkIGluIHJ1bl9zZXR1cC5iYXQ7CnRlc3RzL3Rlc3RfcHJlZmxpZ2h0X2NoZWNrLnB5IGFzc2VydHMgdGhlIHBheWxvYWQgbWF0Y2hlcy4KIiIiCmltcG9ydCBzeXMKaW1wb3J0IHRyYWNlYmFjawppbXBvcnQgd2FybmluZ3MKCgoKZGVmIHBhY2thZ2Vfbm90ZShwYXRoKToKICAgIGltcG9ydCBhc3QKICAgIGltcG9ydCBrZXl3b3JkCiAgICBpbXBvcnQgb3MKICAgIGltcG9ydCByZQoKICAgIGRlZiBpZGVudChuYW1lKToKICAgICAgICAjIEFTQ0lJIGxldHRlcnMsIGRpZ2l0cyBhbmQgXywgbm90IGEga2V5d29yZC4KICAgICAgICBmaXhlZCA9IHJlLnN1YihyJ1teQS1aYS16MC05X10nLCAnXycsIG5hbWUpCiAgICAgICAgaWYgbm90IGZpeGVkIG9yIGZpeGVkWzBdLmlzZGlnaXQoKSBvciBrZXl3b3JkLmlza2V5d29yZChmaXhlZCk6CiAgICAgICAgICAgIGZpeGVkID0gJ3BrZ18nICsgZml4ZWQKICAgICAgICByZXR1cm4gZml4ZWQKCiAgICB3aXRoIG9wZW4ocGF0aCwgJ3JiJykgYXMgZjoKICAgICAgICBkYXRhID0gZi5yZWFkKCkKICAgIHRyZWUgPSBhc3QucGFyc2UoZGF0YSkKICAgICMgVG9wLWxldmVsIGRvdCBpbXBvcnRzIG9ubHksIG5vdCB1bmRlciB0cnkvaWYgb3IgaW4gYSBmdW5jdGlvbi4KICAgIGhpdCA9IFtuIGZvciBuIGluIHRyZWUuYm9keSBpZiBpc2luc3RhbmNlKG4sIGFzdC5JbXBvcnRGcm9tKSBhbmQgbi5sZXZlbF0KICAgIGlmIG5vdCBoaXQ6CiAgICAgICAgcmV0dXJuIDAKICAgICMgVGhlIHBhcnNlZCBpbXBvcnQsIG5vdCB0aGUgbGluZTogbm8gY29tbWVudCBvciBvdGhlciBjb2RlIGdvZXMgdG8gdGhlIGxvZy4KICAgIGggPSBoaXRbMF0KICAgIHRleHQgPSAnZnJvbSAlcyVzIGltcG9ydCAlcycgJSAoJy4nICogaC5sZXZlbCwgaC5tb2R1bGUgb3IgJycsICcsICcuam9pbigKICAgICAgICB4Lm5hbWUgKyAoJyBhcyAnICsgeC5hc25hbWUgaWYgeC5hc25hbWUgZWxzZSAnJykgZm9yIHggaW4gaC5uYW1lcykpCiAgICBwYXRoID0gb3MucGF0aC5hYnNwYXRoKHBhdGgpCiAgICBmbmFtZSA9IG9zLnBhdGguYmFzZW5hbWUocGF0aCkKICAgIGZvbGRlciA9IG9zLnBhdGguZGlybmFtZShwYXRoKQogICAgIyBDbGltYiBldmVyeSBfX2luaXRfXy5weSBmb2xkZXIsIGFuZCBhdCBsZWFzdCBhcyBtYW55IGFzIHRoZSBkZWVwZXN0IGRvdCBpbXBvcnQgbmVlZHMuCiAgICBwYXJ0cyA9IFtdCiAgICBkID0gZm9sZGVyCiAgICBuZWVkID0gbWF4KG4ubGV2ZWwgZm9yIG4gaW4gaGl0KQogICAgd2hpbGUgbGVuKHBhcnRzKSA8IG5lZWQgb3Igb3MucGF0aC5pc2ZpbGUob3MucGF0aC5qb2luKGQsICdfX2luaXRfXy5weScpKToKICAgICAgICBpZiBvcy5wYXRoLmRpcm5hbWUoZCkgPT0gZDoKICAgICAgICAgICAgYnJlYWsKICAgICAgICBwYXJ0cy5pbnNlcnQoMCwgb3MucGF0aC5iYXNlbmFtZShkKSkKICAgICAgICBkID0gb3MucGF0aC5kaXJuYW1lKGQpCiAgICBtb2QgPSBvcy5wYXRoLnNwbGl0ZXh0KGZuYW1lKVswXQogICAgbmFtZXMgPSBbaWRlbnQoeCkgZm9yIHggaW4gcGFydHNdICsgW2lkZW50KG1vZCldCiAgICB0YXJnZXQgPSAnLicuam9pbihuYW1lcykKCiAgICBvayA9IFthc3QuZHVtcChhc3QucGFyc2UoZSwgbW9kZT0nZXZhbCcpLmJvZHkpIGZvciBlIGluICgiX19uYW1lX189PSdfX21haW5fXyciLCAiJ19fbWFpbl9fJz09X19uYW1lX18iKV0KICAgIGcgPSB0cmVlLmJvZHlbLTFdCiAgICBjID0gZ2V0YXR0cihnLCAnYm9keScsIFtOb25lXSlbMF0KICAgIHJlc3QgPSB0cmVlLmJvZHkKICAgIGlmIChpc2luc3RhbmNlKGcsIGFzdC5JZikgYW5kIG5vdCBnLm9yZWxzZSBhbmQgYXN0LmR1bXAoZy50ZXN0KSBpbiBvayBhbmQgbGVuKGcuYm9keSkgPT0gMQogICAgICAgICAgICBhbmQgYXN0LmR1bXAoYykgPT0gYXN0LmR1bXAoYXN0LnBhcnNlKCdtYWluKCknKS5ib2R5WzBdKSk6CiAgICAgICAgcmVzdCA9IHJlc3RbOi0xXQogICAgbSA9IFtuLmFyZ3MgZm9yIG4gaW4gdHJlZS5ib2R5IGlmIGlzaW5zdGFuY2UobiwgYXN0LkZ1bmN0aW9uRGVmKSBhbmQgbi5uYW1lID09ICdtYWluJ10KICAgICMgbWFpbigpIGFsb25lLCBvbmx5IGlmIG1haW4gdGFrZXMgbm8gYXJndW1lbnRzIGFuZCwgYmV5b25kIG9uZSBmaW5hbCBleGFjdAogICAgIyBgaWYgX19uYW1lX18gPT0gJ19fbWFpbl9fJzogbWFpbigpYCwgbm90aGluZyBjYWxscyBtYWluKCkgb3IgdGVzdHMgX19uYW1lX18uCiAgICBzaW1wbGUgPSBtIGFuZCBub3QgKG1bLTFdLmFyZ3Mgb3IgZ2V0YXR0cihtWy0xXSwgJ3Bvc29ubHlhcmdzJywgMCkgb3IgbVstMV0ua3dvbmx5YXJncykgYW5kIG5vdCBhbnkoCiAgICAgICAgZ2V0YXR0cihnZXRhdHRyKHgsICdmdW5jJywgMCksICdpZCcsIDApID09ICdtYWluJyBvciBpc2luc3RhbmNlKG4sIGFzdC5JZikgYW5kICdfX25hbWVfXycgaW4gYXN0LmR1bXAobi50ZXN0KQogICAgICAgIGZvciBuIGluIHJlc3QgaWYgbm90IGlzaW5zdGFuY2UobiwgKGFzdC5GdW5jdGlvbkRlZiwgYXN0LkNsYXNzRGVmKSkgZm9yIHggaW4gYXN0LndhbGsobikpCiAgICBpZiBzaW1wbGU6CiAgICAgICAgbGluZXMgPSBbJ2Zyb20gJXMgaW1wb3J0IG1haW4nICUgdGFyZ2V0LCAnbWFpbigpJ10KICAgIGVsc2U6CiAgICAgICAgbGluZXMgPSBbJ2ltcG9ydCBydW5weScsICdydW5weS5ydW5fbW9kdWxlKCIlcyIsIHJ1bl9uYW1lPSJfX21haW5fXyIpJyAlIHRhcmdldF0KICAgIG5hbWUgPSAncnVuXyVzLnB5JyAlIG5hbWVzWzBdCiAgICBvdXQgPSBbJycsCiAgICAgICAgICAgJ05vdGU6ICVzIGluIHRoZSAiJXMiIGZvbGRlciBiZWxvbmdzIHRvIGEgUHl0aG9uIHBhY2thZ2UuJyAlIChmbmFtZSwgb3MucGF0aC5iYXNlbmFtZShmb2xkZXIpKSwKICAgICAgICAgICAnICBMaW5lICVkOiAlcycgJSAoaGl0WzBdLmxpbmVubywgdGV4dCksCiAgICAgICAgICAgJyAgQSBkb3QgaW1wb3J0IGxpa2UgdGhpcyBvbmx5IHdvcmtzIHdoZW4gdGhlIGZvbGRlciBpcyBsb2FkZWQgYXMgYSBwYWNrYWdlLiBSdW4gYXMgYSBsb29zZScsCiAgICAgICAgICAgJyAgc2NyaXB0LCBQeXRob24gc3RvcHMgd2l0aCAiYXR0ZW1wdGVkIHJlbGF0aXZlIGltcG9ydCB3aXRoIG5vIGtub3duIHBhcmVudCBwYWNrYWdlIi4nXQogICAgZm9yIG9sZCwgbmV3IGluIHppcChwYXJ0cywgbmFtZXMpOgogICAgICAgIGlmIG9sZCAhPSBuZXc6CiAgICAgICAgICAgIG91dC5hcHBlbmQoJyAgUmVuYW1lIHRoZSBmb2xkZXIgIiVzIiB0byAiJXMiIGZpcnN0OiBhIHBhY2thZ2UgbmFtZSBtYXkgaG9sZCBvbmx5IGxldHRlcnMsJyAlIChvbGQsIG5ldykpCiAgICAgICAgICAgIG91dC5hcHBlbmQoJyAgZGlnaXRzIGFuZCB1bmRlcnNjb3Jlcy4nKQogICAgaWYgbmFtZXNbLTFdICE9IG1vZDoKICAgICAgICBvdXQuYXBwZW5kKCcgIFJlbmFtZSB0aGUgZmlsZSAiJXMiIHRvICIlcy5weSIgZmlyc3QsIGZvciB0aGUgc2FtZSByZWFzb24uJyAlIChmbmFtZSwgbmFtZXNbLTFdKSkKICAgIG91dCArPSBbJyAgVG8gcnVuIGl0LCBzYXZlIHRoZXNlIHR3byBsaW5lcyBhcyAlcyBpbiB0aGUgZm9sZGVyIGFib3ZlIHRoZSAiJXMiIGZvbGRlcjonICUgKG5hbWUsIHBhcnRzWzBdKSwKICAgICAgICAgICAgJyAgICAgICcgKyBsaW5lc1swXSwgJyAgICAgICcgKyBsaW5lc1sxXSwKICAgICAgICAgICAgJyAgVGhlbiBjb3B5IHJ1bl9zZXR1cC5iYXQgbmV4dCB0byAlcyBhbmQgcnVuOiBydW5fc2V0dXAuYmF0ICVzJyAlIChuYW1lLCBuYW1lKSwgJyddCiAgICBzeXMuc3Rkb3V0LndyaXRlKCdcbicuam9pbihvdXQpLmVuY29kZSgnYXNjaWknLCAnYmFja3NsYXNocmVwbGFjZScpLmRlY29kZSgnYXNjaWknKSArICdcbicpCiAgICByZXR1cm4gMgoKCnRyeToKICAgIGlmIGxlbihzeXMuYXJndikgPT0gMyBhbmQgc3lzLmFyZ3ZbMV0gPT0gJy0tcGFja2FnZSc6CiAgICAgICAgc3lzLmV4aXQocGFja2FnZV9ub3RlKHN5cy5hcmd2WzJdKSkKICAgIGlmIGxlbihzeXMuYXJndikgIT0gMjoKICAgICAgICBzeXMuZXhpdCgzKQogICAgd2l0aCBvcGVuKHN5cy5hcmd2WzFdLCAncmInKSBhcyBmOgogICAgICAgIGRhdGEgPSBmLnJlYWQoKQogICAgdHJ5OgogICAgICAgIHdpdGggd2FybmluZ3MuY2F0Y2hfd2FybmluZ3MoKToKICAgICAgICAgICAgd2FybmluZ3Muc2ltcGxlZmlsdGVyKCdpZ25vcmUnKQogICAgICAgICAgICBjb21waWxlKGRhdGEsIHN5cy5hcmd2WzFdLCAnZXhlYycsIGRvbnRfaW5oZXJpdD1UcnVlKQogICAgZXhjZXB0IChTeW50YXhFcnJvciwgVmFsdWVFcnJvcikgYXMgZXhjOgogICAgICAgICMgU3ludGF4RXJyb3IgY292ZXJzIEluZGVudGF0aW9uRXJyb3IsIFRhYkVycm9yIGFuZCBiYWQgZW5jb2RpbmdzOyBWYWx1ZUVycm9yIGlzIHRoZQogICAgICAgICMgbnVsbC1ieXRlIGNhc2Ugb24gaW50ZXJwcmV0ZXJzIGJlZm9yZSAzLjEyLiBCb3RoIG1ha2UgdGhlIGZpbGUgdW5ydW5uYWJsZS4KICAgICAgICBzeXMuc3RkZXJyLndyaXRlKCcnLmpvaW4odHJhY2ViYWNrLmZvcm1hdF9leGNlcHRpb25fb25seSh0eXBlKGV4YyksIGV4YykpKQogICAgICAgIHN5cy5leGl0KDEpCiAgICBzeXMuZXhpdCgwKQpleGNlcHQgU3lzdGVtRXhpdDoKICAgIHJhaXNlCmV4Y2VwdCBFeGNlcHRpb246CiAgICAjIEV4Y2VwdGlvbiwgbm90IEJhc2VFeGNlcHRpb246IEN0cmwrQyAoS2V5Ym9hcmRJbnRlcnJ1cHQpIG11c3Qgc3RvcCB0aGUgY2hlY2ssIG5vdCB0dXJuIGludG8gZXhpdCAzLgogICAgc3lzLmV4aXQoMykK"
+set "HP_PREFLIGHT_CHECK=IiIicHJlZmxpZ2h0X2NoZWNrIChIUF9QUkVGTElHSFRfQ0hFQ0spIC0tIFJFUS0wMjEgc3RhdGljIHN5bnRheCBjaGVjayBvZiB0aGUgZW50cnkgZmlsZS4KCnB5dGhvbiBwcmVmbGlnaHRfY2hlY2sucHkgWy0tcGFja2FnZV0gPGVudHJ5LnB5Pi4gRXhpdCAwOiB2YWxpZC4gMTogc3ludGF4IGVycm9yLCBQeXRob24ncyBtZXNzYWdlIG9uCnN0ZGVyci4gMjogKC0tcGFja2FnZSkgZG90LWltcG9ydCBsYXVuY2hlciBub3RlIG9uIHN0ZG91dCAoY2hhbmdlIDYpLiAzOiBjb3VsZCBub3QgZGVjaWRlOyB0aGUgY2FsbGVyCndhcm5zIGFuZCBnb2VzIG9uIChSRVEtMDIxLjQpLiA0OiBub3QgVVRGLTgsIG5vIGNvZGluZyBsaW5lLCByZXBvcnQgb24gc3RkZXJyIChSRVEtMDIxLjcpLgpjb21waWxlKCkgaW4gbWVtb3J5OiBubyAucHljLCBubyB1c2VyIGNvZGUgcnVucy4gTm8gMy4xMCsgc3ludGF4LiBQYXlsb2FkIHNvdXJjZTsgc3luYyB0ZXN0ZWQuCiIiIgppbXBvcnQgb3MKaW1wb3J0IHJlCmltcG9ydCBzeXMKaW1wb3J0IHRyYWNlYmFjawppbXBvcnQgd2FybmluZ3MKCk5PVF9VVEY4ID0gIiIiKioqIFtFUlJPUl0gUkVRLTAyMTogWW91ciBQeXRob24gcHJvZ3JhbSBmaWxlIGlzIG5vdCBzYXZlZCBhcyBVVEYtOCwgc28gUHl0aG9uIGNhbm5vdCByZWFkIGl0LiAqKioKKioqIEZpbGU6ICIlcyIsIGxpbmUgJWQuIE5vdGVwYWQgb2Z0ZW4gc2F2ZXMgYXMgQU5TSSBvciBVbmljb2RlLCB3aGljaCBpcyBub3QgVVRGLTguICoqKgoqKiogVGhlIG1pc3Rha2UgaXMgaW4gaG93IHRoZSBmaWxlIHdhcyBzYXZlZCwgbm90IGluIGluc3RhbGxpbmcgZGVwZW5kZW5jaWVzIG9yIGJ1aWxkaW5nIHRoZSBFWEUuICoqKgoqKiogVG8gZml4IGl0IGluIE5vdGVwYWQ6IEZpbGUsIFNhdmUgQXMsIHNldCBFbmNvZGluZyB0byBVVEYtOCwgU2F2ZSwgdGhlbiBydW4gdGhpcyBiYXRjaCBhZ2Fpbi4gKioqCiIiIgoKCmRlZiBwYWNrYWdlX25vdGUocGF0aCk6CiAgICBpbXBvcnQgYXN0CiAgICBpbXBvcnQga2V5d29yZAogICAgaW1wb3J0IG9zCiAgICBpbXBvcnQgcmUKCiAgICBkZWYgaWRlbnQobmFtZSk6CiAgICAgICAgIyBBU0NJSSBsZXR0ZXJzLCBkaWdpdHMgYW5kIF8sIG5vdCBhIGtleXdvcmQuCiAgICAgICAgZml4ZWQgPSByZS5zdWIocidbXkEtWmEtejAtOV9dJywgJ18nLCBuYW1lKQogICAgICAgIGlmIG5vdCBmaXhlZCBvciBmaXhlZFswXS5pc2RpZ2l0KCkgb3Iga2V5d29yZC5pc2tleXdvcmQoZml4ZWQpOgogICAgICAgICAgICBmaXhlZCA9ICdwa2dfJyArIGZpeGVkCiAgICAgICAgcmV0dXJuIGZpeGVkCgogICAgd2l0aCBvcGVuKHBhdGgsICdyYicpIGFzIGY6CiAgICAgICAgZGF0YSA9IGYucmVhZCgpCiAgICB0cmVlID0gYXN0LnBhcnNlKGRhdGEpCiAgICAjIFRvcC1sZXZlbCBkb3QgaW1wb3J0cyBvbmx5LCBub3QgdW5kZXIgdHJ5L2lmIG9yIGluIGEgZnVuY3Rpb24uCiAgICBoaXQgPSBbbiBmb3IgbiBpbiB0cmVlLmJvZHkgaWYgaXNpbnN0YW5jZShuLCBhc3QuSW1wb3J0RnJvbSkgYW5kIG4ubGV2ZWxdCiAgICBpZiBub3QgaGl0OgogICAgICAgIHJldHVybiAwCiAgICAjIFRoZSBwYXJzZWQgaW1wb3J0LCBub3QgdGhlIGxpbmU6IG5vIGNvbW1lbnQgb3Igb3RoZXIgY29kZSBnb2VzIHRvIHRoZSBsb2cuCiAgICBoID0gaGl0WzBdCiAgICB0ZXh0ID0gJ2Zyb20gJXMlcyBpbXBvcnQgJXMnICUgKCcuJyAqIGgubGV2ZWwsIGgubW9kdWxlIG9yICcnLCAnLCAnLmpvaW4oCiAgICAgICAgeC5uYW1lICsgKCcgYXMgJyArIHguYXNuYW1lIGlmIHguYXNuYW1lIGVsc2UgJycpIGZvciB4IGluIGgubmFtZXMpKQogICAgcGF0aCA9IG9zLnBhdGguYWJzcGF0aChwYXRoKQogICAgZm5hbWUgPSBvcy5wYXRoLmJhc2VuYW1lKHBhdGgpCiAgICBmb2xkZXIgPSBvcy5wYXRoLmRpcm5hbWUocGF0aCkKICAgICMgQ2xpbWIgZXZlcnkgX19pbml0X18ucHkgZm9sZGVyLCBhbmQgYXQgbGVhc3QgYXMgbWFueSBhcyB0aGUgZGVlcGVzdCBkb3QgaW1wb3J0IG5lZWRzLgogICAgcGFydHMgPSBbXQogICAgZCA9IGZvbGRlcgogICAgbmVlZCA9IG1heChuLmxldmVsIGZvciBuIGluIGhpdCkKICAgIHdoaWxlIGxlbihwYXJ0cykgPCBuZWVkIG9yIG9zLnBhdGguaXNmaWxlKG9zLnBhdGguam9pbihkLCAnX19pbml0X18ucHknKSk6CiAgICAgICAgaWYgb3MucGF0aC5kaXJuYW1lKGQpID09IGQ6CiAgICAgICAgICAgIGJyZWFrCiAgICAgICAgcGFydHMuaW5zZXJ0KDAsIG9zLnBhdGguYmFzZW5hbWUoZCkpCiAgICAgICAgZCA9IG9zLnBhdGguZGlybmFtZShkKQogICAgbW9kID0gb3MucGF0aC5zcGxpdGV4dChmbmFtZSlbMF0KICAgIG5hbWVzID0gW2lkZW50KHgpIGZvciB4IGluIHBhcnRzXSArIFtpZGVudChtb2QpXQogICAgdGFyZ2V0ID0gJy4nLmpvaW4obmFtZXMpCgogICAgb2sgPSBbYXN0LmR1bXAoYXN0LnBhcnNlKGUsIG1vZGU9J2V2YWwnKS5ib2R5KSBmb3IgZSBpbiAoIl9fbmFtZV9fPT0nX19tYWluX18nIiwgIidfX21haW5fXyc9PV9fbmFtZV9fIildCiAgICBnID0gdHJlZS5ib2R5Wy0xXQogICAgYyA9IGdldGF0dHIoZywgJ2JvZHknLCBbTm9uZV0pWzBdCiAgICByZXN0ID0gdHJlZS5ib2R5CiAgICBpZiAoaXNpbnN0YW5jZShnLCBhc3QuSWYpIGFuZCBub3QgZy5vcmVsc2UgYW5kIGFzdC5kdW1wKGcudGVzdCkgaW4gb2sgYW5kIGxlbihnLmJvZHkpID09IDEKICAgICAgICAgICAgYW5kIGFzdC5kdW1wKGMpID09IGFzdC5kdW1wKGFzdC5wYXJzZSgnbWFpbigpJykuYm9keVswXSkpOgogICAgICAgIHJlc3QgPSByZXN0WzotMV0KICAgIG0gPSBbbi5hcmdzIGZvciBuIGluIHRyZWUuYm9keSBpZiBpc2luc3RhbmNlKG4sIGFzdC5GdW5jdGlvbkRlZikgYW5kIG4ubmFtZSA9PSAnbWFpbiddCiAgICAjIG1haW4oKSBhbG9uZSwgb25seSBpZiBtYWluIHRha2VzIG5vIGFyZ3VtZW50cyBhbmQsIGJleW9uZCBvbmUgZmluYWwgZXhhY3QKICAgICMgYGlmIF9fbmFtZV9fID09ICdfX21haW5fXyc6IG1haW4oKWAsIG5vdGhpbmcgY2FsbHMgbWFpbigpIG9yIHRlc3RzIF9fbmFtZV9fLgogICAgc2ltcGxlID0gbSBhbmQgbm90IChtWy0xXS5hcmdzIG9yIGdldGF0dHIobVstMV0sICdwb3Nvbmx5YXJncycsIDApIG9yIG1bLTFdLmt3b25seWFyZ3MpIGFuZCBub3QgYW55KAogICAgICAgIGdldGF0dHIoZ2V0YXR0cih4LCAnZnVuYycsIDApLCAnaWQnLCAwKSA9PSAnbWFpbicgb3IgaXNpbnN0YW5jZShuLCBhc3QuSWYpIGFuZCAnX19uYW1lX18nIGluIGFzdC5kdW1wKG4udGVzdCkKICAgICAgICBmb3IgbiBpbiByZXN0IGlmIG5vdCBpc2luc3RhbmNlKG4sIChhc3QuRnVuY3Rpb25EZWYsIGFzdC5DbGFzc0RlZikpIGZvciB4IGluIGFzdC53YWxrKG4pKQogICAgaWYgc2ltcGxlOgogICAgICAgIGxpbmVzID0gWydmcm9tICVzIGltcG9ydCBtYWluJyAlIHRhcmdldCwgJ21haW4oKSddCiAgICBlbHNlOgogICAgICAgIGxpbmVzID0gWydpbXBvcnQgcnVucHknLCAncnVucHkucnVuX21vZHVsZSgiJXMiLCBydW5fbmFtZT0iX19tYWluX18iKScgJSB0YXJnZXRdCiAgICBuYW1lID0gJ3J1bl8lcy5weScgJSBuYW1lc1swXQogICAgb3V0ID0gWycnLAogICAgICAgICAgICdOb3RlOiAlcyBpbiB0aGUgIiVzIiBmb2xkZXIgYmVsb25ncyB0byBhIFB5dGhvbiBwYWNrYWdlLicgJSAoZm5hbWUsIG9zLnBhdGguYmFzZW5hbWUoZm9sZGVyKSksCiAgICAgICAgICAgJyAgTGluZSAlZDogJXMnICUgKGhpdFswXS5saW5lbm8sIHRleHQpLAogICAgICAgICAgICcgIEEgZG90IGltcG9ydCBsaWtlIHRoaXMgb25seSB3b3JrcyB3aGVuIHRoZSBmb2xkZXIgaXMgbG9hZGVkIGFzIGEgcGFja2FnZS4gUnVuIGFzIGEgbG9vc2UnLAogICAgICAgICAgICcgIHNjcmlwdCwgUHl0aG9uIHN0b3BzIHdpdGggImF0dGVtcHRlZCByZWxhdGl2ZSBpbXBvcnQgd2l0aCBubyBrbm93biBwYXJlbnQgcGFja2FnZSIuJ10KICAgIGZvciBvbGQsIG5ldyBpbiB6aXAocGFydHMsIG5hbWVzKToKICAgICAgICBpZiBvbGQgIT0gbmV3OgogICAgICAgICAgICBvdXQuYXBwZW5kKCcgIFJlbmFtZSB0aGUgZm9sZGVyICIlcyIgdG8gIiVzIiBmaXJzdDogYSBwYWNrYWdlIG5hbWUgbWF5IGhvbGQgb25seSBsZXR0ZXJzLCcgJSAob2xkLCBuZXcpKQogICAgICAgICAgICBvdXQuYXBwZW5kKCcgIGRpZ2l0cyBhbmQgdW5kZXJzY29yZXMuJykKICAgIGlmIG5hbWVzWy0xXSAhPSBtb2Q6CiAgICAgICAgb3V0LmFwcGVuZCgnICBSZW5hbWUgdGhlIGZpbGUgIiVzIiB0byAiJXMucHkiIGZpcnN0LCBmb3IgdGhlIHNhbWUgcmVhc29uLicgJSAoZm5hbWUsIG5hbWVzWy0xXSkpCiAgICBvdXQgKz0gWycgIFRvIHJ1biBpdCwgc2F2ZSB0aGVzZSB0d28gbGluZXMgYXMgJXMgaW4gdGhlIGZvbGRlciBhYm92ZSB0aGUgIiVzIiBmb2xkZXI6JyAlIChuYW1lLCBwYXJ0c1swXSksCiAgICAgICAgICAgICcgICAgICAnICsgbGluZXNbMF0sICcgICAgICAnICsgbGluZXNbMV0sCiAgICAgICAgICAgICcgIFRoZW4gY29weSBydW5fc2V0dXAuYmF0IG5leHQgdG8gJXMgYW5kIHJ1bjogcnVuX3NldHVwLmJhdCAlcycgJSAobmFtZSwgbmFtZSksICcnXQogICAgc3lzLnN0ZG91dC53cml0ZSgnXG4nLmpvaW4ob3V0KS5lbmNvZGUoJ2FzY2lpJywgJ2JhY2tzbGFzaHJlcGxhY2UnKS5kZWNvZGUoJ2FzY2lpJykgKyAnXG4nKQogICAgcmV0dXJuIDIKCgp0cnk6CiAgICBpZiBsZW4oc3lzLmFyZ3YpID09IDMgYW5kIHN5cy5hcmd2WzFdID09ICctLXBhY2thZ2UnOgogICAgICAgIHN5cy5leGl0KHBhY2thZ2Vfbm90ZShzeXMuYXJndlsyXSkpCiAgICBpZiBsZW4oc3lzLmFyZ3YpICE9IDI6CiAgICAgICAgc3lzLmV4aXQoMykKICAgIHdpdGggb3BlbihzeXMuYXJndlsxXSwgJ3JiJykgYXMgZjoKICAgICAgICBkYXRhID0gZi5yZWFkKCkKICAgICMgUkVRLTAyMS43OiBubyBjb2RpbmcgbGluZSBhcyBQeXRob24gcmVhZHMgaXQgKFBFUCAyNjM6IGxpbmUgMiBvbmx5IGFmdGVyIGEgYmxhbmsgb3IgY29tbWVudCBsaW5lIDEpLgogICAgTCA9IGRhdGEuc3BsaXRsaW5lcygpWzoyXSArIFtiJycsIGInJ10KICAgIFIgPSBicicoXHhlZlx4YmJceGJmKT9bIFx0XGZdKiMuKj9jb2RpbmdbOj1dWyBcdF0qWy1cdy5dJwogICAgaWYgbm90IChyZS5tYXRjaChSLCBMWzBdKSBvciByZS5tYXRjaChicicoXHhlZlx4YmJceGJmKT9bIFx0XGZdKigjfCQpJywgTFswXSkgYW5kIHJlLm1hdGNoKFIsIExbMV0pKToKICAgICAgICB0cnk6CiAgICAgICAgICAgIGRhdGEuZGVjb2RlKCd1dGYtOCcpCiAgICAgICAgZXhjZXB0IFVuaWNvZGVEZWNvZGVFcnJvciBhcyBleGM6CiAgICAgICAgICAgIG5hbWUgPSBvcy5wYXRoLmJhc2VuYW1lKHN5cy5hcmd2WzFdKS5lbmNvZGUoJ2FzY2lpJywgJ2JhY2tzbGFzaHJlcGxhY2UnKS5kZWNvZGUoJ2FzY2lpJykKICAgICAgICAgICAgc3lzLnN0ZGVyci53cml0ZShOT1RfVVRGOCAlIChuYW1lLCBsZW4oKGRhdGFbOmV4Yy5zdGFydF0gKyBiJy4nKS5zcGxpdGxpbmVzKCkpKSkKICAgICAgICAgICAgc3lzLmV4aXQoNCkKICAgIHRyeToKICAgICAgICB3aXRoIHdhcm5pbmdzLmNhdGNoX3dhcm5pbmdzKCk6CiAgICAgICAgICAgIHdhcm5pbmdzLnNpbXBsZWZpbHRlcignaWdub3JlJykKICAgICAgICAgICAgY29tcGlsZShkYXRhLCBzeXMuYXJndlsxXSwgJ2V4ZWMnLCBkb250X2luaGVyaXQ9VHJ1ZSkKICAgIGV4Y2VwdCAoU3ludGF4RXJyb3IsIFZhbHVlRXJyb3IpIGFzIGV4YzoKICAgICAgICAjIFZhbHVlRXJyb3I6IGEgbnVsbCBieXRlIGJlZm9yZSAzLjEyLgogICAgICAgIHN5cy5zdGRlcnIud3JpdGUoJycuam9pbih0cmFjZWJhY2suZm9ybWF0X2V4Y2VwdGlvbl9vbmx5KHR5cGUoZXhjKSwgZXhjKSkpCiAgICAgICAgc3lzLmV4aXQoMSkKICAgIHN5cy5leGl0KDApCmV4Y2VwdCBTeXN0ZW1FeGl0OgogICAgcmFpc2UKZXhjZXB0IEV4Y2VwdGlvbjoKICAgICMgTm90IEJhc2VFeGNlcHRpb246IEN0cmwrQyBtdXN0IHN0b3AgdGhlIGNoZWNrLgogICAgc3lzLmV4aXQoMykK"
 set "HP_RUNTIME_MODULE_SCAN=IiIicnVudGltZV9tb2R1bGVfc2NhbiAoSFBfUlVOVElNRV9NT0RVTEVfU0NBTikgLS0gSXRlbSA2NSBzbGljZSAxLgoKUmVhZHMgdGhlIHN0ZGVyciBhIHJ1biBvZiB0aGUgdXNlcidzIHByb2dyYW0gbGVmdCBiZWhpbmQgYW5kIHByaW50cywgb25lIHBlciBsaW5lLCBldmVyeSBtb2R1bGUKaXQgc2F5cyBpcyBtaXNzaW5nIEFORCB0aGF0IHRoaXMgaW50ZXJwcmV0ZXIgZG9lcyBub3QgaGF2ZS4gQSBwcm9ncmFtIGNhbiBleGl0IDAgYW5kIHN0aWxsIHByaW50CiJNb2R1bGVOb3RGb3VuZEVycm9yOiBObyBtb2R1bGUgbmFtZWQgJ3gnIiAoYSBHVUkgY2FsbGJhY2sncyBleGNlcHRpb24gaXMgY2F1Z2h0IGFuZCBwcmludGVkIGJ5IHRoZQp0b29sa2l0KSwgc28gdGhlIGV4aXQgY29kZSBhbG9uZSBuZXZlciBzaG93cyBpdC4KClVzYWdlOiBydW50aW1lX21vZHVsZV9zY2FuLnB5IDxzdGRlcnItZmlsZT4uIEV4aXQgMCBhbHdheXMsIGV2ZW4gZm9yIGFuIHVucmVhZGFibGUgZmlsZSAobm90aGluZyBpcwpyZXBvcnRlZCB0aGVuKTsgMyBvbmx5IGZvciBhbiB1bmV4cGVjdGVkIGludGVybmFsIGVycm9yLiBQeXRob24gMy45IGdyYW1tYXIgb25seSAoc2VlIHRoZSBlbWJlZGRlZApoZWxwZXIgYmFzZWxpbmUgaW4gZG9jcy9hZ2VudC1sZXNzb25zLWxlYXJuZWQubWQpOyBzeXMuc3RkbGliX21vZHVsZV9uYW1lcyBpcyBhIGZlYXR1cmUgZ3VhcmQuCgpFdmVyeSBuYW1lIHByaW50ZWQgbWF0Y2hlcyBbQS1aYS16X11bQS1aYS16MC05X10qLCBiZWNhdXNlIHRoZSBiYXRjaCBlY2hvZXMgaXQgdW5xdW90ZWQuCgpTbGljZSAyICh0aGUgY29uc2VudGVkIGluc3RhbGwsIFJFQURNRSBSRVEtMDE4KSBhZGRzIHR3byBtb3JlIG1vZGVzLCB1c2VkIG9ubHkgYWZ0ZXIgYSB5ZXM6CiAgLS1wYWNrYWdlcyA8bW9kdWxlcy1maWxlPiA8cHJvdmlkZXI+ICAgcHJpbnRzICJtb2R1bGUgcGFja2FnZSIgcGVyIGxpbmUgKHBhY2thZ2UgZnJvbSB0aGUgdGFibGUKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBiZWxvdywgZWxzZSB0aGUgbW9kdWxlIG5hbWUgaXRzZWxmOyBjb25kYSBnZXRzIGN2MiBhcyBvcGVuY3YpCiAgLS1hcHBlbmQgPHJlcXVpcmVtZW50cy1maWxlPiA8b2stZmlsZT4gYWRkcyB0aGUgc2Vjb25kIGNvbHVtbiBvZiA8b2stZmlsZT4gdG8gdGhlIHJlcXVpcmVtZW50cyBmaWxlCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgdW5sZXNzIHRoYXQgcGFja2FnZSBpcyBhbHJlYWR5IGRlY2xhcmVkIHRoZXJlClBhY2thZ2UgbmFtZXMgbWF0Y2ggW0EtWmEtejAtOV1bQS1aYS16MC05Ll8tXSosIHNvIHRoZXkgYXJlIGFzIHNhZmUgdG8gZWNobyBhcyBtb2R1bGUgbmFtZXMuCiIiIgppbXBvcnQgaW1wb3J0bGliLnV0aWwKaW1wb3J0IHJlCmltcG9ydCBzeXMKCl9QQVQgPSByZS5jb21waWxlKHIiKD86TW9kdWxlTm90Rm91bmRFcnJvcnxJbXBvcnRFcnJvcik6IE5vIG1vZHVsZSBuYW1lZCBbJ1wiXShbXidcIlxyXG5dKylbJ1wiXSIpCl9OQU1FID0gcmUuY29tcGlsZShyIltBLVphLXpfXVtBLVphLXowLTlfXSpcWiIpCl9DQVAgPSAxMApfUEtHID0gcmUuY29tcGlsZShyIltBLVphLXowLTldW0EtWmEtejAtOS5fLV0qXFoiKQojIGRlcml2ZWQgcmVxdWlyZW1lbnQ6IGltcG9ydCBuYW1lIC0+IFB5UEkgbmFtZSwgZm9yIHRoZSBuYW1lcyB0aGF0IGRpZmZlci4gRXZlcnkgZW50cnkgYnV0IGN2MiBtdXN0CiMgZXF1YWwgdG9vbHMvcGFyc2Vfd2Fybi5weSdzIFRSQU5TTEFUSU9OUyAodGVzdHMvdGVzdF9ydW50aW1lX21vZHVsZV9zY2FuLnB5OjpUYWJsZU1hdGNoZXNXYXJuZml4KSwKIyBzbyB3YXJuZml4IGFuZCB0aGlzIG9mZmVyIGNhbm5vdCBkaXNhZ3JlZSBhYm91dCB3aGF0IGEgbmFtZSBtZWFucy4KX1BJUCA9IHsKICAgICJjdjIiOiAib3BlbmN2LXB5dGhvbiIsICJQSUwiOiAicGlsbG93IiwgInNrbGVhcm4iOiAic2Npa2l0LWxlYXJuIiwgImJzNCI6ICJiZWF1dGlmdWxzb3VwNCIsCiAgICAic2VyaWFsIjogInB5c2VyaWFsIiwgInlhbWwiOiAicHl5YW1sIiwgImdpdCI6ICJnaXRweXRob24iLCAid3giOiAid3hweXRob24iLAogICAgImRhdGV1dGlsIjogInB5dGhvbi1kYXRldXRpbCIsICJkb3RlbnYiOiAicHl0aG9uLWRvdGVudiIsICJDcnlwdG8iOiAicHljcnlwdG9kb21lIiwKICAgICJPcGVuU1NMIjogInB5b3BlbnNzbCIsICJqd3QiOiAicHlqd3QiLCAidXNiIjogInB5dXNiIiwgImF0dHIiOiAiYXR0cnMiLCAiZml0eiI6ICJweW11cGRmIiwKICAgICJkb2N4IjogInB5dGhvbi1kb2N4IiwgInBwdHgiOiAicHl0aG9uLXBwdHgiLCAic2tpbWFnZSI6ICJzY2lraXQtaW1hZ2UiLCAiem1xIjogInB5em1xIiwKICAgICJ3aW4zMmFwaSI6ICJweXdpbjMyIiwgIndpbjMyY29uIjogInB5d2luMzIiLCAid2luMzJjb20iOiAicHl3aW4zMiIsICJ3aW4zMmd1aSI6ICJweXdpbjMyIiwKICAgICJweXRob25jb20iOiAicHl3aW4zMiIsICJweXdpbnR5cGVzIjogInB5d2luMzIiLAp9Cl9DT05EQSA9IHsiY3YyIjogIm9wZW5jdiJ9ICAjIGNvbmRhLWZvcmdlIGNhbGxzIGl0IG9wZW5jdjsgb3BlbmN2LXB5dGhvbiBpcyBhIFB5UEktb25seSBuYW1lCgoKZGVmIF9oYXZlKHRvcCk6CiAgICAjIExvY2FsIG1vZHVsZXMgY291bnQgYXMgcHJlc2VudDogdGhpcyBmaWxlIHNpdHMgaW4gdGhlIGFwcCBmb2xkZXIsIHNvIHN5cy5wYXRoWzBdIGZpbmRzIHRoZW0uCiAgICB0cnk6CiAgICAgICAgcmV0dXJuIGltcG9ydGxpYi51dGlsLmZpbmRfc3BlYyh0b3ApIGlzIG5vdCBOb25lCiAgICBleGNlcHQgKEltcG9ydEVycm9yLCBWYWx1ZUVycm9yLCBBdHRyaWJ1dGVFcnJvcik6CiAgICAgICAgcmV0dXJuIFRydWUgICMgY2Fubm90IHRlbGwsIHNvIHNheSBub3RoaW5nCgoKZGVmIG1pc3NpbmcodGV4dCk6CiAgICBvdXQgPSBbXQogICAgc3RkbGliID0gZ2V0YXR0cihzeXMsICJzdGRsaWJfbW9kdWxlX25hbWVzIiwgKCkpCiAgICBmb3IgbSBpbiBfUEFULmZpbmRpdGVyKHRleHQpOgogICAgICAgIHRvcCA9IG0uZ3JvdXAoMSkuc3BsaXQoIi4iKVswXQogICAgICAgIGlmIHRvcCBpbiBvdXQgb3IgdG9wIGluIHN0ZGxpYiBvciBub3QgX05BTUUubWF0Y2godG9wKSBvciBfaGF2ZSh0b3ApOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIG91dC5hcHBlbmQodG9wKQogICAgICAgIGlmIGxlbihvdXQpID09IF9DQVA6CiAgICAgICAgICAgIGJyZWFrCiAgICByZXR1cm4gb3V0CgoKZGVmIHBhY2thZ2VfZm9yKG1vZHVsZSwgcHJvdmlkZXIpOgogICAgaWYgcHJvdmlkZXIgPT0gImNvbmRhIiBhbmQgbW9kdWxlIGluIF9DT05EQToKICAgICAgICByZXR1cm4gX0NPTkRBW21vZHVsZV0KICAgIHJldHVybiBfUElQLmdldChtb2R1bGUsIG1vZHVsZSkKCgpkZWYgX3JlYWRfbGluZXMocGF0aCk6CiAgICB3aXRoIG9wZW4ocGF0aCwgInJiIikgYXMgZjoKICAgICAgICByZXR1cm4gW3guc3RyaXAoKSBmb3IgeCBpbiBmLnJlYWQoKS5kZWNvZGUoInV0Zi04IiwgInJlcGxhY2UiKS5zcGxpdGxpbmVzKCkgaWYgeC5zdHJpcCgpXQoKCmRlZiBwYWNrYWdlcyhwYXRoLCBwcm92aWRlcik6CiAgICBvdXQgPSBbXQogICAgZm9yIG1vZCBpbiBfcmVhZF9saW5lcyhwYXRoKToKICAgICAgICBpZiBfTkFNRS5tYXRjaChtb2QpIGFuZCBfUEtHLm1hdGNoKHBhY2thZ2VfZm9yKG1vZCwgcHJvdmlkZXIpKToKICAgICAgICAgICAgb3V0LmFwcGVuZCgiJXMgJXMiICUgKG1vZCwgcGFja2FnZV9mb3IobW9kLCBwcm92aWRlcikpKQogICAgcmV0dXJuIG91dAoKCmRlZiBfZGlzdF9uYW1lKGxpbmUpOgogICAgIyAiRm9vX0JhcltleHRyYV0+PTEgOyBtYXJrZXIiIC0+ICJmb28tYmFyIjogZW5vdWdoIHRvIHRlbGwgd2hldGhlciBhIHBhY2thZ2UgaXMgYWxyZWFkeSBkZWNsYXJlZAogICAgbSA9IHJlLm1hdGNoKHIiXHMqKFtBLVphLXowLTldW0EtWmEtejAtOS5fLV0qKSIsIGxpbmUpCiAgICByZXR1cm4gcmUuc3ViKHIiWy1fLl0rIiwgIi0iLCBtLmdyb3VwKDEpKS5sb3dlcigpIGlmIG0gZWxzZSAiIgoKCmRlZiBhcHBlbmRfcmVxdWlyZW1lbnRzKHJlcV9wYXRoLCBva19wYXRoKToKICAgIGhhdmUgPSBzZXQoKQogICAgcmF3ID0gYiIiCiAgICB0cnk6CiAgICAgICAgd2l0aCBvcGVuKHJlcV9wYXRoLCAicmIiKSBhcyBmOgogICAgICAgICAgICByYXcgPSBmLnJlYWQoKQogICAgZXhjZXB0IE9TRXJyb3I6CiAgICAgICAgcGFzcwogICAgZm9yIGxpbmUgaW4gcmF3LmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpLnNwbGl0bGluZXMoKToKICAgICAgICBoYXZlLmFkZChfZGlzdF9uYW1lKGxpbmUpKQogICAgYWRkID0gW10KICAgIGZvciBsaW5lIGluIF9yZWFkX2xpbmVzKG9rX3BhdGgpOgogICAgICAgIHBhcnRzID0gbGluZS5zcGxpdCgpCiAgICAgICAgcGtnID0gcGFydHNbMV0gaWYgbGVuKHBhcnRzKSA+IDEgZWxzZSAiIgogICAgICAgIGlmIF9QS0cubWF0Y2gocGtnKSBhbmQgX2Rpc3RfbmFtZShwa2cpIG5vdCBpbiBoYXZlOgogICAgICAgICAgICBoYXZlLmFkZChfZGlzdF9uYW1lKHBrZykpCiAgICAgICAgICAgIGFkZC5hcHBlbmQocGtnKQogICAgaWYgYWRkOgogICAgICAgIG5sID0gYiJcclxuIiBpZiBiIlxyXG4iIGluIHJhdyBlbHNlIGIiXG4iCiAgICAgICAgZGF0YSA9IHJhdyBpZiAobm90IHJhdyBvciByYXcuZW5kc3dpdGgoYiJcbiIpKSBlbHNlIHJhdyArIG5sCiAgICAgICAgd2l0aCBvcGVuKHJlcV9wYXRoLCAid2IiKSBhcyBmOgogICAgICAgICAgICBmLndyaXRlKGRhdGEgKyBiIiIuam9pbihhLmVuY29kZSgiYXNjaWkiKSArIG5sIGZvciBhIGluIGFkZCkpCiAgICByZXR1cm4gYWRkCgoKZGVmIG1haW4oYXJndik6CiAgICB0cnk6CiAgICAgICAgaWYgbGVuKGFyZ3YpID4gMyBhbmQgYXJndlsxXSA9PSAiLS1wYWNrYWdlcyI6CiAgICAgICAgICAgIGZvciBsaW5lIGluIHBhY2thZ2VzKGFyZ3ZbMl0sIGFyZ3ZbM10pOgogICAgICAgICAgICAgICAgcHJpbnQobGluZSkKICAgICAgICAgICAgcmV0dXJuIDAKICAgICAgICBpZiBsZW4oYXJndikgPiAzIGFuZCBhcmd2WzFdID09ICItLWFwcGVuZCI6CiAgICAgICAgICAgIGZvciBwa2cgaW4gYXBwZW5kX3JlcXVpcmVtZW50cyhhcmd2WzJdLCBhcmd2WzNdKToKICAgICAgICAgICAgICAgIHByaW50KHBrZykKICAgICAgICAgICAgcmV0dXJuIDAKICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOiAgIyBkZXJpdmVkIHJlcXVpcmVtZW50OiBuZXZlciBicmVhayB0aGUgYm9vdHN0cmFwIG92ZXIgYSBkaWFnbm9zdGljCiAgICAgICAgcHJpbnQoInJ1bnRpbWVfbW9kdWxlX3NjYW46ICVzIiAlIHR5cGUoZXhjKS5fX25hbWVfXywgZmlsZT1zeXMuc3RkZXJyKQogICAgICAgIHJldHVybiAzCiAgICB0cnk6CiAgICAgICAgd2l0aCBvcGVuKGFyZ3ZbMV0sICJyYiIpIGFzIGY6CiAgICAgICAgICAgIHRleHQgPSBmLnJlYWQoKS5kZWNvZGUoInV0Zi04IiwgInJlcGxhY2UiKQogICAgZXhjZXB0IChJbmRleEVycm9yLCBPU0Vycm9yKToKICAgICAgICByZXR1cm4gMAogICAgdHJ5OgogICAgICAgIGZvciBuYW1lIGluIG1pc3NpbmcodGV4dCk6CiAgICAgICAgICAgIHByaW50KG5hbWUpCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGV4YzogICMgZGVyaXZlZCByZXF1aXJlbWVudDogbmV2ZXIgYnJlYWsgdGhlIGJvb3RzdHJhcCBvdmVyIGEgZGlhZ25vc3RpYwogICAgICAgIHByaW50KCJydW50aW1lX21vZHVsZV9zY2FuOiAlcyIgJSB0eXBlKGV4YykuX19uYW1lX18sIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICByZXR1cm4gMwogICAgcmV0dXJuIDAKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgc3lzLmV4aXQobWFpbihzeXMuYXJndikpCg=="
 set "HP_LAST_ERROR_LINE=IiIibGFzdF9lcnJvcl9saW5lIChIUF9MQVNUX0VSUk9SX0xJTkUpIC0tIEl0ZW0gODIgc2xpY2UgMS4KClJlYWRzIHRoZSBzdGRlcnIgYSBydW4gb2YgdGhlIHVzZXIncyBwcm9ncmFtIGxlZnQgYmVoaW5kIGFuZCB3cml0ZXMgaXRzIExBU1Qgbm9uLWJsYW5rIGxpbmUgdG8gYSBmaWxlLAppbmRlbnRlZCB0d28gc3BhY2VzLCBzbyB0aGUgbGFzdC1jaGFuY2Ugb2ZmZXIgY2FuIHNob3cgdGhlIHVzZXIgd2hhdCB0aGUgcHJvZ3JhbSBlbmRlZCB3aXRoLiBUaGUgYmF0Y2gKZmlsZSBzaG93cyB0aGUgZmlsZSB3aXRoIGB0eXBlYCwgd2hpY2ggbmV2ZXIgcGFyc2VzIGl0cyBjb250ZW50LCBzbyBwcmludGFibGUgQVNDSUkgaXMga2VwdCBsaXRlcmFsbHksCmluY2x1ZGluZyA8ID4gJiB8ICUgYW5kIF4gKGFuIGVycm9yIG1lc3NhZ2UgaXMgb25seSB1c2VmdWwgaWYgaXQgcmVhZHMgYXMgdGhlIHByb2dyYW0gd3JvdGUgaXQpLiBBbnl0aGluZwplbHNlLCBjb250cm9scyBhbmQgbm9uLUFTQ0lJIGFsaWtlLCBiZWNvbWVzID8sIGFuZCBhIGxpbmUgb3ZlciAyMDAgY2hhcmFjdGVycyBpcyBjdXQgd2l0aCAuLi4gYXQgdGhlIGVuZC4KClVzYWdlOiBsYXN0X2Vycm9yX2xpbmUucHkgPHN0ZGVyci1maWxlPiA8b3V0LWZpbGU+LiBFeGl0IDAgPSBhIGxpbmUgd2FzIHdyaXR0ZW4sIDEgPSBub3RoaW5nIHRvIHNob3cgKGZpbGUKbWlzc2luZywgZW1wdHkgb3Igb25seSBibGFuayBsaW5lczsgbm8gb3V0IGZpbGUgaXMgbGVmdCksIDMgPSB1bmV4cGVjdGVkIGludGVybmFsIGVycm9yLiBPbmx5IHRoZSBsYXN0CjY0IEtCIG9mIHRoZSBmaWxlIGlzIHJlYWQuIFB5dGhvbiAzLjkgZ3JhbW1hciBvbmx5IChzZWUgdGhlIGVtYmVkZGVkIGhlbHBlciBiYXNlbGluZSBpbgpkb2NzL2FnZW50LWxlc3NvbnMtbGVhcm5lZC5tZCkuCiIiIgppbXBvcnQgc3lzCgpfVEFJTCA9IDY1NTM2Cl9NQVggPSAyMDAKCgpkZWYgY2xlYW4ocmF3KToKICAgIHRleHQgPSByYXcuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikKICAgIG91dCA9IFtdCiAgICBmb3IgY2ggaW4gdGV4dDoKICAgICAgICBvdXQuYXBwZW5kKGNoIGlmICIgIiA8PSBjaCA8PSAifiIgZWxzZSAiPyIpCiAgICByZXR1cm4gIiIuam9pbihvdXQpCgoKZGVmIGxhc3RfbGluZShwYXRoKToKICAgIHdpdGggb3BlbihwYXRoLCAicmIiKSBhcyBmOgogICAgICAgIGYuc2VlaygwLCAyKQogICAgICAgIHNpemUgPSBmLnRlbGwoKQogICAgICAgIGYuc2VlayhtYXgoMCwgc2l6ZSAtIF9UQUlMKSkKICAgICAgICBkYXRhID0gZi5yZWFkKCkKICAgIGZvciBsaW5lIGluIHJldmVyc2VkKGRhdGEuc3BsaXRsaW5lcygpKToKICAgICAgICBpZiBsaW5lLnN0cmlwKCk6CiAgICAgICAgICAgIHRleHQgPSBjbGVhbihsaW5lKS5yc3RyaXAoKQogICAgICAgICAgICBpZiBsZW4odGV4dCkgPiBfTUFYOgogICAgICAgICAgICAgICAgdGV4dCA9IHRleHRbOiBfTUFYIC0gM10gKyAiLi4uIgogICAgICAgICAgICByZXR1cm4gdGV4dAogICAgcmV0dXJuICIiCgoKZGVmIG1haW4oYXJndik6CiAgICB0cnk6CiAgICAgICAgdGV4dCA9IGxhc3RfbGluZShhcmd2WzFdKQogICAgICAgIGlmIG5vdCB0ZXh0OgogICAgICAgICAgICByZXR1cm4gMQogICAgICAgIHdpdGggb3Blbihhcmd2WzJdLCAid2IiKSBhcyBmOgogICAgICAgICAgICBmLndyaXRlKCgiICAiICsgdGV4dCArICJcclxuIikuZW5jb2RlKCJhc2NpaSIpKQogICAgICAgIHJldHVybiAwCiAgICBleGNlcHQgKE9TRXJyb3IsIEluZGV4RXJyb3IpOgogICAgICAgIHJldHVybiAxCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGV4YzogICMgZGVyaXZlZCByZXF1aXJlbWVudDogbmV2ZXIgYnJlYWsgdGhlIGJvb3RzdHJhcCBvdmVyIGEgZGlhZ25vc3RpYwogICAgICAgIHByaW50KCJsYXN0X2Vycm9yX2xpbmU6ICVzIiAlIHR5cGUoZXhjKS5fX25hbWVfXywgZmlsZT1zeXMuc3RkZXJyKQogICAgICAgIHJldHVybiAzCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHN5cy5leGl0KG1haW4oc3lzLmFyZ3YpKQo="
 set "HP_DEP_MERGE=IiIiZGVwX21lcmdlIChJdGVtIDg5KTogbWVyZ2UgcmVxdWlyZW1lbnRzLnR4dCwgcHlwcm9qZWN0IGFuZCBQRVAgNzIzIGRlcGVuZGVuY3kgbGlzdHM7IHNlZSBSRUFETUUgUkVRLTAwNS4xLgpSdW5zIGluIHRoZSBhcHAgZm9sZGVyIG9uIGZpeGVkIGZpbGUgbmFtZXMgKEZJTEUsIEJBU0U6IHNuYXBzaG90cyBmcm9tIHRoZSBsYXN0IGdvb2QgcnVuKS4KRXhpdCAwIGRvbmUsIDEgbm90aGluZyB0byBkbywgMyBlcnJvci4gUmFuayBvbiBjb25mbGljdDogaGVhZGVyLCBweXByb2plY3QsIHJlcXVpcmVtZW50cy50eHQuCiIiIgppbXBvcnQgb3MKaW1wb3J0IHJlCmltcG9ydCBzeXMKClJBTksgPSAoInBlcDcyMyIsICJweXByb2plY3QiLCAicmVxIikKTEFCRUwgPSB7InBlcDcyMyI6ICJ0aGUgUEVQIDcyMyBoZWFkZXIiLCAicHlwcm9qZWN0IjogInB5cHJvamVjdC50b21sIiwgInJlcSI6ICJyZXF1aXJlbWVudHMudHh0In0KRklMRSA9IHsicmVxIjogInJlcXVpcmVtZW50cy50eHQiLCAicHlwcm9qZWN0IjogIn5yZXF1aXJlbWVudHMucHlwcm9qZWN0LnR4dCIsICJwZXA3MjMiOiAifnJlcXVpcmVtZW50cy5wZXA3MjMudHh0In0KQkFTRSA9IHsicmVxIjogIn5kZXBfYmFzZS5yZXF1aXJlbWVudHMudHh0IiwgInB5cHJvamVjdCI6ICJ+ZGVwX2Jhc2UucHlwcm9qZWN0LnR4dCIsICJwZXA3MjMiOiAifmRlcF9iYXNlLnBlcDcyMy50eHQifQpOQU1FID0gcmUuY29tcGlsZShyIltBLVphLXowLTldKD86W0EtWmEtejAtOS5fLV0qW0EtWmEtejAtOV0pPyIpCgoKZGVmIHJlYWQocGF0aCk6CiAgICB0cnk6CiAgICAgICAgd2l0aCBvcGVuKHBhdGgsIGVuY29kaW5nPSJ1dGYtOC1zaWciLCBlcnJvcnM9InJlcGxhY2UiKSBhcyBmaDoKICAgICAgICAgICAgcmV0dXJuIGZoLnJlYWQoKS5zcGxpdGxpbmVzKCkKICAgIGV4Y2VwdCBPU0Vycm9yOgogICAgICAgIHJldHVybiBOb25lCgoKZGVmIHBhcnNlKGxpbmVzKToKICAgICIiIlJldHVybiAoe2tleTogKHRleHQsIHNpZ25hdHVyZSl9LCBbbGluZXMgdGhhdCBuYW1lIG5vIHBhY2thZ2VdKSwgb3IgKE5vbmUsIFtdKSBmb3IgYSBtaXNzaW5nIG9yIGVtcHR5IGZpbGUuIiIiCiAgICBpZiBsaW5lcyBpcyBOb25lOgogICAgICAgIHJldHVybiBOb25lLCBbXQogICAgZ290LCBleHRyYSA9IHt9LCBbXQogICAgZm9yIHJhdyBpbiBsaW5lczoKICAgICAgICBzID0gcmUuc3ViKHIiXHMrIy4qJCIsICIiLCByYXcuc3RyaXAoKSkKICAgICAgICBpZiBub3QgcyBvciBzWzBdID09ICIjIjoKICAgICAgICAgICAgY29udGludWUKICAgICAgICBtID0gTkFNRS5tYXRjaChzKQogICAgICAgIGlmIHNbMF0gPT0gIi0iIG9yIG5vdCBtIG9yIChzW20uZW5kKCk6bS5lbmQoKSArIDFdIGFuZCBzW20uZW5kKCldIG5vdCBpbiAiIFx0Wyg8Pj0hfjtALCIpOgogICAgICAgICAgICBleHRyYS5hcHBlbmQocykKICAgICAgICAgICAgY29udGludWUKICAgICAgICBrZXkgPSByZS5zdWIociJbLV8uXSsiLCAiLSIsIG0uZ3JvdXAoKSkubG93ZXIoKQogICAgICAgIHJlc3QgPSByZS5zdWIociJccysiLCAiIiwgc1ttLmVuZCgpOl0pLmxvd2VyKCkKICAgICAgICBpZiByZXN0IGFuZCAiOyIgbm90IGluIHJlc3QgYW5kICJAIiBub3QgaW4gcmVzdDoKICAgICAgICAgICAgcmVzdCA9ICIsIi5qb2luKHNvcnRlZChyZXN0LnNwbGl0KCIsIikpKQogICAgICAgIGdvdC5zZXRkZWZhdWx0KGtleSwge30pW3NdID0ga2V5ICsgcmVzdAogICAgZm9yIGtleSwgbGluZXNfb2YgaW4gZ290Lml0ZW1zKCk6ICAjIEl0ZW0gMTM4OiBldmVyeSBsaW5lIG9mIGEgcGFja2FnZSBzdGF5cyAobWFya2VyIG9yIFVSTCBsaW5lczsgZGVwX2pvaW4ucHkgam9pbmVkIHRoZSByZXN0KQogICAgICAgIGdvdFtrZXldID0gKCJcbiIuam9pbihsaW5lc19vZiksICJ8Ii5qb2luKHNvcnRlZChsaW5lc19vZi52YWx1ZXMoKSkpKQogICAgcmV0dXJuIChnb3QsIGV4dHJhKSBpZiBnb3Qgb3IgZXh0cmEgZWxzZSAoTm9uZSwgW10pCgoKZGVmIG1lcmdlKGN1ciwgYmFzZSk6CiAgICAiIiJjdXIsIGJhc2U6IHtzb3VyY2U6IHBhcnNlZCBkaWN0IG9yIE5vbmV9LiBSZXR1cm4gKG1lcmdlZCB7a2V5OiB0ZXh0fSwgZHJvcHBlZCBrZXlzLCByZXBvcnQgbGluZXMpLiIiIgogICAgb3V0LCByZXBvcnQsIGRyb3BwZWQsIGdvbmUgPSB7fSwgW10sIFtdLCB7fQogICAgZm9yIHMgaW4gUkFOSzoKICAgICAgICBpZiBjdXJbc10gaXMgbm90IE5vbmUgYW5kIGJhc2Vbc10gaXMgbm90IE5vbmU6CiAgICAgICAgICAgIGZvciBrIGluIGJhc2Vbc106CiAgICAgICAgICAgICAgICBpZiBrIG5vdCBpbiBjdXJbc106CiAgICAgICAgICAgICAgICAgICAgZ29uZS5zZXRkZWZhdWx0KGssIFtdKS5hcHBlbmQocykKCiAgICBkZWYgZnJlc2gocywgayk6ICAjIG5ldyBvciBlZGl0ZWQgc2luY2UgdGhlIGxhc3QgcnVuLCBzbyBub3QgYSBsZWZ0b3ZlciBvZiB3aGF0IHdlIHdyb3RlCiAgICAgICAgcmV0dXJuIGJhc2Vbc10gaXMgTm9uZSBvciBrIG5vdCBpbiBiYXNlW3NdIG9yIGJhc2Vbc11ba11bMV0gIT0gY3VyW3NdW2tdWzFdCgogICAgZGVmIHNhaWQoc3Jjcyk6CiAgICAgICAgcmV0dXJuICIgYW5kICIuam9pbihMQUJFTFtzXSBmb3IgcyBpbiBzcmNzKQoKICAgIG5hbWVzID0gW10KICAgIGZvciBzIGluICgicmVxIiwgInB5cHJvamVjdCIsICJwZXA3MjMiKToKICAgICAgICBuYW1lcyArPSBbayBmb3IgayBpbiAoY3VyW3NdIG9yIHt9KSBpZiBrIG5vdCBpbiBuYW1lc10KICAgIGZvciBrIGluIG5hbWVzOgogICAgICAgIGhhdmUgPSBbcyBmb3IgcyBpbiBSQU5LIGlmIGN1cltzXSBhbmQgayBpbiBjdXJbc11dCiAgICAgICAgbmV3ID0gW3MgZm9yIHMgaW4gaGF2ZSBpZiBmcmVzaChzLCBrKV0KICAgICAgICBsaXZlID0gW3MgZm9yIHMgaW4gaGF2ZSBpZiBzID09ICJweXByb2plY3QiIG9yIHMgaW4gbmV3XSAgIyBweXByb2plY3QudG9tbCBpcyBuZXZlciByZXdyaXR0ZW4gYnkgdXMKICAgICAgICBpZiBrIGluIGdvbmUgYW5kIG5vdCBsaXZlOgogICAgICAgICAgICBkcm9wcGVkLmFwcGVuZChrKQogICAgICAgICAgICByZXBvcnQuYXBwZW5kKCJbSU5GT10gUmVtb3ZlZCAlczogeW91IHJlbW92ZWQgaXQgZnJvbSAlcyBzaW5jZSB0aGUgbGFzdCBydW4sIHNvIGl0IGlzIHJlbW92ZWQgZXZlcnl3aGVyZS4iCiAgICAgICAgICAgICAgICAgICAgICAgICAgJSAoaywgc2FpZChnb25lW2tdKSkpCiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgaWYgayBpbiBnb25lOgogICAgICAgICAgICByZXBvcnQuYXBwZW5kKCJbV0FSTl0gJXMgd2FzIHJlbW92ZWQgZnJvbSAlcyBidXQgJXMgc3RpbGwgbGlzdHMgaXQsIHNvIGl0IHN0YXlzLiBSZW1vdmUgaXQgdGhlcmUgdG9vLiIKICAgICAgICAgICAgICAgICAgICAgICAgICAlIChrLCBzYWlkKGdvbmVba10pLCBzYWlkKGxpdmUpKSkKICAgICAgICBwb29sID0gbmV3IG9yIGhhdmUKICAgICAgICBwb29sID0gW3MgZm9yIHMgaW4gcG9vbCBpZiBjdXJbc11ba11bMV0gIT0ga10gb3IgcG9vbCAgIyBhIGJhcmUgbmFtZSBuZXZlciBiZWF0cyBhIGNvbnN0cmFpbmVkIGVudHJ5CiAgICAgICAgd2luID0gcG9vbFswXQogICAgICAgIGlmIGxlbih7Y3VyW3NdW2tdWzFdIGZvciBzIGluIHBvb2x9KSA+IDE6CiAgICAgICAgICAgIHJlcG9ydC5hcHBlbmQoIltXQVJOXSBDb25mbGljdCBmb3IgJXM6ICVzOyB1c2luZyAlcyBmcm9tICVzLCB3aGljaCByYW5rcyBoaWdoZXN0LiBFZGl0IGl0IHRoZXJlIHRvIGNoYW5nZSBpdC4iCiAgICAgICAgICAgICAgICAgICAgICAgICAgJSAoaywgIiwgIi5qb2luKCclcyBzYXlzICIlcyInICUgKExBQkVMW3NdLCBjdXJbc11ba11bMF0pIGZvciBzIGluIHBvb2wpLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgIGN1clt3aW5dW2tdWzBdLCBMQUJFTFt3aW5dKSkKICAgICAgICBvdXRba10gPSBjdXJbd2luXVtrXVswXQogICAgcmV0dXJuIG91dCwgZHJvcHBlZCwgcmVwb3J0CgoKZGVmIG1haW4oKToKICAgIGN1ciwgYmFzZSwgZXh0cmFzLCBvbGRfZXh0cmFzID0ge30sIHt9LCBbXSwgW10KICAgIGZvciBzIGluIFJBTks6CiAgICAgICAgY3VyW3NdLCBtb3JlID0gcGFyc2UocmVhZChGSUxFW3NdKSkKICAgICAgICBiYXNlW3NdLCBvbGRfbW9yZSA9IHBhcnNlKHJlYWQoQkFTRVtzXSkpCiAgICAgICAgaWYgcyA9PSAicmVxIjoKICAgICAgICAgICAgZXh0cmFzLCBvbGRfZXh0cmFzID0gbW9yZSwgb2xkX21vcmUKICAgIGhlcmUgPSBbcyBmb3IgcyBpbiBSQU5LIGlmIGN1cltzXSBpcyBub3QgTm9uZV0KICAgIGxhdGVyID0gYW55KGJhc2Vbc10gaXMgbm90IE5vbmUgZm9yIHMgaW4gUkFOSykKICAgIGlmIG5vdCBoZXJlIG9yIChsZW4oaGVyZSkgPCAyIGFuZCBub3QgbGF0ZXIpOgogICAgICAgIHJldHVybiAxCiAgICBvdXQsIGRyb3BwZWQsIHJlcG9ydCA9IG1lcmdlKGN1ciwgYmFzZSkKICAgICMgY2hhbmdlZDogYSBsaXN0IChvciBhbiBpbmNsdWRlIG9yIG9wdGlvbiBsaW5lIG9mIHJlcXVpcmVtZW50cy50eHQpIGRpZmZlcnMgZnJvbSwgb3IgaGFzIG5vLCBzbmFwc2hvdCwgc28gdGhlIGluc3RhbGwgbXVzdCBub3QgYmUgc2tpcHBlZCBhcyBhbHJlYWR5IHNhdGlzZmllZAogICAgY2hhbmdlZCA9IGV4dHJhcyAhPSBvbGRfZXh0cmFzIG9yIGFueSgKICAgICAgICBiYXNlW3NdIGlzIE5vbmUgb3Ige2s6IHZbMV0gZm9yIGssIHYgaW4gY3VyW3NdLml0ZW1zKCl9ICE9IHtrOiB2WzFdIGZvciBrLCB2IGluIGJhc2Vbc10uaXRlbXMoKX0gZm9yIHMgaW4gaGVyZSkKICAgIGtlcHQgPSBsaXN0KG91dC52YWx1ZXMoKSkgKyBbZSBmb3IgZSBpbiBleHRyYXMgaWYgZSBub3QgaW4gb3V0LnZhbHVlcygpXQogICAgcGFydHMgPSBbIiVzICVkIiAlIChMQUJFTFtzXSwgbGVuKGN1cltzXSkpIGZvciBzIGluIGhlcmVdCiAgICBpZiBsZW4oaGVyZSkgPiAxOgogICAgICAgIHJlcG9ydC5pbnNlcnQoMCwgIltJTkZPXSBEZXBlbmRlbmN5IGxpc3RzIG1lcmdlZDogJXM7ICVkIHBhY2thZ2VzLiIgJSAoIiwgIi5qb2luKHBhcnRzKSwgbGVuKG91dCkpKQogICAgaGVhZGVyID0gY3VyWyJwZXA3MjMiXSBvciB7fQogICAgdG1wID0gIn5yZXF1aXJlbWVudHMubWVyZ2UudG1wIgogICAgaWYgaGVyZSAhPSBbInJlcSJdOgogICAgICAgIHdpdGggb3Blbih0bXAsICJ3IiwgZW5jb2Rpbmc9InV0Zi04IikgYXMgZmg6CiAgICAgICAgICAgIGZoLndyaXRlKCJcbiIuam9pbihrZXB0KSArICJcbiIpCiAgICAgICAgb3MucmVwbGFjZSh0bXAsIEZJTEVbInJlcSJdKQogICAgd2l0aCBvcGVuKCJ+ZGVwX21lcmdlLnJlbW92ZWQudHh0IiwgInciLCBlbmNvZGluZz0iYXNjaWkiKSBhcyBmaDoKICAgICAgICBmaC53cml0ZSgiIi5qb2luKGsgKyAiXG4iIGZvciBrIGluIGRyb3BwZWQgaWYgayBpbiBoZWFkZXIpKQogICAgd2l0aCBvcGVuKCJ+ZGVwX21lcmdlLnJlcG9ydC50eHQiLCAidyIsIGVuY29kaW5nPSJhc2NpaSIpIGFzIGZoOgogICAgICAgIGZvciBsbiBpbiByZXBvcnRbOjMwXToKICAgICAgICAgICAgZmgud3JpdGUobG4ucmVwbGFjZSgiXG4iLCAiIGFuZCAiKS5lbmNvZGUoImFzY2lpIiwgInJlcGxhY2UiKS5kZWNvZGUoKVs6MzAwXSArICJcbiIpCiAgICBpZiBjaGFuZ2VkOgogICAgICAgIG9wZW4oIn5kZXBfbWVyZ2UuY2hhbmdlZC50eHQiLCAidyIpLmNsb3NlKCkKICAgIHJldHVybiAwCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHRyeToKICAgICAgICBzeXMuZXhpdChtYWluKCkpCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGV4YzogICMgZGVyaXZlZCByZXF1aXJlbWVudDogYSBmYWlsaW5nIG1lcmdlIG11c3QgbmV2ZXIgc3RvcCB0aGUgcnVuCiAgICAgICAgc3lzLnN0ZGVyci53cml0ZSgiZGVwX21lcmdlOiAlc1xuIiAlIHN0cihleGMpLmVuY29kZSgiYXNjaWkiLCAicmVwbGFjZSIpLmRlY29kZSgpKQogICAgICAgIHN5cy5leGl0KDMpCg=="
@@ -7579,6 +7828,7 @@ echo  standalone program. Your Python environment was set up and the
 echo  packaging step completed without a fatal error.
 if defined HP_EXE_TIMEDOUT_SILENT call :pfb_gui_hint
 if defined HP_DLL_HINT_STATE call :pfb_dll_hint
+call :pfb_args_hint
 :pfb_runapp
 echo.
 echo  RUNNING YOUR APP
@@ -7696,6 +7946,42 @@ echo  same silence as a genuinely hung program, so we cannot tell them apart
 echo  automatically. If a window appeared and worked normally, this caveat
 echo  does not necessarily mean anything is wrong.
 exit /b 0
+:pfb_args_hint
+rem README REQ-016.10, the next step of CLAUDE.md Item 97 follow-up (a): the check run sends the program's output to
+rem ~run.out.txt and ~run.err.txt, not the window, so a person who double-clicked never sees an argparse or click "usage:"
+rem line or the EOFError of an input() that got no keyboard. Called only from the two briefings that say the run could not
+rem be confirmed (:pfb_caveat, :noexe_caveat). When a line of the saved ~run.err.txt starts with "usage:" (any case) or with
+rem "EOFError", it says first how to pass launch arguments through this bootstrapper, then quotes at most two of the
+rem program's own lines and names the file for the rest. A message only: it starts nothing, asks nothing, and prints
+rem nothing when neither pattern is there. A quoted line is printed straight from the for /f variable, never through a
+rem variable or :log, because it can hold any shell operator (delayed expansion is off in this file, so ! is text too).
+rem The detection lines use goto-free if chains on purpose: each findstr sets errorlevel for the very next line only.
+rem tests/test_args_hint.py replays these lines; tests/selfapps_args_hint.ps1 shows them on Windows. No setlocal.
+set "HP_AH_KIND="
+set "HP_AH_U="
+set "HP_AH_E="
+if not exist "~run.err.txt" exit /b 0
+findstr /b /i /l /c:"usage:" "~run.err.txt" >nul 2>&1
+if not errorlevel 1 set "HP_AH_KIND=args"
+if not defined HP_AH_KIND findstr /b /l /c:"EOFError" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=input"
+if not defined HP_AH_KIND exit /b 0
+echo.
+if "%HP_AH_KIND%"=="args" echo  NOTE: your program printed a usage message, so it may need launch arguments.
+if "%HP_AH_KIND%"=="args" echo  To pass them, start this bootstrapper with them after your script:
+if "%HP_AH_KIND%"=="input" echo  NOTE: your program waited for keyboard input and got none, so it stopped.
+if "%HP_AH_KIND%"=="input" echo  If it can take its answers as launch arguments, start this bootstrapper with them after your script:
+echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
+echo  Your program printed:
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /b /i /l /c:"usage:" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /i /l /c:"error: " "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
+if "%HP_AH_KIND%"=="input" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"EOFError" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+echo  The rest of its error output is in ~run.err.txt.
+>> "%LOG%" echo [%date% %time%] [INFO] REQ-016: argument hint printed after the failed check run (%HP_AH_KIND%).
+set "HP_AH_KIND="
+set "HP_AH_U="
+set "HP_AH_E="
+exit /b 0
 
 :print_no_exe_briefing
 rem docs/open-questions.md item 1: when PyInstaller AND the Nuitka fallback both fail outright
@@ -7732,6 +8018,7 @@ echo  tell whether that's a bug in the Python code we tried to run
 echo  or something this bootstrapper missed. Your environment and
 echo  dependencies ARE still installed correctly; run it yourself
 echo  below to see the full output.
+call :pfb_args_hint
 :noexe_runapp
 echo.
 echo  RUNNING YOUR APP (without an .exe) -- the most direct option
