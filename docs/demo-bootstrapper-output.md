@@ -1211,11 +1211,20 @@ Sat 12/12/2026  1:36:50.02 [INFO] Python file count: 2
 Sat 12/12/2026  1:36:50.05 [INFO] REQ-002: first argument had no .py extension; using the .py file of that name.
 ```
 
-**One limit of the argument, read from the code and not shown by a CI row.** The check for a cached `dist\<name>.exe` runs after the
-argument has been checked and before the entry file is chosen, and it does not look at the argument. While that EXE is still fresh (none
-of the program's own files has changed since it was built: no `.py` file whose name does not start with `~`, no `requirements.txt`,
-`pyproject.toml` or `runtime.txt`) the cached program runs, the one it was built from, whatever file the argument names. Delete
-`dist\<name>.exe`, or change one of those files (the bootstrapper's own `~` helper files do not count), to make the argument decide again.
+**The argument decides which program a cached EXE may stand for (README REQ-002.3; decided 2026-12-21, open question of PR #559,
+item 1).** After a real build, run_setup.bat writes the name of the entry file next to the hash, in `~fast_check.entry.txt`. A run
+with a first argument reuses a fresh `dist\<name>.exe` only when it was built from that same file; otherwise it is rebuilt from the
+named file, and one line says why. A run without an argument keeps reusing the fresh EXE, whatever file it was built from, until one
+of the program's own files changes. An EXE from an older run_setup.bat has no record, so the first run that names a file rebuilds it
+once. `self.entryarg.other_entry_rebuilds` is `run_setup.bat main` after `entry.py` was built; the console shows (read from the code,
+to be replaced by the CI capture):
+
+```
+[INFO] Fast path: not reusing dist\_selftest_entryarg.exe because it was built from entry.py, not main.py; it will be rebuilt.
+```
+
+With no record (`self.entryarg.no_record_rebuilds_once`), the line reads `because it was built from a file this run_setup.bat has
+no record of, not main.py; it will be rebuilt.`
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the

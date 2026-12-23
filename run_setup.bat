@@ -812,7 +812,11 @@ if not "%PYCOUNT%"=="0" (
 rem Item 68: a cached EXE that is not reused used to be rebuilt without a word. Say so once, here at the
 rem first check; :try_fast_exe runs again later in the build gate and would repeat it. HP_FAST_EXE_PATH is
 rem set only when the EXE exists, so a first build prints nothing.
-if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt."
+rem README REQ-002.3 (open question of PR #559, item 1, answered B on 2026-12-21): :fast_entry_check sets
+rem HP_FAST_BUILT_FROM when the EXE is fresh but a first argument names another file than the one it was
+rem built from, and then this one line names both files instead of the line about changed files.
+if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED if defined HP_FAST_BUILT_FROM call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because it was built from %HP_FAST_BUILT_FROM%, not %HP_FAST_WANT%; it will be rebuilt."
+if not "%PYCOUNT%"=="0" if defined HP_FAST_EXE_PATH if not defined HP_FASTPATH_USED if not defined HP_FAST_BUILT_FROM call :log "[INFO] Fast path: not reusing %HP_FAST_EXE_PATH% because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt."
 rem Slice 2b-C: HP_FASTPATH_USED alone is no longer proof of a clean run -- the interactive
 rem fail-fast probe can leave it set even when the reused EXE later exited non-zero (it is
 rem classified alive/healthy at the probe and is never discarded/rebuilt for a later failure;
@@ -4359,6 +4363,8 @@ exit /b 0
 set "HP_FASTPATH_USED="
 set "HP_FAST_EXE="
 set "HP_FAST_EXE_PATH="
+set "HP_FAST_BUILT_FROM="
+set "HP_FAST_WANT="
 if "%PYCOUNT%"=="0" exit /b 0
 set "HP_FAST_EXE=dist\%ENVNAME%.exe"
 if not exist "%HP_FAST_EXE%" exit /b 0
@@ -4380,6 +4386,8 @@ if exist "%HP_FAST_CHECK_OUT%" del "%HP_FAST_CHECK_OUT%" >nul 2>&1
 if /I "%HP_FASTPATH_TOKEN%"=="fresh" (
   set "HP_FASTPATH_USED=1"
 )
+if not defined HP_FASTPATH_USED exit /b 0
+call :fast_entry_check
 if not defined HP_FASTPATH_USED exit /b 0
 if /I not "%HP_BUILDER%"=="auto" call :log "[INFO] PVW_BUILDER=%HP_BUILDER%: the cached EXE is still fresh, so no build runs this time. Delete dist\%ENVNAME%.exe to build again."
 rem REQ-012: super-user hook -- reuse the fresh cached EXE but do not run it.
@@ -4448,6 +4456,53 @@ if not "%HP_SMOKE_RC%"=="0" if not defined HP_PROBE_EXCEEDED (
   set "HP_SMOKE_RC="
 )
 exit /b 0
+:fast_entry_check
+rem README REQ-002.3 (open question of PR #559, item 1, answered B on 2026-12-21): the named file decides.
+rem Called by :try_fast_exe once the EXE is fresh. With no first argument nothing changes: a run without an
+rem argument keeps the cached EXE until a file changes. With one, the EXE is kept only when
+rem ~fast_check.entry.txt (written by :write_fast_hash after a real build) names the same file, compared
+rem without case. A missing record means an older run_setup.bat built the EXE, so it is rebuilt once.
+rem Only HP_FASTPATH_USED and the two names are set here; the caller logs the reason once.
+rem derived requirement: top-level lines and gotos only, no set-then-read inside a parenthesized block
+rem (docs/agent-lessons-learned.md, "Parse-time vs. runtime variable expansion").
+if not defined HP_ENTRY_FILE_ARG exit /b 0
+for %%A in ("%HP_ENTRY_FILE_ARG%") do set "HP_FAST_WANT=%%~nxA"
+set "HP_FAST_RECORDED="
+if exist "~fast_check.entry.txt" for /f "usebackq delims=" %%E in ("~fast_check.entry.txt") do set "HP_FAST_RECORDED=%%E"
+if not defined HP_FAST_RECORDED goto :fast_entry_check_norecord
+if /I "%HP_FAST_RECORDED%"=="%HP_FAST_WANT%" goto :fast_entry_check_same
+set "HP_FAST_BUILT_FROM=%HP_FAST_RECORDED%"
+set "HP_FAST_RECORDED="
+set "HP_FASTPATH_USED="
+exit /b 0
+:fast_entry_check_norecord
+set "HP_FAST_BUILT_FROM=a file this run_setup.bat has no record of"
+set "HP_FASTPATH_USED="
+exit /b 0
+:fast_entry_check_same
+set "HP_FAST_RECORDED="
+set "HP_FAST_WANT="
+exit /b 0
+:write_fast_entry
+rem README REQ-002.3: record the entry file the EXE in dist was just built from, for :fast_entry_check. A
+rem file in this folder is recorded by its name alone, as a first argument names it (REQ-002.3 to
+rem REQ-002.5 accept only files in this folder); a file elsewhere by its full path, which no argument
+rem matches. The old record goes first, so a failed write leaves none and the next named run rebuilds.
+rem set /p writes the quoted text as is (no trailing newline), so a name with an ampersand or a parenthesis needs no escaping.
+if exist "~fast_check.entry.txt" del "~fast_check.entry.txt" >nul 2>&1
+if not defined HP_ENTRY exit /b 0
+set "HP_FAST_REC_NAME="
+set "HP_FAST_REC_DIR="
+set "HP_FAST_REC_HERE="
+for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_NAME=%%~nxA"
+for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_DIR=%%~dpA"
+for %%A in ("~fast_check.entry.txt") do set "HP_FAST_REC_HERE=%%~dpA"
+if /I not "%HP_FAST_REC_DIR%"=="%HP_FAST_REC_HERE%" for %%A in ("%HP_ENTRY%") do set "HP_FAST_REC_NAME=%%~fA"
+<nul set /p "=%HP_FAST_REC_NAME%" > "~fast_check.entry.txt" 2>> "%LOG%"
+set "HP_FAST_REC_NAME="
+set "HP_FAST_REC_DIR="
+set "HP_FAST_REC_HERE="
+exit /b 0
 :write_fast_hash
 rem derived requirement (CLAUDE.md Active Backlog Item 39): called only when the caller's own
 rem HP_FRESH_BUILD_OK gate confirms a genuine build succeeded THIS run (see :run_entry_smoke's
@@ -4462,6 +4517,8 @@ rem vs. runtime variable expansion" entry for why a set-then-read-in-the-same-bl
 rem pattern is unsafe, and this repo's own house preference for goto/call-based dispatch
 rem over inlined blocks wherever a payload emit + invoke sequence is involved.
 if not exist "dist\%ENVNAME%.exe" exit /b 0
+rem README REQ-002.3: the entry record goes with the hash, written only after a real build (see :write_fast_entry).
+call :write_fast_entry
 set "HP_FAST_CHECK_PS=~fast_check.ps1"
 if exist "%HP_FAST_CHECK_PS%" del "%HP_FAST_CHECK_PS%" >nul 2>&1
 call :emit_from_base64 "%HP_FAST_CHECK_PS%" HP_FAST_CHECK

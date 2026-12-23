@@ -133,7 +133,9 @@ choice should never come out empty. A person who names a file should get that fi
   does not exclude, run that file.
 - **REQ-002.3** [major] The bootstrapper **shall**, when the first argument names a `.py` file in the folder
   (REQ-002.4 and REQ-002.5 say how the name may be spelled), use that file as the entry and apply none of the
-  automatic rules REQ-002.10 to REQ-002.12.
+  automatic rules REQ-002.10 to REQ-002.12. A fresh cached `dist\<name>.exe` stands for that file only when it was
+  built from it (the name recorded in `~fast_check.entry.txt`); otherwise, or with no record, it is rebuilt from the
+  named file and one line says why. A run without an argument reuses the fresh EXE whatever file it was built from.
 - **REQ-002.4** [major] The bootstrapper **shall** accept the name of that file as typed, with its `.py` extension.
 - **REQ-002.5** [major] The bootstrapper **shall**, when the first argument is the name of a `.py` file in the
   folder without its extension (`run_setup.bat main` for `main.py`), use that file.
