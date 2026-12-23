@@ -2377,10 +2377,10 @@ build ever started.
 
 ### Scenario 26: Conda base periodic update
 
-**What's tested:** `self.conda.base.update` (`tests/selfapps_conda_update.ps1`) -- **NOT currently
-wired into any CI lane** (per `docs/agent-ndjson.md`'s own explicit note: the `HP_TEST_CONDA_UPDATE`
-injection flag was removed because it upgrades conda to a solver version that cascades failures
-across the rest of the `conda-full` job). Only the "skipped" branch below has real CI evidence.
+**What's tested:** `self.conda.base.update`, `.skip`, `.failed` and `.crashed`
+(`tests/selfapps_conda_update.ps1`, `contract-uv` lane). The real update block and the real message printer are cut out
+of `run_setup.bat` and run against a stub `conda.bat`, so the update is checked without changing a real conda
+installation. The message text of the skipped-after-first-install line also appears in real CI runs.
 
 **Source (skipped branch):** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane,
 appears identically across every fresh scratch-dir bootstrap in the run).
@@ -2394,12 +2394,9 @@ correctly skips rather than updating a base that was just installed moments ago:
 [INFO] Conda base update: skipped (first install).
 ```
 
-**`[Extrapolated Branch]`** -- the two other real-world branches are not exercised by any current
-CI run (the only flag that could force the update path is deliberately disabled, per the note
-above), but each is an exact, deterministic literal string straight from source, not an
-approximation. The far more common case for a REPEAT run within the 30-day window -- most real
-projects, re-bootstrapped many times during ordinary development -- is a second kind of skip, one
-that genuinely checks `~conda.lastupdate`'s timestamp rather than assuming a fresh install:
+The two other real-world branches print these lines. The far more common case for a REPEAT run within
+the 30-day window -- most real projects, re-bootstrapped many times during ordinary development -- is a second kind of
+skip, one that genuinely checks `~conda.lastupdate`'s timestamp rather than assuming a fresh install:
 
 ```
 [INFO] Conda base update: skipped (last update < 30 days ago).
@@ -2423,11 +2420,8 @@ update either way:
 [WARN] Conda base update failed; continuing.
 ```
 
-The update-firing branch realistically only fires for a long-lived, repeatedly-reused project
-folder well past its 30-day mark -- not the fresh-checkout scenarios this document otherwise
-captures -- and is correctly out of scope for a dedicated CI test: a forced-update test previously
-broke conda's own solver in shared CI runners, an accepted, documented tradeoff
-(`docs/agent-ndjson.md`'s "conda-full lane rows" section).
+The update-firing branch only fires for a long-lived, repeatedly-reused project folder well past its
+30-day mark.
 
 ---
 

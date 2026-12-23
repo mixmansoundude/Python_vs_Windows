@@ -1865,6 +1865,16 @@ jobs:
         run: |
           & tests\selfapps_conda_transient.ps1
 
+      # derived requirement: README "update conda base periodically (~30 days), skip on first install". The real
+      # :conda_base_update and :log blocks are cut out of run_setup.bat and run against a stub conda.bat, because a real
+      # base update changes conda for every step after it. Gating on purpose (aggregate check); one lane is enough,
+      # nothing here depends on a provider.
+      - name: "Self-test: periodic conda base update (contract-uv only)"
+        if: ${{ matrix.mode == 'contract-uv' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_conda_update.ps1
+
       # derived requirement: Item 112 -- README REQ-013 (network resilience) shown with real downloads: the retry of a failed
       # download, the PowerShell second method, the order of the reachability check and the secondary URL, the offline skip
       # lines, the second download after a checksum or extraction failure and the folder replacement tried again. The real

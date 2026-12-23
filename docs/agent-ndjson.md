@@ -175,16 +175,21 @@ fallback URL is tried and uv is acquired). `self.dl.conda.fallback` passes with 
 self.dl.conda.fallback, self.dl.uv.fallback
 ```
 
-## conda-full lane rows (HP_TEST_CONDA_UPDATE=1, flag-triggered)
+## contract-uv lane rows: the periodic conda base update (`selfapps_conda_update.ps1`)
 
-NOT currently wired to CI; conda base update is implemented in run_setup.bat but
-HP_TEST_CONDA_UPDATE injection was removed because it causes conda solver corruption
-in shared CI runners. Decision (docs/plan-test-suite-gaps.md T10, 2026-10-17): leave the script and this entry
-as they are; wiring it into `conda-full` would run `conda update -n base` on the Miniconda every other row in that
-lane uses. Revisit if a throwaway Miniconda root becomes cheap to create in the lane.
+The real `:conda_base_update` and `:log` blocks of `run_setup.bat` run under cmd.exe against a stub `conda.bat`, so no
+Miniconda and no network are involved and the lane's own conda is never updated (a real `conda update -n base` changes
+conda for every row after it, which is why the earlier log-reading version of the script was wired into no lane).
+`self.conda.base.update`: no record, and a record 31 days old, each update conda once and write the record; the
+"running" message is on the console and in the log as one line and no stray file appears. `.skip`: a first install and
+a one day old record do not call conda, and the skip message prints. `.failed`: conda ends with 1, warned, no record.
+`.crashed`: conda ends with a negative code, the same as a failure (the Item 113 rule). The first version of the two
+messages held `<` and `>=`, which `:log` hands to cmd.exe as redirects: the skip line failed with "The system cannot
+find the file specified." and the running line was written into a file named `30` in the user's folder
+(`tests/test_conda_update.py` now holds every message to no shell operator).
 
 ```
-self.conda.base.update  (test file: tests/selfapps_conda_update.ps1 -- not run in CI)
+self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
 ```
 
 ## contract-uv lane rows (flag-triggered)
