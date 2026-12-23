@@ -4003,6 +4003,7 @@ rem documented, supported way to run this bootstrapper headlessly), or a contrib
 rem full-bootstrap selfapps test locally (most do not pin HP_CI_LANE, see docs/agent-lessons-
 rem learned.md "Accepted gap"), would hang on set /p with no console input available.
 set "HP_CHECKPOINT_SITE=%~1"
+rem README REQ-018.44: the set /p below first discards keys pressed while the program ran, as REQ-018.42 does
 echo.
 echo *** Verification finished -- see the Run Status above. ***
 echo *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
@@ -4017,6 +4018,7 @@ if defined HP_TEST_CHECKPOINT_ANSWER (
 ) else if defined HP_NONINTERACTIVE (
   set "HP_CHECKPOINT_RAW=n"
 ) else (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
   set /p "HP_CHECKPOINT_RAW=  Run again via the interpreter now? [Y/N] "
 )
 set "HP_CHECKPOINT_CHOICE=%HP_CHECKPOINT_RAW:~0,1%"
@@ -6576,6 +6578,8 @@ call :log "[INFO] Last chance: automated run, no window question asked."
 call :lc_row
 goto :lc_cleanup
 :lc_window_gate_interactive
+rem README REQ-018.45: discard keys pressed while the program ran; reads nothing when the input is redirected
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
 set /p "HP_LC_RAW=  Your answer, Y or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"

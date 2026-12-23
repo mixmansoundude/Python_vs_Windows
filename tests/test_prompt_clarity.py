@@ -773,6 +773,8 @@ LC_W_NOTE = "Note: the verification run exited with code %HP_LC_WORKED_EXIT%, an
 # clears keys pressed while the program ran, so a stray key cannot pick a choice; it reads nothing when the input is redirected
 LC_FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
             '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
+# the read of the last-chance choice as it stands; the same key-clearing line stands before two other reads (tests/test_typed_keys.py)
+LC_READ = LC_FLUSH + '\nset "HP_LC_RAW="\n' + LC_QUESTION + "\n"
 PM_GIVES = re.compile(r'set "HP_PM_PASS=[^"]')
 
 
@@ -985,8 +987,8 @@ def lastchance_rerun_problems(body):
     want = [LC_FLUSH, 'set "HP_LC_RAW="', LC_QUESTION]
     if not runs_of(interactive, want):
         found.append("the interactive read must clear pending keys directly before it asks: " + " / ".join(want))
-    if body.count(LC_FLUSH) != 1:
-        found.append("the key-clearing line must stand once, in the interactive read of the last-chance offer")
+    if interactive.count(LC_FLUSH) != 1:
+        found.append("the key-clearing line must stand once in the interactive read of the last-chance offer")
     return found
 
 
@@ -1183,12 +1185,12 @@ class BatchSideWording(unittest.TestCase):
         self.assertTrue(any("must not touch HP_CASCADE_APPROVED" in f for f in lastchance_claim_problems(bad)))
 
     def test_a_read_that_no_longer_clears_pending_keys_is_reported(self):
-        found = lastchance_claim_problems(mutate(self.text, LC_FLUSH + "\n", ""))
+        found = lastchance_claim_problems(mutate(self.text, LC_READ, LC_READ.replace(LC_FLUSH + "\n", "")))
         self.assertTrue(any("clear pending keys directly before it asks" in f for f in found), found)
         self.assertTrue(any("must stand once" in f for f in found), found)
 
     def test_a_flush_that_also_reads_redirected_input_is_reported(self):
-        bad = mutate(self.text, LC_FLUSH, LC_FLUSH.replace("if(-not [Console]::IsInputRedirected)", "if($true)"))
+        bad = mutate(self.text, LC_READ, LC_READ.replace("if(-not [Console]::IsInputRedirected)", "if($true)"))
         self.assertTrue(any("clear pending keys" in f for f in lastchance_claim_problems(bad)))
 
     # --- what a remembered conda decides: the run must not acquire uv ---
