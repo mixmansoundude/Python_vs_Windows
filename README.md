@@ -1195,6 +1195,15 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.45** [minor] The bootstrapper **shall**, before it reads the answer to the window question of REQ-018.28
   from the console, discard the keys pressed before the question was asked, and **shall not** discard anything when
   its input is redirected.
+- **REQ-018.46** [minor] The bootstrapper **shall**, before it reads the answer to the optimized-build question of
+  REQ-018.2 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.47** [minor] The bootstrapper **shall**, before it reads the answer to the install question of
+  REQ-018.14 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.48** [minor] The bootstrapper **shall**, before it reads the answer to the question that asks to start
+  the program again for a repair of the EXE (REQ-018.2) from the console, discard the keys pressed before the question
+  was asked, and **shall not** discard anything when its input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1216,9 +1225,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
 >   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
 >   (`tests/selfapps_lastchance.ps1`, `real` lane).
-> - REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran, for example Enter or a `y` typed at
+> - REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran, for example Enter or a `y` typed at
 >   a program that no longer listened, stays in the console and would answer the next question before the user had
->   read it. Each of the three questions that follow a run discards those keys first. A redirected input is not a
+>   read it. Each of the six questions that follow a run discards those keys first. A redirected input is not a
 >   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
 >   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
 >   question.

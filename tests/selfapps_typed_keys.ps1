@@ -1,10 +1,13 @@
 # ASCII only
-# selfapps_typed_keys.ps1 - README REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran cannot answer a
-# question that follows the run.
+# selfapps_typed_keys.ps1 - README REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran cannot answer
+# a question that follows the run.
 #
 # A person who presses keys while their program runs leaves them in the console's input buffer, and the next "set /p" reads them:
-# a stray "y" and Enter answers the question before it is seen. Three questions follow a run of the program: the last-chance
-# offer (REQ-018.42), the "run again via the interpreter" checkpoint (REQ-018.44) and "did the window open and work" (REQ-018.45).
+# a stray "y" and Enter answers the question before it is seen. Six questions follow a run of the program: the last-chance
+# offer (REQ-018.42), the "run again via the interpreter" checkpoint (REQ-018.44), "did the window open and work" (REQ-018.45),
+# the optimized build (REQ-018.46), the install of a missing package (REQ-018.47) and the repair of the EXE (REQ-018.48). The
+# last two are timed "choice" questions; their later answer is "y", so that a run that takes it also shows that typed keys
+# reach choice.
 # A redirected input (a pipe or a file) is not a person at a keyboard, so nothing may be discarded or read from it.
 #
 # How a key is typed. The script starts each driver with a new hidden console window of its own, whose standard input is that
@@ -28,8 +31,9 @@
 # (tests/test_typed_keys.py runs it through a real pwsh on synthetic runs).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom). Gating from its first run (AGENTS.md, "New tests gate
-# immediately"). Seven short driver runs.
-# Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.lastchance
+# immediately"). Thirteen short driver runs.
+# Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.lastchance,
+# self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -48,13 +52,16 @@ function Write-NdjsonRow {
     Add-Content -LiteralPath $ciNd -Value $json -Encoding Ascii
 }
 
-# Used when the four rows share one outcome (a skip, or an input that is missing); the real emissions below are literal too.
+# Used when all the rows share one outcome (a skip, or an input that is missing); the real emissions below are literal too.
 function Write-AllRows {
     param([bool]$Pass, [string]$Desc, [hashtable]$Details)
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.checkpoint'; req = 'REQ-018.44'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.window'; req = 'REQ-018.45'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.lastchance'; req = 'REQ-018.42'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.optbuild'; req = 'REQ-018.46'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
@@ -210,6 +217,20 @@ function Get-BatBlock {
     return $null
 }
 
+# The runtime-install question is only reached with an interpreter that can map the missing module to a package name.
+function Find-RunnerPython {
+    foreach ($name in @('python', 'python3')) {
+        $c = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($c -and $c.Source) {
+            & $c.Source -c 'import sys; sys.exit(0)' 2>$null
+            if ($LASTEXITCODE -eq 0) { return [string]$c.Source }
+        }
+    }
+    return ''
+}
+$runnerPython = Find-RunnerPython
+$scanHelper = Join-Path $repo 'tools\runtime_module_scan.py'
+
 # ---------------------------------------------------------------------------------------------------------------------
 # what is asked
 # ---------------------------------------------------------------------------------------------------------------------
@@ -252,6 +273,32 @@ $questions = @{
                              'set "HP_EXE_KILLED_SILENT="')
         Call = @('call :last_chance_offer')
         Stubs = $lcStubs
+    }
+    optbuild = [pscustomobject]@{
+        Start = ':offer_optimized_build'; End = ':optbuild_build'; Prompt = 'Build the optimized version now? [Y/N]'
+        Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Setup = @('set "HP_TEST_OPTBUILD_ANSWER="', 'set "HP_OPTBUILD_RAW="', 'set "HP_BUILDER=auto"',
+                  'set "HP_NUITKA_FALLBACK_USED="', 'set "HP_EXE_EXIT=0"')
+        Call = @('call :offer_optimized_build')
+        Stubs = @(':optbuild_build', '>>"%LEDGER%" echo OPTBUILD', 'exit /b 0')
+    }
+    runtimeinstall = [pscustomobject]@{
+        Start = ':runtime_install_offer'; End = ':rti_accepted'; Prompt = 'Install and check? [Y/N'
+        Stray = 'y'; Late = 'y'; Redirected = 'y'
+        Setup = @('set "HP_TEST_RTM_ANSWER="', 'set "HP_RTI_OFFERED="', 'set "HP_RTI_VERIFYING="', 'set "HP_NUITKA_FALLBACK_USED="',
+                  'set "HP_RTM_FOUND=1"', 'set "HP_ENV_MODE=uv"', ('set "HP_PY=' + $runnerPython + '"'),
+                  '>"~runtime_missing_modules.txt" echo xlsxwriter')
+        Call = @('call :runtime_install_offer interpreter')
+        Stubs = @(':rti_accepted', '>>"%LEDGER%" echo ACCEPTED', 'exit /b 0', ':rti_cleanup', 'exit /b 0',
+                  ':rti_row', '>>"%LEDGER%" echo ROW %~1', 'exit /b 0',
+                  ':emit_from_base64', ('copy /y "' + $scanHelper + '" "%~1" >nul 2>&1'), 'exit /b 0')
+    }
+    repair = [pscustomobject]@{
+        Start = ':hidden_import_consent'; End = ':run_exe_smokerun'; Prompt = 'Start your program again to try the repair? [Y/N'
+        Stray = 'y'; Late = 'y'; Redirected = 'y'
+        Setup = @('set "HP_TEST_REPAIR_ANSWER="', 'set "HP_PVW_KNOWN_IDEMPOTENT="', 'set "HP_HIC_ANSWER="', 'set "HP_EXE_EXIT=1"')
+        Call = @('call :hidden_import_consent')
+        Stubs = @()
     }
 }
 
@@ -385,10 +432,27 @@ $lcProblems = @(Get-RunProblems -Label 'last chance' -Mode 'console' -Run $lcCon
 $lcProblems += @(Get-RunProblems -Label 'last chance' -Mode 'redirected' -Run $lcRedirected -Expect 'you said it worked; keeping this build' -Forbid 'neither; keeping this build')
 $lcProblems += $controlNote
 
-foreach ($set in @($controlProblems, $cpProblems, $winProblems, $lcProblems)) {
+$obConsole = Invoke-Run -Key 'optbuild' -Mode 'console'
+$obRedirected = Invoke-Run -Key 'optbuild' -Mode 'redirected'
+$obProblems = @(Get-RunProblems -Label 'optimized build' -Mode 'console' -Run $obConsole -Expect 'Optimized build: declined\.' -Forbid 'Optimized build: accepted')
+$obProblems += @(Get-RunProblems -Label 'optimized build' -Mode 'redirected' -Run $obRedirected -Expect 'Optimized build: accepted' -Forbid 'Optimized build: declined')
+$obProblems += $controlNote
+
+$rtiConsole = Invoke-Run -Key 'runtimeinstall' -Mode 'console'
+$rtiRedirected = Invoke-Run -Key 'runtimeinstall' -Mode 'redirected'
+$rtiProblems = @(Get-RunProblems -Label 'runtime install' -Mode 'console' -Run $rtiConsole -Expect '(?m)^ACCEPTED' -Forbid 'Runtime install: declined')
+$rtiProblems += @(Get-RunProblems -Label 'runtime install' -Mode 'redirected' -Run $rtiRedirected -Expect '(?m)^ACCEPTED' -Forbid 'Runtime install: declined')
+if (-not $runnerPython) { $rtiProblems += 'runtime install: no python was found on this runner' }
+
+$hicConsole = Invoke-Run -Key 'repair' -Mode 'console'
+$hicRedirected = Invoke-Run -Key 'repair' -Mode 'redirected'
+$hicProblems = @(Get-RunProblems -Label 'repair' -Mode 'console' -Run $hicConsole -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
+$hicProblems += @(Get-RunProblems -Label 'repair' -Mode 'redirected' -Run $hicRedirected -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
+
+foreach ($set in @($controlProblems, $cpProblems, $winProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems)) {
     foreach ($s in $set) { Write-Host ('PROBLEM: ' + $s) }
 }
-Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($lcProblems)) -join "`n")
+Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems)) -join "`n")
 
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = ($controlProblems.Count -eq 0)
     desc = 'Control: keys typed into the console reach a question, both before it is asked and while it waits'
@@ -402,6 +466,15 @@ Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.window'; req = 'REQ-018.45'; p
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.lastchance'; req = 'REQ-018.42'; pass = ($lcProblems.Count -eq 0)
     desc = 'REQ-018.42: a key pressed before the last-chance choice cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $lcConsole); redirected = (Get-Summary $lcRedirected); problems = @($lcProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.optbuild'; req = 'REQ-018.46'; pass = ($obProblems.Count -eq 0)
+    desc = 'REQ-018.46: a key pressed before the optimized-build question cannot answer it, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $obConsole); redirected = (Get-Summary $obRedirected); problems = @($obProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = ($rtiProblems.Count -eq 0)
+    desc = 'REQ-018.47: a key pressed before the install question cannot answer it, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $rtiConsole); redirected = (Get-Summary $rtiRedirected); problems = @($rtiProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; pass = ($hicProblems.Count -eq 0)
+    desc = 'REQ-018.48: a key pressed before the repair question cannot answer it, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $hicConsole); redirected = (Get-Summary $hicRedirected); problems = @($hicProblems) } })
 
-if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $lcProblems.Count -gt 0) { exit 1 }
+if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count -gt 0) { exit 1 }
 exit 0
