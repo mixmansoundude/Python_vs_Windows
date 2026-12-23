@@ -699,6 +699,13 @@ if not defined HP_ELEVATED call :log "[INFO] Elevated: no"
 set "PYCOUNT=0"
 for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
 if "%PYCOUNT%"=="" set "PYCOUNT=0"
+rem REQ-002.29: a package whose command is declared only in pyproject.toml gets run_<command>.py here, before the
+rem count is logged, so the empty-folder branch, the cached-EXE fast path and the entry search see it like any other file.
+set "HP_PSL_MADE="
+if "%PYCOUNT%"=="0" call :pyproject_launcher
+rem Count again rather than trusting HP_PSL_MADE: a second run whose lock check fell through may find the launcher
+rem that another run just wrote, and must count it too (CodeRabbit PR #570).
+if "%PYCOUNT%"=="0" for /f "delims=" %%F in ('dir /b /a-d *.py 2^>nul') do call :count_python "%%F"
 call :log "[INFO] Python file count: %PYCOUNT%"
 rem CLAUDE.md Item 66 (README REQ-009, decided 2026-10-09 Q3 and 2026-10-17 Q11): PVW_PROVIDER is the super-user switch
 rem that forces one provider for this run, and the only accepted value is conda. Checked before the cached-EXE fast
@@ -2761,6 +2768,136 @@ set "NAME=%~1"
 if "%NAME%"=="" exit /b 0
 if "%NAME:~0,1%"=="~" exit /b 0
 set /a PYCOUNT+=1 >nul
+exit /b 0
+
+:pyproject_launcher
+rem REQ-002.29 and REQ-002.30 (real-world program pyjokes, PR #566): a project downloaded from GitHub as a whole keeps
+rem its code in a package folder with relative imports and declares its command only in pyproject.toml, for example
+rem pyjokes = "pyjokes.cli:main" under [project.scripts]. Copying run_setup.bat into the package folder (the subfolder
+rem hint's advice) breaks those imports, so when the folder holds no .py file and that table names exactly one
+rem target whose package is a folder here, this writes run_<command>.py that starts it and sets HP_PSL_MADE.
+rem derived requirement: no Python exists yet at this point of a first run, so pyproject.toml is read with findstr
+rem alone. Line numbers place each line between the [project.scripts] header and the next header. Every line of that
+rem table that holds a "=" must be an accepted command line, or nothing is written: a spelling this reader does not
+rem take (single quotes, a tab, a quoted key) could name a second target, so it makes the target unknown instead of
+rem letting the remaining match look unique. "#" is a token delimiter, so a trailing comment never joins the
+rem target, and each field is checked again on its own (set NAME| findstr /x, so the value is never expanded
+rem unquoted) before it is used: only letters, digits, _ . and - get through, so no cmd.exe operator and no % reaches
+rem the lines below. No $ anchor: findstr's $ does not match before a bare LF, and a downloaded pyproject.toml is
+rem often LF only. The file is written under a ~ name (never counted) and renamed only when every line was written.
+if not exist "pyproject.toml" exit /b 0
+if exist "pyproject.toml\" exit /b 0
+set "HP_PSL_START="
+set "HP_PSL_END="
+set "HP_PSL_CMD="
+set "HP_PSL_MOD="
+set "HP_PSL_FN="
+set "HP_PSL_MANY="
+set "HP_PSL_EQ=0"
+set "HP_PSL_OK=0"
+set "HP_PSL_DIR="
+for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[project\.scripts\]" "pyproject.toml" 2^>nul') do if not defined HP_PSL_START set "HP_PSL_START=%%N"
+if not defined HP_PSL_START goto :psl_clear
+rem derived requirement (CodeRabbit PR #570): a TOML multi-line string, opened by three double or three single
+rem quotes, can hold text that looks like a [project.scripts] header and command lines without being one, and a
+rem line scan cannot tell. A file that holds one writes nothing, so membership in the real table is never guessed.
+rem The first search string is two literal double quotes: an even count keeps cmd.exe outside a quoted run at the
+rem redirects. It also matches an empty string "", which then writes nothing too; that is the safe side.
+findstr /l /c:"\"\"" /c:"'''" "pyproject.toml" >nul 2>&1
+if not errorlevel 1 goto :psl_multiline
+for /f "delims=:" %%N in ('findstr /n /r /c:"^ *\[" "pyproject.toml" 2^>nul') do if not defined HP_PSL_END if %%N GTR %HP_PSL_START% set "HP_PSL_END=%%N"
+if not defined HP_PSL_END set "HP_PSL_END=2147483647"
+for /f "delims=:" %%N in ('findstr /n /c:"=" "pyproject.toml" 2^>nul') do if %%N GTR %HP_PSL_START% if %%N LSS %HP_PSL_END% set /a HP_PSL_EQ+=1
+for /f "tokens=1-4 delims=:=# " %%A in ('findstr /n /r /c:"^ *[-A-Za-z0-9_.][-A-Za-z0-9_.]* *= *\"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*\"" "pyproject.toml" 2^>nul') do (
+  set "HP_PSL_N=%%A"
+  set "HP_PSLV_C=%%B"
+  set "HP_PSLV_M=%%C"
+  set "HP_PSLV_F=%%D"
+  call :psl_candidate
+)
+if not defined HP_PSL_MOD goto :psl_clear
+if not "%HP_PSL_EQ%"=="%HP_PSL_OK%" set "HP_PSL_MANY=1"
+if defined HP_PSL_MANY call :log "[DEBUG] REQ-002.29: pyproject.toml [project.scripts] names more than one target, or a line this reader does not take; no run_ file made."
+if defined HP_PSL_MANY goto :psl_clear
+for /f "delims=." %%T in ("%HP_PSL_MOD%") do set "HP_PSL_TOP=%%T"
+if not exist "%HP_PSL_TOP%\__init__.py" call :log "[DEBUG] REQ-002.29: no package folder %HP_PSL_TOP% with __init__.py here; no run_ file made."
+if not exist "%HP_PSL_TOP%\__init__.py" goto :psl_clear
+if exist "run_%HP_PSL_CMD%.py" goto :psl_clear
+rem derived requirement: the target is imported under its own name (_pvw_entry), so a function called sys cannot
+rem hide the module. The redirect sits at the end of each line with a space before it, so no line ends in a digit
+rem that would read as a handle number.
+rem derived requirement (CodeRabbit PR #570): the instance lock can be skipped (:lock_indeterminate), so two runs in
+rem one folder may both get here, and %RANDOM% is seeded from the clock, so two runs started in the same second draw
+rem the same numbers. Each run reserves its own ~ folder with mkdir, which fails when the name is taken, and draws
+rem again (up to 20 times); its temp file lives in that folder, so no run writes or deletes another run's file.
+rem Both write the same lines, so whichever rename lands last leaves the same launcher.
+set "HP_PSL_TRY=0"
+:psl_reserve
+set /a HP_PSL_TRY+=1
+if %HP_PSL_TRY% GTR 20 goto :psl_fail
+set "HP_PSL_DIR=~pvw_launcher_%RANDOM%%RANDOM%"
+mkdir "%HP_PSL_DIR%" >nul 2>&1 && goto :psl_reserved
+rem The name belongs to another run: forget it, so :psl_fail can never remove that run's folder.
+set "HP_PSL_DIR="
+goto :psl_reserve
+:psl_reserved
+set "HP_PSL_TMP=%HP_PSL_DIR%\launcher.tmp"
+echo # Made by run_setup.bat from pyproject.toml [project.scripts]; you can change or delete it. > "%HP_PSL_TMP%" || goto :psl_fail
+echo import sys >> "%HP_PSL_TMP%" || goto :psl_fail
+echo from %HP_PSL_MOD% import %HP_PSL_FN% as _pvw_entry >> "%HP_PSL_TMP%" || goto :psl_fail
+echo sys.exit(_pvw_entry()) >> "%HP_PSL_TMP%" || goto :psl_fail
+if exist "run_%HP_PSL_CMD%.py" goto :psl_fail
+move "%HP_PSL_TMP%" "run_%HP_PSL_CMD%.py" >nul 2>&1 || goto :psl_fail
+if not exist "run_%HP_PSL_CMD%.py" goto :psl_fail
+rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
+set "HP_PSL_MADE=1"
+call :log "[INFO] REQ-002.29: no .py file here, but pyproject.toml names one command for this package (%HP_PSL_MOD%:%HP_PSL_FN%), so run_%HP_PSL_CMD%.py was made to start it; the EXE is built from that file."
+goto :psl_clear
+:psl_multiline
+call :log "[DEBUG] REQ-002.29: pyproject.toml holds a multi-line string; no run_ file made."
+goto :psl_clear
+:psl_fail
+if defined HP_PSL_DIR if exist "%HP_PSL_DIR%\" rmdir /s /q "%HP_PSL_DIR%" >nul 2>&1
+call :log "[DEBUG] REQ-002.29: could not write the run_ file; no run_ file made."
+:psl_clear
+set "HP_PSL_START="
+set "HP_PSL_END="
+set "HP_PSL_CMD="
+set "HP_PSL_MOD="
+set "HP_PSL_FN="
+set "HP_PSL_MANY="
+set "HP_PSL_EQ="
+set "HP_PSL_OK="
+set "HP_PSL_TOP="
+set "HP_PSL_TMP="
+set "HP_PSL_DIR="
+set "HP_PSL_TRY="
+set "HP_PSL_N="
+set "HP_PSLV_C="
+set "HP_PSLV_M="
+set "HP_PSLV_F="
+exit /b 0
+:psl_candidate
+rem One command line of pyproject.toml, staged in HP_PSL_N and HP_PSLV_C/M/F by the loop above (never passed as call
+rem arguments). Only the lines inside the [project.scripts] table count. Quotes are removed inside a quoted set, which
+rem keeps any other character of the value inside those quotes; then each field must match its pattern as a whole
+rem line of `set` output before any line expands it, so a value such as main#&echo cannot run.
+if %HP_PSL_N% LEQ %HP_PSL_START% exit /b 0
+if %HP_PSL_N% GEQ %HP_PSL_END% exit /b 0
+set "HP_PSLV_C=%HP_PSLV_C:"=%"
+set "HP_PSLV_M=%HP_PSLV_M:"=%"
+set "HP_PSLV_F=%HP_PSLV_F:"=%"
+set HP_PSLV_C| findstr /x /r /c:"HP_PSLV_C=[-A-Za-z0-9_.][-A-Za-z0-9_.]*" >nul 2>&1 || exit /b 0
+set HP_PSLV_M| findstr /x /r /c:"HP_PSLV_M=[A-Za-z_][A-Za-z0-9_.]*" >nul 2>&1 || exit /b 0
+set HP_PSLV_F| findstr /x /r /c:"HP_PSLV_F=[A-Za-z_][A-Za-z0-9_]*" >nul 2>&1 || exit /b 0
+set /a HP_PSL_OK+=1
+if defined HP_PSL_MOD goto :psl_candidate_more
+set "HP_PSL_CMD=%HP_PSLV_C%"
+set "HP_PSL_MOD=%HP_PSLV_M%"
+set "HP_PSL_FN=%HP_PSLV_F%"
+exit /b 0
+:psl_candidate_more
+if not "%HP_PSL_MOD%:%HP_PSL_FN%"=="%HP_PSLV_M%:%HP_PSLV_F%" set "HP_PSL_MANY=1"
 exit /b 0
 
 :check_hidden_ext_hint
