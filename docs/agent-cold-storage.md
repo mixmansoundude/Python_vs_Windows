@@ -472,3 +472,14 @@ its own named trigger genuinely fires -- do not speculatively build any of these
   stopgaps instead (2026-08-21) and those are done. **Trigger**: a new defect in which the run continues past a
   `call :die` and does something the user sees. Before doing it, update the one test contract that expects process
   exit 0 (`tests/selfapps_entrysmoke_no_interpreter.ps1`) and read `docs/plan-die-fatal-remediation.md`.
+
+- **Item 97 extras: fewer or earlier consent questions (moved from the Active Backlog 2026-12-23).** The `--hidden-import`
+  repair loop's consent question and the pre-read of the check run's error shipped (PR #522 and #542, see the closed
+  backlog). Not built: (b) a third answer, "do not ask again for the next N runs"; (c) `HP_PVW_KNOWN_IDEMPOTENT` also
+  skipping the other elective offers; (d) the maintainer's idea of 2026-10-31, ONE timed question at the start of the run
+  (default No) whose Yes acts like `HP_PVW_KNOWN_IDEMPOTENT`. The maintainer asked for a review of (d) and to build it if it
+  looks good. Reviewed 2026-12-23 and not built: at the start of a run nothing has failed, so a beginner has no way to judge
+  the question, and with a default of No it adds a 30 second wait to every run of a person who walks away and changes
+  nothing for them. Today's questions appear only when something happened and say what it was. (d) also needs (c) first, and
+  (b) needs a record kept between runs. **Trigger to thaw**: the maintainer or a user says the later questions are a burden,
+  or a run that nobody watches needs the repair without an environment variable.

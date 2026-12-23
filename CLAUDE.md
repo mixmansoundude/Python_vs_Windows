@@ -653,8 +653,8 @@ but several represent real gaps worth closing before calling the path fully rele
   real since 2026-10-24, see "Aggregate gate" below). "Non-gating" in this item means "has no
   required check of its own", not "cannot block a merge." `ndjson-registry-check` (the doc/code sync
   job; gates since the Item 35 registry slice, see "Registry check gate" below); inert/never-fired NDJSON rows with zero real-CI observation confirmed via
-  `docs/agent-ndjson.md` -- `self.dll_bundle.recover` (see Item 37), `self.failfast.probe`,
-  `self.exe.smokerun` (audit for others, these three are only the confirmed set); the real
+  `docs/agent-ndjson.md` -- `self.failfast.probe`,
+  `self.exe.smokerun` (audit for others, these two are only the confirmed set); the real
   interactive `set /p` prompts and `pause`/`HP_INTERACTIVE_RUN`'s natural un-forced state, neither
   ever exercised in any CI configuration at all (lower priority -- already mitigated via forced-
   branch tests, just not the ambient real-user condition).
@@ -766,36 +766,6 @@ but several represent real gaps worth closing before calling the path fully rele
   `docs/agent-ndjson.md`'s own notes on each currently-inert row already diagnose why it's inert;
   `docs/agent-closed-backlog.md`'s Item 19 entry is relevant prior art for the `cache` lane's own
   non-gating history.
-
-- **Item 37: `self.dll_bundle.recover`'s visibility fix is confirmed via real CI (PR #452); its
-  promotion out of `continue-on-error` (or the whole `cache` lane's) remains open, tracked as an
-  Item 35 slice, not implemented independently.** The DLL-bundling repair loop's own NDJSON row
-  previously never fired in any real CI run at all -- `selfapps_layered_e2e.ps1`'s sub-bootstrap
-  ran with `HP_NDJSON` unset. Fixed by setting `HP_NDJSON` there (pointed at the same shared
-  `~test-results.ndjson` the test's own rows already use, restored in `finally`) and diffing the
-  file before/after to record (since 2026-10-11 the sub-bootstrap writes a private
-  `~layered_e2e_sub.ndjson` and the test forwards the rows, see Item 35), as an informational
-  `details` field on `self.layered_e2e.chain`
-  (deliberately NOT folded into that test's own pass/fail, so a wiring hiccup can't turn an
-  already-proven test red). Confirmed via a real published diagnostics artifact: the row fired
-  TWICE with `state:"repaired"` in one run. One confirmed run is not yet the "several consecutive
-  runs" Item 35's process requires before considering promotion -- that decision is a live next
-  step for a future loop.
-
-- **Item 97 follow-ups: the repair loop's first pass shipped (PR #522) and follow-up (a) shipped (PR #542); the extras below are NOT built and none is blocked.**
-  `:hidden_import_consent` (README REQ-018.2 and REQ-018.9) asks ONE question per bootstrap before the `--hidden-import`
-  repair loop's first extra start of the program: default No after 30 seconds; no wait and no repair under `NOINPUT`,
-  `HP_NONINTERACTIVE` or `HP_CI_LANE`; `HP_PVW_KNOWN_IDEMPOTENT` counts as consent; `HP_TEST_REPAIR_ANSWER` answers for the CI
-  scenarios about the repair itself. What shipped, with the red and fix run ids: `docs/agent-closed-backlog.md`, "Item 97
-  first pass" (Item 96, which removed the failure hint's own re-run, is next to it) and "Item 97 follow-up (a)" (the loop reads the
-  check run's saved `~run.out.txt` and `~run.err.txt` first, asks only when the error names a package that can be added, and so
-  needs no start to learn the error). Left, each its own slice: (b) a third answer, "do not ask again for the next N runs", on the consent gates; (c) `HP_PVW_KNOWN_IDEMPOTENT`
-  skipping the other four elective offers too (today it skips only this question, and `PVW_BUILDER=both` skips the
-  optimized-build question); (d) the maintainer's idea of 2026-10-31: ONE up-front, timed consent question (default No, the
-  same timer as the others) instead of the questions that come later in the run, whose Yes acts like
-  `HP_PVW_KNOWN_IDEMPOTENT`, and whose text says why a second run can happen at all (a failure that may be a false failure)
-  and the idempotency risk in a sentence or two; the maintainer asked me to review it once this has settled and to build it if
-  I think it is good. (d) needs (c) first, since its Yes has to be honored by every gate.
 
 - **Item 110, slice (b) only: `tools/exe_smokerun.ps1` stops only the process it started, not the program below it (found by
   Item 106's `self.repair.cap`; slice (a), the optimized build's verification line, was fixed by `self.optbuild.cap`, see

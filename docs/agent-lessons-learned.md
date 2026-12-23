@@ -1997,3 +1997,11 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 - **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
+
+## Two optional `\s*` next to each other make a failing match take minutes (PR #587, CodeQL)
+
+`dep_join.py`'s first line pattern read `\s*` in front of an operator and `\s*,?` behind the version, and `\s*\)?\s*` at the end.
+The same run of spaces could be split between them in many ways, so a line that ends in something unexpected (a marker after
+several spaced clauses) was tried every way before it failed. **Rule: every run of whitespace has exactly one place in the pattern
+that can eat it: write `(?:,\s*)?` and `(?:\)\s*)?`, not `\s*,?` and `\s*\)?`.** Test the failing case with a timeout in a child
+process, and check a rewritten pattern against the old one on random strings built from its own tokens.

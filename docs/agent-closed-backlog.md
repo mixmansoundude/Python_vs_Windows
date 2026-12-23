@@ -8706,3 +8706,10 @@ run 51289692345. Fix: `tools/dep_join.py` (`HP_DEP_JOIN`), run by `:dm_join_line
 payload and not a change to `dep_merge.py` alone, because the header write-back needs the joined line too and neither
 `HP_DEP_MERGE` (about 560 characters free then) nor `HP_PEP723_WRITEBACK` (about 800) had room for the parsing. Not
 covered: the same package on two lines with different markers is left as written.
+
+### Item 37 (`self.dll_bundle.recover`, closed 2026-12-23; the last open part was its promotion to a gating row)
+
+The DLL-bundling row first fired in real CI with PR #452. Its promotion needed no change of its own: the row is listed in
+`tests/expected_rows/cache.txt` (Item 98) and the aggregate gate fails any `pass:false` row in any lane (Item 35), so a
+missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
+run 51343022834.

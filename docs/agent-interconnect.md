@@ -2436,7 +2436,7 @@ therefore asks ONE question before its first extra start (maintainer decision 20
     keeps the word `again` and the risk sentence within six lines so `tests/test_rerun_prompts.py` still counts it.
   - Not read on purpose: output of the program's later runs. The pre-read is only ever the check run's own text, the one run the
     README allows without consent.
-- **Left for later** (CLAUDE.md, "Item 97 follow-ups"): "do not ask again for N runs", the known-idempotent skip on the other
+- **Shelved** (`docs/agent-cold-storage.md`, "Item 97 extras"): "do not ask again for N runs", the known-idempotent skip on the other
   four offers, and the maintainer's up-front consent question.
 - **The cap on each of the loop's runs (Item 106, README REQ-018.7)**: the loop's start line (`:hidden_import_loop`, the inline
   PowerShell after `set "HP_HIR_EXE=..."`) starts both pipe reads, waits 30 seconds, ends the process TREE with `taskkill /F /T /PID`

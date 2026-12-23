@@ -427,8 +427,8 @@ Item 37, PR #452): `selfapps_layered_e2e.ps1` explicitly sets `HP_NDJSON` for it
 sub-bootstrap (the opposite of most other isolated-sub-bootstrap tests, which deliberately unset
 it; since 2026-10-11 it is a private `~layered_e2e_sub.ndjson` whose rows the test forwards to the
 shared stream, see the layered section below) so this row fires for real, recorded as an informational (non-gating) detail on
-`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. One confirmed
-run is not yet enough for Item 35's promotion-out-of-`continue-on-error` bar.
+`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. The row itself
+gates: it is in the `cache` lane's expected list, and the aggregate check fails on `pass:false`.
 
 `batch.dll_bundle.ndjson`/`.pct_sanitizer`/`.second_pass`/`.caveat_hint` (`tests/harness.ps1`) are
 four SEPARATE static wiring/fixture checks in the same family, none of which prove runtime

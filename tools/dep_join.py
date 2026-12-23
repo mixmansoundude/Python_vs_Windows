@@ -13,8 +13,8 @@ LISTS = (("requirements.txt", "requirements.txt"), ("~requirements.pyproject.txt
          ("~requirements.pep723.txt", "the PEP 723 header"))
 BOM = "\xef\xbb\xbf"
 # name, extras, version clauses, an optional comment; anything else on the line means it is left alone
-SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[([^\]]*)\])?\s*\(?"
-                  r"((?:\s*(?:[<>=!~]=|[<>])\s*[^,;@()<>=!~#\s]+\s*,?)*)\s*\)?\s*(?:#.*)?$")
+SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[([^\]]*)\]\s*)?(?:\(\s*)?"
+                  r"((?:(?:[<>=!~]=|[<>])\s*[^,;@()<>=!~#\s]+\s*(?:,\s*)?)*)(?:\)\s*)?(?:#.*)?$")
 
 
 def join(lines, label):
