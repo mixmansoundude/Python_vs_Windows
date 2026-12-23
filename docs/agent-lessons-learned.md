@@ -1732,6 +1732,17 @@ and that nothing sits between. Adding the guard moved a line that two mutation c
 they failed with "anchor not found" and not with a finding: when a fix inserts a line into a block that mutation cases edit, run them
 before pushing and keep each anchor to one unique line.
 
+## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44, .45)
+
+A `set /p` that follows a run of the program reads whatever was typed while the program ran. A test cannot show that with a
+redirected standard input. It can with a console of its own: start the driver in a hidden window, then from another process
+call `FreeConsole`, `AttachConsole(<driver pid>)`, open `CONIN$` and write `INPUT_RECORD`s with `WriteConsoleInputW`
+(`tests/selfapps_typed_keys.ps1`). Type the stray answer before the question, the real answer after the question has waited a few
+seconds, and require that the question was still waiting. A control run with two bare `set /p` lines shows that typed keys reach a
+question at all; without it, a test whose keys never arrive passes for the wrong reason. It runs on a hosted `windows-latest`
+runner. The fix is one `[Console]::ReadKey($true)` loop guarded by `-not [Console]::IsInputRedirected`, so a piped answer is
+never consumed.
+
 ## `if errorlevel 1` after a program launch misses a negative exit code; copy `%ERRORLEVEL%` and compare it as text (Item 113)
 
 `if errorlevel N` compares as a signed 32-bit number and is true for N or MORE. A program that cannot start because a DLL is missing exits with

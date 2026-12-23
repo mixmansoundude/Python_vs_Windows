@@ -2006,6 +2006,13 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
+**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44, .45).** The checkpoint's
+`set /p`, the window question and the last-chance offer each run the same `[Console]::ReadKey($true)` line directly in front of the
+read (the last two before `set "HP_LC_RAW="`). It reads nothing when standard input is redirected. A new question after a run gets the
+same line, an entry in `tests/test_typed_keys.py` and a scenario in `tests/selfapps_typed_keys.ps1`, which types into a hidden
+console with `WriteConsoleInputW`. The optimized-build offer (`set /p`) and the runtime-install and repair questions (timed `choice`)
+do not discard yet, so a key typed during an earlier run can still answer them.
+
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
 as an extra diagnostic check.`), so the question read as a request to run the program for no stated purpose. The block is now the
