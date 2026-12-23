@@ -38,19 +38,14 @@ this feedback is open.
 
 ## From the last-chance changes of 2026-12-17 (README REQ-018.40 to REQ-018.42)
 
-Each question names what it blocks and the default the pull request uses meanwhile; all three are reversible.
+Each question names what it blocks and the default the pull request uses meanwhile; both are reversible.
 
-1. **Should the other questions after a run also discard keys pressed while the program ran?** The post-execution
-   checkpoint (`Run again via the interpreter now? [Y/N]`) and the window question (`Did it open and work? [y/N]`) are
-   read right after the program ran too, so a stray Enter can answer them. Only the last-chance offer discards them
-   today (REQ-018.42). Options: (A) only the last-chance offer, as built; (B) the same line before those two reads, with
-   a shall each. Default: A. Blocks nothing; B is a one-line change per read plus its pins.
-2. **Should `[R]` be offered when the failed run already went through Python?** When no EXE was built, the check run is
+1. **Should `[R]` be offered when the failed run already went through Python?** When no EXE was built, the check run is
    the interpreter run, and after an accepted checkpoint the program has also just run with Python. R then repeats the
    same kind of run. Options: (A) always offer R, as built, because a second look can still help with a program that
    fails now and then; (B) leave the R line out at the interpreter site and after the checkpoint ran, which changes the
    seven pinned lines into two wordings. Default: A. Blocks nothing.
-3. **Is the no-EXE panel right after `[W]`?** With no EXE, W clears the interpreter's verify-failed flag too, so the
+2. **Is the no-EXE panel right after `[W]`?** With no EXE, W clears the interpreter's verify-failed flag too, so the
    run ends with `YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`, whose text says the code ran successfully,
    followed by the note of the exit code and that you said it worked. Options: (A) keep it, as built, because the note
    says what happened; (B) keep the caveat panel at the no-EXE site and add the note there. Default: A. Blocks nothing.

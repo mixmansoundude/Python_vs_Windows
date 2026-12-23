@@ -719,7 +719,8 @@ sees:
 ```
 
 (cursor sits after `[Y/N] `, waiting indefinitely -- `:run_postexec_checkpoint`, an UNBOUNDED
-`set /p`, no timeout of any kind). Any answer other than a leading `Y`/`y` -- including just
+`set /p`, no timeout of any kind). Keys pressed while the program ran are discarded just before the
+question is read, so a stray `y` cannot start a second run (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
 pressing Enter -- resolves to decline. If accepted, the entry program runs a second time via the
 interpreter (not the packaged EXE) as a diagnostic; if declined, the bootstrap immediately
 continues to the second prompt:
@@ -4559,6 +4560,9 @@ one question (README REQ-018.28, REQ-018.30 and REQ-018.31); a program that ende
 *** Did it open and work? [y/N] ***
   Your answer, Y or N [N]: _
 ```
+
+Keys pressed while the program ran are discarded just before the question is read, so a stray Enter cannot
+answer it (README REQ-018.45).
 
 Only an explicit yes counts (README REQ-018.29). A yes keeps the build and counts as a pass for the memory
 above, so a later run in this folder that sets up the environment again starts with Miniconda. Anything

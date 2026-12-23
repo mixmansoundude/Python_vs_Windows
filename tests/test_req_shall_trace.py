@@ -59,9 +59,6 @@ UNTRACED_SHALLS: Dict[str, str] = {
                    "merge_pdfs_pypdf2 row checks the program's output, not the window.",
     "REQ-005.7.6": "unit: tests/test_uv_tar_pip_retry.py::TellsTheUser pins the three window lines when a uv setting keeps "
                    "pip out; no CI lane configures uv, so no behavior row shows them.",
-    "REQ-018.42": "unit: tests/test_prompt_clarity.py::BatchSideWording pins the line that discards the pending keys directly "
-                  "before the read and that it reads nothing from redirected input; a key pressed at a real console cannot be "
-                  "sent by a CI run, whose input is always redirected.",
 }
 
 
