@@ -47,11 +47,7 @@ SHALL_ID = re.compile(r"^REQ-\d{3}[a-z]?\.\d+(?:\.\d+)*$")
 PREFIXES = ("gap:", "unit:", "inspection:")
 
 # Shall id -> reason it has no tagged row. Delete an entry when a row is tagged with the shall's id.
-UNTRACED_SHALLS: Dict[str, str] = {
-    "REQ-018.42": "unit: tests/test_prompt_clarity.py::BatchSideWording pins the line that discards the pending keys directly "
-                  "before the read and that it reads nothing from redirected input; a key pressed at a real console cannot be "
-                  "sent by a CI run, whose input is always redirected.",
-}
+UNTRACED_SHALLS: Dict[str, str] = {}
 
 
 def _read(path: Path) -> str:

@@ -2084,6 +2084,25 @@ self.consent.cancel.install
 self.consent.cancel.repair
 ```
 
+## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
+
+README REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran cannot answer a question that follows the run.
+The script cuts `:run_postexec_checkpoint` and `:last_chance_offer` out of `run_setup.bat`, runs each under cmd.exe in a hidden
+console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
+answer from inside the driver before the question, and the real answer from outside once the question has waited six seconds.
+A question row passes when the stray keys did not answer it, the later answer did, and a second run with standard input
+redirected from a file took the answer in the file (the flush reads nothing there). `self.typedkeys.control` types into two bare
+`set /p` lines with no flush, the first of which must take the stray keys; when it is red, every question row is red, so none can
+pass because nothing was ever typed. `tests/test_typed_keys.py` pins the flush lines, what the cut needs and the judging function.
+The rows skip with `skip=true` off Windows.
+
+```
+self.typedkeys.control
+self.typedkeys.checkpoint
+self.typedkeys.window
+self.typedkeys.lastchance
+```
+
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)
 
 Item 106, README REQ-005.1.6, REQ-005.1.12, REQ-005.1.13 and REQ-005.1.14: the edges of the dependency-list merge that the

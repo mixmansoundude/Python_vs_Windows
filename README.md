@@ -1094,6 +1094,12 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.42** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.23 from
   the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
   input is redirected.
+- **REQ-018.44** [minor] The bootstrapper **shall**, before it reads the answer to the post-execution checkpoint of
+  REQ-018.8 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.45** [minor] The bootstrapper **shall**, before it reads the answer to the window question of REQ-018.28
+  from the console, discard the keys pressed before the question was asked, and **shall not** discard anything when
+  its input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1113,10 +1119,14 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   "it worked" is the user's word that the program did what it should, so the run ends like a verified one; nothing
 >   is remembered between runs, so the next fresh build asks again. "Run it again with Python" lets a user who
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
->   come from the EXE. A key pressed while the program ran, for example Enter, could answer the question before it
->   was read. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
->   (`tests/selfapps_lastchance.ps1`, `real` lane); the discarded keys can be seen only at a real console, so
->   `tests/test_prompt_clarity.py` pins the line that discards them and that it reads nothing from redirected input.
+>   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
+>   (`tests/selfapps_lastchance.ps1`, `real` lane).
+> - REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran, for example Enter or a `y` typed at
+>   a program that no longer listened, stays in the console and would answer the next question before the user had
+>   read it. Each of the three questions that follow a run discards those keys first. A redirected input is not a
+>   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
+>   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
+>   question.
 > - REQ-018.8 and REQ-018.2: the second-run prompts (the post-execution checkpoint and the optimized build, whose
 >   prompt says that building starts the program once more for up to 30 seconds to check it works, so the user
 >   should say no if running it twice could cause harm) are the consent prompts of REQ-018.2.
