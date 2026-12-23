@@ -7701,7 +7701,7 @@ if "%HP_AH_KIND%"=="input" echo  If it can take its answers as launch arguments,
 if "%HP_AH_KIND%"=="argv" echo  NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
 if "%HP_AH_KIND%"=="argv" echo  To pass them, start this bootstrapper with them after your script:
 if "%HP_AH_KIND%"=="xlrd" echo  NOTE: your program opens an .xlsx workbook with xlrd, and xlrd 2.0 and later read only .xls files.
-if "%HP_AH_KIND%"=="xlrd" echo  To read it, add the line xlrd==1.2.0 to requirements.txt and run this bootstrapper again,
+if "%HP_AH_KIND%"=="xlrd" echo  To read it, make xlrd==1.2.0 the only xlrd line in requirements.txt and run this bootstrapper again,
 if "%HP_AH_KIND%"=="xlrd" echo  or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
 if "%HP_AH_KIND%"=="xlrd" echo  xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; openpyxl and pandas do not.
 if defined HP_AH_R echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
