@@ -8677,3 +8677,10 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
 - **Rules and places that changed together.** README REQ-007.19, REQ-014.4 and REQ-016.8 name the three signals, REQ-020.3 says the damaged-conda question takes no without asking under `NOINPUT` or `HP_NONINTERACTIVE` (the README note on the provider cascade says the same of its question), and their notes; the
   `batch.ux.pause.gated` row of `tests/harness.ps1`; the pins of `tests/test_stop_pause.py`, `tests/test_sysbuild_accept.py` and `tests/test_choice_cancel.py`; the ten ids in `docs/agent-ndjson.md` and in every baseline that lists
   their CI-marker sibling (listed with the fix commit, citing the red run, as PR #526 did); CLAUDE.md's test table; `docs/open-questions.md` Q2 (the connectivity retry stays open).
+
+### Open question from PR #559, item 1 (answered B 2026-12-21; PR #578, a named file never runs a cached EXE built from another file)
+
+- `run_setup.bat <file>` no longer reuses a fresh cached EXE that was built from another entry file. `~fast_check.entry.txt`
+  records the entry after a real build and `:fast_entry_check` compares it with the first argument; an EXE with no record is
+  rebuilt once when a file is named; a run without an argument keeps reusing the fresh EXE. README REQ-002.3, rows
+  `self.entryarg.noarg_reuses`, `.other_entry_rebuilds`, `.same_entry_reuses`, `.no_record_rebuilds_once`; red run `50914698846`.

@@ -1199,8 +1199,8 @@ goto-based on purpose" entry -- is long fixed; the current, correct text is show
 *** Using drag-and-drop file: <filename>
 ```
 
-**A name typed without `.py` works too (README REQ-002.5).** In a folder with no up-to-date build, `run_setup.bat entry` runs
-`entry.py`, even with a `main.py` in the folder that plain auto-detection would prefer. `self.entryarg.noext`
+**A name typed without `.py` works too (README REQ-002.5).** `run_setup.bat entry` runs `entry.py`, even with a `main.py`
+in the folder that plain auto-detection would prefer. `self.entryarg.noext`
 (`tests/selfapps_entryarg.ps1`) is that run, in a fresh folder; the console shows how the argument was read:
 
 **Source:** REAL CI CAPTURE, run `48907863134`, job `150415346428` (`real` lane),
@@ -1216,15 +1216,17 @@ item 1).** After a real build, run_setup.bat writes the name of the entry file n
 with a first argument reuses a fresh `dist\<name>.exe` only when it was built from that same file; otherwise it is rebuilt from the
 named file, and one line says why. A run without an argument keeps reusing the fresh EXE, whatever file it was built from, until one
 of the program's own files changes. An EXE from an older run_setup.bat has no record, so the first run that names a file rebuilds it
-once. `self.entryarg.other_entry_rebuilds` is `run_setup.bat main` after `entry.py` was built; the console shows (read from the code,
-to be replaced by the CI capture):
+once. `self.entryarg.other_entry_rebuilds` is `run_setup.bat main` after `entry.py` was built; the console shows:
+
+**Source:** REAL CI CAPTURE, run `50956008410`, job `157328560424` (`real` lane),
+`tests/~selftest_entryarg/~entryarg_run8.log` (line 7):
 
 ```
-[INFO] Fast path: not reusing dist\_selftest_entryarg.exe because it was built from entry.py, not main.py; it will be rebuilt.
+Tue 12/22/2026  4:19:11.47 [INFO] Fast path: not reusing dist\_selftest_entryarg.exe because it was built from entry.py, not main.py; it will be rebuilt.
 ```
 
-With no record (`self.entryarg.no_record_rebuilds_once`), the line reads `because it was built from a file this run_setup.bat has
-no record of, not main.py; it will be rebuilt.`
+With no record (`self.entryarg.no_record_rebuilds_once`, `~entryarg_run11.log` of the same run), the line reads `because it was
+built from a file this run_setup.bat has no record of, not main.py; it will be rebuilt.`
 
 **Interaction with the REQ-002 interactive entry picker: fully and structurally skipped.**
 Providing a valid same-directory file makes entry selection return immediately, before the
