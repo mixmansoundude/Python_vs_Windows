@@ -8,6 +8,8 @@
 # Item 134's seven self.uvrecipe.* rows (PR #553, merged as df45038): true in the contract-uv lane of 50367569283 and 50370126170, both full runs on main df45038 (no other lane writes them)
 # Item 124's self.launch.cap.silent and self.launch.cap.output (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
 # Item 131's self.collect.unused (lane 2, PR #556): true with details problems [] in 48856904898 (head 2598b9f), a full green run with a gate report of 0 missing in both stages; the first run of the head that lists it is the second observation (a listed id the run lacks turns the gate red with the id named)
+# REQ-005.9's self.warnfix.pypi_name (PR #573): true with details problems [] and asked [opencv-python] in 50579418987 (head cdde66b), a full green run with the aggregate check green; the first run of the head that lists it is the second observation
+# PR #574's self.postflight.argshint: written with pass true in 50609759097; the first run of this PR's head with it listed is the second
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -108,6 +110,7 @@ self.optbuild.cap
 self.parse_warn.pytest
 self.parse_warn.table
 self.parse_warn.table.v6
+self.postflight.argshint
 self.prime.bootstrap
 self.prime.exe.build
 self.prime.exe.run
@@ -186,3 +189,4 @@ self.ux.system.gate.real
 self.venv.canary_fail
 self.venv.fallback
 self.venv.nopip_retry
+self.warnfix.pypi_name

@@ -133,7 +133,9 @@ choice should never come out empty. A person who names a file should get that fi
   does not exclude, run that file.
 - **REQ-002.3** [major] The bootstrapper **shall**, when the first argument names a `.py` file in the folder
   (REQ-002.4 and REQ-002.5 say how the name may be spelled), use that file as the entry and apply none of the
-  automatic rules REQ-002.10 to REQ-002.12.
+  automatic rules REQ-002.10 to REQ-002.12. A fresh cached `dist\<name>.exe` stands for that file only when it was
+  built from it (the name recorded in `~fast_check.entry.txt`); otherwise, or with no record, it is rebuilt from the
+  named file and one line says why. A run without an argument reuses the fresh EXE whatever file it was built from.
 - **REQ-002.4** [major] The bootstrapper **shall** accept the name of that file as typed, with its `.py` extension.
 - **REQ-002.5** [major] The bootstrapper **shall**, when the first argument is the name of a `.py` file in the
   folder without its extension (`run_setup.bat main` for `main.py`), use that file.
@@ -185,6 +187,11 @@ choice should never come out empty. A person who names a file should get that fi
   `<name>_test.py` whose source imports `unittest` or `pytest`.
 - **REQ-002.28** [minor] The bootstrapper **shall**, when every `.py` file of the folder is a test module, apply
   REQ-002.11 and REQ-002.12 to all of them, so that some file still runs.
+- **REQ-002.29** [major] The bootstrapper **shall**, when the folder holds no `.py` file and the
+  `[project.scripts]` section of its `pyproject.toml` names exactly one target whose package is a folder here with an
+  `__init__.py`, write a launcher file that starts that target.
+- **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
+  REQ-002.2.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -220,6 +227,23 @@ choice should never come out empty. A person who names a file should get that fi
 >   (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py` (REQ-002.10) and a folder with one `.py` file
 >   (REQ-002.2) are not affected, and the list of REQ-002.14 still shows the test modules, so a person who wants
 >   to run one can type its number. A test module that does not parse is not a test module.
+> - REQ-002.29: a project downloaded from GitHub as a whole (the real-world program `pyjokes`, row
+>   `self.realworld.pyjokes_repo`) keeps its code in a package folder with relative imports and declares its command
+>   only in `pyproject.toml`, for example `pyjokes = "pyjokes.cli:main"`. Copying `run_setup.bat` into the package
+>   folder breaks those imports, so the subfolder hint of REQ-002.1 was the wrong advice there. The launcher file of
+>   REQ-002.29 is `run_<command>.py`, here `run_pyjokes.py`, with a comment line and three lines of code (`import sys`,
+>   `from pyjokes.cli import main as _pvw_entry`, `sys.exit(_pvw_entry())`). It is written under a `~` name and renamed
+>   only once every line is written, and it stays in the folder, so the next run treats it like any other `.py` file
+>   and the person can change it. Two names for one target count as one command.
+> - What REQ-002.29 reads: only the lines between the `[project.scripts]` header and the next header, and only a
+>   command line of the form `name = "package.module:function"` (double quotes, spaces around `=`, a `#` comment after
+>   it allowed). Every line of that section that holds a `=` has to be such a line, or nothing is written, because a
+>   line in another spelling (single quotes, a tab, a quoted name) could name a second target. A `scripts` table
+>   written inline under `[project]` is not a `[project.scripts]` section, and a `src` layout has no package folder
+>   here; neither writes anything, and the run ends as REQ-002.1 says, with its hints. A name or target with a
+>   character other than letters, digits, `_`, `.` and `-` is not taken, because the batch file prints both. A
+>   `pyproject.toml` that holds a multi-line string (three quotes) or two double quotes side by side writes nothing
+>   either, because a line scan cannot tell a header inside such a string from a real one.
 
 ---
 
@@ -1094,6 +1118,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.42** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.23 from
   the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
   input is redirected.
+- **REQ-018.43** [major] The bootstrapper **shall** pass to the verification run of REQ-018.5 every line of its
+  standard input that none of its own questions has read.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1192,6 +1218,8 @@ program that is valid.
   unchanged, except for working files.
 - **REQ-021.6** [major] The bootstrapper **shall** treat as a syntax error every error that the Python
   compiler of the selected interpreter reports when it compiles the entry file.
+- **REQ-021.7** [major] The report under REQ-021.2 **shall**, when the entry file holds bytes that are not UTF-8
+  and declares no source encoding, state that the file is not saved as UTF-8.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1199,7 +1227,8 @@ program that is valid.
 > - Mechanism: `:preflight_compile` runs the emitted `~preflight_check.py` on the entry file with the
 >   selected interpreter. The helper compiles the source in memory, so it executes none of the user's code
 >   and writes nothing. A helper that cannot decide (it could not be written, or it exited with any code but
->   0 or 1) logs a `[WARN]` and the run continues, so a broken check never stops a valid program.
+>   0, 1 or 4) logs a `[WARN]` and the run continues, so a broken check never stops a valid program. Exit 4 is
+>   the report of REQ-021.7.
 > - REQ-021.4 covers a read-only `__pycache__` and a plain file named `__pycache__`. The check used to run
 >   `py_compile`, which writes a `.pyc` into `__pycache__`, failed a valid program when it could not, and
 >   left the `.pyc` behind when it could (CLAUDE.md Item 83); that is why REQ-021.4 and REQ-021.5 exist.
@@ -1210,6 +1239,13 @@ program that is valid.
 > - REQ-021.6: the parser alone accepts some programs the compiler rejects, for example a `return`
 >   statement outside a function, so a check that only parsed would let a real syntax error through to the
 >   build.
+> - REQ-021.7: Python reads a `.py` file as UTF-8 unless its first line, or its second after a blank or comment
+>   first line, declares another encoding (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
+>   such a file never runs, and Python names a byte (`'utf-8' codec can't decode byte 0xe9`), not the cause. The
+>   report names the line, says to resave the file as UTF-8 (in Notepad, Save As with Encoding UTF-8) and does not
+>   call it a syntax error; the run still stops, as REQ-021.6 asks. It also covers a file whose only non-UTF-8
+>   bytes sit in a comment, which `compile()` accepts but `python file.py` rejects. A file that declares an
+>   encoding is left to the compiler. Found by the real-world program `notepad_ansi` (PR #566).
 
 ---
 
@@ -1302,12 +1338,17 @@ program that is valid.
 - **REQ-016.7** [major] The bootstrapper **shall**, when the EXE could not be verified, print the briefing with a caveat that says the environment was set up and packaging finished without a fatal error, and **shall not** claim that the installation of the dependencies was verified.
 - **REQ-016.8** [minor] The bootstrapper **shall** keep its terminal window open at the end of a run, whether the run succeeded or failed, until the user presses a key, except in a non-interactive run (Terms: `NOINPUT`, `HP_NONINTERACTIVE` or the CI marker `HP_CI_LANE`).
 - **REQ-016.9** [major] The bootstrapper **shall not**, when a provider fails and the run continues with a further provider, wait for a key press before the end of the run; the wait of REQ-016.8 belongs to the end of the run.
+- **REQ-016.10** [minor] The bootstrapper **shall**, in the caveat briefing of REQ-016.7, when a line of the program's saved error output starts with `usage:` (in any case) or with `EOFError`, show how to pass launch arguments through the bootstrapper before it quotes at most two of the program's own lines.
+- **REQ-016.11** [minor] The bootstrapper **shall** show the hint of REQ-016.10 in the no-EXE briefing of a run whose program exited with an error (REQ-027).
+- **REQ-016.12** [minor] The bootstrapper **shall not** start the program again or ask a question to show the hint of REQ-016.10.
+- **REQ-016.13** [minor] The bootstrapper **shall not** print the hint of REQ-016.10 when no line of the saved error output starts with either pattern.
 
 > **Notes (non-normative).**
 > - Rationale: the audience is a beginner who was handed Python code. A frozen EXE brings two common confusions (a window that flashes shut, output that appears late) and a slow first appearance that looks like a hang. A partial or failed dependency install can still reach the briefing, so the caveat does not vouch for the installation.
 > - Mechanism (`:print_postflight_briefing`, called when `dist\<env>.exe` exists and the cached EXE was not reused; the no-EXE briefing and the cached-EXE note are REQ-027). Section names the tests match: `Your standalone application is ready:`, `SETUP COMPLETE -- WITH A CAVEAT`, `RUNNING YOUR APP`, `STARTUP MAY BE SLOW`, `KEEP these files`, `SAFE TO DELETE`.
 > - Log contract: `[INFO] REQ-016: Post-flight briefing printed.` and, with a caveat, `[WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.`
 > - Tests: `self.ux.postflight` (`tests/selfapps_ux_hardening.ps1`, reads the real-environment smoke run) checks the EXE, keep, delete, Command Prompt, buffering and slow-start text (REQ-016.1 to REQ-016.4); `self.postflight.runline.verbatim` (`tests/selfapps_postflight_runline.ps1`) runs the printed command as printed (REQ-016.5). The caveat rows (`tests/selfapps_gui_timeout_hint.ps1`, `tests/selfapps_hidden_import*.ps1`) keep the requirement number: none of them checks the REQ-016.7 sentences or the command of REQ-016.6. REQ-016.8 is `self.stoppause.*` (`tests/selfapps_stop_pause.ps1`, contract-uv lane): six ends of a run started without the CI marker and with standard input open must wait for a key, the same six with the marker, with only `NOINPUT` (`.noinput`) or with only `HP_NONINTERACTIVE` (`.nonint`) must not. Every pause reads one flag, `HP_NOPAUSE`, set once near the top of `run_setup.bat` from the three signals (CLAUDE.md Item 135). REQ-016.9 is `self.conda.installfail.nopause` (`tests/selfapps_conda_install_fail.ps1`, real lane): a run whose Miniconda install is forced to fail, started without the CI marker and with standard input closed, must show no `Press any key` text between the failure message and the start of the next provider; a control run without the failure shows the same window is observable.
+> - The argument hint (REQ-016.10 to REQ-016.13, `:pfb_args_hint`) reads the check run's saved `~run.err.txt` (the pattern of CLAUDE.md Item 97 follow-up (a)) and prints the line `Usage: run_setup.bat "<entry file>" [arguments for your program]` before the program's own `usage:` and `error:` lines, or its `EOFError` line. It repeats lines the console may already have shown, at the place where the run is summed up. Test: `self.postflight.argshint` (`tests/selfapps_args_hint.ps1`, contract-uv lane) bootstraps four programs: argparse with a required argument, `input()` with closed standard input, a program with neither pattern, and the argparse program with both builds forced to fail, which reaches the no-EXE briefing; each program writes a line to a ledger first and every case needs exactly one start.
 
 ---
 

@@ -26,6 +26,15 @@
 #   self.entryarg.stops_release_lock - run 5 is a cross-folder file (the REQ-011 stop), run 6 is
 #                              `entry` again and must reuse the EXE: proves every early stop
 #                              releases the REQ-024 lock
+#   self.entryarg.noarg_reuses - run 7: no argument after the `entry` build: the EXE is reused as is,
+#                              because a run without an argument keeps the cached EXE until files change
+#   self.entryarg.other_entry_rebuilds - run 8: `main` while the fresh EXE was built from entry.py: the
+#                              EXE is not reused, one line names both files, and main.py's program runs
+#                              (the open question of PR #559, item 1: the maintainer chose B, 2026-12-21)
+#   self.entryarg.same_entry_reuses - runs 9 and 10: `main` again, then no argument: both reuse the EXE
+#                              that run 8 built
+#   self.entryarg.no_record_rebuilds_once - the record of the entry file is deleted (an EXE built by an
+#                              older run_setup.bat): run 11 `main` rebuilds and says why, run 12 `main` reuses
 #
 # Lane: real only (gating). The check runs before provider selection, so one lane is enough and
 # conda-full (the slowest lane) is not lengthened.
@@ -70,6 +79,10 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-EntryArgRow -Id 'self.entryarg.wildcard' -Pass $true -Desc 'Wildcard first argument stops the run (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.6, REQ-002.7, REQ-002.8, REQ-002.20, REQ-002.21' }
     Write-EntryArgRow -Id 'self.entryarg.directory' -Pass $true -Desc 'A folder as first argument stops the run (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.6, REQ-002.7, REQ-002.8, REQ-002.20, REQ-002.21' }
     Write-EntryArgRow -Id 'self.entryarg.stops_release_lock' -Pass $true -Desc 'Early stops release the lock (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.9, REQ-011.4' }
+    Write-EntryArgRow -Id 'self.entryarg.noarg_reuses' -Pass $true -Desc 'A run without an argument reuses the EXE (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.other_entry_rebuilds' -Pass $true -Desc 'A named file rebuilds an EXE built from another file (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.same_entry_reuses' -Pass $true -Desc 'The same named file reuses the EXE (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.no_record_rebuilds_once' -Pass $true -Desc 'An EXE with no entry record rebuilds once (skipped on non-Windows)' -Details $skipDetails -Tag @{ req = 'REQ-002.3' }
     exit 0
 }
 
@@ -82,6 +95,10 @@ if (-not (Test-Path $batchPath)) {
     Write-EntryArgRow -Id 'self.entryarg.wildcard' -Pass $false -Desc 'Wildcard first argument: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.6, REQ-002.7, REQ-002.8, REQ-002.20, REQ-002.21' }
     Write-EntryArgRow -Id 'self.entryarg.directory' -Pass $false -Desc 'A folder as first argument: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.6, REQ-002.7, REQ-002.8, REQ-002.20, REQ-002.21' }
     Write-EntryArgRow -Id 'self.entryarg.stops_release_lock' -Pass $false -Desc 'Early stops release the lock: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.9, REQ-011.4' }
+    Write-EntryArgRow -Id 'self.entryarg.noarg_reuses' -Pass $false -Desc 'A run without an argument reuses the EXE: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.other_entry_rebuilds' -Pass $false -Desc 'A named file rebuilds an EXE built from another file: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.same_entry_reuses' -Pass $false -Desc 'The same named file reuses the EXE: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.3' }
+    Write-EntryArgRow -Id 'self.entryarg.no_record_rebuilds_once' -Pass $false -Desc 'An EXE with no entry record rebuilds once: run_setup.bat not found' -Details $missingDetails -Tag @{ req = 'REQ-002.3' }
     exit 1
 }
 
@@ -299,6 +316,89 @@ try {
         run5Exit = $r5.Exit; run5Req011 = $r5Req011; run6Exit = $r6.Exit; run6NoLockMessage = $r6NoLock
         run6FastPath = $r6Fast; exeUntouched = $r6Untouched; lockLinesInChain = $lockSeen; exeBuilt = $exeBase.Exists; run5Log = $r5.Log; run6Log = $r6.Log
     }) -Tag @{ req = 'REQ-002.9, REQ-011.4' }
+
+    # ---- Runs 7 to 12: the named file decides which program a cached EXE may stand for (REQ-002.3) ----
+    # Open question of PR #559, item 1, answered B on 2026-12-21: a first argument that names another file
+    # than the one the fresh EXE was built from rebuilds the EXE and says why in one line; a run without an
+    # argument keeps reusing the EXE while the files are unchanged. Each check reads only this run's slice
+    # of ~setup.log. The EXE here was built from entry.py (run 1) and reused by run 6.
+    $rebuildPhrase = 'Fast path: not reusing'
+    $reusePhrase   = 'Fast path: reusing'
+
+    # Run 7: no argument. main.py would win auto-detection, but nothing changed, so the EXE is reused.
+    $exe7Before = Get-ExeFacts
+    $r7 = Invoke-EntryRun -BatArgs '' -Tag 'run7'
+    $c7 = $r7.Console + "`n" + $r7.Setup
+    $runOut7 = Read-Text (Join-Path $workDir '~run.out.txt')
+    $r7Reuse     = $c7 -match [regex]::Escape($reusePhrase)
+    $r7NoRebuild = -not ($c7 -match [regex]::Escape($rebuildPhrase))
+    $r7Untouched = Test-ExeUntouched $exe7Before
+    $r7Hello     = $runOut7 -match 'hello-entryarg'
+    $pass7 = ($r7.Exit -eq 0) -and $r7Reuse -and $r7NoRebuild -and $r7Untouched -and $r7Hello
+    if (-not $pass7) { $allPass = $false }
+    Write-EntryArgRow -Id 'self.entryarg.noarg_reuses' -Pass $pass7 -Desc 'A run without an argument reuses the fresh EXE, whatever file it was built from' -Details ([ordered]@{
+        exit = $r7.Exit; reused = $r7Reuse; noRebuildLine = $r7NoRebuild; exeUntouched = $r7Untouched; ranEntryProgram = $r7Hello; log = $r7.Log
+    }) -Tag @{ req = 'REQ-002.3' }
+
+    # Run 8: `main` while the fresh EXE was built from entry.py: rebuild, one line names both files.
+    $exe8Before = Get-ExeFacts
+    $r8 = Invoke-EntryRun -BatArgs 'main' -Tag 'run8'
+    $c8 = $r8.Console + "`n" + $r8.Setup
+    $runOut8 = Read-Text (Join-Path $workDir '~run.out.txt')
+    $exe8 = Get-ExeFacts
+    $r8Why     = $c8 -match 'Fast path: not reusing \S+ because it was built from entry\.py, not main\.py; it will be rebuilt\.'
+    $r8WhyOnce = ([regex]::Matches($c8, [regex]::Escape($rebuildPhrase))).Count -le 2
+    $r8NoReuse = -not ($c8 -match [regex]::Escape($reusePhrase))
+    $r8Rebuilt = $exe8.Exists -and ($exe8.Sha -ne $exe8Before.Sha)
+    $r8Main    = $runOut8 -match 'from-main'
+    $pass8 = ($r8.Exit -eq 0) -and $r8Why -and $r8WhyOnce -and $r8NoReuse -and $r8Rebuilt -and $r8Main
+    if (-not $pass8) { $allPass = $false }
+    Write-EntryArgRow -Id 'self.entryarg.other_entry_rebuilds' -Pass $pass8 -Desc 'run_setup.bat main rebuilds a fresh EXE that was built from entry.py, says why in one line, and runs main.py' -Details ([ordered]@{
+        exit = $r8.Exit; reasonLine = $r8Why; reasonAtMostTwice = $r8WhyOnce; noReuse = $r8NoReuse; exeRebuilt = $r8Rebuilt; ranMain = $r8Main; log = $r8.Log
+    }) -Tag @{ req = 'REQ-002.3' }
+
+    # Runs 9 and 10: `main` again, then no argument: both reuse the EXE run 8 built.
+    $exe9Before = Get-ExeFacts
+    $r9 = Invoke-EntryRun -BatArgs 'main' -Tag 'run9'
+    $c9 = $r9.Console + "`n" + $r9.Setup
+    $runOut9 = Read-Text (Join-Path $workDir '~run.out.txt')
+    $r10 = Invoke-EntryRun -BatArgs '' -Tag 'run10'
+    $c10 = $r10.Console + "`n" + $r10.Setup
+    $runOut10 = Read-Text (Join-Path $workDir '~run.out.txt')
+    $r9Reuse  = ($c9 -match [regex]::Escape($reusePhrase)) -and -not ($c9 -match [regex]::Escape($rebuildPhrase))
+    $r10Reuse = ($c10 -match [regex]::Escape($reusePhrase)) -and -not ($c10 -match [regex]::Escape($rebuildPhrase))
+    $r910Untouched = Test-ExeUntouched $exe9Before
+    $r910Main = ($runOut9 -match 'from-main') -and ($runOut10 -match 'from-main')
+    $pass9 = ($r9.Exit -eq 0) -and ($r10.Exit -eq 0) -and $r9Reuse -and $r10Reuse -and $r910Untouched -and $r910Main
+    if (-not $pass9) { $allPass = $false }
+    Write-EntryArgRow -Id 'self.entryarg.same_entry_reuses' -Pass $pass9 -Desc 'After that rebuild, run_setup.bat main and a run without an argument both reuse the EXE built from main.py' -Details ([ordered]@{
+        run9Exit = $r9.Exit; run9Reused = $r9Reuse; run10Exit = $r10.Exit; run10Reused = $r10Reuse
+        exeUntouched = $r910Untouched; ranMain = $r910Main; run9Log = $r9.Log; run10Log = $r10.Log
+    }) -Tag @{ req = 'REQ-002.3' }
+
+    # Runs 11 and 12: an EXE with no record of its entry file (built by an older run_setup.bat) is rebuilt
+    # once when a file is named, then reused.
+    $entryRecord = Join-Path $workDir '~fast_check.entry.txt'
+    $recordExisted = Test-Path -LiteralPath $entryRecord
+    if ($recordExisted) { Remove-Item -LiteralPath $entryRecord -Force }
+    $exe11Before = Get-ExeFacts
+    $r11 = Invoke-EntryRun -BatArgs 'main' -Tag 'run11'
+    $c11 = $r11.Console + "`n" + $r11.Setup
+    $runOut11 = Read-Text (Join-Path $workDir '~run.out.txt')
+    $exe11 = Get-ExeFacts
+    $r11Why     = $c11 -match 'Fast path: not reusing \S+ because it was built from a file this run_setup\.bat has no record of, not main\.py; it will be rebuilt\.'
+    $r11Rebuilt = $exe11.Exists -and (($exe11.Sha -ne $exe11Before.Sha) -or ($exe11.Ticks -ne $exe11Before.Ticks))
+    $r11Record  = Test-Path -LiteralPath $entryRecord
+    $r12 = Invoke-EntryRun -BatArgs 'main' -Tag 'run12'
+    $c12 = $r12.Console + "`n" + $r12.Setup
+    $r12Reuse = ($c12 -match [regex]::Escape($reusePhrase)) -and -not ($c12 -match [regex]::Escape($rebuildPhrase))
+    $r11Main  = $runOut11 -match 'from-main'
+    $pass11 = $recordExisted -and ($r11.Exit -eq 0) -and $r11Why -and $r11Rebuilt -and $r11Record -and $r11Main -and ($r12.Exit -eq 0) -and $r12Reuse
+    if (-not $pass11) { $allPass = $false }
+    Write-EntryArgRow -Id 'self.entryarg.no_record_rebuilds_once' -Pass $pass11 -Desc 'An EXE with no record of its entry file is rebuilt once when a file is named, then reused' -Details ([ordered]@{
+        recordExistedBefore = $recordExisted; run11Exit = $r11.Exit; reasonLine = $r11Why; exeRebuilt = $r11Rebuilt
+        recordWritten = $r11Record; ranMain = $r11Main; run12Exit = $r12.Exit; run12Reused = $r12Reuse; run11Log = $r11.Log; run12Log = $r12.Log
+    }) -Tag @{ req = 'REQ-002.3' }
 } finally {
     if ($null -eq $prevSkipPipreqs) { Remove-Item Env:HP_SKIP_PIPREQS -ErrorAction SilentlyContinue } else { $env:HP_SKIP_PIPREQS = $prevSkipPipreqs }
     if ($null -eq $prevLane) { Remove-Item Env:HP_CI_LANE -ErrorAction SilentlyContinue } else { $env:HP_CI_LANE = $prevLane }

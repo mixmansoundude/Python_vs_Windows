@@ -125,11 +125,6 @@ class SyntaxErrors(Fixture):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Error", r.stderr)
 
-    def test_undecodable_bytes_exit_1(self):
-        entry = self.write("entry.py", b"print('\xff\xfe')\n", binary=True)
-        r = run_check(str(entry))
-        self.assertEqual(r.returncode, 1)
-        self.assertNotEqual(r.stderr, "")
 
     def test_null_byte_exits_1(self):
         entry = self.write("entry.py", b"x = 1\x00\n", binary=True)
@@ -173,6 +168,130 @@ class SyntaxErrors(Fixture):
         )
         self.assertEqual(run_check(str(entry)).returncode, 0)
         self.assertFalse(marker.exists())
+
+
+class NotUtf8(Fixture):
+    """REQ-021.7 (real-world program notepad_ansi, PR #566): Notepad saves "ANSI" (cp1252 on a Western
+    machine) or "Unicode" (UTF-16). Python reads a .py file as UTF-8 unless its first two lines declare
+    another encoding (PEP 263), so such a file never runs. The report used to call it a syntax error
+    and showed Python's "'utf-8' codec can't decode byte 0xe9"; it must say the file is not saved as
+    UTF-8 and how to resave it. Exit 4 is that report; the batch file shows it and stops (REQ-021.6)."""
+
+    NOTEPAD_ANSI = (b"# average of my test scores\r\n# fait par moi, \xe9l\xe8ve d\xe9butant\r\n"
+                    b"scores = [12, 15]\r\nprint(\"Moyenne g\xe9n\xe9rale :\", sum(scores) / 2)\r\n")
+
+    def assert_report(self, r, line):
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertEqual(r.stdout, "")
+        r.stderr.encode("ascii")
+        self.assertIn("not saved as UTF-8", r.stderr)
+        self.assertIn("line %d" % line, r.stderr)
+        self.assertIn("Save As", r.stderr)
+        self.assertNotIn("syntax error", r.stderr.lower())
+        self.assertNotIn("codec", r.stderr)
+
+    def test_notepad_ansi_file_exits_4_and_says_it_is_not_utf8(self):
+        entry = self.write("moyenne.py", self.NOTEPAD_ANSI, binary=True)
+        r = run_check(str(entry))
+        self.assert_report(r, 2)
+        self.assertIn('"moyenne.py"', r.stderr)
+
+    def test_accent_in_a_comment_only_is_caught_too(self):
+        # compile() of the bytes accepts this file, but `python file.py` stops with "Non-UTF-8 code
+        # starting with '\xe9'", so the old check passed it and the run failed later.
+        entry = self.write("entry.py", b"x = 1\n# caf\xe9\nprint(x)\n", binary=True)
+        self.assert_report(run_check(str(entry)), 2)
+
+    def test_notepad_unicode_utf16_file_exits_4(self):
+        entry = self.write("entry.py", "print('hi')\r\n".encode("utf-16"), binary=True)
+        self.assert_report(run_check(str(entry)), 1)
+
+    def test_other_undecodable_bytes_exit_4(self):
+        entry = self.write("entry.py", b"print('\xff\xfe')\n", binary=True)
+        self.assert_report(run_check(str(entry)), 1)
+
+    def test_utf8_accents_are_valid(self):
+        entry = self.write("entry.py", "# \u00e9l\u00e8ve\nprint('g\u00e9n\u00e9rale')\n")
+        self.assertEqual(run_check(str(entry)).returncode, 0)
+
+    def test_declared_cp1252_on_line_2_is_valid(self):
+        entry = self.write("entry.py", b"#!/usr/bin/env python\n# -*- coding: cp1252 -*-\nprint('caf\xe9')\n",
+                           binary=True)
+        self.assertEqual(run_check(str(entry)).returncode, 0)
+
+    def test_wrong_declared_encoding_is_still_a_syntax_error(self):
+        # A file that declares an encoding is left to the compiler: exit 1, the interpreter's words.
+        entry = self.write("entry.py", b"# coding: utf-8\nprint('caf\xe9')\n", binary=True)
+        r = run_check(str(entry))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SyntaxError", r.stderr)
+
+    def test_file_name_outside_ascii_is_escaped(self):
+        entry = self.write("\u00e9l\u00e8ve.py", self.NOTEPAD_ANSI, binary=True)
+        self.assert_report(run_check(str(entry)), 2)
+
+    def test_cr_only_line_ends_count_lines(self):
+        # Python takes a lone CR as a line end too, so the accent sits on line 2 in both files.
+        for data in (b"x = 1\r# caf\xe9\r", b"x = 1\r\n# caf\xe9\r\n"):
+            with self.subTest(data=data):
+                self.assert_report(run_check(str(self.write("entry.py", data, binary=True))), 2)
+
+    def test_coding_line_python_ignores_does_not_count(self):
+        # Python reads line 2 only when line 1 is blank or a comment, and wants a codec name, so it
+        # stops on these files with "no encoding declared": the resave report applies.
+        for data, line in ((b"x = 1\n# coding: cp1252\nprint('caf\xe9')\n", 3),
+                           (b"# coding:\nprint('caf\xe9')\n", 2)):
+            with self.subTest(data=data):
+                self.assert_report(run_check(str(self.write("entry.py", data, binary=True))), line)
+
+    def test_coding_line_on_line_2_after_a_blank_line_is_valid(self):
+        entry = self.write("entry.py", b"\n# coding: cp1252\nprint('caf\xe9')\n", binary=True)
+        self.assertEqual(run_check(str(entry)).returncode, 0)
+
+    def test_coding_line_after_a_utf8_bom_is_left_to_the_compiler(self):
+        # A BOM in front of a coding line is still a declaration: the compiler's own complaint
+        # (a BOM that says UTF-8 next to a line that says cp1252), exit 1, not the resave report.
+        entry = self.write("entry.py", b"\xef\xbb\xbf# coding: cp1252\n# caf\xe9\n", binary=True)
+        r = run_check(str(entry))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("SyntaxError", r.stderr)
+        self.assertNotIn("not saved as UTF-8", r.stderr)
+
+
+class NotUtf8CallSite(unittest.TestCase):
+    """:preflight_compile shows the exit-4 report as written by the helper, with no syntax-error
+    heading or closing line around it, logs it, and stops the run (REQ-021.7)."""
+
+    @classmethod
+    def setUpClass(cls):
+        bat = (REPO / "run_setup.bat").read_text(encoding="ascii", errors="replace")
+        start = bat.index("\n:preflight_compile\n")
+        end = bat.index("\n:preflight_no_helper\n", start)
+        cls.body = bat[start:end]
+        # A label, not a parenthesized block: a file name with ")" in it ("moyenne (1).py") would end the
+        # block early when %HP_ENTRY% expands inside it.
+        i = cls.body.find("\n:preflight_not_utf8\n")
+        cls.branch = cls.body[i:] if i >= 0 else ""
+
+    def test_exit_4_goes_to_its_own_branch_before_the_syntax_error_panel(self):
+        self.assertTrue(self.branch, "no :preflight_not_utf8 branch in :preflight_compile")
+        self.assertIn('if "%HP_PREFLIGHT_RC%"=="4" goto :preflight_not_utf8', self.body)
+        self.assertLess(self.body.index('if "%HP_PREFLIGHT_RC%"=="4"'),
+                        self.body.index("Your Python program has a syntax error"))
+        self.assertTrue(self.branch.rstrip().endswith("exit /b 0"))
+
+    def test_report_goes_to_console_and_log_and_stops_the_run(self):
+        self.assertIn('type "~preflight.err.txt"', self.branch)
+        self.assertIn('type "~preflight.err.txt" >> "%LOG%"', self.branch)
+        self.assertIn('set "HP_PREFLIGHT_FAILED=1"', self.branch)
+
+    def test_the_file_name_does_not_reach_log(self):
+        # :log echoes unquoted, so a file name with & in it must not reach it; the report names the file.
+        self.assertNotIn("%HP_ENTRY%", self.branch)
+
+    def test_no_syntax_error_wording_in_the_branch(self):
+        self.assertNotIn("syntax error and cannot run", self.branch)
+        self.assertNotIn("Fix the syntax error", self.branch)
 
 
 class CouldNotDecide(Fixture):
