@@ -22,6 +22,7 @@ fail. tests/selfapps_args_hint.ps1 shows the real thing on Windows (row self.pos
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -37,7 +38,8 @@ CALL = "call :pfb_args_hint"
 ROW_ID = "self.postflight.argshint"
 SHALL = "REQ-016.10"
 # CodeRabbit on PR #574: one subject and one predicate per shall, so the hint is four shalls and the row names all four.
-SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13")
+SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13", "REQ-016.14", "REQ-016.15", "REQ-016.16",
+          "REQ-016.17", "REQ-016.18", "REQ-016.19")
 ROW_TAG = ", ".join(SHALLS)
 ERR_FILE = "~run.err.txt"
 REMINDER = '   Usage: run_setup.bat "app.py" [arguments for your program]'
@@ -195,11 +197,31 @@ def real_stderr(code, stdin_devnull=False):
     return r.stderr
 
 
+def real_stderr_of_file(code):
+    """The stderr of code run as a file, app.py: a traceback shows a file's source lines on every Python, while `-c`
+    code shows none before Python 3.13 (the check run starts a real .py file or its EXE next to that file)."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "app.py"
+        path.write_text(code, encoding="utf-8")
+        r = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60, cwd=d)
+        return r.stderr
+
+
 ARGPARSE_REQUIRED = "import argparse\np = argparse.ArgumentParser()\np.add_argument('infile')\np.parse_args()\n"
 ARGPARSE_EXTRA = "import argparse, sys\nsys.argv += ['--bogus']\np = argparse.ArgumentParser()\np.parse_args()\n"
 INPUT_EOF = "name = input('Your name: ')\nprint('hi', name)\n"
 VALUE_ERROR = "raise ValueError('bad value: not an argument problem')\n"
 CLICK_TEXT = "Usage: todo.py [OPTIONS] COMMAND [ARGS]...\nTry 'todo.py --help' for help.\n\nError: Missing command.\n"
+# REQ-016.14 (Item 136 batch 3, image_to_pdf_argv): a program that reads sys.argv[1] and was started with no argument.
+ARGV_INDEX = "import sys\nfilepath = sys.argv[1]\nprint(filepath)\n"
+INDEX_ERROR = "items = []\nprint(items[3])\n"
+# REQ-016.15 (Item 136 batch 3, excel_read_xlrd): the last two lines xlrd 2 prints for an .xlsx (the run of PR #579).
+XLRD_TEXT = ("Traceback (most recent call last):\n  File \"read_excel_file.py\", line 13, in <module>\n"
+             "    wb = xlrd.open_workbook(loc)\n  File \"xlrd\\__init__.py\", line 170, in open_workbook\n"
+             "xlrd.biffh.XLRDError: Excel xlsx file; not supported\n"
+             "[PYI-9380:ERROR] Failed to execute script 'read_excel_file' due to unhandled exception!\n")
+# Kinds whose hint shows the reminder of how to pass launch arguments; the xlrd hint is about the file, not the arguments.
+REMINDER_KINDS = ("args", "input", "argv")
 
 
 def quoted(printed):
@@ -226,8 +248,10 @@ def hint_problems(printed, logged, want_kind, want_quoted):
         out.append("the hint does not start with an empty line")
     if len(printed) < 4 or not printed[1].startswith(" NOTE: "):
         out.append("the hint does not open with a NOTE line")
-    if REMINDER not in printed:
+    if want_kind in REMINDER_KINDS and REMINDER not in printed:
         out.append("the hint does not show the reminder %r" % REMINDER)
+    if want_kind not in REMINDER_KINDS and any("Usage: run_setup.bat" in ln for ln in printed):
+        out.append("the %s hint shows the launch-argument reminder, which does not apply to it" % want_kind)
     q = quoted(printed)
     if q is None:
         out.append("the hint does not introduce the program's lines with 'Your program printed:'")
@@ -298,6 +322,61 @@ class Replay(unittest.TestCase):
 
     def test_a_usage_word_inside_a_line_is_not_a_pattern(self):
         self.check("RuntimeError: see usage: notes in the README\n", None, [])
+
+    def test_sys_argv_index_error_quotes_the_line_and_the_error(self):
+        # REQ-016.14: Python 3.11 and later print a caret line under the source line; it holds no sys.argv and is not quoted.
+        err = real_stderr_of_file(ARGV_INDEX)
+        self.assertIn("IndexError: list index out of range", err)
+        src = next(ln for ln in norm(err).split("\n") if "sys.argv[" in ln)
+        printed = self.check(err, "argv", [src, "IndexError: list index out of range"])
+        self.assertIn("sys.argv", printed[1])
+
+    def test_an_index_error_without_sys_argv_prints_nothing(self):
+        self.check(real_stderr(INDEX_ERROR), None, [])
+
+    def test_sys_argv_without_an_index_error_prints_nothing(self):
+        self.check("    name = sys.argv[1]\nKeyError: 'x'\n", None, [])
+
+    def test_a_usage_line_wins_over_sys_argv(self):
+        # The usage pattern is looked for first; its case-blind "error: " line then finds the IndexError line, as before.
+        self.check("usage: a.py FILE\n    f = sys.argv[1]\nIndexError: list index out of range\n", "args",
+                   ["usage: a.py FILE", "IndexError: list index out of range"])
+
+    def test_xlrd_xlsx_refusal_names_xls_and_openpyxl_and_quotes_the_error(self):
+        printed = self.check(XLRD_TEXT, "xlrd", ["xlrd.biffh.XLRDError: Excel xlsx file; not supported"])
+        text = "\n".join(printed)
+        self.assertIn(".xls", printed[1])
+        # REQ-016.16 (CodeRabbit on PR #585): every remedy the shall names, and where the pin goes.
+        for needle in ("xlrd==1.2.0 the only xlrd line in requirements.txt", "openpyxl", "pandas"):
+            self.assertIn(needle, text)
+        # REQ-016.19 (CodeRabbit on PR #585): xlrd 1.2.0 calls getiterator() when defusedxml is installed, and Python 3.9
+        # removed it, so the pin fails there; the note says so.
+        self.assertIn("xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; "
+                      "openpyxl and pandas do not.", text)
+        # A second xlrd line is erased or ignored by the dependency merge, so "add the line" does not work when the
+        # file already names xlrd (it does after a run that found the package itself).
+        self.assertIn("make xlrd==1.2.0 the only xlrd line in requirements.txt", text)
+        self.assertNotIn("add the line", text)
+        self.assertIn("or have the program read .xlsx with openpyxl or pandas", text)
+
+    def test_the_sys_argv_pair_wins_over_the_xlrd_line(self):
+        # REQ-016.15 (CodeRabbit on PR #585): with both in the output, the argv note and its reminder, not the xlrd note.
+        err = "    f = sys.argv[1]\nIndexError: list index out of range\n" + XLRD_TEXT
+        printed = self.check(err, "argv", ["    f = sys.argv[1]", "IndexError: list index out of range"])
+        self.assertNotIn("xlrd", "\n".join(printed))
+
+    def test_a_usage_line_wins_over_the_xlrd_line(self):
+        err = "usage: a.py FILE\na.py: error: the following arguments are required: FILE\n" + XLRD_TEXT
+        printed = self.check(err, "args", ["usage: a.py FILE", "a.py: error: the following arguments are required: FILE"])
+        self.assertNotIn("xlrd", "\n".join(printed))
+
+    def test_the_readme_states_the_first_match_order(self):
+        # CodeRabbit on PR #585: a usage line wins over the sys.argv pair, and both win over the xlrd line.
+        readme = README.read_text(encoding="utf-8")
+        line14 = next(ln for ln in readme.splitlines() if ln.startswith("- **REQ-016.14**"))
+        line15 = next(ln for ln in readme.splitlines() if ln.startswith("- **REQ-016.15**"))
+        self.assertIn("no pattern of REQ-016.10 matches", line14)
+        self.assertIn("no pattern of REQ-016.10 or REQ-016.14 matches", line15)
 
 
 class Shape(unittest.TestCase):
@@ -408,9 +487,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
         self.assertTrue(text.startswith("# ASCII only"))
         text.encode("ascii")
 
-    def test_the_script_runs_the_four_programs(self):
+    def test_the_script_runs_the_six_programs(self):
         text = SCRIPT.read_text(encoding="utf-8")
-        for needle in ("argparse", "input(", "sys.exit(3)", "SETUP COMPLETE -- WITH A CAVEAT", "< nul"):
+        for needle in ("argparse", "input(", "sys.exit(3)", "SETUP COMPLETE -- WITH A CAVEAT", "< nul", "sys.argv[1]",
+                       "xlrd.open_workbook", "Excel xlsx file", "xlrd"):
             self.assertIn(needle, text)
 
     def test_a_no_exe_case_reaches_the_no_exe_briefing(self):
@@ -440,9 +520,11 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_row_is_registered(self):
         self.assertIn("\n" + ROW_ID + "\n", REGISTRY.read_text(encoding="utf-8"))
 
-    def test_the_readme_has_the_four_shalls(self):
+    def test_the_readme_has_the_ten_shalls(self):
         readme = README.read_text(encoding="utf-8")
-        for sid, verb in zip(SHALLS, ("shall", "shall", "shall not", "shall not")):
+        verbs = ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall", "shall not", "shall")
+        self.assertEqual(len(SHALLS), len(verbs))  # zip would skip a shall without a verb
+        for sid, verb in zip(SHALLS, verbs):
             self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
 
 

@@ -73,6 +73,12 @@ prints the target's output; `.two` is the control that two different targets mak
 the subfolder hint; `.comment` is a `#` comment holding cmd.exe operators after the target, which must run nothing and stay out of the
 launcher; `.quotes` is a second target in single quotes, which the reader does not take, so nothing is made; `.multiline` is a
 multi-line string shaped like a scripts table, which is not one, so nothing is made),
+self.entry.package_main, self.entry.package_main.two, self.entry.package_main.unknown
+(real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.31 and .32: a folder with no top-level `.py` file and no pyproject.toml
+command whose one package folder holds `__init__.py` and `__main__.py` gets `run_<package>.py`, which is chosen as the entry and, run by the
+CI-skip path's system Python, runs `__main__.py` as the main module, where both its imports, by package name and relative, work; a folder with only
+`__main__.py` sits beside it and does not count; `.two` is the control that two such packages make no file and the run
+still ends with no Python files; `.unknown` is a valid package beside one named `bad-name`, a name the reader does not take, so nothing is made),
 self.entry.req011.crossdir, self.entry.req011.sameDir, self.entry.req011.case, self.isolation.req010.pythonpath,
 entry.single.direct, entry.expected, helper.invoke,
 self.envname.hyphen, self.envname.ampersand, self.envname.longname, self.envname.longtrim,
@@ -1419,6 +1425,82 @@ self.examples.multifile_sibling
 self.examples.gui_exits
 ```
 
+## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
+
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds twenty-four programs nobody wrote for the bootstrapper:
+twenty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and four written in forum and classroom style;
+`tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
+`tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
+variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
+`~answers.txt` on standard input, every other run a closed one. A row passes only when every named detail holds:
+`fixtureFound`, `timedOut` false (15-minute limit), bootstrapper exit 0, `statusState` `ok`, an EXE in `dist`,
+`entrySmokeExit0`, and where the program names them `entryOk` (`Chosen entry:`), `outputOk` (a pattern in `~run.out.txt`) and
+`fileOk` (`xml_to_json` writes `output.json` instead of printing; `fileWhere` says whether it landed next to the program or in
+`dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
+`bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
+the program. Known issues (agreed 2026-12-18): a program the bootstrapper cannot run yet, or stops on purpose, is called
+with `-KnownIssue @{ fix; state; match }` and passes only while the run fails the recorded way: the full verdict
+above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
+`~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
+fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
+argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). From the first batch `pyjokes_repo`
+(a launcher written from `pyproject.toml`, REQ-002.29), `ascii_art_opencv` (the repair installs `opencv-python`) and
+`guessing_game_input` (the typed answers reach the EXE, REQ-018.43) are must-pass rows now; `notepad_ansi` stays a known
+issue on purpose: the run stops before the build and says the file is not saved as UTF-8 (state `error`, REQ-021.7).
+Second batch (2026-12-20): eight more
+programs, six copied from Real Python's tutorial code, Python-World and geekcomputers (MIT) and one written in beginner
+style (`local_module_names`); `qrcode_shadow` also gets typed answers, and `qrcode_shadow_from` is the
+same mistake written as `from qrcode import QRCode` (2026-12-23, review of PR 581; same known-issue line). `turtle_star` is a quiet GUI row (`-QuietGui`): a
+window with no console output is force-stopped at the 30 second cap (REQ-018.6), so in place of `entrySmokeExit0` it needs
+`quietStopSeen` (the log line `Run Status: TIMED OUT (hit the ~30s verification cap`) and an empty `~run.err.txt`
+(`quietStopOk`). Known issues from the second batch's first run (50653453392): `site_checker_pkg` (state
+`ok` now: the package launcher of REQ-002.31 builds rpchecker, and the EXE stops at its pinned aiohttp 3.7, which imports
+`cgi`, a module Python 3.13 removed), `gradebook_pandas` (state `ok`: the one-file EXE
+reads `data\roster.csv` from the temporary `_MEI` folder, `[HINT][DATA_FILE]`), `qrcode_shadow` (state `ok`: `qrcode.py`
+imports itself) and `turtle_star` (state `timeout`: the 30 second stop kills only the one-file bootloader and the check never
+returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~smokerun_killed.txt` still in the scratch folder:
+the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
+costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
+outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, and `leftoverRunning` counts what still runs two seconds later (0 = the
+stop worked). Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs, seven copied from Real
+Python's tutorial code, Python-World and geekcomputers (MIT; three of them get a small sample file made for this repository,
+see `SOURCES.md`) and one written in forum style (`csv_to_excel_snippet`); `image_to_pdf_argv` wants its file as an argument
+and runs with none, the way a double-click starts it. Known issues from the third batch's first run (50915210202), all
+state `ok`: `pandas_excel_tutorial` (the alphabetical fallback took the helper module `countries.py`; a must-pass row
+since README REQ-002.33 skips a file another candidate imports), `merge_pdfs_pypdf2`
+(uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installed the newest PyPDF2, which removed
+`PdfFileMerger`; a must-pass row since README REQ-005.7.1 installs `requirements.txt` with pip after uv's `Invalid tar file`),
+`image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
+Skips on non-Windows.
+
+```
+self.realworld.pyjokes_repo
+self.realworld.xml_to_json
+self.realworld.ascii_art_opencv
+self.realworld.cli_todo_click
+self.realworld.guessing_game_input
+self.realworld.random_digit_spaces
+self.realworld.progress_bar_unicode
+self.realworld.notepad_ansi
+self.realworld.web_scraper_bs4
+self.realworld.site_checker_pkg
+self.realworld.gradebook_pandas
+self.realworld.png_to_ico_pillow
+self.realworld.turtle_star
+self.realworld.qrcode_shadow
+self.realworld.qrcode_shadow_from
+self.realworld.internet_check_compat
+self.realworld.local_module_names
+self.realworld.excel_reviews_openpyxl
+self.realworld.pandas_excel_tutorial
+self.realworld.csv_to_excel_snippet
+self.realworld.merge_csv_pandas
+self.realworld.merge_pdfs_pypdf2
+self.realworld.image_to_pdf_argv
+self.realworld.excel_read_xlrd
+self.realworld.excel_write_xlwt
+```
+
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
 
 CLAUDE.md Item 87 (README REQ-018.3 and REQ-018.5). A `dist\<env>.exe` that Windows cannot start (a text file, a
@@ -2109,6 +2191,25 @@ self.consent.cancel.install
 self.consent.cancel.repair
 ```
 
+## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
+
+README REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran cannot answer a question that follows the run.
+The script cuts `:run_postexec_checkpoint` and `:last_chance_offer` out of `run_setup.bat`, runs each under cmd.exe in a hidden
+console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
+answer from inside the driver before the question, and the real answer from outside once the question has waited six seconds.
+A question row passes when the stray keys did not answer it, the later answer did, and a second run with standard input
+redirected from a file took the answer in the file (the flush reads nothing there). `self.typedkeys.control` types into two bare
+`set /p` lines with no flush, the first of which must take the stray keys; when it is red, every question row is red, so none can
+pass because nothing was ever typed. `tests/test_typed_keys.py` pins the flush lines, what the cut needs and the judging function.
+The rows skip with `skip=true` off Windows.
+
+```
+self.typedkeys.control
+self.typedkeys.checkpoint
+self.typedkeys.window
+self.typedkeys.lastchance
+```
+
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)
 
 Item 106, README REQ-005.1.6, REQ-005.1.12, REQ-005.1.13 and REQ-005.1.14: the edges of the dependency-list merge that the
@@ -2278,17 +2379,20 @@ self.caveat.sentences
 
 ## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
 
-README REQ-016.10 to REQ-016.13: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
+README REQ-016.10 to REQ-016.19: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
 pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat briefing and the no-EXE briefing, first shows
-`Usage: run_setup.bat "<entry>" [arguments for your program]`, then quotes at most two of the program's own lines. Four default
+`Usage: run_setup.bat "<entry>" [arguments for your program]` (not for the xlrd note, REQ-016.18), then quotes at most two of the program's own lines. Six default
 bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in its own folder under
 `tests\~selftest_argshint`: argparse with a required argument and none given (the usage message NOTE, the reminder before the
 program's lines, its `usage:` line and its `error: the following arguments are required: infile` line), input() with closed
 standard input (the keyboard-input NOTE, the reminder, `EOFError: EOF when reading a line`), a program that exits with 3 (no hint
 at all, REQ-016.13), and the argparse program with `HP_TEST_FORCE_PYINSTALLER_FAIL` and `HP_TEST_FORCE_NUITKA_FAIL` set, so no EXE
-exists and the hint must stand in the no-EXE briefing (REQ-016.11). Every case needs its briefing heading on the console, the hint
+exists and the hint must stand in the no-EXE briefing (REQ-016.11), a program that reads `sys.argv[1]` with nothing passed
+(REQ-016.14: the sys.argv NOTE, the reminder, its `sys.argv[1]` line and the `IndexError` line) and a program that opens an
+`.xlsx` with xlrd 2 from its `requirements.txt` (REQ-016.15 to .19: the xlrd NOTE naming `xlrd==1.2.0` in `requirements.txt`, openpyxl and pandas, the defusedxml caveat, the `XLRDError`
+line, no reminder). Every case needs its briefing heading on the console, the hint
 cases need the setup log line `[INFO] REQ-016: argument hint printed after the failed check run (<kind>).`, and every program
-writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all four cases
+writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all six cases
 have no problem; `details.cases` holds each case's start count, problems and, when red, a console excerpt.
 `tests/test_args_hint.py` replays the real lines of `:pfb_args_hint` on the stderr of the same programs. The row skips with
 `skip=true` off Windows.

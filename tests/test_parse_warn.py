@@ -199,6 +199,14 @@ class TranslationTableTest(unittest.TestCase):
     def test_zmq_maps_to_pyzmq(self):
         self._assert_maps("zmq", "pyzmq")
 
+    # Python 3.13 removed cgi and cgitb; no PyPI package is named cgi, the replacement is legacy-cgi.
+    def test_cgi_maps_to_legacy_cgi(self):
+        # The table, not the parse: on Python 3.12 and older cgi is still stdlib, so the parse skips it.
+        self.assertEqual(TRANSLATIONS["cgi"], "legacy-cgi")
+
+    def test_cgitb_maps_to_legacy_cgi(self):
+        self.assertEqual(TRANSLATIONS["cgitb"], "legacy-cgi")
+
 
 # Item 64: pywin32 ships dozens of top-level modules; the field report's win32pdh was missing from
 # TRANSLATIONS, so warnfix tried to install a package literally named "win32pdh". All of these are
@@ -232,6 +240,7 @@ _TESTED_KEYS = frozenset({
     "attr", "win32api", "win32con", "win32com", "win32gui", "win32file",
     "win32process", "win32event", "pywintypes", "pythoncom", "winerror",
     "fitz", "docx", "pptx", "pydantic_core", "skimage", "Cryptodome", "zmq",
+    "cgi", "cgitb",
 }) | frozenset(_PYWIN32_MODULES)
 
 

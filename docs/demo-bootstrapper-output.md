@@ -719,7 +719,8 @@ sees:
 ```
 
 (cursor sits after `[Y/N] `, waiting indefinitely -- `:run_postexec_checkpoint`, an UNBOUNDED
-`set /p`, no timeout of any kind). Any answer other than a leading `Y`/`y` -- including just
+`set /p`, no timeout of any kind). Keys pressed while the program ran are discarded just before the
+question is read, so a stray `y` cannot start a second run (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
 pressing Enter -- resolves to decline. If accepted, the entry program runs a second time via the
 interpreter (not the packaged EXE) as a diagnostic; if declined, the bootstrap immediately
 continues to the second prompt:
@@ -2753,7 +2754,8 @@ taken from the captures above; `data.csv` is illustrative):
 
 ```
 [HINT][DATA_FILE] Missing data file detected: C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt
-[HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE, and run_setup.bat does not bundle data files into the EXE. Keep the file next to the built .exe and make the program open it from there, or run your script with Python instead of the EXE.
+[HINT][DATA_FILE] The program reads 'C:\Users\RUNNER~1\AppData\Local\Temp\_MEI41642\mypkg\data\info.txt' from inside the EXE's temporary folder, usually because it finds its data through __file__, which points there in the EXE, and run_setup.bat does not bundle data files into the EXE.
+[HINT][DATA_FILE] To run it yourself, a double-click on the .exe in the dist folder fails the same way until you keep a copy of the data in that dist folder, beside the .exe, and have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. Or run your script with Python, as the summary at the end shows.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
@@ -2771,7 +2773,30 @@ taken from the captures above; `data.csv` is illustrative):
 
 ```
 [HINT][DATA_FILE] Missing data file detected: data.csv
-[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or read the file via a path relative to your own script file, not the working directory.
+[HINT][DATA_FILE] --add-data will not fix this: it bundles into a temp extraction folder, not the current directory. Place a copy of 'data.csv' next to the built .exe instead, or have the program find it through Path(sys.argv[0]).resolve().parent, which is the folder of the .py when you run it with Python and the folder of the .exe in the EXE. A path built from __file__ points into the EXE's temporary folder instead.
+[HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
+[HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A module that is installed under another package name** (source excerpt of `:report_runtime_missing_module` and
+`:print_runtime_missing_reminder`, which read the program's error output after any run, EXE or interpreter, not only after
+a failed EXE). Python 3.13 removed `cgi`, and a library such as aiohttp 3.7 still imports it; no PyPI package is named
+`cgi`, so the advice names `legacy-cgi`, the package that provides it, from the scan's import-to-package table. A module
+the table does not list keeps the older wording, "add X, or the package that provides it":
+
+```
+[WARN] Your program needed the module cgi while it was running, and that module is not installed.
+[WARN] The program may have kept running anyway. To fix it, add the package legacy-cgi, which provides cgi, to requirements.txt and run this file again.
+*** HEADS UP: while your program ran it asked for modules that are not installed: ***
+***   cgi, from the package legacy-cgi
+*** Add them, or the packages that provide them, to requirements.txt and run this file again. ***
+```
+
+**A script named like a module it imports** (source excerpt; `qrcode.py` doing `import qrcode` or `from qrcode import QRCode`, the real-world program
+`qrcode_shadow` of PR #576, where Python loads the script itself and stops with `partially initialized module 'qrcode'`):
+
+```
+[HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
@@ -4097,8 +4122,32 @@ program's own, from its `~run.err.txt`):
  The rest of its error output is in ~run.err.txt.
 ```
 
+Two more patterns (REQ-016.14 and REQ-016.15, from the `image_to_pdf_argv` and `excel_read_xlrd` real-world programs). These
+two blocks are the replay of `tests/test_args_hint.py` on the real lines, not yet a Windows capture: a program that reads
+`sys.argv[1]` and was started with nothing passed, and a program that opens an `.xlsx` with xlrd 2:
+
+```
+ NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "app.py" [arguments for your program]
+ Your program printed:
+       filepath = sys.argv[1]
+   IndexError: list index out of range
+ The rest of its error output is in ~run.err.txt.
+```
+
+```
+ NOTE: your program opens an .xlsx workbook with xlrd, and xlrd 2.0 and later read only .xls files.
+ To read it, make xlrd==1.2.0 the only xlrd line in requirements.txt and run this bootstrapper again,
+ or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
+ xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; openpyxl and pandas do not.
+ Your program printed:
+   xlrd.biffh.XLRDError: Excel xlsx file; not supported
+ The rest of its error output is in ~run.err.txt.
+```
+
 The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
-setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`.
+setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`, `(argv)`, `(xlrd)`.
 
 ---
 
@@ -4134,6 +4183,23 @@ hits its first real gap -- `pygrib` has no Windows wheel on PyPI:
 [WARN] One or more repair attempts failed
 [INFO] Rebuilding standalone executable after warnfix -- this may take a minute or two...
 [REPAIR] rebuild complete after warnfix.
+```
+
+When uv cannot unpack an old package archive (README REQ-005.7.1, PyPDF2 1.26.0 in the `merge_pdfs_pypdf2`
+real-world program) and pip installs `requirements.txt` in its place, the window says so (REQ-005.7.5; text of
+the lines, not a capture):
+
+```
+ NOTE: uv could not unpack an old package archive, so pip installed requirements.txt in its place.
+ To install it again yourself: ".uv_env\Scripts\python.exe" -m pip install -r requirements.txt
+```
+
+When a uv setting keeps pip out (REQ-005.7.3), the window says why instead (REQ-005.7.6):
+
+```
+ NOTE: uv could not unpack an old package archive, and pip was not tried in its place because UV_OFFLINE configures uv.
+ pip ignores uv's settings, so it could go online when uv works offline, or install a public package in place of a private one.
+ To try it yourself, change the old pin in requirements.txt or run: ".uv_env\Scripts\python.exe" -m pip install -r requirements.txt
 ```
 
 Warnfix (Scenario 17) genuinely fixed `xlrd` in the same round it genuinely failed on `pygrib` --
@@ -4504,6 +4570,9 @@ one question (README REQ-018.28, REQ-018.30 and REQ-018.31); a program that ende
   Your answer, Y or N [N]: _
 ```
 
+Keys pressed while the program ran are discarded just before the question is read, so a stray Enter cannot
+answer it (README REQ-018.45).
+
 Only an explicit yes counts (README REQ-018.29). A yes keeps the build and counts as a pass for the memory
 above, so a later run in this folder that sets up the environment again starts with Miniconda. Anything
 else, a bare Enter included, keeps the build, records nothing and is the default:
@@ -4585,6 +4654,25 @@ excerpt of `:pyproject_launcher`):
 The file stays in the folder, so the next run uses it like any other `.py` file. With two different targets, a
 command line in another spelling (single quotes, for example), a `src` layout or an inline table, nothing is written
 and the run ends with the hints above.
+
+**46a, third case: a package started with `python -m` (REQ-002.31).** Real Python's site checker (`site_checker_pkg`)
+has no `.py` file at the top and no `pyproject.toml`: its program is the `rpchecker` package, whose `__main__.py`
+imports `rpchecker.checker` by the package name. When exactly one folder here holds both `__init__.py` and
+`__main__.py`, and its name can be imported, the run writes `run_rpchecker.py` (`import runpy`, a never-called
+`_pvw_bundle` that imports `rpchecker.__main__` so PyInstaller bundles the package, and
+`runpy.run_module("rpchecker", run_name="__main__", alter_sys=True)`), counts it, and goes on as for one dropped
+file, so the `__main__.py` hint above does not print (rows `self.entry.package_main` and its `.two` control in
+`tests/selfapps_entry.ps1`; source excerpt of `:package_main_launcher`):
+
+```
+[INFO] REQ-002.31: no .py file here, but the package folder rpchecker has a __main__.py, so run_rpchecker.py was made to run it as python -m rpchecker does; the EXE is built from that file.
+[INFO] Python file count: 1
+```
+
+With two such packages, or one beside a package folder whose name is not an ASCII identifier or is a keyword,
+nothing is written and the run ends with the hints above. A program that needs its options
+to do anything, as `rpchecker` does (`-u` or `-f`), still gets them after the launcher's name on a later run
+(Scenario 42): `run_setup.bat run_rpchecker.py -f sample-urls.txt`.
 
 **46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
 `__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
