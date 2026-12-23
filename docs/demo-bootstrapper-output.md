@@ -2619,6 +2619,23 @@ This also skips the doomed PyInstaller build attempt entirely (`:run_entry_smoke
 `HP_PREFLIGHT_FAILED` check already short-circuits the build, unchanged by this fix), not just the
 misleading message.
 
+**Since CLAUDE.md Item 46 the run ends right there.** The fix above still let the run go on with an
+empty interpreter (pipreqs, the dependency install, the entry choice), and a run with no interpreter
+could ask for a key press three times before it ended. With no interpreter, the run now goes to one
+stop: the explanation, then the error line, then one key press. Nothing else runs. `[Extrapolated
+Branch]`, from source (the earlier errors on the way there are logged once each, without a pause):
+
+```
+*** [ERROR] No Python interpreter is available; your program was not run and no EXE was built. ***
+*** This is not a syntax error -- the Python interpreter itself could not be used. ***
+*** Either every automatic Python-acquisition method -- uv, conda, a fresh download, ***
+*** or a local virtual environment -- failed, usually from no internet connection, a ***
+*** full disk, or a locked-down managed machine image -- or a PVW_PYTHON_EXE override ***
+*** points at a path that does not run. Scroll up in this window for the specific reason. ***
+[ERROR] Active Python interpreter not resolved.
+Press any key to continue . . .
+```
+
 ---
 
 ### Scenario 30: REQ-007 system-Python build consent, and the resulting no-EXE interpreter path

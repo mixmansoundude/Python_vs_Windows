@@ -1085,7 +1085,8 @@ if not defined HP_UV_PROVIDING_PYTHON if not defined CONDA_BAT (
   set "HP_ENV_READY="
   call :handle_conda_failure "conda.bat not found after bootstrap."
   if defined HP_ENV_READY goto :after_env_mode_selection
-  call :die "[ERROR] conda.bat not found after bootstrap."
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] conda.bat not found after bootstrap."
   goto :after_env_mode_selection
 )
 
@@ -1116,28 +1117,32 @@ where conda >> "%LOG%" 2>&1 || (
   set "HP_ENV_READY="
   call :handle_conda_failure "[ERROR] 'conda' not found on PATH after bootstrap."
   if defined HP_ENV_READY goto :after_env_mode_selection
-  call :die "[ERROR] 'conda' not found on PATH after bootstrap."
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] 'conda' not found on PATH after bootstrap."
   goto :after_env_mode_selection
 )
 where python >> "%LOG%" 2>&1 || (
   set "HP_ENV_READY="
   call :handle_conda_failure "[ERROR] 'python' not found on PATH after bootstrap."
   if defined HP_ENV_READY goto :after_env_mode_selection
-  call :die "[ERROR] 'python' not found on PATH after bootstrap."
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] 'python' not found on PATH after bootstrap."
   goto :after_env_mode_selection
 )
 python -V >> "%LOG%" 2>&1 || (
   set "HP_ENV_READY="
   call :handle_conda_failure "[ERROR] 'python -V' failed after bootstrap."
   if defined HP_ENV_READY goto :after_env_mode_selection
-  call :die "[ERROR] 'python -V' failed after bootstrap."
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] 'python -V' failed after bootstrap."
   goto :after_env_mode_selection
 )
 :after_conda_probes
 
 rem === Channel policy (determinism & legal) ===================================
 if not defined HP_UV_PROVIDING_PYTHON if not exist "%CONDA_BAT%" (
-  call :die "[ERROR] Conda not found at: %CONDA_BAT%"
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] Conda not found at: %CONDA_BAT%"
   goto :after_env_mode_selection
 )
 if not defined HP_UV_PROVIDING_PYTHON call "%CONDA_BAT%" config --name base --add channels conda-forge >> "%LOG%" 2>&1
@@ -1423,8 +1428,7 @@ rem Item 23 for the full trace of why this was previously missing. On a genuine 
 rem (no earlier build to fall back to), HP_CASCADE_SAVED_PY is never defined, so this check is a
 rem no-op and the existing hard-failure behavior below is unchanged.
 if defined HP_CASCADE_SAVED_PY goto :cascade_conda_create_failed
-rem CLAUDE.md Active Backlog Item 46 (Bucket A, slice 1): :die returns via exit /b, not a
-rem process halt (see docs/agent-lessons-learned.md's ":die" entry), so without this goto,
+rem CLAUDE.md Item 46: without the goto below,
 rem falling through here means EVERY tier (uv already failed earlier, conda create just
 rem failed, embed/venv/system all exhausted by :handle_conda_failure above) has been tried
 rem and none worked -- yet execution would still fall into :conda_create_done, which
@@ -1436,11 +1440,10 @@ rem watching the same failing embed/venv attempts a second time and being asked 
 rem system-Python "keep going?" question again right after already answering it once. Skipping
 rem straight to :after_env_mode_selection (the same target the already-shipped :hp_test_conda_
 rem fail sibling a few thousand lines below has used since before this fix) avoids that replay
-rem -- note this does not, by itself, reduce the total pause count to one: :after_env_mode_
-rem selection's own "if not defined HP_PY" check (a few dozen lines below this label) has the
-rem identical non-halting :die shape and is reached here since HP_PY was never set this run;
-rem that is a separate, not-yet-addressed call site, tracked as a follow-up Bucket A slice.
-call :die "[ERROR] conda env create failed."
+rem -- and since HP_PY was never set, :after_env_mode_selection ends the run at :no_interpreter_stop.
+rem The line is logged and not sent to :die, so the one key press is the one at that stop.
+set "HP_BOOTSTRAP_STATE=error"
+call :log "[ERROR] conda env create failed."
 goto :after_env_mode_selection
 :conda_create_done
 
@@ -1458,7 +1461,9 @@ if not exist "%HP_PY%" (
   call :handle_conda_failure "[ERROR] python.exe missing from conda environment."
   if defined HP_ENV_READY goto :after_env_mode_selection
   if defined HP_CASCADE_SAVED_PY goto :cascade_conda_create_failed
-  call :die "[ERROR] python.exe missing from conda environment."
+  set "HP_BOOTSTRAP_STATE=error"
+  call :log "[ERROR] python.exe missing from conda environment."
+  set "HP_PY="
   goto :after_env_mode_selection
 )
 
@@ -1563,10 +1568,7 @@ if exist "%REQ%" (
 )
 set "HP_JOB_SUMMARY=~pipreqs.summary.txt"
 if exist "%HP_JOB_SUMMARY%" del "%HP_JOB_SUMMARY%"
-if not defined HP_PY (
-  set "HP_NO_INTERPRETER=1"
-  call :die "[ERROR] Active Python interpreter not resolved."
-)
+if not defined HP_PY goto :no_interpreter_stop
 
 echo Interpreter: %HP_PY%
 >> "%LOG%" echo Interpreter: %HP_PY%
@@ -4827,13 +4829,7 @@ rem run goes on. No setlocal: HP_PREFLIGHT_FAILED must persist to the caller. Ca
 rem immediately (the del/set below would clobber it).
 set "HP_PREFLIGHT_FAILED="
 if defined HP_NO_INTERPRETER (
-  echo.
-  echo *** [ERROR] No Python interpreter is available; your program was not run and no EXE was built. ***
-  echo *** This is not a syntax error -- the Python interpreter itself could not be used. ***
-  echo *** Either every automatic Python-acquisition method -- uv, conda, a fresh download, ***
-  echo *** or a local virtual environment -- failed, usually from no internet connection, a ***
-  echo *** full disk, or a locked-down managed machine image -- or a PVW_PYTHON_EXE override ***
-  echo *** points at a path that does not run. Scroll up in this window for the specific reason. ***
+  call :say_no_interpreter
   call :log "[ERROR] REQ-021: preflight skipped, no Python interpreter resolved: %HP_ENTRY%"
   echo.
   set "HP_PREFLIGHT_FAILED=1"
@@ -7162,6 +7158,23 @@ set "HP_NUI_COUNT=0"
 for /f "delims=" %%L in ('findstr /r /c:"The Python version .* is not supported by Nuitka" "%LOG%" 2^>nul') do set /a HP_NUI_COUNT+=1
 exit /b 0
 
+rem CLAUDE.md Item 46 (README REQ-016.8): no interpreter at all, so nothing useful can follow. One stop, one key press.
+:no_interpreter_stop
+set "HP_NO_INTERPRETER=1"
+call :say_no_interpreter
+call :die "[ERROR] Active Python interpreter not resolved."
+exit /b 0
+
+:say_no_interpreter
+echo.
+echo *** [ERROR] No Python interpreter is available; your program was not run and no EXE was built. ***
+echo *** This is not a syntax error -- the Python interpreter itself could not be used. ***
+echo *** Either every automatic Python-acquisition method -- uv, conda, a fresh download, ***
+echo *** or a local virtual environment -- failed, usually from no internet connection, a ***
+echo *** full disk, or a locked-down managed machine image -- or a PVW_PYTHON_EXE override ***
+echo *** points at a path that does not run. Scroll up in this window for the specific reason. ***
+exit /b 0
+
 :die
 set "MSG=%~1"
 set "RC=%~2"
@@ -7918,5 +7931,6 @@ call :log "[TEST] HP_TEST_FORCE_CONDA_FAIL: simulating conda env creation failur
 set "HP_ENV_READY="
 call :handle_conda_failure "[TEST] conda env create forced to fail."
 if defined HP_ENV_READY goto :after_env_mode_selection
-call :die "[ERROR] conda env create failed."
+set "HP_BOOTSTRAP_STATE=error"
+call :log "[ERROR] conda env create failed."
 goto :after_env_mode_selection

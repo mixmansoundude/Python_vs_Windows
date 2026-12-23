@@ -467,3 +467,8 @@ its own named trigger genuinely fires -- do not speculatively build any of these
   is already set; `uv_unpack_problems` in `tests/test_net_resilience.py` pins that line's shape, so it changes with it).
   **Trigger to thaw**: a field report of a blocked marker file or of a uv that was used after a failed unpack, or a way
   found to make the marker write fail in a row.
+
+- **Make `:die` halt the process (drop `/b`)**, the last candidate of closed Item 46. The maintainer chose goto
+  stopgaps instead (2026-08-21) and those are done. **Trigger**: a new defect in which the run continues past a
+  `call :die` and does something the user sees. Before doing it, update the one test contract that expects process
+  exit 0 (`tests/selfapps_entrysmoke_no_interpreter.ps1`) and read `docs/plan-die-fatal-remediation.md`.

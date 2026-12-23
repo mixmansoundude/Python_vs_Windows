@@ -8677,3 +8677,14 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
 - **Rules and places that changed together.** README REQ-007.19, REQ-014.4 and REQ-016.8 name the three signals, REQ-020.3 says the damaged-conda question takes no without asking under `NOINPUT` or `HP_NONINTERACTIVE` (the README note on the provider cascade says the same of its question), and their notes; the
   `batch.ux.pause.gated` row of `tests/harness.ps1`; the pins of `tests/test_stop_pause.py`, `tests/test_sysbuild_accept.py` and `tests/test_choice_cancel.py`; the ten ids in `docs/agent-ndjson.md` and in every baseline that lists
   their CI-marker sibling (listed with the fix commit, citing the red run, as PR #526 did); CLAUDE.md's test table; `docs/open-questions.md` Q2 (the connectivity retry stays open).
+
+### Item 46 (`:die` returns, so a failed run went on and asked for a key press more than once)
+
+`:die` ends with `exit /b`, which returns from its own call only. Closed by goto stopgaps in batches, the maintainer's
+decision of 2026-08-21: PyInstaller build failures to `:warn_build_incomplete` and the conda and entry chains to a safe
+sink (PR #468 and a follow-on), the two Miniconda install sites to `call :log` (PR #528), six optional-write sites to a
+`[WARN]` (PR #531, rows `self.softfail.*`). The last slice (PR #587): a run with no Python interpreter still asked for a
+key press three times and ran pipreqs and the dependency step with an empty interpreter. Red row `self.nointerp.onestop`
+in run 51239879620 (3 key prompts, 1 expected). Fix: the failures on the way log and set state `error` without pausing,
+and `:no_interpreter_stop` explains, calls `:die` once and ends the run. Converting `:die` into a real process halt was
+not done; it is in `docs/agent-cold-storage.md`.

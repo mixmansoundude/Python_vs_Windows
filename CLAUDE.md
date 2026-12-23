@@ -773,43 +773,6 @@ but several represent real gaps worth closing before calling the path fully rele
   runs" Item 35's process requires before considering promotion -- that decision is a live next
   step for a future loop.
 
-- **Item 46: `:die`'s `exit /b` lets most call sites continue executing afterward, producing
-  repeated `pause` prompts and further doomed work instead of a single clear stop -- batched,
-  proven-shape-at-a-time remediation, NOT a small slice.** See `docs/agent-lessons-learned.md`'s
-  `:die` entry for the core mechanism (execution continues past `call :die`; `HP_BOOTSTRAP_STATE`
-  is set at the source so the status file stays honest regardless).
-
-  **Maintainer decision (2026-08-21)**: continue the current approach -- goto-based stopgaps to the
-  nearest safe sink, batched by proven shape across several PRs -- rather than a global `HP_FATAL`
-  flag or converting `:die` itself to a genuinely process-halting `exit` (drop `/b`). The latter is
-  a plausible SEPARATE future effort once the batch inventory shrinks further, not folded into this
-  ongoing work -- see `docs/plan-die-fatal-remediation.md` for the full batch trace/risk
-  classification and `docs/agent-lessons-learned.md`'s `:die` entry for the one existing test
-  contract (`tests/selfapps_entrysmoke_no_interpreter.ps1:171`) that change would need to update
-  deliberately.
-
-  Two non-pausing treatments exist for different shapes of `:die` site: `:warn_build_incomplete`
-  (a genuinely NOT-doomed case -- real verification work still follows) and a straight `goto` to
-  the nearest safe re-entry point (a genuinely doomed chain, where nothing useful follows). Not
-  every `:die` site qualifies for either -- classify doomed-vs-not-doomed before converting a new
-  one.
-
-  **Status**: Bucket B (3 PyInstaller-build-failure sites -> `:warn_build_incomplete`) and Bucket A
-  Batches 1/2/3/5/6 plus one Batch-4 site are merged (PR #468, a same-session follow-on, and PR #528
-  for Batch 6). Batch 6 needed no coordination flag: both callers of `:try_conda_install` go on (the
-  main flow with the next provider, the cascade with the uv build), so `:tci_both_failed`'s two
-  `call :die` became `call :log` with the same text and the end-of-run routine (state `error`, lock
-  released, key press) no longer runs in the middle of a run; rows `self.conda.installfail.*`.
-  **Batch 4's other six sites are done (PR #531, 2026-11-14)**: they were reclassified as benign in the first pass
-  because the continuation is harmless, but the `:die` itself released the lock, forced state `error` and waited for a
-  key press in the middle of the run. Each now logs one `[WARN]` (the dependency list copy an `[ERROR]` with state
-  `error` kept) and goes on; rows `self.softfail.*` (`tests/selfapps_die_writefail.ps1`). **Still open**: candidate (c),
-  converting `:die` to a genuine halt, deferred per the maintainer decision above. A
-  known, unfixed, near-zero-exposure quirk surfaced along the way: `:after_env_skip` writes
-  `state=ok` unconditionally regardless of an earlier `call :die` in the same run
-  (`HP_CI_SKIP_ENV` is test-infrastructure-only). Full detail:
-  `docs/plan-die-fatal-remediation.md`'s "Implementation Status" section.
-
 - **Item 97 follow-ups: the repair loop's first pass shipped (PR #522) and follow-up (a) shipped (PR #542); the extras below are NOT built and none is blocked.**
   `:hidden_import_consent` (README REQ-018.2 and REQ-018.9) asks ONE question per bootstrap before the `--hidden-import`
   repair loop's first extra start of the program: default No after 30 seconds; no wait and no repair under `NOINPUT`,

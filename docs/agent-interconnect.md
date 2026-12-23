@@ -1080,20 +1080,22 @@ instead of falling through into `:conda_create_done`'s body (which used to uncon
 `HP_PY` to a never-created path, re-detect that, and call `:handle_conda_failure` A SECOND TIME --
 replaying the embed/venv attempts and the REQ-014 consent prompt twice for one real user).
 
-**Does NOT reduce total pause count to one.** `:after_env_mode_selection` has its OWN
-`if not defined HP_PY (...)` check a few dozen lines below its label, which now fires instead
-(`HP_PY` is genuinely undefined post-fix) -- the fix relocates pause #2 to an already-precedented
-site, it does not eliminate it. A further slice targeting that check is the natural next step if
-reducing to one pause is ever pursued.
+**There is one stop for "no interpreter" (Item 46, README REQ-016.8, row `self.nointerp.onestop`).**
+The failures on the way there (both `conda env create failed` sites, `python.exe missing`) log their
+`[ERROR]` line, set state `error` and go on to `:after_env_mode_selection`. There
+`if not defined HP_PY goto :no_interpreter_stop` prints the explanation (`:say_no_interpreter`, shared
+with `:preflight_compile`), calls `:die` once and ends the run. A new failure that can leave no
+interpreter must reach that label with `HP_PY` undefined (clear it if it was set) and must not call
+`:die` itself, or the user gets two key presses again.
 
 ### Batch 1 (Item 46 Bucket A): the conda-acquisition-probe chain collapses the same way
 
 Sibling fix, one step earlier in the acquisition flow: 5 chained sites (`conda.bat not found after
 bootstrap`, `where conda`/`where python`/`python -V` not-found, `Conda not found at:`) all shared
 one root cause and could previously stack 4-5 back-to-back `[ERROR]`/pause pairs before finally
-reaching `:try_conda_create` and dying there too. Each of the 5 `call :die` lines now also
-`goto :after_env_mode_selection`. **Same limitation as above** -- collapses worst-case 5-6 stacked
-pauses down to 2 (the first specific site, plus the same `:after_env_mode_selection` sink), not 1.
+reaching `:try_conda_create` and dying there too. Each of the 5 sites sets state `error`, logs its
+line with `call :log` and goes to `:after_env_mode_selection`, so the only key press is the one at
+`:no_interpreter_stop` (see the section above).
 `:try_conda_install`'s own two failure sites (`:tci_both_failed`, Batch 6) now `call :log` and
 return (they were `call :die`, the END-of-run routine: state `error`, status file, lock released, key press), because both
 callers go on: the main flow falls into this chain's own top as it resumes and then tries embedded Python, venv and system,
