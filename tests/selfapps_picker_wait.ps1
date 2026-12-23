@@ -11,7 +11,7 @@
 # types nothing, and measures how long the question stays open.
 #
 # What the measurement is. The harness reads the console log of the bootstrapper while it runs. The clock starts when the
-# line "If you do nothing, the alphabetically-first file is used: a_app.py" first shows up (the batch file echoes it directly
+# line "If you do nothing, the default file is used: a_app.py" first shows up (the batch file echoes it directly
 # before the line that reads the answer) and stops when the setup log first holds "Picker entry selected: a_app.py" (the line
 # written directly after the answer). Both are seen by polling every 200 ms, so the figure is the wait plus at most half a
 # second. The program is stopped a second later with taskkill /F /T: the point of the row is the wait, and the run would
@@ -63,7 +63,7 @@ function Write-NdjsonRow {
 
 # What the harness looks for in the console and the setup log. Each text is the batch file's own (:pick_entry_interactive).
 $menuMarker     = 'Multiple Python files detected'
-$startMarker    = 'If you do nothing, the alphabetically-first file is used: a_app.py'
+$startMarker    = 'If you do nothing, the default file is used: a_app.py'
 $selectedMarker = 'Picker entry selected: '
 
 # The judging functions. Plain values in, a list of sentences out; nothing when the run shows what the row expects.

@@ -8,7 +8,7 @@ which shortens the wait to 2 seconds and is the only way past the CI marker, so 
 tests/selfapps_picker_wait.ps1 (rows self.entry.picker.wait.control and self.entry.picker.wait; contract-uv lane, gating) bootstraps a
 folder with two ambiguous programs with none of the three non-interactivity signals, on a console of its own (a hidden console window,
 or a pipe that stays open and silent: a calibration with a bare timed choice says which one holds a wait open), types nothing and
-measures from the line "If you do nothing, the alphabetically-first file is used" in the console log to the line "Picker entry
+measures from the line "If you do nothing, the default file is used" in the console log to the line "Picker entry
 selected" in the setup log. The control run does the same with the test setting and must measure about 2 seconds, so the 30 seconds of
 the real run are the product's and not the harness's.
 
@@ -53,7 +53,7 @@ GATES = (
     "if defined HP_CI_LANE if not defined HP_TEST_FORCE_PICKER exit /b 0",
 )
 MENU_ECHO_TEXT = "Multiple Python files detected"
-START_ECHO = "echo   If you do nothing, the alphabetically-first file is used: %HP_ENTRY%"
+START_ECHO = "echo   If you do nothing, the default file is used: %HP_ENTRY%"
 T30 = 'set "HP_PICK_T=30"'
 FORCE = 'if defined HP_TEST_FORCE_PICKER set "HP_PICK_T=2"'
 CHOICE = ('choice /C 123456789 /N /T %HP_PICK_T% /D %HP_PICK_DEFAULT% /M "Type a number 1-%HP_PICK_N%, or wait %HP_PICK_T%s for the default '
@@ -147,11 +147,11 @@ def marker_problems(batch, script_text):
     menu = [ln for ln in live if ln.startswith("echo ") and markers["menuMarker"] in ln]
     if len(menu) != 1:
         found.append("the marker %r is in %d live echo line(s) of the batch file, expected 1" % (markers["menuMarker"], len(menu)))
-    expected_start = "echo   If you do nothing, the alphabetically-first file is used: %HP_ENTRY%"
+    expected_start = "echo   If you do nothing, the default file is used: %HP_ENTRY%"
     start_text = markers["startMarker"]
     if "echo " + re.sub(r"^", "  ", start_text.replace("a_app.py", "%HP_ENTRY%")) not in live and expected_start not in live:
         found.append("the start marker %r no longer matches the echo line of the batch file" % start_text)
-    if not start_text.endswith(": a_app.py") or not start_text.startswith("If you do nothing, the alphabetically-first file is used"):
+    if not start_text.endswith(": a_app.py") or not start_text.startswith("If you do nothing, the default file is used"):
         found.append("the start marker must be the batch file's text with HP_ENTRY filled in as a_app.py, found %r" % start_text)
     chosen = [ln for ln in live if ln.startswith("call :log ") and markers["selectedMarker"] in ln]
     if len(chosen) != 1:
@@ -355,7 +355,7 @@ def readme_problems(text):
 # --- the script's judging functions, run through a real pwsh ----------------------------------------------------------------------
 
 MENU = "Multiple Python files detected -- no clear entry point, so please choose one to run:"
-START = "If you do nothing, the alphabetically-first file is used: a_app.py"
+START = "If you do nothing, the default file is used: a_app.py"
 PROMPT_30 = "Type a number 1-2, or wait 30s for the default [1]: "
 PROMPT_2 = "Type a number 1-2, or wait 2s for the default [1]: "
 SETUP_SELECTED = "[2026-11-28 10:00:00.00] [INFO] REQ-002: Picker entry selected: a_app.py\r\n"
