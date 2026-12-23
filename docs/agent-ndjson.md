@@ -98,6 +98,7 @@ self.preflight.package, self.preflight.package.launcher (real and conda-full lan
 REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
 with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
 self.entrysmoke.no_interpreter_guard,
+self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.noinput, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
 self.cascade.conda_create_fail (uv lane only -- selfapps_cascade_conda_create_fail.ps1; non-gating),
@@ -1585,8 +1586,14 @@ is genuinely absent (proving that block is skipped) and the new `:after_env_mode
 message appears instead -- this fix relocates the second pause to an already-precedented site, it
 does not eliminate it (see CLAUDE.md's Item 46 entry).
 
+`self.nointerp.onestop` (Item 46, README REQ-016.8) is a second bootstrap of the same kind with `HP_CI_LANE`, `NOINPUT` and
+`HP_NONINTERACTIVE` removed and standard input `nul`, so every `pause` prints its prompt and returns: the run must explain
+that no interpreter is available, end at `[ERROR] Active Python interpreter not resolved.` with nothing after it but the
+prompt, show exactly one `Press any key to continue`, and leave state `error` with process exit code 0.
+
 ```
 self.entrysmoke.no_interpreter_guard
+self.nointerp.onestop
 ```
 
 ---
