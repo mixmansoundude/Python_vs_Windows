@@ -182,6 +182,10 @@ self.sysbuild.wording
 self.tilde.deletable
 self.tilde.keepfiles
 self.tilde.workfolder
+self.typedkeys.checkpoint
+self.typedkeys.control
+self.typedkeys.lastchance
+self.typedkeys.window
 self.uv.first.miniconda.skip
 self.uv.managed.interpreter
 self.uvrecipe.badruntime
