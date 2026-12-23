@@ -329,12 +329,17 @@ try {
     # log, which always existed; this reads only the summary and the setup log.
     $reasonVisible3 = ($summary3 -match 'Could not find a suitable TLS CA certificate bundle') -or ($setup3 -match 'Could not find a suitable TLS CA certificate bundle')
     $tailUnavailable3 = $summary3 -match [regex]::Escape('<log tail unavailable>')
-    $crashPass = $lockHeld3 -and $crashSeen3 -and $inPlace3 -and $stillOld3 -and (-not $resolvedHasSix3) -and (-not $reqHasSix3) -and $phaseFailed3 -and $consoleNamesFile3 -and $reasonVisible3 -and (-not $tailUnavailable3)
+
+    # popd does not reset ERRORLEVEL, so the exit code of the crashed scan must not be read as a popd
+    # failure. stagingRan3 keeps that check from passing only because the staging scan never ran.
+    $stagingRan3 = $setup3 -match [regex]::Escape('pipreqs (staging) command:')
+    $popdWarned3 = ($setup3 + $console3) -match [regex]::Escape('pipreqs staging: popd failed')
+    $crashPass = $lockHeld3 -and $crashSeen3 -and $inPlace3 -and $stillOld3 -and (-not $resolvedHasSix3) -and (-not $reqHasSix3) -and $phaseFailed3 -and $consoleNamesFile3 -and $reasonVisible3 -and (-not $tailUnavailable3) -and $stagingRan3 -and (-not $popdWarned3)
     Write-NdjsonRow ([ordered]@{
         id      = 'self.pipreqs.output.locked_crash'
         req     = 'REQ-005'
         pass    = $crashPass
-        desc    = 'A locked old requirements.auto.txt is never installed when every scan crashes'
+        desc    = 'A locked old requirements.auto.txt is never installed when every scan crashes, and no popd failure is reported'
         details = [ordered]@{
             exitCode           = $exit3
             lockHeld           = $lockHeld3
@@ -348,6 +353,8 @@ try {
             consoleNamesFile   = $consoleNamesFile3
             reasonVisible      = $reasonVisible3
             summaryTailUnavailable = $tailUnavailable3
+            stagingRan         = $stagingRan3
+            popdWarned         = $popdWarned3
             summaryPhase       = Get-Snippet (([regex]::Match($summary3, '(?m)^Phase:.*$')).Value) 160
             consoleWarnCount   = $consoleWarns3.Count
             log                = $log3

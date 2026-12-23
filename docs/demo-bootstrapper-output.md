@@ -1979,7 +1979,7 @@ ran in the `conda-full` lane in this capture (the `real` lane's own copy of the 
 `.writeback` ran in `real`.
 
 **Source:** REAL CI CAPTURE, run `30328748330`, job `90179708094` (`conda-full`) for the version
-tiers, job `90179708091` (`real`) for the dependency-source precedence.
+tiers; run `50544885182`, job `155960747942` (`real`) for the dependency-source lines.
 
 These are two genuinely SEPARATE precedence systems that happen to both read `pyproject.toml` and
 are easy to conflate -- worth documenting distinctly.
@@ -2018,9 +2018,8 @@ packages," per the test's own comment) to check Tier 3's write-back end to end.
 
 (real capture; `pyproject.precedence.writeback`'s own NDJSON row confirms `runtimeVersion:
 python-3.14.6` and `versionSatisfied:true` against ITS OWN, looser `>=3.9` constraint -- 3.14.6
-satisfies `>=3.9` comfortably. It does NOT satisfy the OTHER test's `<3.10,<3.11` constraint, but
-that constraint was never used for this environment; the two tests are independent, and this
-document originally conflated them into one implied sequence before being corrected.) Malformed
+satisfies `>=3.9` comfortably. It does NOT satisfy the OTHER test's `>=3.10,<3.11` constraint, but
+that constraint was never used for this environment; the two tests are independent.) Malformed
 `pyproject.toml` TOML degrades gracefully rather than aborting the whole precedence chain -- real
 input source (`tests/selftest.ps1`, `self.pyproject.malformed`), a missing closing bracket on the
 section header:
@@ -2039,10 +2038,14 @@ produces this real capture:
 logged compactly too: `[WARN] pyproject.toml TOML parse error; falling back.` -- the bootstrap then
 proceeds via Tier 3 (provider picks latest) exactly as if `pyproject.toml` had never existed.
 
-**Dependency-SOURCE precedence (a different mechanism, REQ-004/REQ-005.1 rows, unrelated to Python
-version)**: when `pyproject.toml` declares a real `[project].dependencies` array, it takes priority
-over any `requirements.txt` present -- this is decided independently of the version-tier logic
-above and can fire even when `runtime.txt` already exists. Real input source (same test file):
+**Dependency-SOURCE precedence (a different mechanism, REQ-005.1, unrelated to Python version)**: a
+`pyproject.toml` with a real `[project].dependencies` array is one of the dependency lists the
+bootstrapper reads, next to `requirements.txt` and a PEP 723 header. The lists are merged: on a first
+run every package any of them names is installed, and the order PEP 723 header, then `pyproject.toml`,
+then `requirements.txt` settles only a conflict, two lists giving one package different version specs
+(`run_setup.bat`, `:dep_merge_inputs`; Scenario 48 shows the merge). This is decided independently of
+the version-tier logic above and can fire even when `runtime.txt` already exists. Real input source of
+the helper rows below (same test file):
 
 ```toml
 [project]
@@ -2053,10 +2056,11 @@ dependencies = [
 ]
 ```
 
-Real capture:
+Real capture, from a folder whose `pyproject.toml` declares `dependencies = ["six"]`
+(`tests/selfapps_runtime_modnotfound.ps1`):
 
 ```
-*** [INFO] pyproject.toml [project].dependencies found; overrides requirements.txt
+*** [INFO] pyproject.toml [project].dependencies found
 [INFO] pyproject.toml [project].dependencies detected
 [INFO] DEP_SOURCE=pyproject
 ```
@@ -4617,9 +4621,9 @@ The question itself is one line. It is asked once per bootstrap and it waits at 
   Install and check? [Y/N, defaults to N after 30s]
 ```
 
-Only an explicit yes starts anything. N, a bare Enter, Ctrl+C and no answer within 30 seconds all end the offer
-with one log line: nothing is installed, no file is edited, nothing is rebuilt and the module is only named, as
-before (REQ-018.15, `self.runtime.install.decline`). An automated run reads no answer at all: a run with
+Only an explicit yes starts anything. A bare Enter is ignored, because the prompt accepts only Y or N. N, Ctrl+C
+and no answer within 30 seconds all end the offer with one log line: nothing is installed, no file is edited,
+nothing is rebuilt and the module is only named, as before (REQ-018.15, `self.runtime.install.decline`). An automated run reads no answer at all: a run with
 `NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set declines each elective offer without waiting (REQ-018.9). The
 next block is such a run for a folder whose dependencies come from `pyproject.toml`: the same report, the same
 five lines, the decline in the log, and the advice names `pyproject.toml`:
@@ -4747,7 +4751,7 @@ first run are restored so that the closing reminder at the end of the run still 
 ```
 
 The list in the offer names packages, not modules. A module is named by the package that provides it when the two
-differ (`cv2` is `opencv-python`, `PIL` is `pillow`), and any other module name is used as the package name
+differ (`cv2` is `opencv-python`, or `opencv` when conda installs it; `PIL` is `pillow`), and any other module name is used as the package name
 (REQ-018.22). The next block is the offer of the install-edge script for three missing modules, `cv2`, `PIL` and
 a made-up one:
 

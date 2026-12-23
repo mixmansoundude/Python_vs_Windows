@@ -2123,7 +2123,7 @@ interpreter, or a Nuitka-built EXE (`HP_NUITKA_FALLBACK_USED`, whose rebuild fla
 one `[INFO] Runtime install: not offered` line and write state `not_offered`.
 - **Prompt**: the CI-safe consent-gate pattern. The prompt text is echoed unconditionally, then
   `HP_TEST_RTM_ANSWER` (Y or N) wins, then `HP_CI_LANE`/`NOINPUT`/`HP_NONINTERACTIVE` resolve to no, then a
-  `choice /T 30 /D N`. A bare Enter, a timeout and a missing `choice.exe` all mean no.
+  `choice /T 30 /D N`. A timeout and a missing `choice.exe` mean no; `choice` ignores a bare Enter.
 - **Module to package**: `~runtime_module_scan.py --packages` prints `module package` per line. The table
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says
