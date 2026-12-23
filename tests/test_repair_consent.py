@@ -5,12 +5,12 @@ once more after each repair rebuild (at most three). README REQ-018.1 allows one
 REQ-018.2 asks for the user's explicit consent, in a prompt that names the risk, before any other. The loop announced
 each start with a one-line warning and asked nothing, so a program that is not safe to run twice ran up to four more
 times unasked. The maintainer decided (2026-10-31) on a first pass: ONE question before the loop's
-first extra start, default No after 30 seconds, no waiting and no repair in a non-interactive run (NOINPUT,
-HP_NONINTERACTIVE or HP_CI_LANE), and HP_PVW_KNOWN_IDEMPOTENT (the user's own word that the program is safe to run more
+first extra start, default No after 30 seconds, no waiting and no repair in a non-interactive run
+(HP_NONINTERACTIVE or HP_CI_LANE), and HP_PVW_KNOWN_IDEMPOTENT (the user's own word that the program is safe to run more
 than once, REQ-005.13) counts as consent. HP_TEST_REPAIR_ANSWER is the test answer, checked first like the other four
 elective offers, so CI scenarios that exercise the repair itself can say yes.
 
-What really happens is checked by tests/selfapps_repair_consent.ps1 (seven gate rows that run the real
+What really happens is checked by tests/selfapps_repair_consent.ps1 (six gate rows that run the real
 :hidden_import_consent block under cmd.exe, and two real bootstraps). These rules read run_setup.bat, that script and
 batch-check.yml as text, so a gate that drops a signal, a reworded question, a call site that moved before the Nuitka
 skip, a row that stops naming its shall or a step that stops gating fails here with a sentence, before a Windows run is
@@ -34,7 +34,7 @@ RECOVER_START, RECOVER_END = ":hidden_import_recover", ":warn_user_code_launch"
 HEADING = "The check run of your program failed, exit code"
 MARKER = "running it twice could cause harm"
 PROMPT = "Start your program again to try the repair?"
-SIGNALS = ("HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE")
+SIGNALS = ("HP_CI_LANE", "HP_NONINTERACTIVE")
 # (key in the script's $logPatterns, the text the script matches, the text the batch has to log)
 LOG_LINES = (
     ("auto", "Repair loop: not asked in a non-interactive run", "Repair loop: not asked in a non-interactive run"),
@@ -49,7 +49,6 @@ EXTERNAL_LABELS = {":log"}
 KNOWN_VARIABLES = {"HP_EXE_EXIT", "HP_TEST_REPAIR_ANSWER", "HP_HIC_RAW", "HP_HIC_CHOICE", "HP_HIC_ANSWER"}
 
 ROWS = (
-    ("self.repair.gate.noinput", "REQ-018.2"),
     ("self.repair.gate.nonint", "REQ-018.2"),
     ("self.repair.gate.cilane", "REQ-018.2"),
     ("self.repair.gate.control", "REQ-018.2"),
@@ -62,7 +61,7 @@ ROWS = (
     ("self.repair.noread.starts", "REQ-018.1, REQ-018.2"),
     ("self.repair.args", "REQ-026.1, REQ-018.2"),
 )
-SCENARIOS = ("noinput", "nonint", "cilane", "control", "answer_yes", "answer_no", "answer_beats_signal",
+SCENARIOS = ("nonint", "cilane", "control", "answer_yes", "answer_no", "answer_beats_signal",
              "idempotent", "once_yes", "once_no")
 
 # Scripts whose scenario is about the repair itself: they answer yes (the question has its own rows above).
@@ -118,7 +117,6 @@ echo *** Each start repeats whatever your program does, so say no if running it 
 set "HP_HIC_CHOICE="
 if defined HP_TEST_REPAIR_ANSWER goto :hic_gate_override
 if defined HP_CI_LANE goto :hic_gate_auto
-if defined NOINPUT goto :hic_gate_auto
 if defined HP_NONINTERACTIVE goto :hic_gate_auto
 goto :hic_gate_interactive
 :hic_gate_override
@@ -347,7 +345,7 @@ def script_problems(text):
             found.append("the script does not hold the log pattern for %s: %r" % (key, regex))
     if "Get-BatBlock -StartLabel ':hidden_import_consent' -EndLabel ':run_exe_smokerun'" not in text:
         found.append("the script does not cut the block between the two labels this test pins")
-    for name in ("HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE", "HP_TEST_REPAIR_ANSWER", "HP_PVW_KNOWN_IDEMPOTENT"):
+    for name in ("HP_CI_LANE", "HP_NONINTERACTIVE", "HP_TEST_REPAIR_ANSWER", "HP_PVW_KNOWN_IDEMPOTENT"):
         if "'set \"%s=\"'" % name not in text:
             found.append("the driver does not clear %s before a scenario" % name)
     if "call ~driver.bat > ~driver_console.txt 2>&1 < nul" not in text:
@@ -537,8 +535,8 @@ class BatchRulesCanFail(unittest.TestCase):
             self.assertTrue(any(signal in f for f in found), (signal, found))
 
     def test_a_signal_that_is_only_in_a_comment_does_not_count(self):
-        text = mutate(self.batch, "if defined NOINPUT goto :hic_gate_auto", "rem if defined NOINPUT goto :hic_gate_auto")
-        self.assertTrue(any("NOINPUT" in f for f in consent_problems(text)))
+        text = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :hic_gate_auto", "rem if defined HP_NONINTERACTIVE goto :hic_gate_auto")
+        self.assertTrue(any("HP_NONINTERACTIVE" in f for f in consent_problems(text)))
 
     def test_a_question_that_forgets_known_idempotent_is_caught(self):
         text = mutate(self.batch, "if defined HP_PVW_KNOWN_IDEMPOTENT goto :hic_idempotent", "rem removed")

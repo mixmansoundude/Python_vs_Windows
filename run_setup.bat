@@ -65,11 +65,10 @@ rem same folder can never be misread as this run's result if this run's copy of
 rem the file cannot even get past its own preflight.
 set "HP_PREFLIGHT_STATUS=%~dp0~bootstrap.status.json"
 rem REQ-016.8, CLAUDE.md Item 135: the end-of-run pauses skip in a run that cannot answer a key, which is a run with the CI
-rem marker HP_CI_LANE or with either documented user control, NOINPUT or HP_NONINTERACTIVE. HP_NOPAUSE is built once, here,
+rem marker HP_CI_LANE or with the documented user control HP_NONINTERACTIVE. HP_NOPAUSE is built once, here,
 rem before the first pause, and every pause reads it. It is cleared first so an inherited value cannot skip a pause.
 set "HP_NOPAUSE="
 if defined HP_CI_LANE set "HP_NOPAUSE=1"
-if defined NOINPUT set "HP_NOPAUSE=1"
 if defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"
 where powershell >nul 2>&1
 if defined HP_TEST_FORCE_NO_POWERSHELL (
@@ -4010,14 +4009,13 @@ exit /b 0
 :pick_entry_interactive
 rem REQ-002: timed interactive entry picker for the ambiguous case. The default
 rem (Enter / timeout) is find_entry's alphabetical pick (HP_ENTRY). Skipped when
-rem non-interactive: NOINPUT, HP_NONINTERACTIVE, or CI (HP_CI_LANE) -- unless
+rem non-interactive: HP_NONINTERACTIVE or CI (HP_CI_LANE) -- unless
 rem HP_TEST_FORCE_PICKER forces the path (it degrades to the default with no console).
 rem derived requirement: CLAUDE.md Item 109 -- :determine_entry runs twice in one bootstrap, once before the dependency
 rem phase and once in :after_env_bootstrap, and the second run asked the question again with nothing typed, so the default
 rem replaced the file the user had chosen. The file chosen is kept in HP_PICKED_ENTRY, cleared once near the top of the file.
 if defined HP_PICKED_ENTRY set "HP_ENTRY=%HP_PICKED_ENTRY%"
 if defined HP_PICKED_ENTRY exit /b 0
-if defined NOINPUT exit /b 0
 if defined HP_NONINTERACTIVE exit /b 0
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_PICKER exit /b 0
 rem choice.exe drives the timed prompt; on a stripped image without it, keep the default.
@@ -4123,14 +4121,13 @@ exit /b 0
 :compute_interactive_run
 rem Slice 2b-C: single interactivity determination shared by the fail-fast probe at both
 rem untimed user-code launch points (:try_fast_exe, :verify_no_exe_interpreter). Mirrors
-rem :pick_entry_interactive's three non-interactivity signals (NOINPUT, HP_NONINTERACTIVE,
+rem :pick_entry_interactive's two non-interactivity signals (HP_NONINTERACTIVE,
 rem HP_CI_LANE) so a real double-click user gets the new probe with zero flags required,
 rem while every CI/automation signal keeps today's plain-redirect behavior byte-for-byte
 rem unchanged (self.fastpath / self.exe.fastpath.graceful stay deterministic).
 rem HP_TEST_FORCE_INTERACTIVE_PROBE=1 forces the probe branch under HP_CI_LANE for
 rem dedicated, deterministic CI coverage of the new state machine (mirrors HP_TEST_FORCE_PICKER).
 set "HP_INTERACTIVE_RUN=1"
-if defined NOINPUT set "HP_INTERACTIVE_RUN="
 if defined HP_NONINTERACTIVE set "HP_INTERACTIVE_RUN="
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_PROBE set "HP_INTERACTIVE_RUN="
 exit /b 0
@@ -4264,9 +4261,9 @@ rem prompt-text assertions see it even on auto-decline), then HP_TEST_CHECKPOINT
 rem (override, checked FIRST so an explicit Y reaches the accept branch even under HP_CI_LANE)
 rem -> HP_CI_LANE auto-decline -> interactive set /p. UNLIKE those 3 gates (each reached only on
 rem a narrow edge-case path), this one fires on essentially every successful bootstrap run, so it
-rem ALSO auto-declines on NOINPUT/HP_NONINTERACTIVE (the same signals :compute_interactive_run and
+rem ALSO auto-declines on HP_NONINTERACTIVE (the same signal :compute_interactive_run and
 rem :pick_entry_interactive already treat as authoritative non-interactivity elsewhere in this
-rem file) -- without this, any automation that sets those two flags but not HP_CI_LANE (a
+rem file) -- without this, any automation that sets that flag but not HP_CI_LANE (a
 rem documented, supported way to run this bootstrapper headlessly), or a contributor running a
 rem full-bootstrap selfapps test locally (most do not pin HP_CI_LANE, see docs/agent-lessons-
 rem learned.md "Accepted gap"), would hang on set /p with no console input available.
@@ -4280,8 +4277,6 @@ set "HP_CHECKPOINT_RAW="
 if defined HP_TEST_CHECKPOINT_ANSWER (
   set "HP_CHECKPOINT_RAW=%HP_TEST_CHECKPOINT_ANSWER%"
 ) else if defined HP_CI_LANE (
-  set "HP_CHECKPOINT_RAW=n"
-) else if defined NOINPUT (
   set "HP_CHECKPOINT_RAW=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_CHECKPOINT_RAW=n"
@@ -4346,9 +4341,9 @@ rem is still ready to use as-is -- this is a strictly safer sequence than Tier A
 rem free to delete-then-rebuild because the original PyInstaller build already failed there).
 rem
 rem Mirrors :run_postexec_checkpoint's exact CI-safe consent-gate pattern one call site above
-rem (auto-decline on HP_CI_LANE/NOINPUT/HP_NONINTERACTIVE, since like the checkpoint this fires
+rem (auto-decline on HP_CI_LANE/HP_NONINTERACTIVE, since like the checkpoint this fires
 rem on essentially every successful bootstrap run) -- see that subroutine's own header comment
-rem for why this broader 4-way auto-decline set is used here instead of the narrower 3-branch
+rem for why this broader 3-way auto-decline set is used here instead of the narrower 3-branch
 rem gates elsewhere in this file (:system_build_consent_gate etc.).
 rem CLAUDE.md Item 71 (PVW_BUILDER): pyinstaller never offers Nuitka. both skips the question, because the
 rem override is the user's consent (same reasoning as HP_PVW_KNOWN_IDEMPOTENT), and still builds to a temp
@@ -4368,8 +4363,6 @@ set "HP_OPTBUILD_RAW="
 if defined HP_TEST_OPTBUILD_ANSWER (
   set "HP_OPTBUILD_RAW=%HP_TEST_OPTBUILD_ANSWER%"
 ) else if defined HP_CI_LANE (
-  set "HP_OPTBUILD_RAW=n"
-) else if defined NOINPUT (
   set "HP_OPTBUILD_RAW=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_OPTBUILD_RAW=n"
@@ -5279,8 +5272,6 @@ if defined HP_TEST_SYSBUILD_ANSWER (
   set "HP_SYSBUILD_RAW=%HP_TEST_SYSBUILD_ANSWER%"
 ) else if defined HP_CI_LANE (
   set "HP_SYSBUILD_RAW=n"
-) else if defined NOINPUT (
-  set "HP_SYSBUILD_RAW=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_SYSBUILD_RAW=n"
 ) else (
@@ -5594,8 +5585,7 @@ echo.
 set "HP_CASCADE_CHOICE="
 if defined HP_TEST_CASCADE_ANSWER goto :cascade_consent_from_override
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_CASCADE goto :cascade_consent_ci_decline
-rem CLAUDE.md Item 135: a run with either documented user control declines without the timed prompt, like the CI marker.
-if defined NOINPUT goto :cascade_consent_ci_decline
+rem CLAUDE.md Item 135: a run with the documented user control HP_NONINTERACTIVE declines without the timed prompt, like the CI marker.
 if defined HP_NONINTERACTIVE goto :cascade_consent_ci_decline
 goto :cascade_consent_interactive
 
@@ -5650,7 +5640,6 @@ echo *** The Python pyvisa package is installed either way. ***
 set "HP_VISA_CHOICE="
 if defined HP_TEST_VISA_ANSWER goto :visa_gate_from_override
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_VISA goto :visa_gate_decline
-if defined NOINPUT goto :visa_gate_decline
 if defined HP_NONINTERACTIVE goto :visa_gate_decline
 set "HP_VISA_T=30"
 if defined HP_TEST_FORCE_INTERACTIVE_VISA set "HP_VISA_T=2"
@@ -6207,7 +6196,7 @@ rem time after a DLL repair, which starts once more to read the error of the reb
 rem error of the check run names an installed package, which the loop read from the files the check run left, so no start was
 rem needed to learn that. The README allows one automatic start per invocation and any other
 rem only with the user's explicit consent in a prompt that names the risk. A yes sets HP_HIC_ALLOWED and the caller goes on.
-rem A no, an answer that cannot be read, no answer within 30 seconds and a non-interactive run (HP_CI_LANE, NOINPUT or
+rem A no, an answer that cannot be read, no answer within 30 seconds and a non-interactive run (HP_CI_LANE or
 rem HP_NONINTERACTIVE, README REQ-018.9) leave it empty and the caller returns, so nothing starts and nothing is rebuilt.
 rem HP_PVW_KNOWN_IDEMPOTENT is the user's own word that the program is safe to run more than once, README REQ-005.13 and
 rem REQ-018.35, so it allows the repair without a question. HP_TEST_REPAIR_ANSWER, Y or N, answers for the CI scenarios
@@ -6227,7 +6216,6 @@ echo *** Each start repeats whatever your program does, so say no if running it 
 set "HP_HIC_CHOICE="
 if defined HP_TEST_REPAIR_ANSWER goto :hic_gate_override
 if defined HP_CI_LANE goto :hic_gate_auto
-if defined NOINPUT goto :hic_gate_auto
 if defined HP_NONINTERACTIVE goto :hic_gate_auto
 goto :hic_gate_interactive
 :hic_gate_override
@@ -6692,7 +6680,6 @@ echo *** That extra run repeats whatever your program does, so say no if running
 set "HP_RTI_CHOICE="
 if defined HP_TEST_RTM_ANSWER goto :rti_gate_override
 if defined HP_CI_LANE goto :rti_gate_decline
-if defined NOINPUT goto :rti_gate_decline
 if defined HP_NONINTERACTIVE goto :rti_gate_decline
 goto :rti_gate_interactive
 :rti_gate_override
@@ -6886,7 +6873,6 @@ set "HP_LC_CHOICE="
 if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override
 if defined HP_TEST_FORCE_INTERACTIVE_LASTCHANCE goto :lc_gate_interactive
 if defined HP_CI_LANE goto :lc_gate_auto
-if defined NOINPUT goto :lc_gate_auto
 if defined HP_NONINTERACTIVE goto :lc_gate_auto
 goto :lc_gate_interactive
 :lc_gate_override
@@ -6975,7 +6961,6 @@ set "HP_LC_CHOICE="
 if defined HP_TEST_WINDOWOK_ANSWER goto :lc_window_gate_override
 if defined HP_TEST_FORCE_INTERACTIVE_WINDOWOK goto :lc_window_gate_interactive
 if defined HP_CI_LANE goto :lc_window_gate_auto
-if defined NOINPUT goto :lc_window_gate_auto
 if defined HP_NONINTERACTIVE goto :lc_window_gate_auto
 goto :lc_window_gate_interactive
 :lc_window_gate_override
@@ -7371,12 +7356,10 @@ if defined HP_TEST_HEAL_ANSWER goto :heal_prompt
 if defined HP_CI_LANE goto :corrupt_ci_exit
 :heal_prompt
 set "HP_HEAL_RAW="
-rem CLAUDE.md Item 135: a run with either documented user control takes the answer no without asking, which stops with
+rem CLAUDE.md Item 135: a run with the documented user control HP_NONINTERACTIVE takes the answer no without asking, which stops with
 rem exit code 2 and keeps the installation, as REQ-020.3 says of any answer other than Y.
 if defined HP_TEST_HEAL_ANSWER (
   set "HP_HEAL_RAW=%HP_TEST_HEAL_ANSWER%"
-) else if defined NOINPUT (
-  set "HP_HEAL_RAW=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_HEAL_RAW=n"
 ) else (
@@ -8281,7 +8264,7 @@ call :log "[WARN] REQ-013: Connectivity check: no internet detected (ICMP and HT
 rem CLAUDE.md Active Backlog Item 50: this prompt previously had no CI-safe auto-decline at
 rem all, unlike every sibling consent gate -- against a genuinely open, interactive console
 rem with nobody present to answer, it would block on set /p indefinitely. Fixed with
-rem HP_TEST_CNDF_ANSWER (deterministic test override) and NOINPUT/HP_NONINTERACTIVE
+rem HP_TEST_CNDF_ANSWER (deterministic test override) and HP_NONINTERACTIVE
 rem auto-decline (the same authoritative "no human will answer" signals :run_postexec_
 rem checkpoint already treats this way -- see docs/agent-interconnect.md).
 rem
@@ -8291,16 +8274,14 @@ rem selfapps_ux_hardening.ps1) already run this exact gate under HP_CI_LANE=test
 rem piping real Y/N answers via stdin, specifically to exercise the interactive Y-retry
 rem loop -- a static HP_CI_LANE auto-decline would silently bypass set /p and break that
 rem coverage. A genuinely detached CI job (closed/EOF stdin) already resolves safely via the
-rem pre-existing empty-input default below regardless of HP_CI_LANE; NOINPUT/HP_NONINTERACTIVE
-rem are the correct signal for "deliberately unattended," matching this repo's own convention
-rem that those two flags -- not HP_CI_LANE -- represent an explicit non-interactivity
+rem pre-existing empty-input default below regardless of HP_CI_LANE; HP_NONINTERACTIVE
+rem is the correct signal for "deliberately unattended," matching this repo's own convention
+rem that this flag -- not HP_CI_LANE -- represents an explicit non-interactivity
 rem declaration (see docs/agent-lessons-learned.md's "Env-var flags are scaffolding" entry).
 echo WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N):
 set "HP_CONN_CHOICE="
 if defined HP_TEST_CNDF_ANSWER (
   set "HP_CONN_CHOICE=%HP_TEST_CNDF_ANSWER%"
-) else if defined NOINPUT (
-  set "HP_CONN_CHOICE=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_CONN_CHOICE=n"
 ) else (
@@ -8364,8 +8345,6 @@ set "HP_SYSCON_CHOICE="
 if defined HP_TEST_SYSCON_ANSWER (
   set "HP_SYSCON_CHOICE=%HP_TEST_SYSCON_ANSWER%"
 ) else if defined HP_CI_LANE (
-  set "HP_SYSCON_CHOICE=n"
-) else if defined NOINPUT (
   set "HP_SYSCON_CHOICE=n"
 ) else if defined HP_NONINTERACTIVE (
   set "HP_SYSCON_CHOICE=n"

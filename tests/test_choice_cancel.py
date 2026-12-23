@@ -773,7 +773,7 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertTrue(any("cascade" in f and "HP_NEW_THING" in f for f in self.problems(text)))
 
     def test_a_new_test_of_a_variable_the_driver_does_not_clear_is_caught(self):
-        text = mutate(self.batch, "if defined NOINPUT goto :visa_gate_decline\n", "if defined NOINPUT goto :visa_gate_decline\nif defined HP_NEW_SIGNAL goto :visa_gate_decline\n")
+        text = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "if defined HP_NONINTERACTIVE goto :visa_gate_decline\nif defined HP_NEW_SIGNAL goto :visa_gate_decline\n")
         self.assertTrue(any("visa" in f and "HP_NEW_SIGNAL" in f for f in self.problems(text)))
 
     def test_a_second_console_read_is_caught(self):

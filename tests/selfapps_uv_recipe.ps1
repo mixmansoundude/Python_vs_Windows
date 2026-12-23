@@ -208,7 +208,7 @@ function Invoke-Captured {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     foreach ($key in @($psi.EnvironmentVariables.Keys)) {
-        if ($key -match '^(HP_|PVW_|UV_)' -or $key -eq 'NOINPUT' -or $key -eq 'VIRTUAL_ENV') { $psi.EnvironmentVariables.Remove($key) }
+        if ($key -match '^(HP_|PVW_|UV_)' -or $key -eq 'VIRTUAL_ENV') { $psi.EnvironmentVariables.Remove($key) }
     }
     if ($EnvSet) { foreach ($k in $EnvSet.Keys) { $psi.EnvironmentVariables[$k] = [string]$EnvSet[$k] } }
     $p = New-Object System.Diagnostics.Process

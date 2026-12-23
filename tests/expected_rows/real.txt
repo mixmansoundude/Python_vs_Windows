@@ -239,7 +239,6 @@ self.noflag.default.rerun
 self.noflag.default.run
 self.offers.cilane
 self.offers.control
-self.offers.noinput
 self.offers.nonint
 self.parse_warn.pytest
 self.parse_warn.table
@@ -289,7 +288,6 @@ self.repair.gate.answers
 self.repair.gate.cilane
 self.repair.gate.control
 self.repair.gate.idempotent
-self.repair.gate.noinput
 self.repair.gate.nonint
 self.repair.gate.once
 self.repair.noread.plain
@@ -322,14 +320,12 @@ self.softfail.prep
 self.softfail.visa
 self.sysbuild.ci_marker
 self.sysbuild.decline
-self.sysbuild.noinput
 self.sysbuild.nonint
 self.sysbuild.nuitka_prompt
 self.unlaunchable.fastpath_stub
 self.unlaunchable.smoke_stub
 self.uv.managed.interpreter
 self.ux.connectivity.empty
-self.ux.connectivity.noinput
 self.ux.connectivity.nonint
 self.ux.connectivity.offline.conda.skip
 self.ux.connectivity.offline.n
@@ -351,7 +347,6 @@ self.ux.system.gate.accept
 self.ux.system.gate.ci
 self.ux.system.gate.empty
 self.ux.system.gate.n
-self.ux.system.gate.noinput
 self.ux.system.gate.nonint
 self.ux.system.gate.prompt
 self.ux.system.gate.real

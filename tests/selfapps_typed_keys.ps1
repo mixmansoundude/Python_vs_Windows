@@ -266,7 +266,7 @@ function New-RunFolder {
     }
     $dir = Join-Path $work ($Key + '_' + $Mode)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    $lines = @('@echo off', 'cd /d "%~dp0"', 'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="',
+    $lines = @('@echo off', 'cd /d "%~dp0"', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
                'set "LOG=%~dp0~driver.log"', 'set "LEDGER=%~dp0~ledger.txt"', '>>"%LEDGER%" echo STARTED')
     if ($Mode -eq 'console') {
         $lines += ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\typekeys.ps1" -Text ' + $q.Stray + ' -ResultPath "%~dp0~stray.txt" <nul >nul 2>&1')
