@@ -1116,6 +1116,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.42** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.23 from
   the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
   input is redirected.
+- **REQ-018.43** [major] The bootstrapper **shall** pass to the verification run of REQ-018.5 every line of its
+  standard input that none of its own questions has read.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies

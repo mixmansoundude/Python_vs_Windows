@@ -1983,7 +1983,9 @@ if not exist "requirements.txt" if not exist "requirements.auto.txt" echo (no di
 if exist "requirements.txt" if not exist "requirements.auto.txt" echo (no diff: requirements.auto.txt does not exist, nothing to compare requirements.txt with) > "~pipreqs.diff.txt"
 if not exist "requirements.txt" if exist "requirements.auto.txt" echo (no diff: requirements.txt does not exist, nothing to compare requirements.auto.txt with) > "~pipreqs.diff.txt"
 if exist "requirements.txt" if exist "requirements.auto.txt" (
-  fc "requirements.txt" "requirements.auto.txt" > "~pipreqs.diff.txt" 2>&1
+  rem derived requirement: README REQ-018.43 -- fc.exe reads a redirected stdin to its end, so without the nul input
+  rem it took the answers piped to the program, the real-world guessing game of PR 566. tests/test_fc_stdin.py keeps it.
+  fc "requirements.txt" "requirements.auto.txt" <nul > "~pipreqs.diff.txt" 2>&1
   rem derived requirement: use fc.exe's own exit code -- 0=identical, 1=differ, 2=comparison
   rem error -- not a findstr match on its English "FC: no differences encountered" message --
   rem that text is localized on non-English Windows, so a findstr match would never fire there
@@ -2639,7 +2641,7 @@ rem replaces it. A runtime.txt the user wrote or changed never matches and is ke
 :runtime_txt_writeback_release
 if not exist "runtime.txt" exit /b 0
 if not exist "~runtime_writeback.txt" exit /b 0
-fc "runtime.txt" "~runtime_writeback.txt" >nul 2>&1
+fc "runtime.txt" "~runtime_writeback.txt" <nul >nul 2>&1
 if errorlevel 1 exit /b 0
 call :log "[INFO] runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote. Ignoring it so conda can choose a version it has."
 del /f /q "runtime.txt" >nul 2>&1

@@ -142,6 +142,14 @@ interactive test reruns itself with `HP_TEST_NOT_ELEVATED=1` (no `fsutil` at all
 second failure says at once whether the helper was involved. The connectivity tests that pipe answers to the
 bootstrapper could not show this, because they consume their input before that line runs.
 
+`fc` is a second such process, and a worse one: fc.exe reads a redirected stdin to its end. The dependency scan
+compares `requirements.txt` with `requirements.auto.txt` with `fc`, so the real-world guessing game of Item 136 got
+no answers, while the round-trip above, which sets `HP_SKIP_PIPREQS=1`, never reached that line. A probe on
+windows-latest ran each step alone as `( step & reader ) < answers`: only `fc` left the reader at end of input
+(python, uv, pipreqs, copy and `powershell -Command` did not). Both `fc` lines run with `<nul` now
+(`tests/test_fc_stdin.py`), and `self.interactive.stdin.depscan` runs the round-trip with the scan on. A probe of
+that shape is the quick way to test any new helper suspected of reading the input.
+
 ---
 
 ## Compare an environment variable whose value could be anything with `set NAME | findstr /x /l`, never with `==`

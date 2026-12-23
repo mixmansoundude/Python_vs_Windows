@@ -25,6 +25,11 @@
 # is the part that was genuinely unconfirmed. See docs/plan-cli-interactive-verification.md
 # requirement 2 for what remains open after this.
 #
+# Item 136 follow-up (README REQ-018.43): a second scenario, self.interactive.stdin.depscan, runs the same program
+# with the dependency scan ON (no HP_SKIP_PIPREQS), so pipreqs writes requirements.auto.txt, it is copied to
+# requirements.txt and the two are compared. The real-world guessing game (#566) got no answers on that path; a
+# probe on windows-latest found that fc.exe, which compares the two files, reads the shared stdin to its end.
+#
 # Lane: uv only, non-gating.
 param()
 $ErrorActionPreference = 'Continue'
@@ -71,7 +76,7 @@ if (-not (Test-Path $batchPath)) {
 # scripted answers into cmd.exe's stdin. Returns the facts the row reports. $ExtraEnv is applied for the
 # bootstrap run only and restored afterwards.
 function Invoke-StdinRoundtrip {
-    param([string]$DirName, [hashtable]$ExtraEnv = @{})
+    param([string]$DirName, [hashtable]$ExtraEnv = @{}, [switch]$WithDepScan)
     $wd = Join-Path $here $DirName
     if (Test-Path $wd) { Remove-Item -Recurse -Force $wd }
     New-Item -ItemType Directory -Force -Path $wd | Out-Null
@@ -101,6 +106,8 @@ while True:
 
     $savedEnv = @{}
     $envToSet = @{ HP_SKIP_PIPREQS = '1'; HP_CI_LANE = 'test' }
+    # $null removes the variable for the run, so pipreqs and the steps after it run as they do for a user.
+    if ($WithDepScan) { $envToSet['HP_SKIP_PIPREQS'] = $null }
     foreach ($k in $ExtraEnv.Keys) { $envToSet[$k] = $ExtraEnv[$k] }
     foreach ($k in $envToSet.Keys) {
         $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k)
@@ -145,9 +152,20 @@ while True:
     $exeBuilt = $exeCandidates.Count -gt 0
     $capturedFileMatches = ($capturedOut -match [regex]::Escape('Hello, Alice!')) -and ($capturedOut -match [regex]::Escape('pong')) -and ($capturedOut -match [regex]::Escape('Goodbye!'))
     $bootstrapOk = ($bootstrapExit -eq 0) -and ($statusState -eq 'ok')
+    # The scan scenario only counts when the scan and the comparison of its result really ran.
+    $setupPath = Join-Path $wd '~setup.log'
+    $setupText = if (Test-Path $setupPath) { Get-Content -LiteralPath $setupPath -Raw -Encoding ASCII } else { '' }
+    $depScanRan = ($setupText -match 'pipreqs [0-9.]+ installed successfully') -and (Test-Path (Join-Path $wd 'requirements.auto.txt')) -and (Test-Path (Join-Path $wd 'requirements.txt')) -and (Test-Path (Join-Path $wd '~pipreqs.diff.txt'))
+    $firstAnswerSeen = ''
+    $mFirst = [regex]::Match($capturedOut, 'Hello, ([^!\r\n]*)!')
+    if ($mFirst.Success) { $firstAnswerSeen = $mFirst.Groups[1].Value }
+    $passCore = $orderedCorrectly -and $exeBuilt -and $capturedFileMatches -and $bootstrapOk
+    if ($WithDepScan) { $passCore = $passCore -and $depScanRan }
 
     return [ordered]@{
-        pass                = ($orderedCorrectly -and $exeBuilt -and $capturedFileMatches -and $bootstrapOk)
+        pass                = $passCore
+        depScanRan          = $depScanRan
+        firstAnswerSeen     = $firstAnswerSeen
         bootstrapExit       = $bootstrapExit
         statusState         = $statusState
         exeBuilt            = $exeBuilt
@@ -182,6 +200,33 @@ try {
     $details = [ordered]@{ error = $_.Exception.Message }
 }
 
+$depscanPass = $false
+$depscanDetails = [ordered]@{}
+try {
+    $scan = Invoke-StdinRoundtrip -DirName '~selftest_interactive_stdin_scan' -WithDepScan
+    $depscanPass = [bool]$scan.pass
+    $depscanDetails = [ordered]@{
+        bootstrapExit       = $scan.bootstrapExit
+        statusState         = $scan.statusState
+        exeBuilt            = $scan.exeBuilt
+        depScanRan          = $scan.depScanRan
+        orderedCorrectly    = $scan.orderedCorrectly
+        capturedFileMatches = $scan.capturedFileMatches
+        firstAnswerSeen     = $scan.firstAnswerSeen
+        log                 = $scan.log
+    }
+} catch {
+    $depscanDetails = [ordered]@{ error = $_.Exception.Message }
+}
+
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.interactive.stdin.depscan'
+    req     = 'REQ-018.43'
+    pass    = $depscanPass
+    desc    = 'README REQ-018.43: with the dependency scan on (pipreqs writes requirements.auto.txt and it is compared with requirements.txt), the built EXE still receives every piped answer in order'
+    details = $depscanDetails
+})
+
 Write-NdjsonRow ([ordered]@{
     id      = 'self.interactive.stdin.roundtrip'
     req     = 'REQ-018'
@@ -190,5 +235,5 @@ Write-NdjsonRow ([ordered]@{
     details = $details
 })
 
-if (-not $roundtripPass) { exit 1 }
+if (-not $roundtripPass -or -not $depscanPass) { exit 1 }
 exit 0
