@@ -2753,7 +2753,7 @@ taken from the captures above; `data.csv` is illustrative):
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
 
-**A script named like a module it imports** (source excerpt; `qrcode.py` doing `import qrcode`, the real-world program
+**A script named like a module it imports** (source excerpt; `qrcode.py` doing `import qrcode` or `from qrcode import QRCode`, the real-world program
 `qrcode_shadow` of PR #576, where Python loads the script itself and stops with `partially initialized module 'qrcode'`):
 
 ```

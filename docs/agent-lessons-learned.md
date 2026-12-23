@@ -1989,3 +1989,10 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 - **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
+
+## A frozen EXE words a self-shadowing import two ways; a hint that reads the error must read both (PR 590)
+
+`qrcode.py` doing `import qrcode` ends as `AttributeError: partially initialized module 'qrcode' from '...\qrcode.py' has no attribute ...`.
+`from qrcode import QRCode` in the same file ends as `ImportError: cannot import name 'QRCode' from partially initialized module 'qrcode'
+(most likely due to a circular import) (...\qrcode.py)`: no `from '...'`, the path follows in brackets. Neither carries the "consider
+renaming" text a plain interpreter adds, so probe wording with a real PyInstaller build, and give a row each form of the statement.
