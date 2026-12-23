@@ -74,6 +74,9 @@ self.entry.guard
 self.entry.helper.invoke.absent
 self.entry.ignored
 self.entry.override
+self.entry.package_main
+self.entry.package_main.two
+self.entry.package_main.unknown
 self.entry.picker.wait
 self.entry.picker.wait.control
 self.entry.pyproject_script
@@ -143,6 +146,7 @@ self.realworld.png_to_ico_pillow
 self.realworld.progress_bar_unicode
 self.realworld.pyjokes_repo
 self.realworld.qrcode_shadow
+self.realworld.qrcode_shadow_from
 self.realworld.random_digit_spaces
 self.realworld.site_checker_pkg
 self.realworld.turtle_star
@@ -179,6 +183,10 @@ self.sysbuild.wording
 self.tilde.deletable
 self.tilde.keepfiles
 self.tilde.workfolder
+self.typedkeys.checkpoint
+self.typedkeys.control
+self.typedkeys.lastchance
+self.typedkeys.window
 self.uv.first.miniconda.skip
 self.uv.managed.interpreter
 self.uvrecipe.badruntime

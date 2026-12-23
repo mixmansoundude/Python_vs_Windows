@@ -75,6 +75,9 @@ self.entry.guard
 self.entry.helper.invoke.absent
 self.entry.ignored
 self.entry.override
+self.entry.package_main
+self.entry.package_main.two
+self.entry.package_main.unknown
 self.entry.picker
 self.entry.picker.metafile
 self.entry.picker.number
