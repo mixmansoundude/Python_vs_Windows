@@ -1,0 +1,30 @@
+# yamllint disable rule:line-length rule:truthy
+---
+name: typed-keys probe (temporary)
+
+# Temporary: runs tests/selfapps_typed_keys.ps1 alone on a Windows runner while it is written. It is deleted before the
+# pull request is ready for review; the script's real home is a step of batch-check.yml.
+
+on:
+  push:
+    branches: [claude/project-thread-boxk9h]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run the typed-keys rows
+        shell: pwsh
+        run: |
+          & tests\selfapps_typed_keys.ps1
+          Write-Host ('exit code ' + $LASTEXITCODE)
+          Get-Content tests\~test-results.ndjson
+          if (Test-Path tests\~typed_keys_evidence.txt) { Get-Content tests\~typed_keys_evidence.txt }
+          exit 0
