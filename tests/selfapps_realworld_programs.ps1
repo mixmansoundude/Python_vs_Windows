@@ -48,14 +48,22 @@
 # options, a pandas gradebook with a data subfolder, a Pillow + tkinter converter with an old pin, a turtle drawing, a
 # script named like the package it imports, a Python 2 fallback import, local modules named like PyPI packages).
 #
+# Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs (an openpyxl + pandas tutorial
+# reading an .xlsx, pandas' to_excel/read_excel tutorial with a helper module, a forum-style CSV-to-Excel snippet whose
+# Excel engine is never imported, a pandas CSV merger with an old pin, a PyPDF2 merger, an image-to-PDF converter that
+# wants its file as an argument, an xlrd script reading an .xlsx, an xlwt + openpyxl writer).
+#
 # Lane: contract-uv (the lane with the most wall-clock headroom; the default path is the same on every uv lane). Gating
-# from its first run (AGENTS.md "New tests gate immediately"). Sixteen full builds.
+# from its first run (AGENTS.md "New tests gate immediately"). Twenty-four full builds.
 # Emits: self.realworld.pyjokes_repo, self.realworld.xml_to_json, self.realworld.ascii_art_opencv,
 #        self.realworld.cli_todo_click, self.realworld.guessing_game_input, self.realworld.random_digit_spaces,
 #        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi, self.realworld.web_scraper_bs4,
 #        self.realworld.site_checker_pkg, self.realworld.gradebook_pandas, self.realworld.png_to_ico_pillow,
 #        self.realworld.turtle_star, self.realworld.qrcode_shadow, self.realworld.internet_check_compat,
-#        self.realworld.local_module_names
+#        self.realworld.local_module_names, self.realworld.excel_reviews_openpyxl,
+#        self.realworld.pandas_excel_tutorial, self.realworld.csv_to_excel_snippet, self.realworld.merge_csv_pandas,
+#        self.realworld.merge_pdfs_pypdf2, self.realworld.image_to_pdf_argv, self.realworld.excel_read_xlrd,
+#        self.realworld.excel_write_xlwt
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -278,7 +286,15 @@ function Write-Skip {
         [ordered]@{ id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.internet_check_compat'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
-        [ordered]@{ id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
+        [ordered]@{ id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.excel_reviews_openpyxl'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.csv_to_excel_snippet'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.merge_csv_pandas'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.image_to_pdf_argv'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.excel_read_xlrd'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
     )
     foreach ($r in $rows) { Write-NdjsonRow $r }
 }
@@ -476,6 +492,101 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: beginner code split into its own config.py and utils.py builds an EXE that prints the total'
+    details = $r.details
+})
+
+# ================================================================ third batch (2026-12-21): Excel, data processing and
+# file-in, file-out conversions
+
+# ---------------------------------------------------------------- openpyxl reads an .xlsx next to the script into a
+# pandas DataFrame; a local module (mapping.py) holds the column numbers; exact pins in requirements.txt
+$r = Invoke-RealworldRun -Name 'excel_reviews_openpyxl' -Entry 'excel_to_pandas.py' -Expect 'star_rating'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.excel_reviews_openpyxl'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: an openpyxl + pandas tutorial script reads the workbook next to it and its EXE prints the star ratings'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- to_excel/read_excel (engines never imported), a
+# helper module countries.py whose name sorts before the program, no __main__ guard in either file
+$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1,REQ-002.33'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a pandas tutorial that writes and reads Excel files through a helper module builds an EXE of excel_files.py that prints the countries it read back'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- forum-style CSV to Excel: pandas is imported,
+# openpyxl (the engine to_excel needs) is not; no requirements.txt
+$r = Invoke-RealworldRun -Name 'csv_to_excel_snippet' -Entry 'csv_to_excel.py' -ExpectFile 'sales.xlsx' -Expect 'Saved sales\.xlsx with 5 rows'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.csv_to_excel_snippet'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a forum-style CSV-to-Excel snippet (pandas imported, openpyxl not) builds an EXE that writes sales.xlsx'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- merges every CSV in the folder with glob + pandas;
+# pandas==1.1.0 pinned (no wheels for any current Python)
+$r = Invoke-RealworldRun -Name 'merge_csv_pandas' -Entry 'merge_csv_files.py' -ExpectFile 'combined_csv.csv'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.merge_csv_pandas'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a mini project pinning pandas 1.1.0 builds an EXE that merges the CSV files next to it into combined_csv.csv'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- PyPDF2==1.26.0 and PdfFileMerger (removed in later
+# PyPDF2); merges the two sample PDFs next to it
+$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf') -KnownIssue @{
+    fix   = 'fix PR "pin uv cannot unpack": uv fails on the PyPDF2 1.26.0 source archive (Invalid tar file, pip installs it), then the warnfix repair installs the newest PyPDF2, which removed PdfFileMerger; retry a pinned package uv cannot unpack with pip and keep the requirements.txt pin in the repair (today state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'PdfFileMerger is deprecated and was removed in PyPDF2 3\.0\.0'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a mini project pinning PyPDF2 1.26.0 builds an EXE that merges the two sample PDFs into mergedPdf.pdf'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- wants the picture to convert as sys.argv[1]; started
+# the way a double-click starts it, with no argument (img2pdf==0.4.0 pinned)
+$r = Invoke-RealworldRun -Name 'image_to_pdf_argv' -Entry 'convert_image_to_pdf.py' -ExpectFile 'output.pdf' -KnownIssue @{
+    fix   = 'message, not a fix: a program that wants its file as an argument cannot convert anything from a double-click; the argument hint after a failed check run (PR 574) should show run_setup.bat convert_image_to_pdf.py photo.jpg (today IndexError on sys.argv[1], state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'IndexError: list index out of range'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.image_to_pdf_argv'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: an image-to-PDF converter that takes its file as an argument, started with none, builds an EXE that writes output.pdf'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- xlrd reading an .xlsx (xlrd 2.0 and later read only
+# .xls); no requirements.txt
+$r = Invoke-RealworldRun -Name 'excel_read_xlrd' -Entry 'read_excel_file.py' -Expect 'Region' -KnownIssue @{
+    fix   = 'message or small fix: xlrd 2.0 and later read only .xls, so the newest xlrd refuses sample.xlsx; say so after the failed check run (use openpyxl or pandas for .xlsx, or pin xlrd<2) or install xlrd<2 when the program opens an .xlsx with xlrd (today state ok with the EXE unverified)'
+    state = 'ok'
+    match = 'XLRDError: Excel xlsx file; not supported'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.excel_read_xlrd'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a beginner xlrd script builds an EXE that reads sample.xlsx next to it and prints its column names'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- xlwt + openpyxl write two workbooks whose names have
+# spaces; no requirements.txt
+$r = Invoke-RealworldRun -Name 'excel_write_xlwt' -Entry 'write_excel_file.py' -ExpectFile 'openpyxl example.xlsx'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a beginner script using xlwt and openpyxl builds an EXE that writes openpyxl example.xlsx'
     details = $r.details
 })
 

@@ -49,6 +49,15 @@ PROGRAMS = {
     "qrcode_shadow": {"qrcode.py"},
     "internet_check_compat": {"check_internet_con.py"},
     "local_module_names": {"main.py", "utils.py", "config.py"},
+    # third batch (Item 136 follow-up, 2026-12-21): Excel, data processing and file-in, file-out conversions
+    "excel_reviews_openpyxl": {"excel_to_pandas.py", "mapping.py", "reviews-sample.xlsx", "requirements.txt"},
+    "pandas_excel_tutorial": {"excel_files.py", "countries.py", "requirements.txt"},
+    "csv_to_excel_snippet": {"csv_to_excel.py", "sales.csv"},
+    "merge_csv_pandas": {"merge_csv_files.py", "requirements.txt", "january.csv", "february.csv"},
+    "merge_pdfs_pypdf2": {"merge_pdfs.py", "requirements.txt", "samplePdf1.pdf", "samplePdf2.pdf"},
+    "image_to_pdf_argv": {"convert_image_to_pdf.py", "requirements.txt", "photo.jpg"},
+    "excel_read_xlrd": {"read_excel_file.py", "sample.xlsx"},
+    "excel_write_xlwt": {"write_excel_file.py"},
 }
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
@@ -62,7 +71,9 @@ CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 # program's call in tests/selfapps_realworld_programs.ps1 and the program's entry here and in KNOWN_FAILURE_SAMPLES.
 KNOWN_ISSUES = {"pyjokes_repo", "ascii_art_opencv", "guessing_game_input", "notepad_ansi",
                 # second batch, first run 50653453392 (contract-uv lane, 2026-12-20)
-                "site_checker_pkg", "gradebook_pandas", "qrcode_shadow"}
+                "site_checker_pkg", "gradebook_pandas", "qrcode_shadow",
+                # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
+                "merge_pdfs_pypdf2", "image_to_pdf_argv", "excel_read_xlrd"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -79,6 +90,10 @@ KNOWN_FAILURE_SAMPLES = {
     "qrcode_shadow": "AttributeError: partially initialized module 'qrcode' from "
                      "'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000006c02\\qrcode.py' has no attribute 'QRCode' "
                      "(most likely due to a circular import). Did you mean '.qrcode' instead of '.QRCode'?",
+    "merge_pdfs_pypdf2": "PyPDF2.errors.DeprecationError: PdfFileMerger is deprecated and was removed in PyPDF2 3.0.0. "
+                         "Use PdfMerger instead.",
+    "image_to_pdf_argv": "IndexError: list index out of range",
+    "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
 }
 
 

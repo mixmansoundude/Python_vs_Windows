@@ -198,6 +198,9 @@ choice should never come out empty. A person who names a file should get that fi
   `python -m <package>` does.
 - **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
+  file that another candidate file of the folder imports, unless skipping would leave no candidate.
+- **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -265,6 +268,15 @@ choice should never come out empty. A person who names a file should get that fi
 >   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
 >   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
 >   `runpy` finds them there is not verified.
+> - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
+>   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
+>   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
+>   test module, REQ-002.27) has `import <name>` or `from <name> import ...` anywhere in it, a function body included.
+>   The rule changes only the default: the run still reaches REQ-002.12, so the list of REQ-002.14 is still offered
+>   and still shows every file. The log line of REQ-002.34 is
+>   `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.` A folder whose EXE was built
+>   under the old default keeps running that EXE through the cached-EXE fast path until its sources change; to build
+>   the new default, delete the EXE in `dist` and run the bootstrapper again.
 
 ---
 

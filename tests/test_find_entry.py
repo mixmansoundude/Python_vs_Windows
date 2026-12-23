@@ -17,11 +17,19 @@ REPO = Path(__file__).resolve().parent.parent
 FIND_ENTRY = REPO / "tools" / "find_entry.py"
 
 
+def _write(path, content):
+    """Text is written as UTF-8; bytes as given, for a source in another encoding."""
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
+
+
 def _run(files):
     """Write files into a temp dir, run find_entry there, return (stdout, stderr)."""
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
-            (Path(d) / name).write_text(content, encoding="utf-8")
+            _write(Path(d) / name, content)
         proc = subprocess.run(
             [sys.executable, str(FIND_ENTRY)],
             cwd=d,
@@ -35,7 +43,7 @@ def _rc(files):
     """Run find_entry in a temp dir; return (stdout pick, exit code)."""
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
-            (Path(d) / name).write_text(content, encoding="utf-8")
+            _write(Path(d) / name, content)
         proc = subprocess.run(
             [sys.executable, str(FIND_ENTRY)],
             cwd=d,
@@ -297,6 +305,83 @@ class FindEntryTestModuleRows(unittest.TestCase):
         for row_id, _ in self.ROWS:
             with self.subTest(row=row_id):
                 self.assertIn(row_id, doc)
+
+
+class FindEntryImportedHelper(unittest.TestCase):
+    """REQ-002.33 (Item 136 batch 3, pandas_excel_tutorial): the alphabetical default of REQ-002.12 skips a file that
+    another candidate in the folder imports, so a helper module (countries.py) whose name sorts first is not run in
+    place of the program that imports it (excel_files.py). The rule only changes the default: the picker is still
+    offered (exit code 3) and still lists every file."""
+
+    HELPER = "import pandas as pd\n\ndef create_countries():\n    return pd.DataFrame()\n"
+
+    def test_helper_imported_with_from_is_skipped(self):
+        files = {"countries.py": self.HELPER,
+                 "excel_files.py": "from countries import create_countries\nprint(create_countries())\n"}
+        self.assertEqual(_rc(files), ("excel_files.py", 3))
+
+    def test_helper_imported_with_import_as_is_skipped(self):
+        files = {"a_helper.py": "X = 1\n", "b_prog.py": "import a_helper as h\nprint(h.X)\n"}
+        self.assertEqual(_rc(files), ("b_prog.py", 3))
+
+    def test_import_inside_a_function_counts(self):
+        files = {"a_helper.py": "X = 1\n", "b_prog.py": "def go():\n    import a_helper\n    return a_helper.X\ngo()\n"}
+        self.assertEqual(_rc(files), ("b_prog.py", 3))
+
+    def test_guarded_helper_is_skipped_among_guarded_files(self):
+        guard = "if __name__ == '__main__':\n    print('demo')\n"
+        files = {"a_helper.py": "X = 1\n" + guard, "b_prog.py": "import a_helper\n" + guard}
+        self.assertEqual(_rc(files), ("b_prog.py", 3))
+
+    def test_every_file_imported_keeps_the_alphabetical_default(self):
+        files = {"a_one.py": "import b_two\n", "b_two.py": "import a_one\n"}
+        self.assertEqual(_rc(files), ("a_one.py", 3))
+
+    def test_a_file_that_imports_itself_is_not_skipped(self):
+        files = {"a_self.py": "import a_self\n", "b_other.py": "x = 1\n"}
+        self.assertEqual(_rc(files), ("a_self.py", 3))
+
+    def test_import_from_a_test_module_does_not_count(self):
+        # REQ-002.27: a test module is no candidate, so its imports do not mark a file as a helper.
+        files = {"a_lib.py": "X = 1\n", "b_tool.py": "print(2)\n",
+                 "test_a_lib.py": "import unittest\nimport a_lib\n"}
+        self.assertEqual(_rc(files), ("a_lib.py", 3))
+
+    def test_import_of_a_package_name_that_is_no_file_here_changes_nothing(self):
+        files = {"a_first.py": "import json\nprint(1)\n", "b_second.py": "import a_firstx\n"}
+        self.assertEqual(_rc(files), ("a_first.py", 3))
+
+    def test_the_skip_is_logged(self):
+        files = {"countries.py": self.HELPER, "excel_files.py": "from countries import create_countries\n"}
+        _out, err = _run(files)
+        self.assertIn("[BOOT] REQ-002: skipping 'countries.py' for the default: another file here imports it.", err)
+        self.assertIn("selecting 'excel_files.py' (alphabetical fallback)", err)
+
+    def test_every_skipped_file_is_logged(self):
+        files = {"a_one.py": "X = 1\n", "a_two.py": "Y = 2\n", "c_prog.py": "import a_one\nimport a_two\n"}
+        out, err = _run(files)
+        self.assertEqual(out, "c_prog.py")
+        for name in ("a_one.py", "a_two.py"):
+            self.assertIn("[BOOT] REQ-002: skipping %r for the default: another file here imports it." % name, err)
+
+    def test_a_source_in_its_declared_encoding_counts(self):
+        # A cp1252 file with a coding cookie: the import counts though the file is not UTF-8.
+        files = {"a_helper.py": "X = 1\n", "b_program.py": b"# -*- coding: cp1252 -*-\nimport a_helper\n\xe9 = 1\n"}
+        self.assertEqual(_rc(files), ("b_program.py", 3))
+
+    def test_a_stray_non_utf8_byte_in_a_comment_still_counts(self):
+        files = {"a_helper.py": "X = 1\n", "b_program.py": b"import a_helper\n# caf\xe9\n"}
+        self.assertEqual(_rc(files), ("b_program.py", 3))
+
+    def test_when_every_file_is_a_test_module_their_imports_do_not_count(self):
+        # REQ-002.28: with only test modules, REQ-002.33 skips none of them (REQ-002.27: their imports do not count).
+        guard = "if __name__ == '__main__':\n    unittest.main()\n"
+        files = {"test_a.py": "import unittest\n" + guard, "test_b.py": "import unittest\nimport test_a\n" + guard}
+        self.assertEqual(_rc(files), ("test_a.py", 3))
+
+    def test_a_preferred_name_still_wins(self):
+        files = {"countries.py": self.HELPER, "main.py": "import countries\n", "zz.py": "import main\n"}
+        self.assertEqual(_rc(files), ("main.py", 0))
 
 
 class FindEntryPayloadSync(unittest.TestCase):

@@ -1427,8 +1427,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds sixteen programs nobody wrote for the bootstrapper:
-thirteen copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and three written in forum and classroom style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds twenty-four programs nobody wrote for the bootstrapper:
+twenty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and four written in forum and classroom style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1456,7 +1456,15 @@ returns). A `timeout` known issue needs `timedOut` and `smokerunKilledLeft` (`~s
 the silent stop fired and the check never returned) in place of a status state and runs with `-TimeoutSec 300`, so the hang
 costs five minutes, not fifteen. After every run, processes still running from the scratch folder (a one-file EXE's child
 outlives its stopped bootloader) are stopped and counted in `leftoverStopped`, and `leftoverRunning` counts what still runs two seconds later (0 = the
-stop worked). Skips on non-Windows.
+stop worked). Third batch (2026-12-21): eight Excel, data-processing and file-in, file-out programs, seven copied from Real
+Python's tutorial code, Python-World and geekcomputers (MIT; three of them get a small sample file made for this repository,
+see `SOURCES.md`) and one written in forum style (`csv_to_excel_snippet`); `image_to_pdf_argv` wants its file as an argument
+and runs with none, the way a double-click starts it. Known issues from the third batch's first run (50915210202), all
+state `ok`: `pandas_excel_tutorial` (the alphabetical fallback took the helper module `countries.py`; a must-pass row
+since README REQ-002.33 skips a file another candidate imports), `merge_pdfs_pypdf2`
+(uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installs the newest PyPDF2, which removed `PdfFileMerger`),
+`image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
+Skips on non-Windows.
 
 ```
 self.realworld.pyjokes_repo
@@ -1475,6 +1483,14 @@ self.realworld.turtle_star
 self.realworld.qrcode_shadow
 self.realworld.internet_check_compat
 self.realworld.local_module_names
+self.realworld.excel_reviews_openpyxl
+self.realworld.pandas_excel_tutorial
+self.realworld.csv_to_excel_snippet
+self.realworld.merge_csv_pandas
+self.realworld.merge_pdfs_pypdf2
+self.realworld.image_to_pdf_argv
+self.realworld.excel_read_xlrd
+self.realworld.excel_write_xlwt
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)

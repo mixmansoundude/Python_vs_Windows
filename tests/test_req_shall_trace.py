@@ -48,6 +48,9 @@ PREFIXES = ("gap:", "unit:", "inspection:")
 
 # Shall id -> reason it has no tagged row. Delete an entry when a row is tagged with the shall's id.
 UNTRACED_SHALLS: Dict[str, str] = {
+    "REQ-002.34": "unit: tests/test_find_entry.py::FindEntryImportedHelper checks the skip line of a real find_entry run "
+                  "for one file and for two (test_the_skip_is_logged, test_every_skipped_file_is_logged); the real-world "
+                  "row checks the program that ran, not the log line.",
     "REQ-018.42": "unit: tests/test_prompt_clarity.py::BatchSideWording pins the line that discards the pending keys directly "
                   "before the read and that it reads nothing from redirected input; a key pressed at a real console cannot be "
                   "sent by a CI run, whose input is always redirected.",
