@@ -50,6 +50,17 @@ class Join(unittest.TestCase):
         self.assertEqual(out, [item + "\n" for item in items])
         self.assertEqual(report, [])
 
+    def test_a_line_full_of_spaced_clauses_is_read_quickly(self):
+        # CodeQL on PR #587: the space between two clauses could belong to either one, so a line that does not match
+        # was tried 2^n ways. A child process with a time limit turns a hang into a failure.
+        code = ("from tools.dep_join import join\n"
+                "assert join(['six' + '>=1 ' * 40 + '; python_version\\n'], 'x')[1] == []\n")
+        try:
+            done = subprocess.run([sys.executable, "-c", code], cwd=str(REPO), timeout=20, capture_output=True, text=True)
+        except subprocess.TimeoutExpired:
+            self.fail("join() did not finish a 40-clause line in 20 seconds")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_a_bare_name_next_to_a_marker_line_is_not_joined(self):
         items = ["six", 'six==1.16.0; sys_platform == "win32"']
         self.assertEqual(joined(*items), (items, []))
