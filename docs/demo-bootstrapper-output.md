@@ -2541,6 +2541,15 @@ dependencies or with building the EXE. ***`.) `~bootstrap.status.json` correctly
 environment creation that ran BEFORE this check are left intact (nothing is torn down), so a fixed
 file on the next run reuses them.
 
+A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
+
+```
+*** [ERROR] REQ-021: Your Python program file is not saved as UTF-8, so Python cannot read it. ***
+*** File: "moyenne.py", line 2. Notepad often saves as ANSI or Unicode, which is not UTF-8. ***
+*** The mistake is in how the file was saved, not in installing dependencies or building the EXE. ***
+*** To fix it in Notepad: File, Save As, set Encoding to UTF-8, Save, then run this batch again. ***
+```
+
 **A real bug, found via this exact sweep, confirmed against a real, unrelated capture (not
 fabricated for this scenario), and fixed.** The capture below is historical, from before the fix,
 kept unedited as a real, timestamped log. `:preflight_compile` used to invoke `"%HP_PY%" -m
