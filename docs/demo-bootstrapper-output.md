@@ -5204,7 +5204,7 @@ Sat 12/19/2026 22:21:38.67 [ERROR] Could not copy the dependency list ~requireme
 **What's tested:** what the console says while the bootstrapper looks for the program's packages in its code,
 and when that scan cannot finish. README REQ-005.4 to REQ-005.6, REQ-005.12 and REQ-005.13.
 `tests/selfapps_pipreqs_output.ps1` (`real` lane): `self.pipreqs.output.readonly_replaced`,
-`.temp_isolated`, `.locked_named` and `.locked_crash`. `tests/selfapps_pipreqs_encoding.ps1` (`real` lane):
+`.temp_isolated`, `.locked_named`, `.locked_crash` and `.embed_folder`. `tests/selfapps_pipreqs_encoding.ps1` (`real` lane):
 `self.pipreqs.encoding.curly_quote`, `.mixed_files` and `.never_no_imports`. `tests/selftest.ps1`:
 `self.pipreqs.warn.gated` and `self.stub.pipreqs_version_fail`. `tests/selfapps_autopep_discovery.ps1` (`uv`
 lane): `self.autopep_discovery.merge`. `tests/selfapps_pvw_idempotent.ps1` (`uv` lane):
@@ -5215,7 +5215,12 @@ uploaded log prints are source excerpts marked `[Extrapolated Branch]`.
 
 `pipreqs` reads the program's `.py` files and lists the packages they import (README REQ-005.4). Its result is
 a hint: a list the person wrote is the authority, and a program with a PEP 723 header is not scanned at all. When
-nothing is declared, the run prints the command and says that the list was detected and may be incomplete:
+nothing is declared, the run prints the command and says that the list was detected and may be incomplete.
+The command's `--ignore` list names the folders the scan leaves out: the program's environments, build output
+and tests, and the `~embed_python` folders that the embedded Python tier makes inside the program folder. pipreqs
+counts every folder and `.py` name it walks as a module of the program, so reading those would add the imports of
+Python's own tools and drop a real import with the same name (`self.pipreqs.output.embed_folder`). The run below
+is older than that change, so its list has no `~embed_python`:
 
 **A folder that declares nothing** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run1.log`):
 

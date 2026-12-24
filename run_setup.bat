@@ -1709,7 +1709,11 @@ if defined HP_NDJSON (
 
 set "HP_PIPREQS_TARGET_WORK=%CD%\requirements.auto.txt"
 set "HP_PIPREQS_TARGET=%HP_PIPREQS_TARGET_WORK%"
-set "HP_PIPREQS_IGNORE=.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests"
+rem derived requirement: the ~embed_python folders are the embedded Python the bootstrapper unpacks inside the program folder.
+rem pipreqs counts every folder and .py name it walks as a module of the program and reports the imports of every .py it walks,
+rem so reading them added pip's own imports to requirements.txt and dropped a real import whose name they hold. The robocopy
+rem /XD list of the fallback copy below must name every folder this list names (tests/test_pipreqs_precheck.py).
+set "HP_PIPREQS_IGNORE=.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests,~embed_python,~embed_python_swap"
 set "HP_PIPREQS_IGNORE_DISPLAY="
 if defined HP_PIPREQS_IGNORE set "HP_PIPREQS_IGNORE_DISPLAY= --ignore \"%HP_PIPREQS_IGNORE%\""
 set "HP_PIPREQS_SUMMARY_PHASE="
@@ -1855,7 +1859,7 @@ set "HP_PIPREQS_STAGE_TARGET=%HP_PIPREQS_STAGE_ROOT%\requirements.auto.txt"
 if exist "%HP_PIPREQS_STAGE_ROOT%" rd /s /q "%HP_PIPREQS_STAGE_ROOT%"
 mkdir "%HP_PIPREQS_STAGE_ROOT%" >nul 2>&1
 robocopy . "%HP_PIPREQS_STAGE_ROOT%" /E /NFL /NDL /NJH /NJS /NP ^
-  /XD .git .github .venv venv env build dist __pycache__ tests ^
+  /XD .git .github .venv venv env .uv_env build dist __pycache__ tests ~embed_python ~embed_python_swap ^
   /XF ~*.py > "%HP_PIPREQS_STAGE_COPY_LOG%" 2>&1
 set "HP_PIPREQS_STAGE_COPY_RC=%errorlevel%"
 if %HP_PIPREQS_STAGE_COPY_RC% GEQ 8 (

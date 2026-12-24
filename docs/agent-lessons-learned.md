@@ -1032,6 +1032,20 @@ or `\`.
 
 ---
 
+## A tool that walks the project folder must leave out the folders the bootstrapper makes inside it
+
+pipreqs 0.4.13 takes every folder name and `.py` file name it walks for a module of the program, so it leaves those
+names out of the requirements, and it reads the imports of every `.py` it walks. `~embed_python` (the embedded Python
+tier: pip, pipreqs and their vendored code) sits inside the program folder, so the scan added pip's own imports
+(`HTMLParser`, `chardet`, `brotli`: the single atomic install then failed and nothing was installed) and dropped a real
+import whose name the folder holds (`requests`). `requirements.txt` kept the junk, so the folder stayed broken, and a
+later uv run read it too. A grep of a captured `~setup.log` for `pipreqs pre-check: ~` shows it. **Rule: a new folder
+the bootstrapper creates inside the program folder goes on `HP_PIPREQS_IGNORE` (and the robocopy `/XD` list) in the
+same change.** The other walkers (`autopep_merge.local_names`, `collect_submodules`, `detect_visa`) skip every `~` or
+dot folder already; `tools/fast_check.ps1` still hashes `~embed_python`, which only costs time.
+
+---
+
 ## `py_compile` is not a read-only check: it writes a `.pyc` and fails when it cannot
 
 `python -m py_compile entry.py` writes `__pycache__\entry.cpython-*.pyc` next to the file. When that write is

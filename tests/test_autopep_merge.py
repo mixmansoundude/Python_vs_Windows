@@ -210,11 +210,16 @@ class LocalNames(unittest.TestCase):
 
     def test_ignored_folders_equal_the_pipreqs_ignore_list(self):
         # derived requirement: both scans must call the same trees "not the program's", or a name pipreqs left out
-        # of its scan (a venv's packages) could still be skipped here, or the reverse.
+        # of its scan (a venv's packages) could still be skipped here, or the reverse. local_names() skips every
+        # folder whose name starts with ~ or a dot, so the ~embed_python names on the list need no entry of their own.
         batch = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
         m = re.search(r'^set "HP_PIPREQS_IGNORE=([^"\r\n]+)"', batch, re.MULTILINE)
         self.assertIsNotNone(m, "HP_PIPREQS_IGNORE assignment not found in run_setup.bat")
-        self.assertEqual(set(m.group(1).split(",")), set(autopep_merge.IGNORE_DIRS))
+        names = set(m.group(1).split(","))
+        self.assertEqual({n for n in names if not n.startswith("~")}, set(autopep_merge.IGNORE_DIRS))
+        for name in names:
+            self._touch(name + "/pvw_ignored_mod.py")
+        self.assertEqual(autopep_merge.local_names(str(self.root)), set())
 
 
 class MainSkipsLocalModules(unittest.TestCase):
