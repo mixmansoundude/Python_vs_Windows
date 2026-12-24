@@ -106,7 +106,7 @@ captured blocks of Scenarios 4 and 37 were taken before the change and show the 
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
-topics last -- rather than the order each was originally reviewed. Thirteen Parts total; see the table
+topics last -- rather than the order each was originally reviewed. Fourteen Parts total; see the table
 of contents for the full current list. Extend with a new Part as new feature areas get reviewed,
 rather than growing any existing Part indefinitely.
 
@@ -192,6 +192,10 @@ conflate:
   - [Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package](#scenario-46-a-__main__py-further-down-and-an-entry-file-that-belongs-to-a-package)
 - [Part XIII: Packages a program asks for while it runs (the runtime install offer)](#part-xiii-packages-a-program-asks-for-while-it-runs-the-runtime-install-offer)
   - [Scenario 47: A program that names a missing module while it runs, and the one question that follows](#scenario-47-a-program-that-names-a-missing-module-while-it-runs-and-the-one-question-that-follows)
+- [Part XIV: Where the package list comes from (dependency lists, the dependency scan and the install)](#part-xiv-where-the-package-list-comes-from-dependency-lists-the-dependency-scan-and-the-install)
+  - [Scenario 48: Three dependency lists become one, and a change you make stays](#scenario-48-three-dependency-lists-become-one-and-a-change-you-make-stays)
+  - [Scenario 49: The dependency scan, and what it says when it cannot finish](#scenario-49-the-dependency-scan-and-what-it-says-when-it-cannot-finish)
+  - [Scenario 50: Installing the packages, and what the console says when it does not work](#scenario-50-installing-the-packages-and-what-the-console-says-when-it-does-not-work)
 
 ---
 
@@ -4968,5 +4972,505 @@ The check is also skipped on the cached-EXE fast path, which runs before any int
 and the bootstrapper cannot know whether the program is safe to run twice. So the offer says what it would change
 and that it runs the program again, in the same lines that list the packages, asks once, and treats everything
 except an explicit yes as no.
+
+---
+
+## Part XIV: Where the package list comes from (dependency lists, the dependency scan and the install)
+
+### Scenario 48: Three dependency lists become one, and a change you make stays
+
+**What's tested:** what the console says when a program declares its packages in more than one place, when
+the person edits one of those places between runs, and when a list cannot be read or merged. README
+REQ-005.1 and its parts. `tests/selfapps_dep_source_matrix.ps1` (`real` lane):
+`self.depsource.conflict`, `.requirements_only`, `.all_three` and `.pep723_malformed`.
+`tests/selfapps_dep_merge_later.ps1` (`real` lane): `self.depmerge.later.*`.
+`tests/selfapps_dep_merge_edges.ps1` (`contract-uv` lane): `self.depmerge.failed.records`,
+`.header.userwrote`, `.fallback.emit` and `.fallback.helper`. `tests/selfapps_realapp_pandas_excel.ps1`
+(`real` lane): `self.realapp.edit_rerun`. `tests/selfapps_die_writefail.ps1` (`real` lane):
+`self.softfail.depstage`. `tests/selftest.ps1`: `self.pep723.pyproject.merge` and `self.pyproject.malformed`.
+
+**Source:** REAL CI CAPTURE of the push run `50544885182` of `main`, jobs `155960747942` (`real` lane) and `155960747954`
+(`contract-uv` lane). The messages that no uploaded log prints are source excerpts marked
+`[Extrapolated Branch]`. Where a test forces the condition, the text says so.
+
+A program can list its packages in a `requirements.txt`, in the `[project]` table of a `pyproject.toml`, in a
+PEP 723 header at the top of the entry file, or in any mix of the three. The bootstrapper merges the lists
+(`run_setup.bat`, `:dep_merge_inputs`). A first run takes every package from every list, and when two lists
+give one package different constraints the highest ranked one wins: the header, then `pyproject.toml`, then
+`requirements.txt` (README REQ-005.1.1 and .2). In this run all three name `six`, each at a different version:
+
+**Three lists name one package at three versions** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_depsrc_conflict/~depsrc_conflict.log`):
+
+```
+*** [INFO] Using requirements.txt for dependencies
+*** [INFO] Dependency accuracy depends on file correctness
+Sat 12/19/2026 22:25:53.05 [INFO] DEP_LAYER_REQUIREMENTS=1
+Interpreter: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_depsrc_conflict\.uv_env\Scripts\python.exe
+Sat 12/19/2026 22:25:53.14 [INFO] Host Python: 3.15.3
+*** Using drag-and-drop file: cell_app.py
+*** [INFO] pyproject.toml [project].dependencies found
+Sat 12/19/2026 22:25:53.39 [INFO] pyproject.toml [project].dependencies detected
+Sat 12/19/2026 22:25:53.40 [INFO] DEP_SOURCE=pyproject
+Sat 12/19/2026 22:25:53.41 [INFO] DEP_LAYER_PYPROJECT=1
+*** PEP 723 metadata detected
+[INFO] Dependency lists merged: the PEP 723 header 1, pyproject.toml 1, requirements.txt 1; 1 packages.
+[WARN] Conflict for six: the PEP 723 header says "six==1.17.0", pyproject.toml says "six==1.16.0", requirements.txt says "six==1.15.0"; using six==1.17.0 from the PEP 723 header, which ranks highest. Edit it there to change it.
+```
+
+The `[WARN] Conflict for six` line is one line per conflicting package: what each list says, which one is used
+and where to change it (README REQ-005.1.3). The merged list is installed, and the header is the source the
+run records:
+
+**The merged list is used as the header's list** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_depsrc_conflict/~depsrc_conflict.log`):
+
+```
+*** Using dependencies from PEP 723 metadata
+*** [INFO] Using PEP 723 inline dependency metadata
+*** [INFO] Dependency accuracy depends on script metadata correctness
+Sat 12/19/2026 22:25:53.95 [INFO] Using PEP 723 inline dependency metadata
+Sat 12/19/2026 22:25:53.96 [INFO] DEP_SOURCE=pep723
+Sat 12/19/2026 22:25:53.97 [INFO] PEP723_USED=1
+Sat 12/19/2026 22:25:53.98 [INFO] DEP_LAYER_PEP723=1
+Sat 12/19/2026 22:25:54.00 [INFO] DEP_RESOLUTION_STRATEGY=layered
+Sat 12/19/2026 22:25:54.01 [INFO] DEP_FINAL_COUNT=1
+```
+
+**And at the end of that run** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_depsrc_conflict/~depsrc_conflict.log`):
+
+```
+*** [INFO] Dependency source logged to ~dependency_source.txt
+```
+
+The merge is remembered. After a run in which every dependency installed, the bootstrapper records each list
+as it stands (`~dep_base.*.txt`), and a difference from that record on a later run is the person's change, which
+wins over the older entries (README REQ-005.1.6 to .10). The first run of a two-file pandas app that declared
+nothing ends like this:
+
+**The lists are recorded** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run1.log`):
+
+```
+Sat 12/19/2026 22:05:30.91 [INFO] Dependency lists recorded for the next run: later changes to them are treated as yours.
+```
+
+Before the third run of that folder, the person added `termcolor` to `requirements.txt`. The bootstrapper
+notices the change and the header it wrote after run 1 gains the package (`self.realapp.edit_rerun`):
+
+**A package added to requirements.txt since the last run** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run3.log`):
+
+```
+*** [INFO] Using requirements.txt for dependencies
+*** [INFO] Dependency accuracy depends on file correctness
+Sat 12/19/2026 22:05:39.59 [INFO] DEP_LAYER_REQUIREMENTS=1
+Interpreter: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_realapp\.uv_env\Scripts\python.exe
+Sat 12/19/2026 22:05:39.68 [INFO] Host Python: 3.15.3
+*** PEP 723 metadata detected
+[INFO] Dependency lists merged: the PEP 723 header 3, requirements.txt 4; 4 packages.
+```
+
+**The header is the source the run records** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run3.log`):
+
+```
+*** Using dependencies from PEP 723 metadata
+*** [INFO] Using PEP 723 inline dependency metadata
+*** [INFO] Dependency accuracy depends on script metadata correctness
+Sat 12/19/2026 22:05:40.71 [INFO] Using PEP 723 inline dependency metadata
+Sat 12/19/2026 22:05:40.72 [INFO] DEP_SOURCE=pep723
+Sat 12/19/2026 22:05:40.73 [INFO] PEP723_USED=1
+Sat 12/19/2026 22:05:40.74 [INFO] DEP_LAYER_PEP723=1
+```
+
+A removal is a change too (README REQ-005.1.8). In this run the person has deleted `termcolor` from
+`requirements.txt` and added a pin for a version that does not exist. The header that the bootstrapper wrote
+still lists `termcolor`, and it goes from every list:
+
+**Removed from every list** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_f/~dme_f2.log`):
+
+```
+*** PEP 723 metadata detected
+[INFO] Dependency lists merged: the PEP 723 header 2, pyproject.toml 1, requirements.txt 2; 2 packages.
+[INFO] Removed termcolor: you removed it from requirements.txt since the last run, so it is removed everywhere.
+```
+
+The install then fails on the version that does not exist:
+
+**And then the install fails** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_f/~dme_f2.log`):
+
+```
+Sat 12/19/2026 22:29:31.30 [INFO] Installing dependencies -- this may take a few minutes...
+*** Warning: Some requirements may have failed to install.
+Sat 12/19/2026 22:29:31.54 [WARN] uv pip install -r requirements.txt failed; some packages may be missing.
+Sat 12/19/2026 22:29:31.56 [WARN] UV_FALLBACK reason=dep_install_failed
+```
+
+A run whose install failed records nothing, so the next run, with nothing changed since, still sees the removal
+(README REQ-005.1.6, `self.depmerge.failed.records`):
+
+**The next run sees the same change** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_f/~dme_f3.log`):
+
+```
+*** PEP 723 metadata detected
+[INFO] Dependency lists merged: the PEP 723 header 2, pyproject.toml 1, requirements.txt 2; 2 packages.
+[INFO] Removed termcolor: you removed it from requirements.txt since the last run, so it is removed everywhere.
+```
+
+A list the person wrote is never removed from. Here the person wrote the header (the test writes it and switches
+the write-back off on the first run, so the bootstrapper keeps no record of it), so the package it names stays
+and the console says where to remove it
+(README REQ-005.1.11, .12 and .18):
+
+**A header the person wrote is only added to** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_u/~dme_u2.log`):
+
+```
+*** Using drag-and-drop file: app.py
+*** PEP 723 metadata detected
+[INFO] Dependency lists merged: the PEP 723 header 1, requirements.txt 1; 2 packages.
+[WARN] iniconfig was removed from requirements.txt but the PEP 723 header still lists it, so it stays. Remove it there too.
+```
+
+Because the list differs from its record, this run installs and does not skip the install step (README
+REQ-005.1.10):
+
+**A changed list is installed** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_u/~dme_u2.log`):
+
+```
+Sat 12/19/2026 22:30:16.19 [INFO] REQ-005.5: dependency source diff computed -- ~pipreqs.diff.txt
+Sat 12/19/2026 22:30:16.52 [INFO] Dep-check: the dependency lists changed since the last run; installing them instead of skipping.
+Sat 12/19/2026 22:30:16.53 [INFO] DEP_RESOLVED_FILE written: ~dependency_resolved.txt
+```
+
+When a header that the bootstrapper wrote does lose a package, it is taken out of the header with `uv remove
+--script`, one line per package. CI checks the first line (`self.depmerge.later.delete`), but that run's log is
+not uploaded:
+
+**Taking a removed package out of the header** (source excerpt of `:dep_merge_header_remove`, `[Extrapolated Branch]`):
+
+```
+[INFO] Removed <package> from the PEP 723 header.
+[WARN] Could not remove <package> from the PEP 723 header. The header keeps it for now.
+```
+
+A list that cannot be read is left out, with a warning, and the others are used. A `pyproject.toml` that is not
+valid TOML:
+
+**A pyproject.toml that is not valid TOML** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_pyproj_malformed/~pyproj_mal_bootstrap.log`):
+
+```
+*** [WARN] pyproject.toml could not be parsed as valid TOML; falling back to requirements.txt or pipreqs.
+Sat 12/19/2026 23:00:14.90 [WARN] pyproject.toml TOML parse error; falling back.
+```
+
+A PEP 723 header whose list is empty or broken (`self.depsource.pep723_malformed`):
+
+**A header with no usable list** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_depsrc_pep723_malformed/~depsrc_pep723_malformed.log`):
+
+```
+*** PEP 723 metadata detected
+*** [WARN] PEP 723 block found but dependency list is empty or malformed; falling back
+Sat 12/19/2026 22:24:46.15 [WARN] PEP 723 block found but no valid dependencies extracted; pipreqs fallback.
+```
+
+If the header reader itself fails, which no run provokes:
+
+**A reader error** (source excerpt of `:extract_pep723_requirements`, `[Extrapolated Branch]`):
+
+```
+[WARN] pep723_extract.py hit an unexpected internal error, exit 3.
+```
+
+If the merge itself cannot run, the highest ranked list is used alone and the run goes on (README REQ-005.1.13
+and .14). The test forces the failure, and the line that does so is left out:
+
+**The merge cannot run** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_x/~dme_x1.log`):
+
+```
+*** [WARN] The dependency lists could not be merged, so only the highest ranked one is used: the PEP 723 header, then pyproject.toml, then requirements.txt.
+Sat 12/19/2026 22:30:31.48 [WARN] The dependency lists could not be merged; using the highest ranked list only.
+```
+
+If that one list cannot be copied into `requirements.txt` either (here the test makes the file read-only), the
+run says so, goes on and ends with status `error`, so a run whose list did not reach `requirements.txt` is
+never reported as a success:
+
+**The list cannot be copied** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_softfail_evidence/depstage_console.log`):
+
+```
+*** [WARN] The dependency lists could not be merged, so only the highest ranked one is used: the PEP 723 header, then pyproject.toml, then requirements.txt.
+Sat 12/19/2026 22:21:38.66 [WARN] The dependency lists could not be merged; using the highest ranked list only.
+Sat 12/19/2026 22:21:38.67 [ERROR] Could not copy the dependency list ~requirements.pyproject.txt to requirements.txt, so the packages it names may not be installed.
+```
+
+### Scenario 49: The dependency scan, and what it says when it cannot finish
+
+**What's tested:** what the console says while the bootstrapper looks for the program's packages in its code,
+and when that scan cannot finish. README REQ-005.4 to REQ-005.6, REQ-005.12 and REQ-005.13.
+`tests/selfapps_pipreqs_output.ps1` (`real` lane): `self.pipreqs.output.readonly_replaced`,
+`.temp_isolated`, `.locked_named` and `.locked_crash`. `tests/selfapps_pipreqs_encoding.ps1` (`real` lane):
+`self.pipreqs.encoding.curly_quote`, `.mixed_files` and `.never_no_imports`. `tests/selftest.ps1`:
+`self.pipreqs.warn.gated` and `self.stub.pipreqs_version_fail`. `tests/selfapps_autopep_discovery.ps1` (`uv`
+lane): `self.autopep_discovery.merge`. `tests/selfapps_pvw_idempotent.ps1` (`uv` lane):
+`self.pvw_idempotent.discovery`.
+
+**Source:** REAL CI CAPTURE of the push run `50544885182` of `main`, job `155960747942` (`real` lane). The messages that no
+uploaded log prints are source excerpts marked `[Extrapolated Branch]`.
+
+`pipreqs` reads the program's `.py` files and lists the packages they import (README REQ-005.4). Its result is
+a hint: a list the person wrote is the authority, and a program with a PEP 723 header is not scanned at all. When
+nothing is declared, the run prints the command and says that the list was detected and may be incomplete:
+
+**A folder that declares nothing** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run1.log`):
+
+```
+Pipreqs command (direct): pipreqs . --force --mode compat --savepath \"D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_realapp\requirements.auto.txt\" --encoding utf-8 --ignore \".git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests\"
+*** [WARN] Dependencies were auto-detected via pipreqs
+*** [WARN] Auto-detection may be incomplete or incorrect
+*** [INFO] Consider adding requirements.txt or PEP 723 metadata for reliability
+Sat 12/19/2026 22:05:02.21 [INFO] DEP_RESOLUTION_STRATEGY=layered
+Sat 12/19/2026 22:05:02.22 [INFO] DEP_FINAL_COUNT=0
+Sat 12/19/2026 22:05:02.25 [INFO] REQ-005.5: dependency source diff computed -- ~pipreqs.diff.txt
+Sat 12/19/2026 22:05:02.65 [INFO] REQ-005.12: autopep723 discovery merge complete.
+Sat 12/19/2026 22:05:02.90 [INFO] DEP_RESOLVED_FILE written: ~dependency_resolved.txt
+Sat 12/19/2026 22:05:02.91 [INFO] DEP_RESOLVED_FROM=requirements.txt
+Sat 12/19/2026 22:05:02.92 [INFO] DEP_INSTALL_SOURCE=requirements.txt
+```
+
+`DEP_FINAL_COUNT=0` counts `requirements.txt` as it stands before the detected list is copied into it, so a
+folder that declared nothing shows 0 there. `autopep723`, a second detector, then runs under uv and adds what
+the first one missed (README REQ-005.12).
+
+Some Python versions cannot install pipreqs itself. The run says so, and says what takes over:
+
+**pipreqs cannot be installed** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_embed_real/~embed_real.log`):
+
+```
+Sat 12/19/2026 22:52:27.96 [WARN] pipreqs install failed (Python version incompatible with pipreqs). Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification.
+```
+
+pipreqs stops at the first file it cannot decode or parse, so a folder with such a file is scanned as a copy:
+the file is left out of the copy, the person's files are not changed, and the console says which file was left
+out. In this run an old `requirements.auto.txt` is also held open by another program (the test holds it), so the
+result cannot be written, and an old list is never installed as if it were this run's:
+
+**A file left out, and an old result that cannot be replaced** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_pipreqs_output_locked/~pipreqs_output_locked.log`):
+
+```
+[WARN] pipreqs pre-check: left out cp1252_nocookie.py (not valid UTF-8 and no readable coding declaration); its imports are not scanned and the detected requirements may be incomplete.
+Sat 12/19/2026 22:36:26.28 [INFO] pipreqs pre-check: scanning a UTF-8 copy of the project. Your files are not changed.
+Sat 12/19/2026 22:36:26.74 [WARN] requirements.auto.txt in this folder could not be updated by the dependency scan, so nothing from it is used. Another program may have it open, or it may be read-only. Close it and run this again.
+Sat 12/19/2026 22:36:26.75 [INFO] DEP_RESOLUTION_STRATEGY=layered
+Sat 12/19/2026 22:36:26.76 [INFO] DEP_FINAL_COUNT=0
+Sat 12/19/2026 22:36:26.99 [WARN] pipreqs generation failed; continuing without auto-detected requirements.
+Sat 12/19/2026 22:36:27.01 [INFO] REQ-005.5: dependency source diff computed -- ~pipreqs.diff.txt
+Sat 12/19/2026 22:36:27.40 [INFO] REQ-005.12: autopep723 discovery merge complete.
+```
+
+When the first scan fails and an old result is still there, the bootstrapper copies the folder and scans the
+copy, and prints the command it runs:
+
+**The second attempt, on a copy** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_pipreqs_output_lockedcrash/~pipreqs_output_lockedcrash.log`):
+
+```
+Sat 12/19/2026 22:36:46.84 [INFO] pipreqs (staging) command: pipreqs . --force --mode compat --savepath ""D:\a\Python_vs_Windows\Python_vs_Windows\tests\~pipreqs_output_temp\pipreqs_stage_1128316451\requirements.auto.txt"" --encoding utf-8
+Pipreqs command (staging): pipreqs . --force --mode compat --savepath "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~pipreqs_output_temp\pipreqs_stage_1128316451\requirements.auto.txt" --encoding utf-8
+```
+
+The messages below come from failures that no uploaded log shows. A scan that crashes and leaves no result is
+reported as a crash, never as a program with no imports, and its log is copied into `~setup.log`:
+
+**A scan that crashed** (source excerpt of `:pipreqs_zero_requirements`, `[Extrapolated Branch]`):
+
+```
+[WARN] pipreqs crashed, so no requirements were detected. Its log is <scan log> in the app folder and is copied below.
+```
+
+If the detected list cannot be written into `requirements.txt`, the run goes on without it:
+
+**The detected list cannot be saved** (source excerpt of `:after_pipreqs_run`, `[Extrapolated Branch]`):
+
+```
+*** Could not generate requirements.txt. Continuing without dependencies...
+[WARN] Failed to copy requirements.auto.txt to requirements.txt; continuing without dependency installation.
+[WARN] fc comparison of requirements.txt vs requirements.auto.txt reported an error; skipping diff display.
+```
+
+The second detector, the pre-check and the folder copy have their own messages when they fail:
+
+**The second detector, the pre-check and the copy** (source excerpt of `:after_pipreqs_run`, `:pipreqs_precheck` and the staging step, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-005.12: autopep723 merge helper failed; continuing with pipreqs-only results.
+[WARN] pipreqs pre-check did not run, so the project is scanned as it is. One unreadable file can stop that scan.
+[WARN] pipreqs pre-check could not open its UTF-8 copy, so the project is scanned as it is.
+[WARN] pushd skipped, stage root missing: <temp folder>
+[WARN] pipreqs staging: popd failed; CWD may not be restored.
+```
+
+The `popd` line is printed only when the script could not return to the program's folder after scanning the
+copy.
+
+A person who sets `HP_PVW_KNOWN_IDEMPOTENT=1` also lets the bootstrapper run the program once to see what it
+imports (README REQ-005.13; Scenario 23 shows the success lines). If that cannot be done, the usual
+detection above goes on:
+
+**The run-to-detect option fails** (source excerpt of `:pvw_known_idempotent_run`, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-005.13: could not write execute-mode discovery helper; falling back to Default Path.
+[WARN] REQ-005.13: execute-mode discovery run failed (<result>); falling back to Default Path discovery.
+[INFO] DEP_SOURCE=pvw_idempotent
+```
+
+The last line is what a successful discovery run records as the source.
+
+### Scenario 50: Installing the packages, and what the console says when it does not work
+
+**What's tested:** what the console says while the merged list is installed, and when a part of it cannot be
+installed or recorded. README REQ-005.2, REQ-005.3, REQ-005.7, REQ-005.11 and REQ-022.
+`tests/selftest.ps1`: `self.stub.pip_warn` and `self.stub.conda_retry`. `tests/selfapps_conda_transient.ps1`
+(`real` and `justme-test` lanes): `self.conda.retry5xx.*`. `tests/selfapps_depcheck.ps1` (`real` and
+`conda-full` lanes): `self.depcheck.skip`, `.install` and `.channels`. `tests/selfapps_pep723_writeback.ps1`
+(`uv` lane) and `tests/selfapps_pep723_uverr.ps1` (`real` lane): `self.pep723.writeback.*`.
+`tests/selfapps_die_writefail.ps1` (`real` lane): `self.softfail.prep`.
+
+**Source:** REAL CI CAPTURE of the push run `50544885182` of `main`, jobs `155960747942` (`real` lane) and `155960747910`
+(`conda-full` lane). The messages that no uploaded log prints are source excerpts marked
+`[Extrapolated Branch]`. Where a test forces the condition, the text says so.
+
+The merged list is installed into the program's own environment. Under uv, the run then records what is there
+and writes the list back into the entry file's header:
+
+**A successful install** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_realapp/~realapp_run1.log`):
+
+```
+Sat 12/19/2026 22:05:02.94 [INFO] Installing dependencies -- this may take a few minutes...
+Sat 12/19/2026 22:05:03.89 [INFO] UV_USED=1
+Sat 12/19/2026 22:05:03.92 [INFO] DEP_INSTALLED_CAPTURED=1
+Sat 12/19/2026 22:05:03.94 [INFO] Environment snapshot written: ~environment.lock.txt
+Sat 12/19/2026 22:05:04.23 [INFO] REQ-005.11: PEP 723 header write-back succeeded via uv add --script.
+```
+
+A person who turns the write-back off with `HP_SKIP_PEP723_WRITEBACK=1` sees the last line of this block:
+
+**Write-back switched off** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_depsrc_conflict/~depsrc_conflict.log`):
+
+```
+Sat 12/19/2026 22:25:54.33 [INFO] Installing dependencies -- this may take a few minutes...
+Sat 12/19/2026 22:25:54.51 [INFO] UV_USED=1
+Sat 12/19/2026 22:25:54.54 [INFO] DEP_INSTALLED_CAPTURED=1
+Sat 12/19/2026 22:25:54.55 [INFO] Environment snapshot written: ~environment.lock.txt
+Sat 12/19/2026 22:25:54.57 [INFO] REQ-005.11: PEP 723 write-back skipped (HP_SKIP_PEP723_WRITEBACK set).
+```
+
+When a package cannot be installed, the run says so and goes on. In the next two runs, `requirements.txt` names
+a package that does not exist. Under uv:
+
+**A package that cannot be installed, under uv** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_pip_warn/~pip_warn_bootstrap.log`):
+
+```
+Sat 12/19/2026 22:57:11.76 [INFO] Installing dependencies -- this may take a few minutes...
+*** Warning: Some requirements may have failed to install.
+Sat 12/19/2026 22:57:11.86 [WARN] uv pip install -r requirements.txt failed; some packages may be missing.
+Sat 12/19/2026 22:57:11.88 [WARN] UV_FALLBACK reason=dep_install_failed
+Sat 12/19/2026 22:57:11.89 [INFO] UV_USED=1
+Sat 12/19/2026 22:57:11.94 [INFO] DEP_INSTALLED_CAPTURED=1
+Sat 12/19/2026 22:57:11.96 [INFO] Environment snapshot written: ~environment.lock.txt
+Sat 12/19/2026 22:57:11.98 [INFO] REQ-005.11: PEP 723 write-back skipped (dependency install did not fully succeed).
+```
+
+Under Miniconda the same warning comes after the pip step:
+
+**The same under Miniconda** (REAL CI CAPTURE, run `50544885182`, job `155960747910` (`conda-full` lane), `conda-full/tests/~selftest_pip_warn/~pip_warn_bootstrap.log`):
+
+```
+Sat 12/19/2026 23:04:13.70 [INFO] Installing dependencies -- this may take a few minutes...
+*** Warning: Some requirements may have failed to install.
+Sat 12/19/2026 23:04:20.52 [WARN] pip install -r requirements.txt failed; some packages may be missing.
+Sat 12/19/2026 23:04:20.80 [INFO] DEP_INSTALLED_CAPTURED=1
+Sat 12/19/2026 23:04:20.82 [INFO] Capturing environment snapshot...
+Sat 12/19/2026 23:04:21.94 [INFO] Environment snapshot written: ~environment.lock.txt
+```
+
+A network problem on conda's side is retried once (README REQ-005.2 and REQ-022). Here the test makes the first
+attempt fail, and the second one succeeds:
+
+**A retry that works** (REAL CI CAPTURE, run `50544885182`, job `155960747910` (`conda-full` lane), `conda-full/tests/~selftest_conda_retry/~conda_retry_bootstrap.log`):
+
+```
+Sat 12/19/2026 23:14:57.07 [INFO] Installing dependencies -- this may take a few minutes...
+Conda install failed -- possible network or repository issue. Retrying once...
+Retrying package installation...
+Sat 12/19/2026 23:15:01.66 [INFO] DEP_INSTALLED_CAPTURED=1
+Sat 12/19/2026 23:15:01.67 [INFO] Capturing environment snapshot...
+Sat 12/19/2026 23:15:02.78 [INFO] Environment snapshot written: ~environment.lock.txt
+```
+
+When the second attempt fails too, the run says where to look and goes on to the per-package fallback (README
+REQ-005.3). CI runs this block against a stand-in conda that answers 502 (`self.conda.retry5xx.bounded`), which
+records only the log line:
+
+**The retry fails too** (source excerpt of `:conda_bulk_install`, `[Extrapolated Branch]`):
+
+```
+*** Package installation could not complete. This may be a temporary network issue.
+*** See log file for details: ~setup.log
+[WARN] conda bulk: retry after transient failure also failed.
+```
+
+A helper the run cannot write, or a record it cannot take, is a warning and not a stop. Here the test makes the
+write of the helper that applies the dependency rules fail (`self.softfail.prep`):
+
+**A helper that cannot be written** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_softfail_evidence/prep_console.log`):
+
+```
+Sat 12/19/2026 22:21:03.96 [WARN] Could not write ~prep_requirements.py; the dependency rules are skipped, so a package a library needs only at run time may be missing.
+*** [INFO] Using requirements.txt for dependencies
+*** [INFO] Dependency accuracy depends on file correctness
+Sat 12/19/2026 22:21:03.98 [INFO] DEP_LAYER_REQUIREMENTS=1
+```
+
+In a run where the test made every provider fail, no interpreter was found, so neither the installed packages nor
+the environment snapshot could be recorded:
+
+**Nothing to record** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_sysgate_real/~sys_real_test.log`):
+
+```
+Sat 12/19/2026 22:50:54.97 [WARN] DEP_INSTALLED_CAPTURE_FAILED=1
+Sat 12/19/2026 22:50:54.99 [INFO] Capturing environment snapshot...
+Sat 12/19/2026 22:50:55.00 [WARN] Environment snapshot failed (conda list rc=1).
+```
+
+A header write-back that uv refuses says why (the failure is forced by the test):
+
+**uv cannot write the header** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_pep723_uverr/~uverr_bootstrap.log`):
+
+```
+Sat 12/19/2026 22:38:53.17 [WARN] REQ-005.11: PEP 723 header write-back failed (ERROR:uv_rc_1); continuing.
+```
+
+The write-back also stays out of the way when it must: a `.py.lock` file beside the script, a file that is open in
+another program or not UTF-8, or a repair that failed. CI checks the sidecar and the non-UTF-8 cases
+(`self.pep723.writeback.existing_lockfile` and `.non_utf8`, `uv` lane), but their logs are not uploaded:
+
+**Other reasons the header is left alone** (source excerpt of `:pep723_writeback`, `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-005.11: PEP 723 write-back skipped (a .py.lock sidecar already exists).
+[INFO] REQ-005.11: PEP 723 write-back skipped (entry file is locked).
+[INFO] REQ-005.11: PEP 723 write-back skipped (entry file is not UTF-8).
+[INFO] REQ-005.11: PEP 723 write-back skipped (one or more warnfix repairs failed).
+[WARN] REQ-005.11: PEP 723 write-back helper produced no output; continuing.
+[WARN] REQ-005.11: PEP 723 header write-back returned an unrecognized result; continuing.
+```
+
+Last, what the lower tiers and the other records say. Under system Python nothing is installed into the shared
+interpreter; under uv a missing lock file is noted; and an environment snapshot that comes back empty is noted:
+
+**Other notes of the install step** (source excerpt of `:after_env_mode_selection` and `:lock_done`, `[Extrapolated Branch]`):
+
+```
+[WARN] System fallback: skipping requirement installation.
+[WARN] System fallback: skipping warnfix repair installation.
+[WARN] UV_FALLBACK reason=lock_failed
+[WARN] Environment snapshot: conda list succeeded but output is empty.
+```
 
 ---
