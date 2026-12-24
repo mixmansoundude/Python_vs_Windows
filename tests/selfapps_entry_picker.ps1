@@ -25,6 +25,10 @@
 # Fourth scenario (self.entry.picker.metafile): a file named like a macOS metadata file (starts with ._) is not listed
 # (README REQ-002.13, Item 108).
 #
+# Fifth scenario (self.entry.picker.helper): the alphabetically first file is a helper that the other file imports, so
+# the default is the other file (README REQ-002.33), and the line before the prompt must not call it the alphabetically
+# first one.
+#
 # Lane: conda-full only (one real bootstrap per scenario; behavior is provider-independent).
 param()
 $ErrorActionPreference = 'Continue'
@@ -92,7 +96,7 @@ $chosenDefault  = $combined -match 'Chosen entry:.*a_app\.py'
 # typed is named, and the three ways to avoid the question are printed. The texts are the batch
 # file's own echo lines (:pick_entry_interactive); a reworded line is a change to this row too.
 $listNumbered   = ($combined -match '\[1\] a_app\.py') -and ($combined -match '\[2\] b_app\.py')
-$defaultNamed   = $combined -match [regex]::Escape('If you do nothing, the alphabetically-first file is used: a_app.py')
+$defaultNamed   = $combined -match [regex]::Escape('If you do nothing, the default file is used: a_app.py')
 $tipHeading     = $combined -match [regex]::Escape('Tip: to skip this question next time')
 $tipDrop        = $combined -match [regex]::Escape('Drag a .py file onto run_setup.bat')
 $tipRename      = $combined -match [regex]::Escape('Rename your main script to one of: main.py, app.py, run.py, or cli.py.')
@@ -119,8 +123,6 @@ Write-NdjsonRow ([ordered]@{
         log            = $bootstrapLog
     }
 })
-
-if (-not $pass) { exit 1 }
 
 # --- Second scenario: >9 candidates -> numbered menu skipped, Tip guidance still shown ---
 $overflowDir = Join-Path $here '~selftest_entry_picker_overflow'
@@ -301,5 +303,66 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not $overflowPass -or -not $numberPass -or -not $metaPass) { exit 1 }
+# --- Fifth scenario: the default skips a helper that another file imports (REQ-002.33) ---
+# a_helper.py sorts first but b_app.py imports it, so b_app.py is the default. The line before the prompt names the
+# file that is used when nothing is typed, and must not describe it as the alphabetically first one.
+$helperDir = Join-Path $here '~selftest_entry_picker_helper'
+if (Test-Path -LiteralPath $helperDir) { Remove-Item -LiteralPath $helperDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo 'run_setup.bat') -Destination $helperDir -Force
+Set-Content -LiteralPath (Join-Path $helperDir 'a_helper.py') -Value "def greet():`n    return 'entry-helper'`n" -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $helperDir 'b_app.py') -Value "import a_helper`nprint('entry-b ' + a_helper.greet())`n" -Encoding ASCII
+
+$prevForce5 = if (Test-Path Env:HP_TEST_FORCE_PICKER) { $env:HP_TEST_FORCE_PICKER } else { $null }
+$prevPip5   = if (Test-Path Env:HP_SKIP_PIPREQS) { $env:HP_SKIP_PIPREQS } else { $null }
+$env:HP_TEST_FORCE_PICKER = '1'
+$env:HP_SKIP_PIPREQS = '1'
+$helperLog = '~entry_picker_helper_bootstrap.log'
+$helperExit = -1
+Push-Location -LiteralPath $helperDir
+try {
+    cmd /c "call run_setup.bat > $helperLog 2>&1"
+    $helperExit = $LASTEXITCODE
+} finally {
+    Pop-Location
+    if ($null -eq $prevForce5) { Remove-Item Env:HP_TEST_FORCE_PICKER -ErrorAction SilentlyContinue } else { $env:HP_TEST_FORCE_PICKER = $prevForce5 }
+    if ($null -eq $prevPip5)   { Remove-Item Env:HP_SKIP_PIPREQS -ErrorAction SilentlyContinue } else { $env:HP_SKIP_PIPREQS = $prevPip5 }
+}
+
+$helperLogPath  = Join-Path $helperDir $helperLog
+$helperSetupLog = Join-Path $helperDir '~setup.log'
+$helperRunOut   = Join-Path $helperDir '~run.out.txt'
+$helperLogText  = if (Test-Path $helperLogPath)  { Get-Content -LiteralPath $helperLogPath  -Raw -Encoding ASCII } else { '' }
+$helperSetupTxt = if (Test-Path $helperSetupLog) { Get-Content -LiteralPath $helperSetupLog -Raw -Encoding ASCII } else { '' }
+$helperRunText  = if (Test-Path $helperRunOut)   { Get-Content -LiteralPath $helperRunOut   -Raw -Encoding ASCII } else { '' }
+$helperCombined = $helperLogText + "`n" + $helperSetupTxt
+
+$helperSkipLogged   = $helperCombined -match [regex]::Escape("skipping 'a_helper.py' for the default")
+$helperListed       = ($helperLogText -match '\[1\] a_helper\.py') -and ($helperLogText -match '\[2\] b_app\.py')
+$helperDefaultNamed = $helperLogText -match [regex]::Escape('If you do nothing, the default file is used: b_app.py')
+$helperCalledFirst  = $helperLogText -match 'alphabetically-first file is used'
+$helperPromptNumber = $helperLogText -match [regex]::Escape('for the default [2]')
+$helperPickedB      = $helperCombined -match [regex]::Escape('Picker entry selected: b_app.py')
+$helperRanB         = $helperRunText -match 'entry-b entry-helper'
+$helperPass = ($helperExit -eq 0) -and $helperSkipLogged -and $helperListed -and $helperDefaultNamed -and (-not $helperCalledFirst) -and $helperPromptNumber -and $helperPickedB -and $helperRanB
+
+Write-NdjsonRow ([ordered]@{
+    id='self.entry.picker.helper'
+    req='REQ-002.14, REQ-002.33'
+    pass=$helperPass
+    desc='With a helper that sorts first, the picker names the default file truthfully and that file runs'
+    details=[ordered]@{
+        exitCode      = $helperExit
+        skipLogged    = $helperSkipLogged
+        listed        = $helperListed
+        defaultNamed  = $helperDefaultNamed
+        calledFirst   = $helperCalledFirst
+        promptNumber  = $helperPromptNumber
+        pickedB       = $helperPickedB
+        ranB          = $helperRanB
+        log           = $helperLog
+    }
+})
+
+if (-not $pass -or -not $overflowPass -or -not $numberPass -or -not $metaPass -or -not $helperPass) { exit 1 }
 exit 0

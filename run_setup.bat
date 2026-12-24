@@ -4069,7 +4069,7 @@ echo     1. Drag a .py file onto run_setup.bat -- drop it on the batch file icon
 echo        that file directly. It must be in this same folder.
 echo     2. Rename your main script to one of: main.py, app.py, run.py, or cli.py.
 echo     3. Give exactly one script an  if __name__ == "__main__":  block.
-echo   If you do nothing, the alphabetically-first file is used: %HP_ENTRY%
+echo   If you do nothing, the default file is used: %HP_ENTRY%
 echo.
 set "HP_PICK_T=30"
 if defined HP_TEST_FORCE_PICKER set "HP_PICK_T=2"

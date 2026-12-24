@@ -266,8 +266,10 @@ choice should never come out empty. A person who names a file should get that fi
 >   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
 >   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
 >   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
->   PyInstaller EXE supports; a Nuitka build (`PVW_BUILDER`, REQ-009.17) compiles modules to machine code, and whether
->   `runpy` finds them there is not verified.
+>   PyInstaller EXE supports. It does not work in a Nuitka build (`PVW_BUILDER`, REQ-009.17, or the fallback when the
+>   PyInstaller build fails): Nuitka compiles modules to machine code, and the EXE stops at start with
+>   `'nuitka_module_loader' object has no attribute 'get_code'` (seen with Nuitka 4.4.4 on Linux; no Windows row shows
+>   it).
 > - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
 >   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a

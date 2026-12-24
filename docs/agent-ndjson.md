@@ -60,7 +60,7 @@ directly one after the other, so the reason for the second run comes before the 
 self.entry.entry1, self.entry.entryA, self.entry.entryB, self.entry.entryC, self.entry.entryD, self.entry.entryE,
 self.entry.guard, self.entry.fallback, self.entry.fallback.guard, self.entry.ignored,
 self.entry.helper.invoke.absent, self.entry.results, self.entry.spaced-path, self.entry.picker,
-self.entry.picker.overflow, self.entry.picker.number, self.entry.picker.metafile,
+self.entry.picker.overflow, self.entry.picker.number, self.entry.picker.metafile, self.entry.picker.helper,
 self.entry.testmodule.guard, self.entry.testmodule.library, self.entry.testmodule.script, self.entry.testmodule.only
 (real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.27 and .28, Item 125: a test module is not taken as the entry while the folder holds a
 program file; `.guard` and `.library` are the two that were red before the fix, `.script` is the control that a test_*.py file without a framework import stays
@@ -415,7 +415,7 @@ ends a timed `choice` at once: method `console` starts `cmd.exe` in a hidden con
 starts it with standard input redirected to a pipe the harness holds open. Each method is first calibrated with a bare `choice /T 5 /D 1`, which must
 still be waiting after 4 seconds and return the default 1 (details `calibrations`, one entry per method with `seconds` and `answer`); the first
 that passes is used for both bootstraps, and when neither does both rows are red with the calibration sentences, never skipped. The clock starts
-when the console log first holds `If you do nothing, the alphabetically-first file is used: a_app.py` (the line directly before the one that reads
+when the console log first holds `If you do nothing, the default file is used: a_app.py` (the line directly before the one that reads
 the answer) and stops when `~setup.log` first holds `Picker entry selected: a_app.py` (the line directly after it), polled every 200 ms, so the
 figure (`waitSec`) is the wait plus at most half a second; the program is then stopped with `taskkill /F /T` because the rest of the run is not the
 claim. `.control` runs with the test setting and must measure 1 to 10 seconds and read `wait 2s` in the prompt, which shows the measurement follows
