@@ -1629,7 +1629,7 @@ treatment. The batch lets both `1` and `2` through the first check, but the inst
 `NEED_VISA` to be exactly `1`: `:visa_subfolder_gate` is `call`ed for `2` after the `HP_SKIP_NIVISA` and
 already-installed checks, sets `NEED_VISA=1` only on an explicit yes, and leaves it at `2` (logging
 `[VISA] skipped (subfolder_only)`) otherwise. The gate follows the CI-safe pattern (prompt echoed first,
-`HP_TEST_VISA_ANSWER`, then `HP_CI_LANE`/`NOINPUT`/`HP_NONINTERACTIVE` decline, then a 30 second `choice` that
+`HP_TEST_VISA_ANSWER`, then `HP_CI_LANE`/`HP_NONINTERACTIVE` decline, then a 30 second `choice` that
 defaults to no; `HP_TEST_FORCE_INTERACTIVE_VISA` forces the real prompt at 2 seconds). It remembers its answer
 in `HP_VISA_DECISION` so a cascade re-entry does not ask twice. That variable is cleared ONCE at the top of the
 file (next to the `PVW_BUILDER` parse), never inside the VISA block, which a cascade re-entry runs again: an
@@ -1901,7 +1901,7 @@ cached EXE fail fast and get discarded.
 provider cascade's re-entry, must understand this.** A normal bootstrap chooses the entry file twice (before the dependency phase and
 again before the build; a cascade tier a third time). The subroutine's answer is therefore kept in `HP_PICKED_ENTRY`, set once after the
 `Picker entry selected` log line and read as the first lines of the subroutine (copied into `HP_ENTRY`, then `exit /b 0`), BEFORE the
-`NOINPUT`/`HP_NONINTERACTIVE`/`HP_CI_LANE` gates. The variable is cleared ONCE near the top of the file next to `HP_HIC_ANSWER`, never
+`HP_NONINTERACTIVE`/`HP_CI_LANE` gates. The variable is cleared ONCE near the top of the file next to `HP_HIC_ANSWER`, never
 inside the subroutine: a value inherited from the calling terminal would otherwise be taken for the user's answer, and a clear inside it
 would erase the answer on the second call. Before the fix the second call asked again with nothing typed, `choice` timed out and the
 default replaced the file the user had chosen, so the program that ran was not the one picked (found by `self.entry.picker.number`,
@@ -1970,7 +1970,7 @@ name, or `:visa_subfolder_gate`, must understand these.**
 - `self.nivisa.signals.*` (`tests/selfapps_visa_signals.ps1`) cut `:visa_subfolder_gate` up to `:dll_bundle_recover` out of the batch file
   and run it under cmd.exe, like `selfapps_choice_cancel.ps1` does for the Ctrl+C gates. The block must keep: the five labels of the
   gate, only variables the driver sets or clears (`KNOWN_VARIABLES` in `tests/test_visa_signals.py`), the four signal lines each once and
-  live in the order test answer, `HP_CI_LANE`, `NOINPUT`, `HP_NONINTERACTIVE`, then the timer line and exactly one live `choice` line,
+  live in the order test answer, `HP_CI_LANE`, `HP_NONINTERACTIVE`, then the timer line and exactly one live `choice` line,
   which the driver replaces with a recording stub that answers yes. The answer is the point: a gate that read the console in spite of the
   signal would take the yes and accept, so a signal row cannot pass by a stub that declines, and the control run (no signal) shows the stub
   is reachable. The control row is also the proof of README REQ-008.12 (the question waits 30 seconds and defaults to No), so its tag is
@@ -2060,10 +2060,10 @@ console ever shows it; the three lines above it are what the row can judge. A re
 lines, the judge and the demo doc together.
 
 **The four elective offers (this checkpoint, `:offer_optimized_build`, `:runtime_install_offer`, `:last_chance_offer`)
-decline without waiting when `NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` is set (README REQ-018.9, Item 94b).** Each
-gate has the same shape: the heading echo line, then three live `defined <SIGNAL>` lines, then the line that reads the
+decline without waiting when `HP_NONINTERACTIVE` or `HP_CI_LANE` is set (README REQ-018.9, Item 94b).** Each
+gate has the same shape: the heading echo line, then two live `defined <SIGNAL>` lines, then the line that reads the
 answer (`set /p` or `choice`), and a decline `call :log` line. `tests/selfapps_offers_noninteractive.ps1` (real lane,
-gating, rows `self.offers.noinput`/`.nonint`/`.cilane` plus the no-signal control `self.offers.control`) runs each
+gating, rows `self.offers.nonint`/`.cilane` plus the no-signal control `self.offers.control`) runs each
 signal alone with closed standard input and reads the heading, the absence of the prompt text and the decline line from
 the console log; `tests/test_offers_noninteractive.py` pins the shape in the batch and the regexes against the real log
 lines. A new elective offer needs the same gate and an entry in the script's `$specs`, or the row for that offer does
@@ -2164,7 +2164,7 @@ bootstrap (`HP_RTI_OFFERED`, so a cascade tier does not ask again) and never for
 interpreter, or a Nuitka-built EXE (`HP_NUITKA_FALLBACK_USED`, whose rebuild flags would be wrong): those log
 one `[INFO] Runtime install: not offered` line and write state `not_offered`.
 - **Prompt**: the CI-safe consent-gate pattern. The prompt text is echoed unconditionally, then
-  `HP_TEST_RTM_ANSWER` (Y or N) wins, then `HP_CI_LANE`/`NOINPUT`/`HP_NONINTERACTIVE` resolve to no, then a
+  `HP_TEST_RTM_ANSWER` (Y or N) wins, then `HP_CI_LANE`/`HP_NONINTERACTIVE` resolve to no, then a
   `choice /T 30 /D N`. A timeout and a missing `choice.exe` mean no; `choice` ignores a bare Enter.
 - **Module to package**: `~runtime_module_scan.py --packages` prints `module package` per line. The table
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
@@ -2221,7 +2221,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   new variable, and the driver no longer runs it**: `tests/test_edge_rows.py` (`offer_problems`) says which, locally, and names
   the script to update (`ALLOWED_CALLS`, `YES_ONLY_CALLS` and the driver's cleared variables). The block must keep: the
   once-per-bootstrap guard as its first line, `HP_RTI_OFFERED` set before the question and where the offer is not made, one
-  gate order (test answer, `HP_CI_LANE`, `NOINPUT`, `HP_NONINTERACTIVE`, then the console), exactly one live `choice /C YN /T 30
+  gate order (test answer, `HP_CI_LANE`, `HP_NONINTERACTIVE`, then the console), exactly one live `choice /C YN /T 30
   /D N` line, only providers uv, conda, venv and embed, and a single `Y` test as the way into `:rti_accepted`. Three real
   bootstraps follow it: a program that catches its own `ImportError` (names joined at run time, so no static scan installs them),
   answered yes through `HP_TEST_RTM_ANSWER`. `HP_TEST_FORCE_RTI_REBUILD_FAIL` (read only inside `:rti_rebuild`, named by the edge
@@ -2257,7 +2257,7 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   environment).
 - **Gate order** (same CI-safe pattern as the other consent gates): the prompt text is echoed first, then
   `HP_TEST_LASTCHANCE_ANSWER` (W, C or N, checked first so a test can answer even under `HP_CI_LANE`), then
-  `HP_TEST_FORCE_INTERACTIVE_LASTCHANCE` (forces the real read), then `HP_CI_LANE`, `NOINPUT`, `HP_NONINTERACTIVE`
+  `HP_TEST_FORCE_INTERACTIVE_LASTCHANCE` (forces the real read), then `HP_CI_LANE`, `HP_NONINTERACTIVE`
   (state `automated`, no wait), else `set /p`, untimed on purpose (the decision). Anything but W or C is N.
 - **The window question (slice 2, `:lc_window`)**: exit `-1` is the smoke runner's force-stop of a silent program,
   which is what a window app looks like, and also what a failed launch or a program that exits by itself with `-1`
@@ -2407,7 +2407,7 @@ therefore asks ONE question before its first extra start (maintainer decision 20
   REQ-005.13; allowed, nothing asked), then an answer already given in this bootstrap (`HP_HIC_ANSWER`, Y or N, kept for the
   second call of the loop and for cascade re-entry), then the heading and the risk sentence ("say no if running it twice could
   cause harm"), then `HP_TEST_REPAIR_ANSWER` (Y or N, wins over the signals like every elective offer's test answer), then
-  `HP_CI_LANE`/`NOINPUT`/`HP_NONINTERACTIVE` (declined without waiting, README REQ-018.9), else `choice /T 30 /D N`. Only an
+  `HP_CI_LANE`/`HP_NONINTERACTIVE` (declined without waiting, README REQ-018.9), else `choice /T 30 /D N`. Only an
   exact Y goes on; Ctrl+C (errorlevel 0), a `choice` that cannot read (255) and a missing `choice.exe` are all a no.
 - **Verdict**: `HP_HIC_ALLOWED` (per call, set on exactly three lines, `:hic_accepted`, `:hic_idempotent` and
   `:hic_remembered`); `HP_HIC_ANSWER` is cleared ONCE near the top of the file next to `HP_VISA_DECISION`, never inside the
@@ -2419,7 +2419,7 @@ therefore asks ONE question before its first extra start (maintainer decision 20
   `HP_TEST_REPAIR_ANSWER=Y` around the bootstrap call and restore it in `finally`. A new scenario that needs the repair must do
   the same, or its bootstrap declines (every CI lane is non-interactive) and the scenario reads the declined run as the result.
   The question and the declined path are rows of `tests/selfapps_repair_consent.ps1`.
-- **Rows** (real lane, gating): `self.repair.gate.noinput|nonint|cilane|control|answers|idempotent|once` run the real block cut
+- **Rows** (real lane, gating): `self.repair.gate.nonint|cilane|control|answers|idempotent|once` run the real block cut
   out of `run_setup.bat` under cmd.exe with closed standard input (the technique of `selfapps_conda_transient.ps1`; the cut
   needs `:hidden_import_consent` and `:run_exe_smokerun` to exist once, in that order, and the block to reach only `:log` and
   the variables the driver defines), and `self.repair.consent.declined|accepted` bootstrap a failing program twice with a start

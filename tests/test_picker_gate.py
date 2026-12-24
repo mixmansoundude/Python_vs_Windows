@@ -2,8 +2,8 @@
 run is never asked, the question is asked once per run, and its list holds no tilde or ._ file.
 
 The rows self.entry.picker and self.entry.picker.number shorten the wait to 2 seconds with HP_TEST_FORCE_PICKER and set the
-CI marker; only self.entry.picker.wait (Item 133, tests/selfapps_picker_wait.ps1) waits the full 30 seconds. The other two
-non-interactive signals, NOINPUT and HP_NONINTERACTIVE, are read here from the batch file. These checks are static reads of :pick_entry_interactive; the rows
+CI marker; only self.entry.picker.wait (Item 133, tests/selfapps_picker_wait.ps1) waits the full 30 seconds. The other
+non-interactive signal, HP_NONINTERACTIVE, is read here from the batch file. These checks are static reads of :pick_entry_interactive; the rows
 self.entry.picker, self.entry.picker.number, self.entry.picker.metafile and self.entry.fallback show the behavior around
 them (self.entry.picker.number is the row that found the second question, Item 109; self.entry.picker.metafile is the
 row that found the ._ file in the list, Item 108).
@@ -20,7 +20,6 @@ LABEL = ":pick_entry_interactive"
 NEXT_LABEL = ":pick_menu_line"
 
 GATE_LINES = (
-    "if defined NOINPUT exit /b 0",
     "if defined HP_NONINTERACTIVE exit /b 0",
     "if defined HP_CI_LANE if not defined HP_TEST_FORCE_PICKER exit /b 0",
 )
@@ -159,7 +158,6 @@ set "HP_PICKED_ENTRY="
 rem comment
 if defined HP_PICKED_ENTRY set "HP_ENTRY=%HP_PICKED_ENTRY%"
 if defined HP_PICKED_ENTRY exit /b 0
-if defined NOINPUT exit /b 0
 if defined HP_NONINTERACTIVE exit /b 0
 if defined HP_CI_LANE if not defined HP_TEST_FORCE_PICKER exit /b 0
 where choice >nul 2>&1 || exit /b 0
@@ -186,9 +184,9 @@ exit /b 0
 
 
 class PickerGate(unittest.TestCase):
-    """REQ-002.18: NOINPUT, HP_NONINTERACTIVE and the CI marker each end :pick_entry_interactive before the question."""
+    """REQ-002.18: HP_NONINTERACTIVE and the CI marker each end :pick_entry_interactive before the question."""
 
-    def test_the_real_batch_file_gates_all_three_signals(self) -> None:
+    def test_the_real_batch_file_gates_both_signals(self) -> None:
         block = picker_block(BATCH.read_text(encoding="utf-8", errors="replace"))
         self.assertEqual([], gate_problems(block))
 
@@ -202,8 +200,8 @@ class PickerGate(unittest.TestCase):
                 self.assertTrue(any("is missing" in p for p in gate_problems(picker_block(mutated))))
 
     def test_a_signal_read_after_the_list_is_built_fails(self) -> None:
-        late = GOOD.replace("if defined NOINPUT exit /b 0\n", "").replace(
-            "set \"HP_PICK_T=30\"", "if defined NOINPUT exit /b 0\nset \"HP_PICK_T=30\"")
+        late = GOOD.replace("if defined HP_NONINTERACTIVE exit /b 0\n", "").replace(
+            "set \"HP_PICK_T=30\"", "if defined HP_NONINTERACTIVE exit /b 0\nset \"HP_PICK_T=30\"")
         self.assertTrue(any("after the list is built" in p for p in gate_problems(picker_block(late))))
 
 

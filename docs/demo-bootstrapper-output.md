@@ -211,7 +211,7 @@ and `tests/selftest.ps1`'s stub-app fast path), cited individually per item.
 **A structural caveat that applies to every scenario in this Part, stated once here instead of
 repeated per-scenario:** every CI lane sets `HP_CI_LANE` at the job level (`batch-check.yml`),
 which silently auto-declines every consent prompt in the file the instant it's reached, with no
-wait. A genuine double-click has none of `HP_CI_LANE`/`NOINPUT`/`HP_NONINTERACTIVE` set, so any
+wait. A genuine double-click has neither `HP_CI_LANE` nor `HP_NONINTERACTIVE` set, so any
 prompt this Part encounters would, for a real user, actually pause and wait for a keypress (or,
 for the one genuinely timed gate, wait up to its timeout) instead of resolving instantly. Scenario
 11 below covers this distinction in detail for the two prompts that fire on this exact happy path;
@@ -854,7 +854,7 @@ conditional on the process actually exceeding its short classification window (c
 here via real CI capture of the same forced-interactive mechanism failing fast in an unrelated
 scenario) -- omitted above since "nothing changed, app still runs fine" implies a normal-speed
 exit. `Press any key to continue . . .` is `cmd.exe`'s own native output from a `pause` at the
-very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE`, `NOINPUT` or
+very end of the main line, gated on `HP_NOPAUSE` being unset (Item 135: set by `HP_CI_LANE` or
 `HP_NONINTERACTIVE`) -- real end-user only, never appears in any CI log.
 
 **Why it's fast -- everything this run skips entirely, not just runs faster:** once `:try_fast_exe`
@@ -1160,7 +1160,7 @@ not merely a `call`-frame return) with:
 ```
 
 A real run prints two lines for this stop: the long, untimestamped line above and, straight after it, a shorter line of the same
-message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` the window then
+message with the console's timestamp, which `:log` also writes to the setup log. Without the CI marker `HP_CI_LANE` or `HP_NONINTERACTIVE` the window then
 waits at `cmd.exe`'s own `pause` until a key is pressed (README REQ-016.8), so a person who started the script by double-click can
 read the message. `self.stoppause.req011` (`tests/selfapps_stop_pause.ps1`) removes the marker and starts a real run with a file from
 another folder as the first argument; this is what it read (the first of the three lines is the one shown above):
@@ -1826,7 +1826,7 @@ Press any key to continue . . .
 ```
 
 The last line is `cmd.exe`'s own `pause` (README REQ-016.8): without it a double-click on a script in a system folder would close the
-window before the message could be read. A run that carries the CI marker `HP_CI_LANE`, `NOINPUT` or `HP_NONINTERACTIVE` has no such line. `self.stoppause.sysdir`
+window before the message could be read. A run that carries the CI marker `HP_CI_LANE` or `HP_NONINTERACTIVE` has no such line. `self.stoppause.sysdir`
 removes the marker.
 
 **Workspace path invalid** (README REQ-003.4; a hard stop at the very top of the file, before the lock, the log or any write, so the
@@ -2679,7 +2679,7 @@ none of them touch a shared, uncontrolled Python installation):
 
 CI auto-declines (same CI-safe pattern as every other consent gate in this file: `HP_TEST_
 SYSBUILD_ANSWER` override checked first, then `HP_CI_LANE` auto-decline, then (Item 135) the same decline
-for `NOINPUT` or `HP_NONINTERACTIVE`, then a real, unbounded
+for `HP_NONINTERACTIVE`, then a real, unbounded
 `set /p` for an interactive user). On decline, dependency install and environment setup are left
 completely intact -- only the PyInstaller packaging step is skipped:
 
@@ -3398,7 +3398,7 @@ STRICT" entry; Scenario 16 covers the case where three rebuilds still don't reso
 
 **Saying no (Item 97, source excerpt, `[Extrapolated Branch]` like the rest of the panel):** the question above is asked once
 per run, before the repair loop's first extra start, with the default No after 30 seconds. A no, a timeout, and a run
-that is not interactive (`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set) start nothing and rebuild nothing, so the
+that is not interactive (`HP_NONINTERACTIVE` or `HP_CI_LANE` set) start nothing and rebuild nothing, so the
 failed check run stays the only start of the program, and the usual hint for adding the package by hand follows:
 
 ```
@@ -4477,7 +4477,7 @@ at once. When Miniconda cannot be installed, the run says so and keeps the build
 [WARN] REQ-009: cascade to conda unavailable (Miniconda not installed); keeping current build.
 ```
 
-An automated run has nobody to answer. README defines it as a run with `NOINPUT`, `HP_NONINTERACTIVE` or
+An automated run has nobody to answer. README defines it as a run with `HP_NONINTERACTIVE` or
 `HP_CI_LANE` set, and every CI run sets the last one. It still prints the checkpoint lines and the whole
 offer, and then resolves the offer to neither without waiting:
 
@@ -4792,10 +4792,11 @@ The question itself is one line. It is asked once per bootstrap and it waits at 
 
 Only an explicit yes starts anything. A bare Enter is ignored, because the prompt accepts only Y or N. N, Ctrl+C
 and no answer within 30 seconds all end the offer with one log line: nothing is installed, no file is edited,
-nothing is rebuilt and the module is only named, as before (REQ-018.15, `self.runtime.install.decline`). An automated run reads no answer at all: a run with
-`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set declines each elective offer without waiting (REQ-018.9). The
-next block is such a run for a folder whose dependencies come from `pyproject.toml`: the same report, the same
-five lines, the decline in the log, and the advice names `pyproject.toml`:
+nothing is rebuilt and the module is only named, as before (REQ-018.15, `self.runtime.install.decline`). An
+automated run reads no answer at all: a run with `HP_NONINTERACTIVE` or `HP_CI_LANE` set declines each elective
+offer without waiting (REQ-018.9). The next block is such a run for a folder whose dependencies come from
+`pyproject.toml`: the same report, the same five lines, the decline in the log, and the advice names
+`pyproject.toml`:
 
 **The offer in an automated run, for a folder whose dependencies come from pyproject.toml** (REAL CI CAPTURE, run `48989129906`, job `150679351970` (`real` lane), `tests/~selftest_runtime_modnotfound_pyproject/~modnotfound_pyproject_bootstrap.log`):
 

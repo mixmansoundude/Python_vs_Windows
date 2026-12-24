@@ -14,7 +14,7 @@
 # fallback (real lane): a default-order run with uv forced to fail and no network, where the Miniconda installer file
 #   already exists (a stub; the JustMe step is forced to fail without starting it, the AllUsers step is skipped as
 #   not elevated, so nothing is installed). The run reaches :tci_both_failed from the main flow, then the provider chain.
-#   Two runs, each started with every HP_*, PVW_* and NOINPUT variable cleared (the CI marker included, because :die
+#   Two runs, each started with every HP_* and PVW_* variable cleared (the CI marker included, because :die
 #   pauses only without it) and standard input closed: a control run (no installer file, so :tci_both_failed is never
 #   reached) and the failing run. While a run goes, the script polls ~setup.log; when the line "Attempting venv fallback"
 #   appears (it is written AFTER anything :tci_both_failed did, and the venv step takes seconds) it looks at the lock
@@ -140,7 +140,7 @@ function Save-Evidence {
 if ($scenario -eq 'fallback') {
     $flagNames = @()
     foreach ($item in @(Get-ChildItem Env:)) {
-        if (($item.Name -match '^(HP_|PVW_)' -or $item.Name -ieq 'NOINPUT') -and $item.Name -match '^[A-Za-z0-9_]+$') { $flagNames += $item.Name }
+        if (($item.Name -match '^(HP_|PVW_)') -and $item.Name -match '^[A-Za-z0-9_]+$') { $flagNames += $item.Name }
     }
     $flagNames = @($flagNames | Sort-Object)
 

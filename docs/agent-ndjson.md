@@ -115,7 +115,7 @@ self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; RE
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
 self.entrysmoke.no_interpreter_guard,
-self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.noinput, self.cascade.nonint,
+self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
 self.cascade.conda_create_fail (uv lane only -- selfapps_cascade_conda_create_fail.ps1; non-gating),
 self.layered_e2e.chain (cache lane only -- selfapps_layered_e2e.ps1; non-gating),
@@ -143,9 +143,9 @@ self.prime.exe.build, self.prime.exe.run,
 self.ux.connectivity.offline.n, self.ux.connectivity.prompt.shown,
 self.ux.connectivity.offline.uv.skip, self.ux.connectivity.offline.conda.skip,
 self.ux.connectivity.online, self.ux.connectivity.retry, self.ux.connectivity.override,
-self.ux.connectivity.empty, self.ux.connectivity.noinput, self.ux.connectivity.nonint,
+self.ux.connectivity.empty, self.ux.connectivity.nonint,
 self.ux.system.gate.n, self.ux.system.gate.prompt, self.ux.system.gate.real, self.ux.system.gate.accept,
-self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.noinput, self.ux.system.gate.nonint,
+self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.nonint,
 self.ux.gitignore.merge, self.ux.gitignore.preserve, self.ux.gitignore.idem, self.ux.gitignore.create,
 self.ux.gitattributes.merge, self.ux.gitattributes.idem, self.ux.gitattributes.migrate, self.ux.gitattributes.append,
 self.ux.postflight,
@@ -311,7 +311,7 @@ self.corrupt.conda.heal.accept,
 self.corrupt.conda.override_exit,
 self.corrupt.conda.real_detect, self.corrupt.conda.real_ci, self.corrupt.conda.real_ask,
 self.corrupt.conda.real_decline, self.corrupt.conda.real_locked, self.corrupt.conda.real_override,
-self.corrupt.conda.real_noinput, self.corrupt.conda.real_nonint,
+self.corrupt.conda.real_nonint,
 self.corrupt.uv.detect, self.corrupt.uv.real_probe,
 diag.conda.available, diag.conda.available.gate
 ```
@@ -327,8 +327,8 @@ disk. They give the child run a private `PUBLIC` folder whose `Documents\Minicon
 exits 1, with `HP_FORCE_CONDA_ONLY=1` and `HP_CI_TEST_CONDA_DL` cleared (no 150 MB probe download). `real_ask` pipes
 `n` into a run without `HP_CI_LANE`; `real_locked` answers Y with a file of the stub installation held open, so the
 deletion leaves the folder (exit 3); `real_override` names the stub in `PVW_CONDA_EXE` and requires that nothing is
-deleted. `real_noinput` and `real_nonint` (Item 135, REQ-020.2 and .3) pipe the same `n` into a run without `HP_CI_LANE` that
-sets only `NOINPUT` or only `HP_NONINTERACTIVE`: the run must stop with exit code 2 and the decline line, keep the installation and never
+deleted. `real_nonint` (Item 135, REQ-020.2 and .3) pipes the same `n` into a run without `HP_CI_LANE` that
+sets only `HP_NONINTERACTIVE`: the run must stop with exit code 2 and the decline line, keep the installation and never
 print the question, which only the read prints. `uv.real_probe` puts a text file in place of `~uv_bin\uv.exe` with `HP_OFFLINE_MODE=1` (skipped in the
 conda-only lane): it requires the health-check warning, the removed file and the offline-download line.
 
@@ -366,7 +366,7 @@ the folder `~selftest_sysbuild_accept` (so the EXE is `_selftest_sysbuild_accept
 runner's python as the system Python (its `Scripts` folder first on `PATH`, so PyInstaller is installed into it and not into the runner's
 own interpreter), every other provider failed by decree (`HP_OFFLINE_MODE=1`, `HP_TEST_FORCE_CONDA_FAIL=1`, `HP_TEST_FORCE_VENV_FAIL=1`),
 the answers Y to both questions (`HP_TEST_SYSCON_ANSWER=Y` for REQ-014, `HP_TEST_SYSBUILD_ANSWER=Y` for REQ-007.16), `HP_CI_LANE` set so the
-elective offers after the build decline without waiting, every `HP_`/`PVW_`/`NOINPUT` variable of the runner cleared first and standard input
+elective offers after the build decline without waiting, every `HP_`/`PVW_` variable of the runner cleared first and standard input
 closed, and `PUBLIC` pointed at an empty folder of its own (`~selftest_sysbuild_accept_public`, made fresh before the run: the bootstrapper
 puts the Miniconda folder under `PUBLIC` first on `PATH` whether or not it exists, so a Miniconda that an earlier scenario of the job left in
 the runner's shared Public folder would be taken for the system Python, run `44708489835`); a watchdog (15 minutes, process tree) ends a hung
@@ -402,7 +402,7 @@ The two `self.entry.picker.wait*` rows of `tests/selfapps_picker_wait.ps1` (`con
 `REQ-002.15` on `.control`, `REQ-002.15, REQ-002.22` on the row itself): the picker's question stays open for 30 seconds and then takes the
 alphabetical default. Every other picker row sets `HP_TEST_FORCE_PICKER`, which shortens the wait to 2 seconds and is the only way past the CI
 marker, so until this script the 30 seconds were read from the batch file by `tests/test_picker_gate.py` only. The script bootstraps a folder of two
-programs (`a_app.py`, `b_app.py`, no guard in either, so the picker is offered) with every `HP_`/`PVW_`/`NOINPUT` variable of the runner removed
+programs (`a_app.py`, `b_app.py`, no guard in either, so the picker is offered) with every `HP_`/`PVW_` variable of the runner removed
 from its own process and cleared again inside the launched shell (the listing the shell writes before and after is the verdict, details
 `flagsSeen`), so the picker is reached with none of the three signals of REQ-018.9. Standard input is left open and silent, because a closed one
 ends a timed `choice` at once: method `console` starts `cmd.exe` in a hidden console window of its own (the shape of a double-click), method `pipe`
@@ -455,10 +455,10 @@ self.ux.postflight,
 self.ux.connectivity.offline.n, self.ux.connectivity.prompt.shown,
 self.ux.connectivity.offline.uv.skip, self.ux.connectivity.offline.conda.skip,
 self.ux.connectivity.online, self.ux.connectivity.retry, self.ux.connectivity.override,
-self.ux.connectivity.empty, self.ux.connectivity.noinput, self.ux.connectivity.nonint,
+self.ux.connectivity.empty, self.ux.connectivity.nonint,
 self.ux.system.gate.n, self.ux.system.gate.prompt, self.ux.system.gate.real, self.ux.system.gate.accept,
-self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.noinput, self.ux.system.gate.nonint,
-self.sysbuild.decline, self.sysbuild.nuitka_prompt, self.sysbuild.ci_marker, self.sysbuild.noinput, self.sysbuild.nonint,
+self.ux.system.gate.empty, self.ux.system.gate.ci, self.ux.system.gate.nonint,
+self.sysbuild.decline, self.sysbuild.nuitka_prompt, self.sysbuild.ci_marker, self.sysbuild.nonint,
 self.venv.fallback, self.venv.canary_fail, self.venv.nopip_retry, self.entry.override,
 self.embed.fallback.decline, self.embed.fallback.real, self.embed.dl.retry
 ```
@@ -468,16 +468,16 @@ self.embed.fallback.decline, self.embed.fallback.real, self.embed.dl.retry
 `eol=crlf` rule (simulating a user re-running a newer bootstrapper copy), asserting the new
 `HP_MIGRATE_GITATTRIBUTES` payload replaces only the exact stale lines in place.
 
-`self.ux.connectivity.empty`, `.noinput` and `.nonint` (README REQ-013.7, REQ-013.8) run the forced no-internet question three ways with standard input closed and
+`self.ux.connectivity.empty` and `.nonint` (README REQ-013.7, REQ-013.8) run the forced no-internet question two ways with standard input closed and
 no program staged: `.empty` sets no signal (the question reads the keyboard, prints `Your choice [y/n]:` and logs the empty-answer line; `HP_CI_LANE` is set and
-does not skip the read), `.noinput` sets `NOINPUT` and `.nonint` sets `HP_NONINTERACTIVE` (no read, so no `Your choice` prompt and the decline line). A launcher
-`.cmd` clears the other signals in the launched shell. Non-Windows hosts write a skip row for each.
+does not skip the read) and `.nonint` sets `HP_NONINTERACTIVE` (no read, so no `Your choice` prompt and the decline line). A launcher
+`.cmd` clears the signal in the launched shell. Non-Windows hosts write a skip row for each.
 
 `self.ux.system.gate.empty` and `.ci` (README REQ-014.3, REQ-014.4) run the bootstrapper with every earlier provider failed
 and no answer given: `.empty` has standard input closed and no CI marker (the keyboard branch reads an empty answer and
 declines), `.ci` sets only `HP_CI_LANE` (the automatic branch declines without reading). They are told apart by the log line
-each branch writes. `.noinput` and `.nonint` (Item 135, README REQ-014.4) set only `NOINPUT` or only `HP_NONINTERACTIVE`: the gate
-declines without reading, like `.ci`, so no `Your choice [y/n]:` prompt and no empty-answer line may appear. All four are skipped in the
+each branch writes. `.nonint` (Item 135, README REQ-014.4) sets only `HP_NONINTERACTIVE`: the gate
+declines without reading, like `.ci`, so no `Your choice [y/n]:` prompt and no empty-answer line may appear. All three are skipped in the
 conda-only lane, like the other system-gate rows. `self.ux.gitignore.create` and
 `self.ux.gitattributes.append` (REQ-015.1 to .3) start from a folder with no `.gitignore` and from a `.gitattributes` that
 already holds a user line.
@@ -603,14 +603,13 @@ run forever -- `HP_TEST_FORCE_INTERACTIVE_CASCADE=1` forces the branch under `HP
 detected but not approved, and that the postexec-offers-skip behavior correctly does NOT fire here
 (only cascade approval, not mere detection, skips those elective offers).
 
-`self.cascade.noinput` and `self.cascade.nonint` (Item 135) run the same app through a launch file that clears `HP_CI_LANE`, the force
-flag and both user signals and then sets only `NOINPUT` or only `HP_NONINTERACTIVE`, with standard input closed and a ten-minute limit.
+`self.cascade.nonint` (Item 135) runs the same app through a launch file that clears `HP_CI_LANE`, the force
+flag and the user signal and then sets only `HP_NONINTERACTIVE`, with standard input closed and a ten-minute limit.
 The question must decline without the timed prompt (no `Try the next Python provider` text and no `The handle is invalid` from
 `choice`), with the decline line and an `ok` state, the way the CI marker declines it.
 
 ```
 self.cascade.timed
-self.cascade.noinput
 self.cascade.nonint
 ```
 
@@ -698,7 +697,7 @@ Item 46 Batch 6 (README REQ-024 and REQ-009; the key press is the end-of-run pau
 `call :die`, the END-of-run routine (state `error`, status file written, lock released, key press unless the CI marker is
 set), although both callers go on: the main flow tries embedded Python, venv and system next, and the uv to conda cascade
 keeps the build it has. Two scenarios (`CONDA_INSTALL_FAIL_SCENARIO`, default `fallback`):
-- `fallback` (real lane): two default-order runs with every `HP_*`, `PVW_*` and `NOINPUT` variable cleared by a wrapper
+- `fallback` (real lane): two default-order runs with every `HP_*` and `PVW_*` variable cleared by a wrapper
   (the CI marker too, because `:die` pauses only without it), standard input closed, `HP_OFFLINE_MODE=1`,
   `HP_TEST_FORCE_UV_FAIL=1`, and a private `TEMP` and `PUBLIC`. The failing run has a stub `miniconda.exe` in its `TEMP`
   (never started: `HP_TEST_NOT_ELEVATED=1` skips AllUsers and `HP_TEST_FORCE_JUSTME_FAIL=1` fails JustMe before it
@@ -732,7 +731,7 @@ bootstrapper could not write in the middle of a run that goes on (`~detect_pytho
 `~prep_requirements.py`, `~detect_visa.py`, the `:dm_copy_one` list copy). `:die` is the end-of-run routine (state `error`, status file
 written, lock released, key press unless the CI marker is set), so a real user saw "Press any key" mid-run, a second double click could
 start, and an optional step turned the whole run into state `error`. Two scenarios (`SOFTFAIL_SCENARIO`, default `uv`), each a set of
-full default bootstraps: a wrapper clears every `HP_*`, `PVW_*` and `NOINPUT` variable (the CI marker too) and standard input is closed. The
+full default bootstraps: a wrapper clears every `HP_*` and `PVW_*` variable (the CI marker too) and standard input is closed. The
 script polls `~setup.log` and, the moment "Building standalone executable" is written (after every failed step, before a build that
 takes tens of seconds), looks once at `~bootstrap.lock`; the run then goes to its end and the console is read: "Press any key" before
 that line is a key press mid-run, and the total must equal the control's. The judging functions (`Get-ControlProblems`,
@@ -1107,14 +1106,14 @@ self.warn.unc
 
 Gap T12 of `docs/plan-test-suite-gaps.md` (README REQ-019, REQ-018). Every other scenario runs under
 `HP_CI_LANE`, so the branches a double-click user takes (the elective prompts reaching `set /p`, the
-end-of-run `pause`, the interactive fast-path probe) never ran in CI. This script removes every `HP_*`,
-`PVW_*` and `NOINPUT` variable from its own environment (restored afterwards; the lane tag is captured
+end-of-run `pause`, the interactive fast-path probe) never ran in CI. This script removes every `HP_*`
+and `PVW_*` variable from its own environment (restored afterwards; the lane tag is captured
 first so rows keep it) and starts the bootstrapper with standard input closed (`< nul`, so `set /p` and
 `pause` get end-of-file, which is the closest stand-in for nobody answering) and a hard time limit. A
 stub program appends one line per launch to `~noflag_ledger.jsonl`. Scenario F is a fresh folder, G the
 same folder again. `.run`: finished within the limit, exit code, state `ok`, both `[Y/N]` prompts and the
 end-of-run `Press any key` line shown, and no flag in the environment the bootstrapper is started with. That last
-check reads the launched shell's own listing (`set HP_`, `set PVW_`, `set NOINPUT`, prefixes only so no token is
+check reads the launched shell's own listing (`set HP_`, `set PVW_`, prefixes only so no token is
 dumped). Two real runs showed that `[Environment]::SetEnvironmentVariable($name, $null)` does NOT remove the job's own
 variables on the runner (`HP_ALLOW_SYSTEM_FALLBACK`, `HP_ALLOW_VENV_FALLBACK`, `HP_CI_LANE`, `HP_CI_TEST_CONDA_DL`
 stayed listed both in the script and in the launched shell), so the script removes them with the `Env:` drive, and
@@ -1137,8 +1136,8 @@ self.noflag.default.rerun
 
 Item 94b (README REQ-018.9: in a non-interactive run the bootstrapper declines each elective offer, the post-execution
 checkpoint, the optimized build, the missing-package install and the last-chance offer, without waiting for input; a
-non-interactive run has `NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set). Every lane sets `HP_CI_LANE`, so a gate that
-read only that one passed every other row, and gap T12 runs with none of the three. One row per scenario, each with
+non-interactive run has `HP_NONINTERACTIVE` or `HP_CI_LANE` set). Every lane sets `HP_CI_LANE`, so a gate that
+read only that one passed every other row, and gap T12 runs with neither. One row per scenario, each with
 exactly ONE signal set (the control has none), and each scenario bootstraps two fresh folders, because no single program
 makes all four offers: `rti` (catches an ImportError for a package named at run time, exits 0: the install, the
 checkpoint and the optimized build) and `lc` (exits 3: the checkpoint and the last-chance offer). Flags are removed with
@@ -1158,7 +1157,6 @@ program, the flags seen, finished, seconds, exit code, status state, ledger coun
 600 second limit. Skips on non-Windows.
 
 ```
-self.offers.noinput
 self.offers.nonint
 self.offers.cilane
 self.offers.control
@@ -1211,11 +1209,11 @@ the user's declaration that the script is safe to run more than once). After a f
 rebuild (at most three), announcing each start with one warning line and asking nothing. It now calls
 `:hidden_import_consent` first: one question (heading "The check run of your program failed, exit code N", the sentence
 "running it twice could cause harm", `choice /T 30 /D N`), declined without reading the console in a non-interactive
-run (`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE`), allowed without a question when `HP_PVW_KNOWN_IDEMPOTENT` is set,
+run (`HP_NONINTERACTIVE` or `HP_CI_LANE`), allowed without a question when `HP_PVW_KNOWN_IDEMPOTENT` is set,
 decided by `HP_TEST_REPAIR_ANSWER` (Y or N, checked first) in CI scenarios that exercise the repair itself, and asked
-once per bootstrap (`HP_HIC_ANSWER`, kept for the second call the batch makes after a DLL repair). Seven gate rows cut
+once per bootstrap (`HP_HIC_ANSWER`, kept for the second call the batch makes after a DLL repair). Six gate rows cut
 `:hidden_import_consent` out of `run_setup.bat` (up to `:run_exe_smokerun`), wrap it in a driver batch file with a stub
-`:log` and run it with cmd.exe and closed standard input: `.noinput`, `.nonint` and `.cilane` (one signal each; the
+`:log` and run it with cmd.exe and closed standard input: `.nonint` and `.cilane` (one signal each; the
 question is made, no prompt text is printed, the log says it was not asked, the repair is not allowed), `.control` (no
 signal: the interactive branch is taken, and an unanswered question is a no), `.answers` (Y allows, N declines, and the
 answer beats all three signals), `.idempotent` (allowed, no heading, tagged REQ-005.13) and `.once` (a second call keeps
@@ -1241,7 +1239,6 @@ of each gate scenario are in `tests/~repair_consent_evidence.txt`. Each bootstra
 scenario three minutes. Skips on non-Windows.
 
 ```
-self.repair.gate.noinput
 self.repair.gate.nonint
 self.repair.gate.cilane
 self.repair.gate.control
@@ -1929,8 +1926,8 @@ line states its window in seconds, in `selfapps_failfast_probe.ps1`), `batch.wor
 (static, `tests/harness.ps1`: the Nuitka fallback and optimized-build messages say the build can take a
 long time and point at `~setup.log`), `batch.wording.optbuild_rerun` (static: the optimized-build prompt
 says, in an echo line before the question, that accepting starts the program once more for up to 30
-seconds; README REQ-018.2), `batch.optbuild.noninteractive_default` (static: under `HP_CI_LANE`,
-`NOINPUT` and `HP_NONINTERACTIVE` the answer resolves to no without reaching `set /p`; the prompt text is
+seconds; README REQ-018.2), `batch.optbuild.noninteractive_default` (static: under `HP_CI_LANE`
+and `HP_NONINTERACTIVE` the answer resolves to no without reaching `set /p`; the prompt text is
 still echoed by design, see the CI-safe gate pattern, but nothing is asked or run) and
 `batch.wording.interpreter_prompt_note` (static: both panels that print the interpreter run command add
 that a bare interpreter opens a Python prompt and that pip is run as `-m pip`). The decline scenario of
@@ -2406,24 +2403,22 @@ self.postflight.argshint
 
 ## selfapps-visa-signals NDJSON rows (selfapps_visa_signals.ps1, contract-uv lane only, GATING)
 
-Item 111, README REQ-008.14: with `NOINPUT` or `HP_NONINTERACTIVE` set, the question of REQ-008.7 (install the NI-VISA driver
-although every import of `pyvisa` or `visa` sits in a subfolder) is answered with no, without waiting. `:visa_subfolder_gate` tests four
-signals before it reads the console (a test answer, `HP_CI_LANE`, `NOINPUT`, `HP_NONINTERACTIVE`); `selfapps_pyvisa_subfolder.ps1`
-runs real bootstraps and every one of them carries `HP_CI_LANE`, so only that signal was ever shown to skip the wait and the other two
-could be deleted from the batch file with no row turning red. Three driver runs of the real block, cut out of `run_setup.bat` from
+Item 111, README REQ-008.14: with `HP_NONINTERACTIVE` set, the question of REQ-008.7 (install the NI-VISA driver
+although every import of `pyvisa` or `visa` sits in a subfolder) is answered with no, without waiting. `:visa_subfolder_gate` tests three
+signals before it reads the console (a test answer, `HP_CI_LANE`, `HP_NONINTERACTIVE`); `selfapps_pyvisa_subfolder.ps1`
+runs real bootstraps and every one of them carries `HP_CI_LANE`, so only that signal was ever shown to skip the wait and the other one
+could be deleted from the batch file with no row turning red. Two driver runs of the real block, cut out of `run_setup.bat` from
 `:visa_subfolder_gate` to `:dll_bundle_recover`, under cmd.exe with closed standard input, every variable the block reads cleared
 first and exactly one signal set. The one `choice` line is replaced by a stub that records its arguments and answers yes, so a block
-that read the console in spite of the signal would accept and say so. `self.nivisa.signals.noinput` (`NOINPUT` alone) and
-`self.nivisa.signals.nonint` (`HP_NONINTERACTIVE` alone) pass when the block declines (`NEED_VISA` stays 2, the log line
+that read the console in spite of the signal would accept and say so. `self.nivisa.signals.nonint` (`HP_NONINTERACTIVE` alone) passes when the block declines (`NEED_VISA` stays 2, the log line
 `[VISA] skipped (subfolder_only)`) and the console was read zero times; `self.nivisa.signals.control` (no signal) passes when the
-console was read exactly once, with `/T 30 /D N`, and the stub's yes was honored. The control is what stops the two signal rows from
+console was read exactly once, with `/T 30 /D N`, and the stub's yes was honored. The control is what stops the signal row from
 passing because the block never asked in any case; it is also the row of README REQ-008.12 (the question waits 30 seconds and
 defaults to No), so its tag reads `REQ-008.12, REQ-008.14` (Item 124). `tests/test_visa_signals.py` pins the cut (labels once and in order, only variables
 the driver sets or clears) and runs the judging functions through real `pwsh` on synthetic runs. The rows skip with `skip=true` off
 Windows.
 
 ```
-self.nivisa.signals.noinput
 self.nivisa.signals.nonint
 self.nivisa.signals.control
 ```
@@ -2431,12 +2426,12 @@ self.nivisa.signals.control
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
 
 Item 130, README REQ-016.8: the terminal window stays open at the end of a run, whether the run succeeded or failed, until the user
-presses a key, except in a run that carries the CI marker `HP_CI_LANE` or (since Item 135) `NOINPUT` or `HP_NONINTERACTIVE`. Every CI lane carries the marker, so no row ever reached a
+presses a key, except in a run that carries the CI marker `HP_CI_LANE` or (since Item 135) `HP_NONINTERACTIVE`. Every CI lane carries the marker, so no row ever reached a
 `pause` and `tests/test_req_shall_trace.py` listed the shall as read from the code; reading the code found three stops that ended with
 `exit /b 1` and no pause (the system-folder guard, the stop for a dragged file from another folder, REQ-011, and the second
 `Workspace path invalid` exit, which a double-click on a script that sits on a network share reaches). Fourteen real runs of
 `run_setup.bat`, each in a folder of its own, started by a launch file that records whether `HP_CI_LANE` was defined as the run saw it
-(`~stop_lane.txt`) and redirects the console to `~stop_console.txt`; every `HP_`, `PVW_` and `NOINPUT` variable of the runner is removed
+(`~stop_lane.txt`) and redirects the console to `~stop_console.txt`; every `HP_` and `PVW_` variable of the runner is removed
 from the child's environment first. Without the marker standard input is held open (a double-click window): the script polls the
 console log for `Press any key to continue`, requires the run to still be running five seconds later, sends a key and requires the run
 to end with the exit code of its stop. `self.stoppause.success` (an empty folder, the run ends through `:success`, exit 0),
@@ -2446,9 +2441,9 @@ file from another folder is dragged on), `self.stoppause.sysdir` (the script sit
 script is started through the runner's own administrative share, `\\localhost\<drive>$\...`, the way a double-click on a network
 share starts it) each need the stop's own message first and the prompt after it. `self.stoppause.marker` runs the same six folders
 with `HP_CI_LANE` set and standard input closed: no prompt may appear and each run must end by itself with the same exit code, which is
-what stops the six rows above from passing because a pause is printed whatever the marker says. `self.stoppause.noinput` and `self.stoppause.nonint`
-(Item 135) run the same six folders without the marker and with standard input held open, but with `NOINPUT` or with
-`HP_NONINTERACTIVE` set (the launch file records which one the run saw, `~stop_signal.txt`): no prompt may appear and each run must end
+what stops the six rows above from passing because a pause is printed whatever the marker says. `self.stoppause.nonint`
+(Item 135) runs the same six folders without the marker and with standard input held open, but with
+`HP_NONINTERACTIVE` set (the launch file records whether the run saw it, `~stop_signal.txt`): no prompt may appear and each run must end
 by itself with the exit code of its stop; a run that prints the prompt is sent a key after five seconds, so a red row does not hang. The share is probed first (a marker
 file written locally and read back through the UNC path); a runner without it records `skip=true` with `reason='unc-share-unavailable'`
 on the `unc` row and the marker row, and the other rows are unaffected. Not covered by a row: the first `Workspace path invalid` exit
@@ -2464,7 +2459,6 @@ self.stoppause.req011
 self.stoppause.sysdir
 self.stoppause.unc
 self.stoppause.marker
-self.stoppause.noinput
 self.stoppause.nonint
 ```
 

@@ -186,7 +186,7 @@ def batch_problems(batch, script_text):
             if len(following) < 2 or not following[0].startswith("call :log ") or following[1] != "exit /b 0":
                 found.append("after %s the gate must log the acceptance and exit /b 0 at once; found %r" % (choice, following))
     # the accepted question of the build gate is Y exactly: a default of Y would accept in every CI lane
-    # Item 135 added the same answer under NOINPUT and HP_NONINTERACTIVE, so the line has to follow the CI marker test itself.
+    # Item 135 added the same answer under HP_NONINTERACTIVE, so the line has to follow the CI marker test itself.
     if not any(live[i] == ") else if defined HP_CI_LANE (" and live[i + 1] == 'set "HP_SYSBUILD_RAW=n"' for i in range(len(live) - 1)):
         found.append('the CI marker no longer answers n to the build question (set "HP_SYSBUILD_RAW=n")')
 
