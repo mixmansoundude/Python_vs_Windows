@@ -2506,7 +2506,7 @@ The line before the prompt was reworded after that capture. It now reads (source
 `If you do nothing, the default file is used: a_app.py`. The default is chosen this way. A test module
 (`test_X.py` or `X_test.py` that imports `unittest` or `pytest`) is passed over while another file remains.
 If more than one of the files left has a `__main__` block, only those are candidates. Then a candidate that
-another file imports is passed over as a helper, unless that would leave no candidate. The default is the
+a file outside the test modules imports is passed over as a helper, unless that leaves none. The default is the
 alphabetically first one that remains (`self.entry.picker.helper`: the list shows
 `[1] a_helper.py` and `[2] b_app.py`, and the line reads `If you do nothing, the default file is used: b_app.py`).
 The list itself still shows the files that were passed over. Either way, the resolution is logged:
