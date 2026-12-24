@@ -148,6 +148,7 @@ self.nivisa.subfolder.accepted
 self.nivisa.subfolder.declined
 self.nivisa.subfolder.timeout
 self.nivisa.topfolder.noprompt
+self.nointerp.onestop
 self.pandas.openpyxl.import
 self.pandas.openpyxl.install
 self.parse_warn.pytest

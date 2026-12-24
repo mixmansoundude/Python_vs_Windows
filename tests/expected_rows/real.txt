@@ -80,7 +80,9 @@ self.depmerge.later.delete_last
 self.depmerge.later.header_add
 self.depmerge.later.pin_edit
 self.depmerge.later.pyproject_keeps
+self.depmerge.later.second_line
 self.depmerge.later.stable
+self.depmerge.later.two_bounds
 self.depsource.all_three
 self.depsource.conflict
 self.depsource.nothing_declared
