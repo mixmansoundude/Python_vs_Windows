@@ -2489,7 +2489,7 @@ Multiple Python files detected -- no clear entry point, so please choose one to 
        that file directly. It must be in this same folder.
     2. Rename your main script to one of: main.py, app.py, run.py, or cli.py.
     3. Give exactly one script an  if __name__ == "__main__":  block.
-  If you do nothing, the default file is used: a_app.py
+  If you do nothing, the alphabetically-first file is used: a_app.py
 
 Type a number 1-2, or wait 30s for the default [1]:
 ```
@@ -2500,10 +2500,16 @@ window is 30 seconds, per `HP_PICK_T` in source, shown above as written). A real
 CI run also can't feed `choice.exe` an actual keystroke, so the captured log shows one extra,
 CI-only artifact line right after the prompt (`ERROR: The file is either empty or does not contain
 the valid choices.`) before falling through to the timeout default -- a real interactive user typing
-a number, or simply waiting, never sees that line. The default is the alphabetically first candidate,
-except that a helper file another file imports is passed over (`self.entry.picker.helper`: the list shows
+a number, or simply waiting, never sees that line.
+
+The line before the prompt was reworded after that capture. It now reads (source excerpt):
+`If you do nothing, the default file is used: a_app.py`. The default is chosen this way. A test module
+(`test_X.py` or `X_test.py` that imports `unittest` or `pytest`) is passed over while another file remains.
+If more than one of the files left has a `__main__` block, only those are candidates. Then a candidate that
+another file imports is passed over as a helper, unless that would leave no candidate. The default is the
+alphabetically first one that remains (`self.entry.picker.helper`: the list shows
 `[1] a_helper.py` and `[2] b_app.py`, and the line reads `If you do nothing, the default file is used: b_app.py`).
-Either way, the resolution is logged:
+The list itself still shows the files that were passed over. Either way, the resolution is logged:
 
 ```
 [INFO] REQ-002: Picker entry selected: a_app.py
