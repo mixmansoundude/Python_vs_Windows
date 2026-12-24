@@ -18,7 +18,7 @@
 #   - the lock folder is still in place when the build starts, and no key press is printed before the end of the run
 #   - the final state is the one of a clean run (ok), except for the dependency list, which stays error
 #
-# Two scenarios (SOFTFAIL_SCENARIO, default uv). Each is a set of full default bootstraps: every HP_*, PVW_* and NOINPUT
+# Two scenarios (SOFTFAIL_SCENARIO, default uv). Each is a set of full default bootstraps: every HP_* and PVW_*
 # variable is cleared by a wrapper (the CI marker included, because :die pauses only without it) and standard input is
 # closed, so `pause` and `set /p` get end-of-file and return at once and a run that really waited would hit the time limit.
 # One run is a control (no hook): it shows the observation can tell the difference. The others each fail one site.
@@ -259,7 +259,7 @@ function ConvertTo-AsciiLine {
 
 $flagNames = @()
 foreach ($item in @(Get-ChildItem Env:)) {
-    if ((($item.Name -match '^(HP_|PVW_)') -or ($item.Name -ieq 'NOINPUT')) -and ($item.Name -match '^[A-Za-z0-9_]+$')) { $flagNames += $item.Name }
+    if (($item.Name -match '^(HP_|PVW_)') -and ($item.Name -match '^[A-Za-z0-9_]+$')) { $flagNames += $item.Name }
 }
 $flagNames = @($flagNames | Sort-Object)
 

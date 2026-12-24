@@ -1,22 +1,21 @@
 # ASCII only
-# selfapps_visa_signals.ps1 - Item 111 (README REQ-008.14): in a run with NOINPUT or HP_NONINTERACTIVE set, the question of
+# selfapps_visa_signals.ps1 - Item 111 (README REQ-008.14): in a run with HP_NONINTERACTIVE set, the question of
 # REQ-008.7 (install the NI-VISA driver although every import of pyvisa or visa is in a subfolder) is answered with no, without
 # waiting.
 #
-# Why a row of its own. :visa_subfolder_gate tests four signals in a fixed order before it reads the console: a test answer, the
-# CI marker HP_CI_LANE, NOINPUT and HP_NONINTERACTIVE. tests/selfapps_pyvisa_subfolder.ps1 runs real bootstraps, and every one of
+# Why a row of its own. :visa_subfolder_gate tests three signals in a fixed order before it reads the console: a test answer, the
+# CI marker HP_CI_LANE and HP_NONINTERACTIVE. tests/selfapps_pyvisa_subfolder.ps1 runs real bootstraps, and every one of
 # them is a CI run that carries HP_CI_LANE (the script sets it when none is set), so only the CI marker was ever shown to skip the
-# wait; the two other signals could be deleted from the batch file and no row would turn red. tests/selfapps_offers_noninteractive.ps1
+# wait; the other signal could be deleted from the batch file and no row would turn red. tests/selfapps_offers_noninteractive.ps1
 # does the same one signal at a time for the four elective offers of REQ-018.9, and the NI-VISA question is not one of them.
 #
-# Three rows, one driver each. The real block is cut out of run_setup.bat (from :visa_subfolder_gate up to :dll_bundle_recover),
+# Two rows, one driver each. The real block is cut out of run_setup.bat (from :visa_subfolder_gate up to :dll_bundle_recover),
 # wrapped in a small batch file and run with cmd.exe and closed standard input, with every variable the block reads cleared first
 # (a variable inherited from the runner could decide for it) and exactly one signal set:
-#   noinput  NOINPUT=1 alone          -> the block must decline and must not read the console
 #   nonint   HP_NONINTERACTIVE=1 alone -> the block must decline and must not read the console
 #   control  no signal                -> the block must read the console exactly once, with a wait of 30 seconds that defaults to N
 # The one line that reads the console, the line that starts with choice, is replaced by a call that records its arguments and
-# answers Y (errorlevel 1). That answer is what gives the two signal rows their meaning: if the block read the console in spite of
+# answers Y (errorlevel 1). That answer is what gives the signal row its meaning: if the block read the console in spite of
 # the signal it would take the Y, accept and say so, and the control shows that without a signal the same stub is reached and its
 # Y is honored, so a signal row cannot pass because the block never asked in any case. A stub that answered N would make a block
 # that waits and a block that does not wait end in the same decline.
@@ -36,8 +35,8 @@
 # whenever the scan answered 2 is shown by tests/selfapps_pyvisa_subfolder.ps1 (a real bootstrap, with the CI marker).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom; the gate is the same on every lane). Gating from its first run
-# (AGENTS.md "New tests gate immediately"): a red row holds the aggregate check. Three driver runs, seconds each.
-# Emits: self.nivisa.signals.noinput, self.nivisa.signals.nonint, self.nivisa.signals.control
+# (AGENTS.md "New tests gate immediately"): a red row holds the aggregate check. Two driver runs, seconds each.
+# Emits: self.nivisa.signals.nonint, self.nivisa.signals.control
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -56,21 +55,20 @@ function Write-NdjsonRow {
     Add-Content -LiteralPath $ciNd -Value $json -Encoding Ascii
 }
 
-# Used when the three rows share one outcome (a skip, or an input that is missing); the real emissions below are literal too.
+# Used when the two rows share one outcome (a skip, or an input that is missing); the real emissions below are literal too.
 function Write-AllRows {
     param([bool]$Pass, [string]$Desc, [hashtable]$Details)
-    Write-NdjsonRow ([ordered]@{ id = 'self.nivisa.signals.noinput'; req = 'REQ-008.14'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.nivisa.signals.nonint'; req = 'REQ-008.14'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.nivisa.signals.control'; req = 'REQ-008.12, REQ-008.14'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    Write-AllRows -Pass $true -Desc 'NI-VISA question with NOINPUT or HP_NONINTERACTIVE (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; reason = 'non-windows-host' })
+    Write-AllRows -Pass $true -Desc 'NI-VISA question with HP_NONINTERACTIVE (skipped on non-Windows)' -Details ([ordered]@{ skip = $true; reason = 'non-windows-host' })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    Write-AllRows -Pass $false -Desc 'NI-VISA question with NOINPUT or HP_NONINTERACTIVE: run_setup.bat not found' -Details ([ordered]@{ error = 'run_setup.bat not found at ' + $batchPath })
+    Write-AllRows -Pass $false -Desc 'NI-VISA question with HP_NONINTERACTIVE: run_setup.bat not found' -Details ([ordered]@{ error = 'run_setup.bat not found at ' + $batchPath })
     exit 1
 }
 
@@ -156,7 +154,6 @@ $acceptedPattern = 'NI-VISA install for a subfolder-only import: accepted\.'
 $declinedPattern = '\[VISA\] skipped \(subfolder_only\)'
 
 $scenarios = @(
-    [pscustomobject]@{ Name = 'noinput'; Signal = 'set "NOINPUT=1"'; ExpectRead = $false },
     [pscustomobject]@{ Name = 'nonint'; Signal = 'set "HP_NONINTERACTIVE=1"'; ExpectRead = $false },
     [pscustomobject]@{ Name = 'control'; Signal = ''; ExpectRead = $true }
 )
@@ -239,7 +236,7 @@ function New-SignalDriver {
         'set "CHOICE_RC=1"',
         'set "NEED_VISA=2"', 'set "HP_VISA_DECISION="', 'set "HP_VISA_WHERE=subfolder\old_program.py"', 'set "HP_VISA_CHOICE="',
         'set "HP_VISA_RAW="', 'set "HP_VISA_T="', 'set "HP_TEST_VISA_ANSWER="', 'set "HP_TEST_FORCE_INTERACTIVE_VISA="',
-        'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="'
+        'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="'
     )) { [void]$lines.Add($l) }
     if ($Scenario.Signal) { [void]$lines.Add($Scenario.Signal) }
     foreach ($l in @(
@@ -308,14 +305,8 @@ function Get-ScenarioResult {
 
 $allPass = $true
 
-$noinput = Get-ScenarioResult -Scenario $scenarios[0]
-$nonint  = Get-ScenarioResult -Scenario $scenarios[1]
-$control = Get-ScenarioResult -Scenario $scenarios[2]
-
-$pass = [bool](@($noinput.Problems).Count -eq 0)
-if (-not $pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{ id = 'self.nivisa.signals.noinput'; req = 'REQ-008.14'; pass = $pass
-    desc = 'NOINPUT alone answers the NI-VISA subfolder question with no and the console is not read'; details = $noinput.Details })
+$nonint  = Get-ScenarioResult -Scenario $scenarios[0]
+$control = Get-ScenarioResult -Scenario $scenarios[1]
 
 $pass = [bool](@($nonint.Problems).Count -eq 0)
 if (-not $pass) { $allPass = $false }

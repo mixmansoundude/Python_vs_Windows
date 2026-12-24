@@ -159,7 +159,7 @@ function Get-FlagNames {
     $names = @()
     if (Test-Path -LiteralPath $Path) {
         $names = @(Get-Content -LiteralPath $Path -Encoding ASCII | ForEach-Object { ($_ -split '=', 2)[0] } |
-            Where-Object { $_ -match '^(HP_|PVW_)' -or $_ -ieq 'NOINPUT' })
+            Where-Object { $_ -match '^(HP_|PVW_)' })
     }
     return ,$names
 }
@@ -264,9 +264,9 @@ function Invoke-PickerRun {
     # The wrapper lists the flag-shaped variables it started with (diagnostic), clears every flag the job had set, applies the
     # scenario's own setting, then lists again (the verdict). No space before a redirection: a space would become part of the
     # prefix that `set` looks for. Standard input is NOT redirected: the question must be open on a real console or pipe.
-    $listBefore = @('set HP_> ~pw_env0.txt 2>nul', 'set PVW_>> ~pw_env0.txt 2>nul', 'set NOINPUT>> ~pw_env0.txt 2>nul')
+    $listBefore = @('set HP_> ~pw_env0.txt 2>nul', 'set PVW_>> ~pw_env0.txt 2>nul')
     $clearLines = @($scrubbed.Keys | Where-Object { $_ -match '^[A-Za-z0-9_]+$' } | Sort-Object | ForEach-Object { 'set "' + $_ + '="' })
-    $listAfter = @('set HP_> ~pw_env.txt 2>nul', 'set PVW_>> ~pw_env.txt 2>nul', 'set NOINPUT>> ~pw_env.txt 2>nul')
+    $listAfter = @('set HP_> ~pw_env.txt 2>nul', 'set PVW_>> ~pw_env.txt 2>nul')
     $wrapperLines = @('@echo off') + $listBefore + $clearLines + $SetLines + $listAfter + @('call run_setup.bat > ~pw_console.log 2>&1', 'exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $dir '~pw_launch.cmd') -Value $wrapperLines -Encoding ASCII
 
@@ -358,7 +358,7 @@ try {
 
     # --- scrub every flag; remember and restore them afterwards (see tests/selfapps_offers_noninteractive.ps1 for why this is done twice) ---
     foreach ($item in @(Get-ChildItem Env:)) {
-        if ($item.Name -match '^(HP_|PVW_)' -or $item.Name -ieq 'NOINPUT') { $scrubbed[$item.Name] = $item.Value }
+        if ($item.Name -match '^(HP_|PVW_)') { $scrubbed[$item.Name] = $item.Value }
     }
     foreach ($name in @($scrubbed.Keys)) { Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue }
     $parentStillSet = @($scrubbed.Keys | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) } | Sort-Object)

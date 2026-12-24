@@ -165,7 +165,6 @@ class BatchWiring(unittest.TestCase):
             "if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override",
             "if defined HP_TEST_FORCE_INTERACTIVE_LASTCHANCE goto :lc_gate_interactive",
             "if defined HP_CI_LANE goto :lc_gate_auto",
-            "if defined NOINPUT goto :lc_gate_auto",
             "if defined HP_NONINTERACTIVE goto :lc_gate_auto",
             "goto :lc_gate_interactive",
         ]

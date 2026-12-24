@@ -195,7 +195,7 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-# CLAUDE.md Item 46, README REQ-016.8: a person's run (no CI marker, no NOINPUT, no HP_NONINTERACTIVE) ends at one
+# CLAUDE.md Item 46, README REQ-016.8: a person's run (no CI marker, no HP_NONINTERACTIVE) ends at one
 # clear stop. :die returns to its caller, so the chain used to wait for a key press at the failed conda create, wait
 # again at the unresolved interpreter, then go on with an empty interpreter path (a blank "Interpreter:" line, a
 # pipreqs attempt that reports the wrong cause, dependency messages) and wait a third time at the end.
@@ -208,13 +208,13 @@ Set-Content -Path (Join-Path $stopDir 'app.py') -Value 'print("should-not-run")'
 $stopLog = '~nointerp_stop_console.log'
 
 $saved = @{}
-foreach ($name in @('HP_FORCE_CONDA_ONLY', 'HP_TEST_FORCE_CONDA_CREATE_BOTH_FAIL', 'HP_CI_LANE', 'NOINPUT', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
+foreach ($name in @('HP_FORCE_CONDA_ONLY', 'HP_TEST_FORCE_CONDA_CREATE_BOTH_FAIL', 'HP_CI_LANE', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $stopExit = $null
 $stopTimedOut = $false
 try {
-    foreach ($name in @('HP_CI_LANE', 'NOINPUT', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
+    foreach ($name in @('HP_CI_LANE', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
         Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
     }
     $env:HP_FORCE_CONDA_ONLY = '1'

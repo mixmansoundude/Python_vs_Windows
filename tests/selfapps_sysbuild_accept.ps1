@@ -15,7 +15,7 @@
 #   runner's global interpreter (the bootstrapper takes sys.executable of whatever python it finds first; the limits below say what a
 #   venv does not show). The program is one stdlib-only file in a folder named ~selftest_sysbuild_accept, so the EXE is
 #   _selftest_sysbuild_accept.exe (the folder name goes through the same -replace as in the batch file, Item 111). The run starts
-#   with every HP_, PVW_ and NOINPUT variable of the runner cleared and then sets only: HP_OFFLINE_MODE (no uv, no Miniconda download,
+#   with every HP_ and PVW_ variable of the runner cleared and then sets only: HP_OFFLINE_MODE (no uv, no Miniconda download,
 #   no embedded Python download), HP_TEST_FORCE_CONDA_FAIL and HP_TEST_FORCE_VENV_FAIL (the other tiers fail by decree),
 #   HP_TEST_SYSCON_ANSWER=Y (the REQ-014 question), HP_TEST_SYSBUILD_ANSWER=Y (the REQ-007.16 question this row is about) and
 #   HP_CI_LANE (the elective offers after the build decline without waiting). Standard input is closed. A watchdog ends a run that
@@ -167,10 +167,10 @@ function Invoke-DirectRun {
     return $res
 }
 
-# set "NAME=" for every HP_, PVW_ and NOINPUT variable of this process: a setting of the runner could otherwise decide for the
+# set "NAME=" for every HP_ and PVW_ variable of this process: a setting of the runner could otherwise decide for the
 # bootstrapper. The names are validated, because they end up in a batch file.
 function Get-ClearLines {
-    $names = @(Get-ChildItem Env: | ForEach-Object { $_.Name } | Where-Object { ($_ -match '^(HP_|PVW_)' -or $_ -eq 'NOINPUT') -and $_ -match '^[A-Za-z0-9_]+$' })
+    $names = @(Get-ChildItem Env: | ForEach-Object { $_.Name } | Where-Object { ($_ -match '^(HP_|PVW_)') -and $_ -match '^[A-Za-z0-9_]+$' })
     return @($names | ForEach-Object { 'set "' + $_ + '="' })
 }
 
