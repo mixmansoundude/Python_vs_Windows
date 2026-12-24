@@ -2489,7 +2489,7 @@ Multiple Python files detected -- no clear entry point, so please choose one to 
        that file directly. It must be in this same folder.
     2. Rename your main script to one of: main.py, app.py, run.py, or cli.py.
     3. Give exactly one script an  if __name__ == "__main__":  block.
-  If you do nothing, the alphabetically-first file is used: a_app.py
+  If you do nothing, the default file is used: a_app.py
 
 Type a number 1-2, or wait 30s for the default [1]:
 ```
@@ -2500,7 +2500,10 @@ window is 30 seconds, per `HP_PICK_T` in source, shown above as written). A real
 CI run also can't feed `choice.exe` an actual keystroke, so the captured log shows one extra,
 CI-only artifact line right after the prompt (`ERROR: The file is either empty or does not contain
 the valid choices.`) before falling through to the timeout default -- a real interactive user typing
-a number, or simply waiting, never sees that line. Either way, the resolution is logged:
+a number, or simply waiting, never sees that line. The default is the alphabetically first candidate,
+except that a helper file another file imports is passed over (`self.entry.picker.helper`: the list shows
+`[1] a_helper.py` and `[2] b_app.py`, and the line reads `If you do nothing, the default file is used: b_app.py`).
+Either way, the resolution is logged:
 
 ```
 [INFO] REQ-002: Picker entry selected: a_app.py
@@ -2793,7 +2796,8 @@ the table does not list keeps the older wording, "add X, or the package that pro
 ```
 
 **A script named like a module it imports** (source excerpt; `qrcode.py` doing `import qrcode` or `from qrcode import QRCode`, the real-world program
-`qrcode_shadow` of PR #576, where Python loads the script itself and stops with `partially initialized module 'qrcode'`):
+`qrcode_shadow` of PR #576 and its `from` form `qrcode_shadow_from`, where Python loads the script itself and stops with
+`partially initialized module 'qrcode'`):
 
 ```
 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
