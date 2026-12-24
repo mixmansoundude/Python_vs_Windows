@@ -1495,7 +1495,7 @@ it is a change to both and to both unit tests. Two details from writing that tes
 .WaitForExit(5000)` statement prints its `True`/`False` result as a stdout line unless it is cast to `[void]`, which breaks a unit test
 that expects the exit code to be the whole output (harmless to `for /f`, which keeps the last line); and a mutation case that edits "the
 repair line" by an anchor must select that line (`in_the_repair_line` in `tests/test_repair_cap.py`), because the same text now occurs in
-two places and an exactly-once anchor stops being unique. `tools/exe_smokerun.ps1` still has the shape (CLAUDE.md Item 110 slice (b)).
+two places and an exactly-once anchor stops being unique. `tools/exe_smokerun.ps1` had the same shape until PR #577 made it stop the tree and bound its waits.
 
 **Why the fail-fast probe default is 10000ms, not 5000ms**: a PyInstaller *onefile* EXE must first
 extract its bundled runtime and boot an embedded interpreter before ANY user code (or its failure)

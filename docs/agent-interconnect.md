@@ -1831,14 +1831,11 @@ override, the `-not $sawOutput` condition of the `Kill()`, or the console lines 
 force-stopped only if the program has printed nothing 30 seconds after it started. `tests/test_exe_smokerun.py` proves both halves on the
 runner alone with the wait cut to a fraction of a second; the two rows run the real wait, an EXE the bootstrapper built and the console
 the user reads (contract-uv lane, gating, 15-minute limit per run, one default uv bootstrap each in `tests/~selftest_launchcap_<name>`).
-- **What is measured, and why not the length of the bootstrap.** A PyInstaller onefile EXE is two processes and the runner's `Kill()` ends
-  the bootloader only. The poll loop (`while ((-not $p.HasExited) -or (-not $outDone) -or (-not $errDone))`) has no bound of its own and
-  waits for both pipes to end, which the program below the bootloader holds until it ends, so the bootstrap lasts until that program is
-  done and says nothing about when the stop happened (CLAUDE.md Item 110). The runner prints the id of the process it started; the
+- **What is measured, and why not the length of the bootstrap.** A PyInstaller onefile EXE is two processes. The length of a bootstrap
+  says nothing exact about when the stop happened. The runner prints the id of the process it started; the
   script opens that process by id as soon as the line is on the console and takes the stop from the process's own start and end time
   (`lifetimeSource` says whether it had to fall back to the polled time). The row does not judge whether the program below the
-  bootloader ends (`programSurvivedStop` is recorded only): no shall names it, and a later fix of Item 110 that ends the whole tree
-  keeps both rows true.
+  bootloader ends (`programSurvivedStop` is recorded only): no shall names it. Since PR #577 the runner stops the whole tree.
 - **Silent**: a program that prints nothing for 75 seconds. The EXE must live 28 to 45 seconds, the console must say
   `[INFO] Entry smoke exit=-1` and `[STATUS] Run Status: TIMED OUT (hit the ~30s verification cap`.
 - **Output**: a program that prints `Launch cap name? ` and waits. The script keeps the bootstrap's redirected standard input (started
@@ -2485,11 +2482,9 @@ therefore asks ONE question before its first extra start (maintainer decision 20
   100.1 s on the program's own clock, the loop's -1 and the TIMED OUT line only after that). The PowerShell text lives inside one
   `-Command "..."` of a `for /f` line, so it holds no `"`, `%`, `^`, `!`, `<`, `>` or `&` (a unit test names the character). The same
   Kill-only shape was in `:offer_optimized_build`'s verification line too; Item 110 slice (a) gave that line the same text (see the next
-  paragraph). It is still in `tools/exe_smokerun.ps1` (see "Active Backlog" Item 110 in CLAUDE.md, slice (b)): the smoke runner's poll
-  loop waits for both pipes to end with no bound, so after its `Kill()` the run lasts until the program below the bootloader ends
-  (Item 124's `self.launch.cap.silent` measures the bootloader's own life instead and records `programSurvivedStop`, see "The 30 second
-  cap is read from that Process ID line"); the smoke runner's orphan may be wanted for the window question of the last-chance offer, so it
-  was not changed. `tests/selfapps_repair_cap.ps1` (`self.repair.cap`,
+  paragraph). `tools/exe_smokerun.ps1` had the same shape and now stops the tree too
+  (PR #577, see "The stop is a tree stop").
+  `tests/selfapps_repair_cap.ps1` (`self.repair.cap`,
   contract-uv lane, gating) measures the program's own clock through a ledger at an absolute path (its first line to its last must span
   10 to 45 seconds and it must never reach `done`) and lists the processes still running from `dist` after the bootstrap returns;
   `tests/test_repair_cap.py` pins the line's pieces and their order (reads started before the wait, `WaitForExit(30000)`, the
