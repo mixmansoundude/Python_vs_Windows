@@ -16,10 +16,10 @@ chat one at a time; the later ones wait their turn.
    message tiering and the PVW QuickStart workflow. Which become shalls?
    Default: leave them as unspecified rows in the coverage map until each requirement section is worked.
 2. **"Non-interactive" is not one condition** (gap map "Spec gaps", item 3): the README Terms define a
-   non-interactive run as one with any of `NOINPUT`, `HP_NONINTERACTIVE` (the documented user controls) or
+   non-interactive run as one with `HP_NONINTERACTIVE` (the documented user control) or
    the CI marker `HP_CI_LANE` set. Since CLAUDE.md Item 135 (PR #563) the optional offers, every `pause`
-   (through `HP_NOPAUSE`) and the system Python, system-build, cascade and corrupt conda gates read all
-   three. One reader still differs: the connectivity retry loop reads the two user controls and not the CI
+   (through `HP_NOPAUSE`) and the system Python, system-build, cascade and corrupt conda gates read both.
+   One reader still differs: the connectivity retry loop reads the user control and not the CI
    marker (CI lanes reach it through `HP_OFFLINE_MODE` or a test answer). Should it read the CI marker too?
    Default: no code change, since no CI lane reaches the loop without an answer.
 

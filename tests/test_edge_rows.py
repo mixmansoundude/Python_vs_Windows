@@ -464,17 +464,17 @@ def offer_problems(batch_text, driver_names):
             if re.search(r"(?i)\bcall\s+:%s\b" % called, ln) and (label_at is None or i < label_at):
                 found.append("the block calls :%s before :rti_accepted, so a no could reach it: %s" % (called, ln[:70]))
 
-    # the gate: test answer, then the three signals, then the console; each signal declines without reading
+    # the gate: test answer, then the two signals, then the console; each signal declines without reading
     order = []
     for key, needle in (("test answer", "if defined HP_TEST_RTM_ANSWER goto :rti_gate_override"), ("HP_CI_LANE", "if defined HP_CI_LANE goto :rti_gate_decline"),
-                        ("NOINPUT", "if defined NOINPUT goto :rti_gate_decline"), ("HP_NONINTERACTIVE", "if defined HP_NONINTERACTIVE goto :rti_gate_decline"),
+                        ("HP_NONINTERACTIVE", "if defined HP_NONINTERACTIVE goto :rti_gate_decline"),
                         ("console", "goto :rti_gate_interactive")):
         at = index_of(needle)
         if at is None:
             found.append("the gate line for %s is missing or appears more than once: %s" % (key, needle))
         order.append(at)
     if None not in order and order != sorted(order):
-        found.append("the gate lines are not in the order test answer, HP_CI_LANE, NOINPUT, HP_NONINTERACTIVE, console")
+        found.append("the gate lines are not in the order test answer, HP_CI_LANE, HP_NONINTERACTIVE, console")
     if heading is not None and order and order[0] is not None and heading > order[0]:
         found.append("the question is printed after the gate that may answer it")
 
@@ -1266,10 +1266,10 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("calls :rti_rebuild before :rti_accepted" in f for f in offer_problems(text, self.names)))
 
     def test_a_gate_that_reorders_or_loses_a_signal_is_caught(self):
-        text = mutate(self.batch, "if defined NOINPUT goto :rti_gate_decline\n", "")
-        self.assertTrue(any("NOINPUT" in f for f in offer_problems(text, self.names)))
-        text = mutate(self.batch, "if defined HP_CI_LANE goto :rti_gate_decline\nif defined NOINPUT goto :rti_gate_decline\n",
-                      "if defined NOINPUT goto :rti_gate_decline\nif defined HP_CI_LANE goto :rti_gate_decline\n")
+        text = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :rti_gate_decline\n", "")
+        self.assertTrue(any("HP_NONINTERACTIVE" in f for f in offer_problems(text, self.names)))
+        text = mutate(self.batch, "if defined HP_CI_LANE goto :rti_gate_decline\nif defined HP_NONINTERACTIVE goto :rti_gate_decline\n",
+                      "if defined HP_NONINTERACTIVE goto :rti_gate_decline\nif defined HP_CI_LANE goto :rti_gate_decline\n")
         self.assertTrue(any("not in the order" in f for f in offer_problems(text, self.names)))
 
     def test_a_question_printed_after_the_gate_is_caught(self):

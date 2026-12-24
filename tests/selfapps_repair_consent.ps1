@@ -17,7 +17,7 @@
 #               prove the decision table without building anything: each non-interactive signal alone declines without
 #               reading the console, the control run with no signal takes the interactive branch, a test answer wins over
 #               the signals, HP_PVW_KNOWN_IDEMPOTENT asks nothing, and the answer given once is kept for the second call
-#               the batch makes after a DLL repair. The driver clears the five variables the block reads and writes them
+#               the batch makes after a DLL repair. The driver clears the four variables the block reads and writes them
 #               back out after the scenario's own set lines, so a row cannot pass on an environment it did not intend.
 #   run rows    two real bootstraps of one small program whose first EXE run fails (ModuleNotFoundError for an installed
 #               package imported by name at run time). Each start appends a line to a ledger whose ABSOLUTE path comes from
@@ -51,9 +51,9 @@
 # derived requirement: ids and tags stay literal at each Write-NdjsonRow call site (tools/check_ndjson_registry.py and the
 # requirement-trace tests scan text, not PowerShell). The skip loop below uses a map on purpose; the real emissions are literal.
 #
-# Lane: real (gating from its first run, AGENTS.md "New tests gate immediately"). Ten driver runs (seconds each, the control
+# Lane: real (gating from its first run, AGENTS.md "New tests gate immediately"). Nine driver runs (seconds each, the control
 # run may wait for the 30 second default of choice) and four default bootstraps.
-# Emits: self.repair.gate.noinput, self.repair.gate.nonint, self.repair.gate.cilane, self.repair.gate.control,
+# Emits: self.repair.gate.nonint, self.repair.gate.cilane, self.repair.gate.control,
 #        self.repair.gate.answers, self.repair.gate.idempotent, self.repair.gate.once,
 #        self.repair.consent.declined, self.repair.consent.accepted,
 #        self.repair.noread.plain, self.repair.noread.starts, self.repair.args
@@ -76,13 +76,13 @@ function Write-NdjsonRow {
 }
 
 $allIds = @(
-    'self.repair.gate.noinput', 'self.repair.gate.nonint', 'self.repair.gate.cilane', 'self.repair.gate.control',
+    'self.repair.gate.nonint', 'self.repair.gate.cilane', 'self.repair.gate.control',
     'self.repair.gate.answers', 'self.repair.gate.idempotent', 'self.repair.gate.once',
     'self.repair.consent.declined', 'self.repair.consent.accepted',
     'self.repair.noread.plain', 'self.repair.noread.starts', 'self.repair.args'
 )
 $reqOf = @{
-    'self.repair.gate.noinput' = 'REQ-018.2'; 'self.repair.gate.nonint' = 'REQ-018.2'; 'self.repair.gate.cilane' = 'REQ-018.2'
+    'self.repair.gate.nonint' = 'REQ-018.2'; 'self.repair.gate.cilane' = 'REQ-018.2'
     'self.repair.gate.control' = 'REQ-018.2'; 'self.repair.gate.answers' = 'REQ-018.2'; 'self.repair.gate.idempotent' = 'REQ-005.13'
     'self.repair.gate.once' = 'REQ-018.2'; 'self.repair.consent.declined' = 'REQ-018.1, REQ-018.2'; 'self.repair.consent.accepted' = 'REQ-018.2'
     'self.repair.noread.plain' = 'REQ-018.1, REQ-018.2'; 'self.repair.noread.starts' = 'REQ-018.1, REQ-018.2'
@@ -216,15 +216,15 @@ function Get-BatBlock {
 
 $consentBlock = Get-BatBlock -StartLabel ':hidden_import_consent' -EndLabel ':run_exe_smokerun'
 
-# The five variables the block reads, in the order the driver lists them.
-$envNames = @('HP_CI_LANE', 'NOINPUT', 'HP_NONINTERACTIVE', 'HP_TEST_REPAIR_ANSWER', 'HP_PVW_KNOWN_IDEMPOTENT')
+# The four variables the block reads, in the order the driver lists them.
+$envNames = @('HP_CI_LANE', 'HP_NONINTERACTIVE', 'HP_TEST_REPAIR_ANSWER', 'HP_PVW_KNOWN_IDEMPOTENT')
 
 function Get-EnvString {
     param([hashtable]$State)
-    return ('CI:{0};NOINPUT:{1};NONINT:{2};ANSWER:{3};IDEM:{4}' -f $State['HP_CI_LANE'], $State['NOINPUT'], $State['HP_NONINTERACTIVE'], $State['HP_TEST_REPAIR_ANSWER'], $State['HP_PVW_KNOWN_IDEMPOTENT'])
+    return ('CI:{0};NONINT:{1};ANSWER:{2};IDEM:{3}' -f $State['HP_CI_LANE'], $State['HP_NONINTERACTIVE'], $State['HP_TEST_REPAIR_ANSWER'], $State['HP_PVW_KNOWN_IDEMPOTENT'])
 }
 
-# The driver defines what the cut-out block expects (LOG, HP_EXE_EXIT, a :log that only appends to the log), clears the five
+# The driver defines what the cut-out block expects (LOG, HP_EXE_EXIT, a :log that only appends to the log), clears the four
 # variables, then for each step applies the step's set lines, writes the variables it sees, calls the block and writes
 # whether the repair was allowed. Standard input is closed by the launch file.
 function New-GateDriver {
@@ -236,14 +236,14 @@ function New-GateDriver {
         ('set "RESULT=' + (Join-Path $Dir '~driver_result.txt') + '"'),
         'set "HP_EXE_EXIT=1"',
         'set "HP_HIC_ANSWER="', 'set "HP_HIC_ALLOWED="',
-        'set "HP_CI_LANE="', 'set "NOINPUT="', 'set "HP_NONINTERACTIVE="', 'set "HP_TEST_REPAIR_ANSWER="', 'set "HP_PVW_KNOWN_IDEMPOTENT="',
+        'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="', 'set "HP_TEST_REPAIR_ANSWER="', 'set "HP_PVW_KNOWN_IDEMPOTENT="',
         '>"%RESULT%" echo START'
     )) { [void]$lines.Add($l) }
     $n = 0
     foreach ($step in $Steps) {
         $n++
         foreach ($k in $step.Set.Keys) { [void]$lines.Add(('set "{0}={1}"' -f $k, $step.Set[$k])) }
-        [void]$lines.Add('>>"%RESULT%" echo ENV' + $n + '=CI:%HP_CI_LANE%;NOINPUT:%NOINPUT%;NONINT:%HP_NONINTERACTIVE%;ANSWER:%HP_TEST_REPAIR_ANSWER%;IDEM:%HP_PVW_KNOWN_IDEMPOTENT%')
+        [void]$lines.Add('>>"%RESULT%" echo ENV' + $n + '=CI:%HP_CI_LANE%;NONINT:%HP_NONINTERACTIVE%;ANSWER:%HP_TEST_REPAIR_ANSWER%;IDEM:%HP_PVW_KNOWN_IDEMPOTENT%')
         [void]$lines.Add('call :hidden_import_consent')
         [void]$lines.Add('if defined HP_HIC_ALLOWED >>"%RESULT%" echo STEP' + $n + '=allowed')
         [void]$lines.Add('if not defined HP_HIC_ALLOWED >>"%RESULT%" echo STEP' + $n + '=not_allowed')
@@ -265,13 +265,12 @@ function New-Step { param([hashtable]$Set) return [ordered]@{ Set = $Set } }
 $none = @{ auto = 0; declined = 0; accepted = 0; idempotent = 0; remembered = 0 }
 function New-Logs { param([hashtable]$Over) $h = @{}; foreach ($k in $none.Keys) { $h[$k] = $none[$k] }; foreach ($k in $Over.Keys) { $h[$k] = $Over[$k] }; return $h }
 $gateScenarios = @(
-    @{ Name = 'noinput'; Steps = @(New-Step @{ NOINPUT = '1' }); Allowed = @('not_allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ auto = 1 }) },
     @{ Name = 'nonint'; Steps = @(New-Step @{ HP_NONINTERACTIVE = '1' }); Allowed = @('not_allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ auto = 1 }) },
     @{ Name = 'cilane'; Steps = @(New-Step @{ HP_CI_LANE = 'repair' }); Allowed = @('not_allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ auto = 1 }) },
     @{ Name = 'control'; Steps = @(New-Step @{}); Allowed = @('not_allowed'); Headings = 1; Prompt = 'record'; Logs = (New-Logs @{ declined = 1 }) },
     @{ Name = 'answer_yes'; Steps = @(New-Step @{ HP_TEST_REPAIR_ANSWER = 'Y' }); Allowed = @('allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ accepted = 1 }) },
     @{ Name = 'answer_no'; Steps = @(New-Step @{ HP_TEST_REPAIR_ANSWER = 'N' }); Allowed = @('not_allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ declined = 1 }) },
-    @{ Name = 'answer_beats_signal'; Steps = @(New-Step @{ HP_CI_LANE = 'repair'; NOINPUT = '1'; HP_NONINTERACTIVE = '1'; HP_TEST_REPAIR_ANSWER = 'Y' }); Allowed = @('allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ accepted = 1 }) },
+    @{ Name = 'answer_beats_signal'; Steps = @(New-Step @{ HP_CI_LANE = 'repair'; HP_NONINTERACTIVE = '1'; HP_TEST_REPAIR_ANSWER = 'Y' }); Allowed = @('allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ accepted = 1 }) },
     @{ Name = 'idempotent'; Steps = @(New-Step @{ HP_CI_LANE = 'repair'; HP_PVW_KNOWN_IDEMPOTENT = '1' }); Allowed = @('allowed'); Headings = 0; Prompt = 'absent'; Logs = (New-Logs @{ idempotent = 1 }) },
     @{ Name = 'once_yes'; Steps = @((New-Step @{ HP_TEST_REPAIR_ANSWER = 'Y' }), (New-Step @{ HP_TEST_REPAIR_ANSWER = ''; HP_CI_LANE = 'repair' })); Allowed = @('allowed', 'allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ accepted = 1; remembered = 1 }) },
     @{ Name = 'once_no'; Steps = @((New-Step @{ HP_CI_LANE = 'repair' }), (New-Step @{ HP_CI_LANE = ''; HP_TEST_REPAIR_ANSWER = 'Y' })); Allowed = @('not_allowed', 'not_allowed'); Headings = 1; Prompt = 'absent'; Logs = (New-Logs @{ auto = 1; remembered = 1 }) }
@@ -361,13 +360,6 @@ function Get-GateRow {
     return [pscustomobject]@{ Pass = [bool]($problems.Count -eq 0); Details = $details }
 }
 
-$row = Get-GateRow -Names @('noinput')
-if (-not $row.Pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.repair.gate.noinput'; req = 'REQ-018.2'; pass = $row.Pass
-    desc = 'REQ-018.2: with NOINPUT set the repair question is made, declined without reading the console, and the program is not started again'
-    details = $row.Details
-})
 $row = Get-GateRow -Names @('nonint')
 if (-not $row.Pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{

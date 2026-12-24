@@ -4,8 +4,8 @@
 # Every other scenario in the suite sets HP_CI_LANE (the runner does) and usually more flags, so the
 # branches a double-click user really takes are never executed in CI: the elective prompts reach `set /p`
 # instead of auto-declining, the end of the run reaches `pause`, and a repeat run takes the interactive
-# fast-path probe instead of the plain launch. This script bootstraps a stub program with EVERY HP_*, PVW_*
-# and NOINPUT variable removed from the environment and with standard input closed (the console is
+# fast-path probe instead of the plain launch. This script bootstraps a stub program with EVERY HP_* and PVW_*
+# variable removed from the environment and with standard input closed (the console is
 # not available to a CI step; a closed stdin is the closest stand-in for "nobody answers"), then a second
 # time in the same folder.
 #
@@ -98,9 +98,9 @@ function Invoke-NoFlagBootstrap {
     # (it can hold tokens). No space before a redirection: a space would become part of the prefix that `set` looks for.
     $envName = $LogName -replace '\.log$', '.env.txt'
     $env0Name = $LogName -replace '\.log$', '.env0.txt'
-    $listLines = @("set HP_> $env0Name 2>nul", "set PVW_>> $env0Name 2>nul", "set NOINPUT>> $env0Name 2>nul")
+    $listLines = @("set HP_> $env0Name 2>nul", "set PVW_>> $env0Name 2>nul")
     $clearLines = @($scrubbed.Keys | Where-Object { $_ -match '^[A-Za-z0-9_]+$' } | Sort-Object | ForEach-Object { 'set "' + $_ + '="' })
-    $listAfter = @("set HP_> $envName 2>nul", "set PVW_>> $envName 2>nul", "set NOINPUT>> $envName 2>nul")
+    $listAfter = @("set HP_> $envName 2>nul", "set PVW_>> $envName 2>nul")
     Set-Content -LiteralPath $wrapper -Value (@('@echo off') + $listLines + $clearLines + $listAfter + @("call run_setup.bat noflag_app.py > $LogName 2>&1 < nul", 'exit /b %ERRORLEVEL%')) -Encoding ASCII
     $started = Get-Date
     $proc = Start-Process -FilePath $env:ComSpec -ArgumentList @('/c', 'call ~noflag_launch.cmd') -WorkingDirectory $dir -NoNewWindow -PassThru
@@ -119,11 +119,11 @@ function Invoke-NoFlagBootstrap {
     $env0Path = Join-Path $dir $env0Name
     if (Test-Path -LiteralPath $envPath) {
         $seen = @(Get-Content -LiteralPath $envPath -Encoding ASCII | ForEach-Object { ($_ -split '=', 2)[0] } |
-            Where-Object { $_ -match '^(HP_|PVW_)' -or $_ -ieq 'NOINPUT' })
+            Where-Object { $_ -match '^(HP_|PVW_)' })
     }
     if (Test-Path -LiteralPath $env0Path) {
         $seen0 = @(Get-Content -LiteralPath $env0Path -Encoding ASCII | ForEach-Object { ($_ -split '=', 2)[0] } |
-            Where-Object { $_ -match '^(HP_|PVW_)' -or $_ -ieq 'NOINPUT' })
+            Where-Object { $_ -match '^(HP_|PVW_)' })
     }
     return [pscustomobject]@{ Finished = [bool]$finished; ExitCode = $code; Seconds = [int]((Get-Date) - $started).TotalSeconds; EnvDumped = ((Test-Path -LiteralPath $envPath) -and (Test-Path -LiteralPath $env0Path)); FlagsSeen = $seen; FlagsAtLaunch = $seen0 }
 }
@@ -157,7 +157,7 @@ function Save-Evidence {
 # --- scrub every flag; remember and restore them afterwards ---
 $scrubbed = @{}
 foreach ($item in @(Get-ChildItem Env:)) {
-    if ($item.Name -match '^(HP_|PVW_)' -or $item.Name -ieq 'NOINPUT') { $scrubbed[$item.Name] = $item.Value }
+    if ($item.Name -match '^(HP_|PVW_)') { $scrubbed[$item.Name] = $item.Value }
 }
 # Two runs of this test (23711765, 28146271) showed that [Environment]::SetEnvironmentVariable($name, $null) leaves the
 # job's own variables (HP_ALLOW_SYSTEM_FALLBACK, HP_ALLOW_VENV_FALLBACK, HP_CI_LANE, HP_CI_TEST_CONDA_DL) listed, both
@@ -192,7 +192,7 @@ try {
     $runPass = $runF.EnvDumped -and ($runF.FlagsSeen.Count -eq 0) -and $runF.Finished -and ($runF.ExitCode -eq $expectedExit) -and ($statusF -eq 'ok') -and $checkpointPromptShown -and $optbuildPromptShown -and $pauseShown
     Write-NdjsonRow ([ordered]@{
         id = 'self.noflag.default.run'; req = 'REQ-019.1'; pass = [bool]$runPass
-        desc = 'REQ-019: a run with no HP_*, PVW_* or NOINPUT variable and no console input finishes by itself with state ok, through the flag-free prompt branches'
+        desc = 'REQ-019: a run with no HP_* or PVW_* variable and no console input finishes by itself with state ok, through the flag-free prompt branches'
         details = [ordered]@{
             flagsSeenByRun = @($runF.FlagsSeen); flagsAtLaunch = @($runF.FlagsAtLaunch); envDumped = [bool]$runF.EnvDumped; flagsScrubbed = $scrubbed.Count; scrubbedNames = @($scrubbed.Keys | Sort-Object); parentStillSet = @($parentStillSet)
             finished = $runF.Finished; seconds = $runF.Seconds; timeLimitSec = $timeLimitSec

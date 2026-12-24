@@ -4,16 +4,15 @@
 #
 # REQ-018.9 [critical]: the bootstrapper shall, in a non-interactive run, decline each elective offer (the post-execution
 # checkpoint, the optimized build, the missing-package install and the last-chance offer) without waiting for input. A
-# non-interactive run is one where NOINPUT, HP_NONINTERACTIVE or HP_CI_LANE is set (README Terms). Until this script nothing
-# showed that each of the four offers reads all three signals: every CI lane sets HP_CI_LANE, so a gate that read only that
-# one would pass every other row, and gap T12 (selfapps_noflag_default.ps1) runs with none of the three set.
+# non-interactive run is one where HP_NONINTERACTIVE or HP_CI_LANE is set (README Terms). Until this script nothing
+# showed that each of the four offers reads both signals: every CI lane sets HP_CI_LANE, so a gate that read only that
+# one would pass every other row, and gap T12 (selfapps_noflag_default.ps1) runs with neither set.
 #
 # Scenarios, one fresh folder per program (an offer is made only after a FRESH verification run):
-#   noinput  only NOINPUT is set
 #   nonint   only HP_NONINTERACTIVE is set
 #   cilane   only HP_CI_LANE is set
-#   control  none of the three is set (the negative control: the same offers must then reach their prompts, otherwise
-#            the three rows above could pass because the offers never appear)
+#   control  neither is set (the negative control: the same offers must then reach their prompts, otherwise
+#            the two rows above could pass because the offers never appear)
 # Two programs per scenario, because no single program makes all four offers:
 #   rti  standard library only; catches the ImportError of a package whose name it builds at run time, prints the traceback
 #        and exits 0. Offers made: the missing-package install, the post-execution checkpoint, the optimized build.
@@ -44,7 +43,7 @@
 # PowerShell). The heading, prompt and decline strings below are pinned to run_setup.bat by tests/test_offers_noninteractive.py.
 #
 # Lane: real (gating from its first run, AGENTS.md "New tests gate immediately"); eight small default bootstraps.
-# Emits: self.offers.noinput, self.offers.nonint, self.offers.cilane, self.offers.control
+# Emits: self.offers.nonint, self.offers.cilane, self.offers.control
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -191,12 +190,12 @@ function Get-FlagNames {
     $names = @()
     if (Test-Path -LiteralPath $Path) {
         $names = @(Get-Content -LiteralPath $Path -Encoding ASCII | ForEach-Object { ($_ -split '=', 2)[0] } |
-            Where-Object { $_ -match '^(HP_|PVW_)' -or $_ -ieq 'NOINPUT' })
+            Where-Object { $_ -match '^(HP_|PVW_)' })
     }
     return ,$names
 }
 
-$allIds = @('self.offers.noinput', 'self.offers.nonint', 'self.offers.cilane', 'self.offers.control')
+$allIds = @('self.offers.nonint', 'self.offers.cilane', 'self.offers.control')
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     foreach ($rowId in $allIds) {
         Write-NdjsonRow ([ordered]@{ id = $rowId; req = 'REQ-018.9'; pass = $true; desc = 'Elective offers in a non-interactive run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
@@ -250,7 +249,7 @@ $timeLimitSec = 600
 # --- scrub every flag; remember and restore them afterwards (see the header and gap T12 for why this is done twice) ---
 $scrubbed = @{}
 foreach ($item in @(Get-ChildItem Env:)) {
-    if ($item.Name -match '^(HP_|PVW_)' -or $item.Name -ieq 'NOINPUT') { $scrubbed[$item.Name] = $item.Value }
+    if ($item.Name -match '^(HP_|PVW_)') { $scrubbed[$item.Name] = $item.Value }
 }
 foreach ($name in @($scrubbed.Keys)) { Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue }
 $parentStillSet = @($scrubbed.Keys | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) } | Sort-Object)
@@ -267,9 +266,9 @@ function Invoke-OffersRun {
     # The wrapper lists the flag-shaped variables it started with (~offers_env0.txt, diagnostic), clears every flag the job
     # had set, applies the scenario's own signal, then lists again (~offers_env.txt, the verdict). No space before a
     # redirection: a space would become part of the prefix that `set` looks for.
-    $listBefore = @('set HP_> ~offers_env0.txt 2>nul', 'set PVW_>> ~offers_env0.txt 2>nul', 'set NOINPUT>> ~offers_env0.txt 2>nul')
+    $listBefore = @('set HP_> ~offers_env0.txt 2>nul', 'set PVW_>> ~offers_env0.txt 2>nul')
     $clearLines = @($scrubbed.Keys | Where-Object { $_ -match '^[A-Za-z0-9_]+$' } | Sort-Object | ForEach-Object { 'set "' + $_ + '="' })
-    $listAfter = @('set HP_> ~offers_env.txt 2>nul', 'set PVW_>> ~offers_env.txt 2>nul', 'set NOINPUT>> ~offers_env.txt 2>nul')
+    $listAfter = @('set HP_> ~offers_env.txt 2>nul', 'set PVW_>> ~offers_env.txt 2>nul')
     $wrapperLines = @('@echo off') + $listBefore + $clearLines + $SetLines + $listAfter + @('call run_setup.bat > ~offers_console.log 2>&1 < nul', 'exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $dir '~offers_launch.cmd') -Value $wrapperLines -Encoding ASCII
 
@@ -345,15 +344,6 @@ function Get-ErrorResult {
 
 $allPass = $true
 try {
-    # ------------------------------------------------------------ only NOINPUT
-    try { $r = Get-ScenarioResult -Mode 'signal' -ExpectFlags @('NOINPUT') -Scenario 'noinput' -SetLines @('set "NOINPUT=1"') } catch { $r = Get-ErrorResult $_ }
-    if (-not $r.Pass) { $allPass = $false }
-    Write-NdjsonRow ([ordered]@{
-        id = 'self.offers.noinput'; req = 'REQ-018.9'; pass = [bool]$r.Pass
-        desc = 'REQ-018.9: with only NOINPUT set, the post-execution checkpoint, the optimized build, the missing-package install and the last-chance offer decline without reading the console, and no interpreter run follows'
-        details = $r.Details
-    })
-
     # ------------------------------------------------------------ only HP_NONINTERACTIVE
     try { $r = Get-ScenarioResult -Mode 'signal' -ExpectFlags @('HP_NONINTERACTIVE') -Scenario 'nonint' -SetLines @('set "HP_NONINTERACTIVE=1"') } catch { $r = Get-ErrorResult $_ }
     if (-not $r.Pass) { $allPass = $false }
@@ -372,12 +362,12 @@ try {
         details = $r.Details
     })
 
-    # ------------------------------------------------------------ none of the three: the negative control
+    # ------------------------------------------------------------ neither signal: the negative control
     try { $r = Get-ScenarioResult -Mode 'control' -ExpectFlags @() -Scenario 'control' -SetLines @() } catch { $r = Get-ErrorResult $_ }
     if (-not $r.Pass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id = 'self.offers.control'; req = 'REQ-018.9'; pass = [bool]$r.Pass
-        desc = 'REQ-018.9 control: with none of the three signals set, the same offers reach their interactive prompts, so the rows above cannot pass because the offers never appear'
+        desc = 'REQ-018.9 control: with neither signal set, the same offers reach their interactive prompts, so the rows above cannot pass because the offers never appear'
         details = $r.Details
     })
 } finally {

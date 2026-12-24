@@ -7,8 +7,8 @@
 # `exit /b 1` and no pause at all (the system-folder guard and the stop for a dragged file from another folder, REQ-011), so a
 # person who double-clicked run_setup.bat in such a case saw the window close before the message could be read.
 #
-# Seven rows, fourteen runs. Each run is a real run of run_setup.bat in a folder of its own, started WITHOUT HP_CI_LANE (every HP_,
-# PVW_ and NOINPUT variable of the runner is removed from the child's environment first) and with standard input held OPEN, which
+# Seven rows, fourteen runs. Each run is a real run of run_setup.bat in a folder of its own, started WITHOUT HP_CI_LANE (every HP_
+# and PVW_ variable of the runner is removed from the child's environment first) and with standard input held OPEN, which
 # is what a double-click user's window is: cmd.exe `pause` then really waits. The script looks at the console log the run wrote:
 #   success  an empty folder (no .py files): the run ends through :success
 #   die      PVW_PROVIDER=zzz: the run ends through :die
@@ -40,12 +40,12 @@
 #
 # Lane: contract-uv (the stops come before any provider work, so every lane would do and no download is made). Gating from its
 # first run (AGENTS.md "New tests gate immediately"): a red row holds the aggregate check.
-# Item 135 (open question 2): two more rows run the same six folders as the six rows above, without HP_CI_LANE and with standard
-# input held open, but with NOINPUT (self.stoppause.noinput) or HP_NONINTERACTIVE (self.stoppause.nonint) set: these are the two
-# documented user controls of a non-interactive run (README Terms), so none may print the prompt and each must end by itself with
+# Item 135 (open question 2): one more row runs the same six folders as the six rows above, without HP_CI_LANE and with standard
+# input held open, but with HP_NONINTERACTIVE (self.stoppause.nonint) set: this is the
+# documented user control of a non-interactive run (README Terms), so none may print the prompt and each must end by itself with
 # the exit code of its stop. A run that prints the prompt is sent a key after five seconds, so a red row does not hang the job.
-# The launch file records which of the two the run saw (~stop_signal.txt).
-# Emits: self.stoppause.success, .die, .usage, .req011, .sysdir, .unc, .marker, .noinput, .nonint
+# The launch file records whether the run saw it (~stop_signal.txt).
+# Emits: self.stoppause.success, .die, .usage, .req011, .sysdir, .unc, .marker, .nonint
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -74,7 +74,6 @@ function Write-AllRows {
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.sysdir'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.unc'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.marker'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
-    Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.noinput'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.nonint'; req = 'REQ-016.8'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
@@ -166,7 +165,7 @@ function Get-StopPauseProblems {
         }
     } else {
         if ($pauseAt -ge 0) {
-            [void]$out.Add("${tag}: the console holds 'Press any key to continue' although the run carries the CI marker or a no-prompts setting (NOINPUT or HP_NONINTERACTIVE)")
+            [void]$out.Add("${tag}: the console holds 'Press any key to continue' although the run carries the CI marker or the no-prompts setting HP_NONINTERACTIVE")
         }
         if (-not $Finished) {
             [void]$out.Add("${tag}: the run did not end by itself within the limit")
@@ -261,7 +260,6 @@ function Invoke-StopRun {
             'if defined HP_CI_LANE set "STOP_LANE=defined"',
             '>"~stop_lane.txt" echo %STOP_LANE%',
             'set "STOP_SIG=none"',
-            'if defined NOINPUT set "STOP_SIG=NOINPUT"',
             'if defined HP_NONINTERACTIVE set "STOP_SIG=HP_NONINTERACTIVE"',
             '>"~stop_signal.txt" echo %STOP_SIG%',
             ('call ' + $batchCall + $argText + ' > ~stop_console.txt 2>&1'),
@@ -278,7 +276,7 @@ function Invoke-StopRun {
         # HP_CI_LANE and others) cannot answer for it; the launch file records what the child really saw.
         $names = @($psi.EnvironmentVariables.Keys | ForEach-Object { [string]$_ })
         foreach ($n in $names) {
-            if (($n -like 'HP_*') -or ($n -like 'PVW_*') -or ($n -eq 'NOINPUT')) { $psi.EnvironmentVariables.Remove($n) }
+            if (($n -like 'HP_*') -or ($n -like 'PVW_*')) { $psi.EnvironmentVariables.Remove($n) }
         }
         if ($Marker) { $psi.EnvironmentVariables['HP_CI_LANE'] = 'test' }
         if ($Signal) { $psi.EnvironmentVariables[$Signal] = '1' }
@@ -453,20 +451,14 @@ function Get-SignalGroup {
     if ($groupProblems.Count -gt 0) { $groupDetails['problems'] = @($groupProblems) }
     return [pscustomobject]@{ Problems = $groupProblems; Details = $groupDetails; Runs = $runs }
 }
-$noinputGroup = Get-SignalGroup -Signal 'NOINPUT'
 $nonintGroup  = Get-SignalGroup -Signal 'HP_NONINTERACTIVE'
-
-$pass = [bool](@($noinputGroup.Problems).Count -eq 0)
-if (-not $pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.noinput'; req = 'REQ-016.8'; pass = $pass
-    desc = 'With NOINPUT set and no CI marker none of the six runs prints the key prompt and each ends by itself with the exit code of its stop'; details = $noinputGroup.Details })
 
 $pass = [bool](@($nonintGroup.Problems).Count -eq 0)
 if (-not $pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{ id = 'self.stoppause.nonint'; req = 'REQ-016.8'; pass = $pass
     desc = 'With HP_NONINTERACTIVE set and no CI marker none of the six runs prints the key prompt and each ends by itself with the exit code of its stop'; details = $nonintGroup.Details })
 
-foreach ($d in @($sysdir.Dir, $markerRuns[4].Dir, $noinputGroup.Runs[4].Dir, $nonintGroup.Runs[4].Dir)) {
+foreach ($d in @($sysdir.Dir, $markerRuns[4].Dir, $nonintGroup.Runs[4].Dir)) {
     if ($d -and ($d -like '*~selftest_stoppause_sysdir*')) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
