@@ -195,5 +195,87 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not $pass) { exit 1 }
+# CLAUDE.md Item 46, README REQ-016.8: a person's run (no CI marker, no HP_NONINTERACTIVE) ends at one
+# clear stop. :die returns to its caller, so the chain used to wait for a key press at the failed conda create, wait
+# again at the unresolved interpreter, then go on with an empty interpreter path (a blank "Interpreter:" line, a
+# pipreqs attempt that reports the wrong cause, dependency messages) and wait a third time at the end.
+# Standard input is nul, so each pause prints its prompt and returns at once, and the prompts can be counted.
+$stopDir = Join-Path $here '~selftest_nointerp_stop'
+if (Test-Path $stopDir) { Remove-Item -Recurse -Force $stopDir }
+New-Item -ItemType Directory -Force -Path $stopDir | Out-Null
+Copy-Item -Path $batchPath -Destination $stopDir -Force
+Set-Content -Path (Join-Path $stopDir 'app.py') -Value 'print("should-not-run")' -Encoding ASCII
+$stopLog = '~nointerp_stop_console.log'
+
+$saved = @{}
+foreach ($name in @('HP_FORCE_CONDA_ONLY', 'HP_TEST_FORCE_CONDA_CREATE_BOTH_FAIL', 'HP_CI_LANE', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
+    $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+}
+$stopExit = $null
+$stopTimedOut = $false
+try {
+    foreach ($name in @('HP_CI_LANE', 'HP_NONINTERACTIVE', 'HP_SKIP_PIPREQS')) {
+        Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
+    }
+    $env:HP_FORCE_CONDA_ONLY = '1'
+    $env:HP_TEST_FORCE_CONDA_CREATE_BOTH_FAIL = '1'
+    $proc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c "call run_setup.bat < nul > ' + $stopLog + ' 2>&1"') -WorkingDirectory $stopDir -NoNewWindow -PassThru
+    $null = $proc.Handle
+    if ($proc.WaitForExit(600000)) {
+        $stopExit = $proc.ExitCode
+    } else {
+        $stopTimedOut = $true
+        & taskkill.exe /F /T /PID $proc.Id | Out-Null
+    }
+} finally {
+    foreach ($name in $saved.Keys) {
+        if ($null -eq $saved[$name]) { Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue }
+        else { Set-Item -LiteralPath ('Env:' + $name) -Value $saved[$name] }
+    }
+}
+
+$stopPath = Join-Path $stopDir $stopLog
+$stopLines = @()
+if (Test-Path -LiteralPath $stopPath) { $stopLines = @(Get-Content -LiteralPath $stopPath -Encoding ASCII) }
+$keyPrompts = @($stopLines | Where-Object { $_ -match 'Press any key to continue' }).Count
+$stopIndex = -1
+$honestIndex = -1
+for ($i = 0; $i -lt $stopLines.Count; $i++) {
+    if ($stopIndex -lt 0 -and $stopLines[$i] -match [regex]::Escape('[ERROR] Active Python interpreter not resolved.')) { $stopIndex = $i }
+    if ($honestIndex -lt 0 -and $stopLines[$i] -match [regex]::Escape('No Python interpreter is available')) { $honestIndex = $i }
+}
+$afterStop = @()
+if ($stopIndex -ge 0) {
+    $afterStop = @($stopLines | Select-Object -Skip ($stopIndex + 1) |
+        Where-Object { $_.Trim() -ne '' -and $_ -notmatch 'Press any key to continue' })
+}
+$stopState = $null
+$stopStatusPath = Join-Path $stopDir '~bootstrap.status.json'
+if (Test-Path -LiteralPath $stopStatusPath) {
+    try { $stopState = (Get-Content -LiteralPath $stopStatusPath -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { }
+}
+$stopPass = (-not $stopTimedOut) -and ($stopIndex -ge 0) -and ($honestIndex -ge 0) -and ($honestIndex -lt $stopIndex) -and
+            ($afterStop.Count -eq 0) -and ($keyPrompts -eq 1) -and ($stopState -eq 'error') -and ($stopExit -eq 0)
+
+Write-Host "=== self.nointerp.onestop console ==="
+$stopLines | ForEach-Object { Write-Host $_ }
+Write-Host "=== end self.nointerp.onestop console ==="
+
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.nointerp.onestop'
+    req     = 'REQ-016.8'
+    pass    = [bool]$stopPass
+    desc    = 'with no Python interpreter to be had, a run with no non-interactive signal explains why, waits for one key press at the end and does nothing more'
+    details = [ordered]@{
+        keyPrompts  = $keyPrompts
+        stopIndex   = $stopIndex
+        honestIndex = $honestIndex
+        afterStop   = @($afterStop | Select-Object -First 12)
+        state       = $stopState
+        runExit     = $stopExit
+        timedOut    = [bool]$stopTimedOut
+    }
+})
+
+if (-not $pass -or -not $stopPass) { exit 1 }
 exit 0

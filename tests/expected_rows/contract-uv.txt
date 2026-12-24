@@ -39,6 +39,10 @@ self.bootstrap.state
 self.caveat.runline
 self.caveat.sentences
 self.collect.unused
+self.conda.base.update
+self.conda.base.update.crashed
+self.conda.base.update.failed
+self.conda.base.update.skip
 self.conda.installfail.cascade
 self.consent.cancel.cascade
 self.consent.cancel.install

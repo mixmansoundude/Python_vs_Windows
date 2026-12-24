@@ -657,6 +657,11 @@ If you must surface such a value, forward it only through a tightly double-quote
 actual command, and log a separate operator-free display string instead (e.g. `HP_UV_PY_REQ`,
 quoted at the uv call site, vs. `HP_UV_PY_DISP`, safe for `:log`).
 
+**Literal text is checked (`tests/test_conda_update.py`)**: no message handed to `:log`, `:die`, `:handle_conda_failure` or
+`:warn_build_incomplete` may hold `<`, `>`, `|` or `&`. The conda base update's two messages did for months
+(`< 30 days` read a file named 30 and printed nothing, `>=30 days` wrote the line into a new file named `30` in the
+user's folder), because no lane ran that block. Write "less than" and "or more" in words.
+
 **Deferred tech debt -- do NOT "fix" `:log` globally with delayed expansion.** Blocked by three CI
 static checks (`batch.delayed.off`, `batch.delayed.enable_absent`, `batch.bang.scan` -- no `!` in
 live batch lines), which exist because process-wide delayed expansion previously caused
@@ -1380,7 +1385,7 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (192-char
 margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
-(`HP_RUNTIME_MODULE_SCAN` 354, `HP_DEP_MERGE` 560, see the payload table in CLAUDE.md); `tools/sync_payload.py`
+(`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 244, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
 import base64
@@ -2016,6 +2021,16 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 - **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
+
+## Two optional `\s*` next to each other make a failing match take minutes (PR #587, CodeQL)
+
+`dep_join.py`'s first line pattern read `\s*` in front of an operator and `\s*,?` behind the version, and `\s*\)?\s*` at the end.
+The same run of spaces could be split between them in many ways, so a line that ends in something unexpected (a marker after
+several spaced clauses) was tried every way before it failed. **Rule: every run of whitespace has exactly one place in the pattern
+that can eat it: write `(?:,\s*)?` and `(?:\)\s*)?`, not `\s*,?` and `\s*\)?`.** Test the failing case with a timeout in a child
+process, and check a rewritten pattern against the old one on random strings built from its own tokens.
+
+---
 
 ## A frozen EXE words a self-shadowing import two ways; a hint that reads the error must read both (PR 590)
 

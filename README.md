@@ -670,6 +670,11 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
   - **REQ-005.1.18** [minor] The bootstrapper **shall**, when it keeps a package as REQ-005.1.11 describes, say
     `<package> was removed from <input> but <input> still lists it, so it stays` on the console, where the second
     `<input>` is the input that keeps the package.
+  - **REQ-005.1.19** [major] The bootstrapper **shall**, when one input holds more than one line for a package, keep the
+    version constraint of every such line, on this run and on later runs, except where REQ-005.1.20 applies. A line with only
+    the name adds no constraint.
+  - **REQ-005.1.20** [major] The bootstrapper **shall**, when it merges the inputs and one input holds two or more lines for
+    a package of which one pins an exact version, use the last such pin for that input.
   - Notes (not requirements): a folder that was last run before the merge existed has no record, so its first run
     after the change is a cold run (the union). The run that deletes a package from one input while `pyproject.toml`, which
     the bootstrapper does not rewrite, or an input changed since its record still lists it brings the package back, with
@@ -1959,10 +1964,10 @@ PY
 
 Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` with the new base64 text. The batch file comments point back to this section when further guidance is needed.
 
-**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-11-07;
+**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-23;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 30 embedded `HP_*` payloads, 28 have a canonical `tools/`
-source file (21 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 31 embedded `HP_*` payloads, 29 have a canonical `tools/`
+source file (22 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely

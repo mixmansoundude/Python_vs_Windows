@@ -115,6 +115,7 @@ self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; RE
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
 self.entrysmoke.no_interpreter_guard,
+self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
 self.cascade.conda_create_fail (uv lane only -- selfapps_cascade_conda_create_fail.ps1; non-gating),
@@ -180,16 +181,21 @@ fallback URL is tried and uv is acquired). `self.dl.conda.fallback` passes with 
 self.dl.conda.fallback, self.dl.uv.fallback
 ```
 
-## conda-full lane rows (HP_TEST_CONDA_UPDATE=1, flag-triggered)
+## contract-uv lane rows: the periodic conda base update (`selfapps_conda_update.ps1`)
 
-NOT currently wired to CI; conda base update is implemented in run_setup.bat but
-HP_TEST_CONDA_UPDATE injection was removed because it causes conda solver corruption
-in shared CI runners. Decision (docs/plan-test-suite-gaps.md T10, 2026-10-17): leave the script and this entry
-as they are; wiring it into `conda-full` would run `conda update -n base` on the Miniconda every other row in that
-lane uses. Revisit if a throwaway Miniconda root becomes cheap to create in the lane.
+The real `:conda_base_update` and `:log` blocks of `run_setup.bat` run under cmd.exe against a stub `conda.bat`, so no
+Miniconda and no network are involved and the lane's own conda is never updated (a real `conda update -n base` changes
+conda for every row after it, which is why the earlier log-reading version of the script was wired into no lane).
+`self.conda.base.update`: no record, and a record 31 days old, each update conda once and write the record; the
+"running" message is on the console and in the log as one line and no stray file appears. `.skip`: a first install and
+a one day old record do not call conda, and the skip message prints. `.failed`: conda ends with 1, warned, no record.
+`.crashed`: conda ends with a negative code, the same as a failure (the Item 113 rule). The first version of the two
+messages held `<` and `>=`, which `:log` hands to cmd.exe as redirects: the skip line failed with "The system cannot
+find the file specified." and the running line was written into a file named `30` in the user's folder
+(`tests/test_conda_update.py` now holds every message to no shell operator).
 
 ```
-self.conda.base.update  (test file: tests/selfapps_conda_update.ps1 -- not run in CI)
+self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
 ```
 
 ## contract-uv lane rows (flag-triggered)
@@ -432,8 +438,8 @@ Item 37, PR #452): `selfapps_layered_e2e.ps1` explicitly sets `HP_NDJSON` for it
 sub-bootstrap (the opposite of most other isolated-sub-bootstrap tests, which deliberately unset
 it; since 2026-10-11 it is a private `~layered_e2e_sub.ndjson` whose rows the test forwards to the
 shared stream, see the layered section below) so this row fires for real, recorded as an informational (non-gating) detail on
-`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. One confirmed
-run is not yet enough for Item 35's promotion-out-of-`continue-on-error` bar.
+`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. The row itself
+gates: it is in the `cache` lane's expected list, and the aggregate check fails on `pass:false`.
 
 `batch.dll_bundle.ndjson`/`.pct_sanitizer`/`.second_pass`/`.caveat_hint` (`tests/harness.ps1`) are
 four SEPARATE static wiring/fixture checks in the same family, none of which prove runtime
@@ -1344,7 +1350,9 @@ header` logged, header names empty); the next run (dist removed so the flow runs
 would if the records were left as they were. Every later row also requires its folder's
 first run to have agreed (`baselineOk`), so a broken first run cannot hide behind a later pass. Packages removed from a
 list stay installed in the environment (documented, harmless), so the rows assert the lists and the log, not an absence
-from `~dependency_installed.txt`. Skips on non-Windows.
+from `~dependency_installed.txt`. Skips on non-Windows. `.second_line` (REQ-005.1.20, Item 138) runs `requirements.txt` =
+`six`, appends `six==1.16.0` below it and requires 1.16.0 installed and the pin still in the file and in the header. `.two_bounds` (REQ-005.1.19) starts with `six>=1.16.0` and `six<1.17.0` on two lines and
+requires both bounds in `requirements.txt` and in the header after a second run that changes nothing.
 
 ```
 self.depmerge.later.baseline
@@ -1355,6 +1363,8 @@ self.depmerge.later.pyproject_keeps
 self.depmerge.later.pin_edit
 self.depmerge.later.header_add
 self.depmerge.later.delete_last
+self.depmerge.later.second_line
+self.depmerge.later.two_bounds
 ```
 
 ## selfapps-log-rotate NDJSON rows (selfapps_log_rotate.ps1, real lane only, gating)
@@ -1678,8 +1688,14 @@ is genuinely absent (proving that block is skipped) and the new `:after_env_mode
 message appears instead -- this fix relocates the second pause to an already-precedented site, it
 does not eliminate it (see CLAUDE.md's Item 46 entry).
 
+`self.nointerp.onestop` (Item 46, README REQ-016.8) is a second bootstrap of the same kind with `HP_CI_LANE` and
+`HP_NONINTERACTIVE` removed and standard input `nul`, so every `pause` prints its prompt and returns: the run must explain
+that no interpreter is available, end at `[ERROR] Active Python interpreter not resolved.` with nothing after it but the
+prompt, show exactly one `Press any key to continue`, and leave state `error` with process exit code 0.
+
 ```
 self.entrysmoke.no_interpreter_guard
+self.nointerp.onestop
 ```
 
 ---

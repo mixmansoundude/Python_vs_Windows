@@ -1103,20 +1103,22 @@ instead of falling through into `:conda_create_done`'s body (which used to uncon
 `HP_PY` to a never-created path, re-detect that, and call `:handle_conda_failure` A SECOND TIME --
 replaying the embed/venv attempts and the REQ-014 consent prompt twice for one real user).
 
-**Does NOT reduce total pause count to one.** `:after_env_mode_selection` has its OWN
-`if not defined HP_PY (...)` check a few dozen lines below its label, which now fires instead
-(`HP_PY` is genuinely undefined post-fix) -- the fix relocates pause #2 to an already-precedented
-site, it does not eliminate it. A further slice targeting that check is the natural next step if
-reducing to one pause is ever pursued.
+**There is one stop for "no interpreter" (Item 46, README REQ-016.8, row `self.nointerp.onestop`).**
+The failures on the way there (both `conda env create failed` sites, `python.exe missing`) log their
+`[ERROR]` line, set state `error` and go on to `:after_env_mode_selection`. There
+`if not defined HP_PY goto :no_interpreter_stop` prints the explanation (`:say_no_interpreter`, shared
+with `:preflight_compile`), calls `:die` once and ends the run. A new failure that can leave no
+interpreter must reach that label with `HP_PY` undefined (clear it if it was set) and must not call
+`:die` itself, or the user gets two key presses again.
 
 ### Batch 1 (Item 46 Bucket A): the conda-acquisition-probe chain collapses the same way
 
 Sibling fix, one step earlier in the acquisition flow: 5 chained sites (`conda.bat not found after
 bootstrap`, `where conda`/`where python`/`python -V` not-found, `Conda not found at:`) all shared
 one root cause and could previously stack 4-5 back-to-back `[ERROR]`/pause pairs before finally
-reaching `:try_conda_create` and dying there too. Each of the 5 `call :die` lines now also
-`goto :after_env_mode_selection`. **Same limitation as above** -- collapses worst-case 5-6 stacked
-pauses down to 2 (the first specific site, plus the same `:after_env_mode_selection` sink), not 1.
+reaching `:try_conda_create` and dying there too. Each of the 5 sites sets state `error`, logs its
+line with `call :log` and goes to `:after_env_mode_selection`, so the only key press is the one at
+`:no_interpreter_stop` (see the section above).
 `:try_conda_install`'s own two failure sites (`:tci_both_failed`, Batch 6) now `call :log` and
 return (they were `call :die`, the END-of-run routine: state `error`, status file, lock released, key press), because both
 callers go on: the main flow falls into this chain's own top as it resumes and then tries embedded Python, venv and system,
@@ -1385,6 +1387,11 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   hold `<>|&%^`), `~dep_merge.removed.txt` (names to remove from a header we wrote) and `~dep_merge.changed.txt` (a list
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
+- **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
+  README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
+  merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
+  `parse` turns a package's lines into one entry, and `uv add --script` keeps only the last of two lines. A marker, URL or
+  option line is left alone, and `dep_merge.py` keeps every such line of a package. A failure warns and goes on.
 - **Records**: `~dep_base.requirements.txt`, `~dep_base.pyproject.txt`, `~dep_base.pep723.txt`, written by
   `:dep_merge_snapshot` from `:success` (before `:release_lock`) only when the install fully succeeded
   (`HP_DM_INSTALL_FAILED` is set at every install failure site), the state is not `error`, the provider is not system, and
@@ -1408,7 +1415,7 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
 - **Coupled strings**: the report lines `Dependency lists merged`, `Conflict for`, `Removed`, `was removed from ... still lists
   it, so it stays`, the INFO `Dependency lists recorded for the next run`, the WARN `could not be merged` are matched by
   `self.depsource.*`, `self.pep723.pyproject.merge` and `self.depmerge.later.*`; the old `found; overrides requirements.txt`
-  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin 560 characters.
+  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin about 240 characters.
 - **Not changed on purpose**: the fast path (an unchanged folder never reaches the merge), REQ-004 version precedence, and the
   pipreqs fallback (only when nothing is declared). **Item 91**: the Item 65 runtime-install offer appends its package to
   `requirements.txt` for every dependency source; `:dep_merge_snapshot` records the file as it stands at `:success`, appended
@@ -2449,7 +2456,7 @@ therefore asks ONE question before its first extra start (maintainer decision 20
     keeps the word `again` and the risk sentence within six lines so `tests/test_rerun_prompts.py` still counts it.
   - Not read on purpose: output of the program's later runs. The pre-read is only ever the check run's own text, the one run the
     README allows without consent.
-- **Left for later** (CLAUDE.md, "Item 97 follow-ups"): "do not ask again for N runs", the known-idempotent skip on the other
+- **Shelved** (`docs/agent-cold-storage.md`, "Item 97 extras"): "do not ask again for N runs", the known-idempotent skip on the other
   four offers, and the maintainer's up-front consent question.
 - **The cap on each of the loop's runs (Item 106, README REQ-018.7)**: the loop's start line (`:hidden_import_loop`, the inline
   PowerShell after `set "HP_HIR_EXE=..."`) starts both pipe reads, waits 30 seconds, ends the process TREE with `taskkill /F /T /PID`

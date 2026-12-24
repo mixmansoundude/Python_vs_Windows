@@ -2080,6 +2080,30 @@ Real capture:
 output rather than a false match (`pyproject.dep.noproj`, `exitCode:1, outExists:false`) -- the
 bootstrapper then falls through to `requirements.txt`/pipreqs as usual.
 
+The dependency lists are merged now, so the `overrides requirements.txt` line in the capture above is from an older version.
+
+**Two lines for one package** (README REQ-005.1.19 and .20; CI rows `self.depmerge.later.second_line` and
+`.two_bounds`, `tests/selfapps_dep_merge_later.ps1`; the lines below are what the helper prints, not a CI capture). When one
+list names a package twice, the lines are joined before anything reads them. With `requirements.txt` holding `six>=1.16.0`
+and `six<1.17.0`:
+
+```
+[INFO] six has more than one line in requirements.txt; the file now holds one line: six>=1.16.0,<1.17.0
+```
+
+When one of the lines pins an exact version, the last such pin is used and the console says what is not used:
+
+```
+[WARN] six has more than one line in requirements.txt; the file now holds one line: six==1.16.0 (>=1.17.0 is not used, because an exact version is pinned)
+```
+
+A list in `pyproject.toml` or a PEP 723 header is not edited by this step, so the same line says `they are read as one line`.
+If the step itself fails, the run goes on with the lists as written and says:
+
+```
+*** [WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
+```
+
 ---
 
 ### Scenario 22: PEP 723 dependency write-back (REQ-005.11) -- the fresh-install trigger
@@ -2354,10 +2378,10 @@ build ever started.
 
 ### Scenario 26: Conda base periodic update
 
-**What's tested:** `self.conda.base.update` (`tests/selfapps_conda_update.ps1`) -- **NOT currently
-wired into any CI lane** (per `docs/agent-ndjson.md`'s own explicit note: the `HP_TEST_CONDA_UPDATE`
-injection flag was removed because it upgrades conda to a solver version that cascades failures
-across the rest of the `conda-full` job). Only the "skipped" branch below has real CI evidence.
+**What's tested:** `self.conda.base.update`, `.skip`, `.failed` and `.crashed`
+(`tests/selfapps_conda_update.ps1`, `contract-uv` lane). The real update block and the real message printer are cut out
+of `run_setup.bat` and run against a stub `conda.bat`, so the update is checked without changing a real conda
+installation. The message text of the skipped-after-first-install line also appears in real CI runs.
 
 **Source (skipped branch):** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real` lane,
 appears identically across every fresh scratch-dir bootstrap in the run).
@@ -2371,21 +2395,18 @@ correctly skips rather than updating a base that was just installed moments ago:
 [INFO] Conda base update: skipped (first install).
 ```
 
-**`[Extrapolated Branch]`** -- the two other real-world branches are not exercised by any current
-CI run (the only flag that could force the update path is deliberately disabled, per the note
-above), but each is an exact, deterministic literal string straight from source, not an
-approximation. The far more common case for a REPEAT run within the 30-day window -- most real
-projects, re-bootstrapped many times during ordinary development -- is a second kind of skip, one
-that genuinely checks `~conda.lastupdate`'s timestamp rather than assuming a fresh install:
+The two other real-world branches print these lines. The far more common case for a REPEAT run within
+the 30-day window -- most real projects, re-bootstrapped many times during ordinary development -- is a second kind of
+skip, one that genuinely checks `~conda.lastupdate`'s timestamp rather than assuming a fresh install:
 
 ```
-[INFO] Conda base update: skipped (last update < 30 days ago).
+[INFO] Conda base update: skipped (last update less than 30 days ago).
 ```
 
 Once that timestamp finally IS more than 30 days old, `:cbu_run` fires for real:
 
 ```
-[INFO] Conda base update: running (>=30 days since last update or no record).
+[INFO] Conda base update: running (30 days or more since the last update, or no record).
 [INFO] Conda base update complete.
 ```
 
@@ -2393,18 +2414,15 @@ Between those two lines, `conda update -n base --all --override-channels -c cond
 with its output redirected straight to `~setup.log` (`>> "%LOG%" 2>&1`) -- conda's own real
 update-solve output (package list, versions, download progress) never reaches the console, matching
 this doc's "Console vs. `~setup.log`" convention. If the update itself fails (a nonzero exit from
-that command), the second line is this instead -- the bootstrap is never blocked by a failed base
+that command, a crash included), the second line is this instead -- the bootstrap is never blocked by a failed base
 update either way:
 
 ```
 [WARN] Conda base update failed; continuing.
 ```
 
-The update-firing branch realistically only fires for a long-lived, repeatedly-reused project
-folder well past its 30-day mark -- not the fresh-checkout scenarios this document otherwise
-captures -- and is correctly out of scope for a dedicated CI test: a forced-update test previously
-broke conda's own solver in shared CI runners, an accepted, documented tradeoff
-(`docs/agent-ndjson.md`'s "conda-full lane rows" section).
+The update-firing branch only fires for a long-lived, repeatedly-reused project folder well past its
+30-day mark.
 
 ---
 
@@ -2640,6 +2658,23 @@ block and broke every CI lane reaching this branch in the same run. See
 This also skips the doomed PyInstaller build attempt entirely (`:run_entry_smoke`'s existing
 `HP_PREFLIGHT_FAILED` check already short-circuits the build, unchanged by this fix), not just the
 misleading message.
+
+**Since CLAUDE.md Item 46 the run ends right there.** The fix above still let the run go on with an
+empty interpreter (pipreqs, the dependency install, the entry choice), and a run with no interpreter
+could ask for a key press three times before it ended. With no interpreter, the run now goes to one
+stop: the explanation, then the error line, then one key press. Nothing else runs. `[Extrapolated
+Branch]`, from source (the earlier errors on the way there are logged once each, without a pause):
+
+```
+*** [ERROR] No Python interpreter is available; your program was not run and no EXE was built. ***
+*** This is not a syntax error -- the Python interpreter itself could not be used. ***
+*** Either every automatic Python-acquisition method -- uv, conda, a fresh download, ***
+*** or a local virtual environment -- failed, usually from no internet connection, a ***
+*** full disk, or a locked-down managed machine image -- or a PVW_PYTHON_EXE override ***
+*** points at a path that does not run. Scroll up in this window for the specific reason. ***
+[ERROR] Active Python interpreter not resolved.
+Press any key to continue . . .
+```
 
 ---
 

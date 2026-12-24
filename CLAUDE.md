@@ -65,6 +65,7 @@ tests/
   selfapps_pipreqs_encoding.ps1 Item 63: pipreqs scan survives unreadable files (real lane, gating; PYTHONUTF8=0)
   selfapps_pipreqs_output.ps1  Item 63 follow-up: stale/locked requirements.auto.txt never accepted, scan temp folder not shared (real lane, gating)
   selfapps_entryarg.ps1        Item 67: first argument must be an existing .py in this folder; runs 7-12: a named file never runs an EXE built from another file (real lane, gating)
+  selfapps_conda_update.ps1    The periodic conda base update: the real `:conda_base_update` and `:log` blocks against a stub conda.bat (`self.conda.base.update*`, contract-uv lane, gating)
   selfapps_conda_transient.ps1 Item 93: a conda 502 Server Error is retried once at the bulk install and the create check (code cut out of run_setup.bat, stub conda.bat, no network; real and justme-test lanes, gating)
   selfapps_net_resilience.ps1  Item 112, REQ-013: the real get-pip.py, Miniconda and embedded-Python download code, the reachability check and the embed folder swap cut out of run_setup.bat and run under cmd.exe against a local HttpListener (plan per URL and per client) and a compiled stub ping/curl; 21 `self.netres.*` rows read the real request order and counts (14 of Item 112, three of Item 116, two of Item 127 for the uv unpack, README REQ-009.22 and .23, two of Item 128, `self.netres.uv.partial` and `.uv.survivor`, README REQ-009.24 and .25) (real lane, gating)
   selfapps_venv_probe.ps1      Item 113, REQ-023: the real `:try_venv_fallback` block cut out of run_setup.bat and run under cmd.exe with a compiled stub Python (`-m venv` builds `.venv\Scripts\python.exe` as a copy of the stub, whose `-c "import sys"` exits with the code the scenario sets); four `self.venvprobe.*` rows: the probe command, a venv with no interpreter, a refusal (exit 1, 2, 255) and a crash (a negative exit code: missing DLL, access violation) must each end in the decline and never in `venv fallback ready` (real lane, gating)
@@ -238,7 +239,8 @@ This is the deliverable. Treat changes carefully.
    | `HP_PEP723_EXTRACT` | `~pep723_extract.py` | Item 62: extracts the `dependencies` of a PEP 723 `# /// script` block, one per line; accepts the shapes real tools write (CRLF, any `#` spacing, quote style, trailing commas, one-line or multi-line arrays), decodes TOML escapes in double-quoted items, and rejects an array with no closing bracket; a nonzero result leaves no output file (the batch subroutine deletes it); exit 0/1/3 = written/nothing usable/internal error, with a one-line reason on stdout for the setup log; run via `%HP_PY%` from `:extract_pep723_requirements` | `tools/pep723_extract.py` |
    | `HP_RUNTIME_MODULE_SCAN` | `~runtime_module_scan.py` | Item 65 slice 1: reads the stderr of a run that just finished and prints, one per line, each module it names as missing (`No module named 'X'`, top-level name) that the interpreter does not have; skips stdlib names, modules found next to the script, and anything that is not a plain identifier (the batch echoes the names unquoted); exit 0 always except 3 for an internal error; run via `%HP_PY%` from `:scan_runtime_missing_module`; slice 2 adds `--packages` (module to package, conda gets `opencv` for `cv2`) and `--append` (adds to `requirements.txt` unless already declared) for `:runtime_install_offer`, about 354 characters of room left | `tools/runtime_module_scan.py` |
    | `HP_LAST_ERROR_LINE` | `~last_error_line.py` | Item 82 slice 1: writes the last non-blank line of a failed run's stderr to a file, two spaces in front, printable ASCII kept literally (`<`, `>`, `&`, `|`, `%`, `^` included, everything else becomes `?`, cut at 200 characters), so the last-chance offer can show it with `type`; exit 0 written, 1 nothing to show, 3 internal error; run via `%HP_PY%` from `:lc_last_line` | `tools/last_error_line.py` |
-   | `HP_DEP_MERGE` | `~dep_merge.py` | Item 89: merges the dependency lists of requirements.txt, pyproject.toml and a PEP 723 header (a cold run is a union, a later run keeps the user's changes since the `~dep_base.*.txt` records, the rank header > pyproject > requirements.txt settles a conflict about one package); writes the merged `requirements.txt`, `~dep_merge.report.txt`, `~dep_merge.removed.txt` and `~dep_merge.changed.txt`; exit 0 merged / 1 nothing to merge / 3 internal error (the batch then keeps the highest ranked list alone and warns); run via `%HP_PY%` from `:dep_merge_inputs`, about 560 characters of room left | `tools/dep_merge.py` |
+   | `HP_DEP_MERGE` | `~dep_merge.py` | Item 89: merges the dependency lists of requirements.txt, pyproject.toml and a PEP 723 header (a cold run is a union, a later run keeps the user's changes since the `~dep_base.*.txt` records, the rank header > pyproject > requirements.txt settles a conflict about one package); writes the merged `requirements.txt`, `~dep_merge.report.txt`, `~dep_merge.removed.txt` and `~dep_merge.changed.txt`; exit 0 merged / 1 nothing to merge / 3 internal error (the batch then keeps the highest ranked list alone and warns); run via `%HP_PY%` from `:dep_merge_inputs`, about 240 characters of room left | `tools/dep_merge.py` |
+   | `HP_DEP_JOIN` | `~dep_join.py` | Item 138: joins the lines one list (requirements.txt, the pyproject.toml list, the PEP 723 list) holds for one package, before `~dep_merge.py` and the header write-back read them; the last exact pin replaces the other constraints; marker, URL and option lines stay as written; a list is rewritten only when lines are joined, and one stdout line per package says so; exit 0 or 3; run via `%HP_PY%` from `:dm_join_lines` | `tools/dep_join.py` |
 
    Each payload's canonical `tools/` source has a `PayloadSync` unit test asserting
    byte-equality between the embedded base64 and the source file (see the Testing section
@@ -365,6 +367,7 @@ Test files and what they cover:
 | `test_realworld_fixtures.py` | Item 136: every folder under `tests/fixtures/realworld` holds the files its scenario copies, `SOURCES.md` has a row per folder (copied rows name a 40-character commit and a file in `licenses/` that exists; the other kind is `written in style`) and no row for a missing folder, a copied folder whose files carry a CC BY-SA notice says so in its license column, the Notepad file stays cp1252 (not valid UTF-8) and `.gitattributes` keeps its bytes; the scenario names every folder, counts only the EXE's own `EXE smokerun: exited 0 (ok)` line as a verified EXE and writes each row id literally, renames the cp1252 file, types the game's answers and sets its own exit; only the programs in `KNOWN_ISSUES` run as known issues, each naming its fix, state and a match pattern that finds the line the first runs logged, and a known-issue row passes only while the full verdict is false and the recorded failure is seen; a scratch folder that cannot be deleted fails the row, `HP_TEST_*` overrides are cleared, and the upload keeps `output.json`; the contract-uv gating step and its uploads; registry entries; synthetic trees prove each rule can fail |
 | `test_example_fixtures.py` | Item 74: the example apps under `tests/fixtures/examples` stay plain examples (exactly the listed files, ASCII, compile in memory, every import is stdlib, a sibling file or a declared package, README.txt names every folder) and the places that read them (`selfapps_example_apps.ps1`, `selfapps_pandas_excel.ps1`, the real-lane workflow step and its artifact paths) cannot move back inline; synthetic trees prove each rule can fail |
 | `test_toml_oracle.py` | Item 79: tomllib as the oracle for the two hand-written TOML array readers: `pyproj_deps.py` (with and without tomllib, LF and CRLF) and `pep723_extract.py` (against the PEP's own regex plus tomllib in `tests/toml_oracle_check.py`) over a PEP 508 corpus (markers in both quote styles, escapes, URLs, comments); an unclosed array must be refused (exit 2 / exit 1), not read as a shorter list |
+| `test_dep_join.py` | Item 138: joining the lines of one package (two bounds, the last exact pin, extras, lines left as written), bytes and line endings kept, the batch wiring, HP_DEP_JOIN payload sync |
 | `test_dep_merge.py` | Item 89: dependency-list merge (cold run is a union, rank settles a conflict, bare name never beats a constrained entry, later runs keep the user's add / delete / pin edit, a package pyproject.toml still lists stays, the changed flag, a failing helper exits 3, the batch wiring and message wording, Python 3.9 grammar guard, HP_DEP_MERGE payload sync) |
 | `test_autopep_merge.py` | REQ-005.12 / Item 88: autopep723 name extraction, dedup against `requirements.txt`, newline repair, `main()` dispatch, and the local-module filter (sibling `.py` files and folders in any spelling are skipped and logged, ignored and hidden folders are not walked, a real package is still added), HP_AUTOPEP_MERGE payload sync |
 | `test_embed_tier.py` | REQ-009 Tier 5: version-table resolution (floor/ceiling fallback, the newest minor a range allows, the swap download with the network mocked), the batch step that reads the request when no earlier step did, batch `HP_EMBED_LATEST_*` constants equal the table's `LATEST_MINOR` entry, HP_EMBED_EXTRACT / HP_EMBED_PYVER_CHECK payload sync, and static pins for `tests/selfapps_embed_version.ps1` (literal ids, own exit codes, watchdog, real-lane gating step, 3.12 strictly inside the table, Item 120: every scenario's own `PUBLIC` set in `Invoke-Bootstrap` and recorded in the launch file, the decoy contents and the `isolated` scenario's conditions, `publicIsolated` required by all five rows); synthetic cases prove each rule can fail |
@@ -374,6 +377,7 @@ Test files and what they cover:
 | `test_connectivity_online_retry.py` | `self.ux.connectivity.online` may run its scenario up to three times, only while the product printed its own `no internet detected` line (a runner network blip, run `41034407669`); a log with neither line is not retried, the row passes only on the last run's reachable line and records `attempts` and `noInternetSeen`; synthetic cases prove each rule can fail |
 | `test_nuitka_unsupported_hint.py` | Item 80: the mark/command/check order around each of the two Nuitka command lines, the count's `findstr` pattern against Nuitka's real "is not supported" line (matches) and its "only experimentally supported" warning, the bootstrapper's own sentence and a different failure (do not match), the sentence safe for `:log`, the check fail-safe without a mark, and the three `selfapps_pvw_builder.ps1` stub lines agreeing with the pattern; synthetic cases prove each rule can fail |
 | `test_reqspec_retry.py` | Item 92: `Invoke-CondaCommand` in `tests/selfapps_reqspec.ps1` retries a conda network call once, only when the output shows a 5xx or a failed connection (the 502 of run `41074512594`); the helper is cut out of the script and run through real `pwsh` with a `cmd` function in place of the native command (502 then success exits 0 after two attempts, a 502 that stays runs exactly twice, a solver answer, a 404 and a success run once, the first answer and a notice reach the log), the transient pattern against real conda text, static pins (one helper, at most two attempts, wait of 1-30 seconds, every network `cmd /c` goes through it, the four `reqspec.retry.*` rows keep literal ids and `req = 'N/A'`, the workflow step stays gating); synthetic cases prove each rule can fail |
+| `test_conda_update.py` | No message handed to `:log`, `:die`, `:handle_conda_failure` or `:warn_build_incomplete` holds `<`, `>`, `\|` or `&` (`:log` echoes unquoted); the blocks `tests/selfapps_conda_update.ps1` cuts, its four row ids and its gating contract-uv step |
 | `test_conda_transient_terms.py` | Item 93: the two conda retry sites (`:conda_bulk_install`, `:conda_create_check_transient`) search the same `findstr /i /c:` phrases, the original four plus `Server Error`, checked with findstr's rules (case blind, literal, OR) against real conda text (the 502 crash line of run `41074512594`, 503, CondaHTTPError, ConnectionError, ReadTimeout match; a solver answer, UnsatisfiableError and `404 Client Error` do not); the labels `tests/selfapps_conda_transient.ps1` cuts the two blocks at exist once and the blocks reach only names its driver defines; the five `self.conda.retry5xx.*` rows keep literal ids and tags; the workflow step gates on `real` and `justme-test`; synthetic cases prove each rule can fail |
 | `test_net_resilience.py` | Item 112: what `tests/selfapps_net_resilience.ps1` assumes of `run_setup.bat` -- the five cut blocks (labels exactly once, each block reaches only labels and variables its driver sets or the script leaves undefined on purpose), every download line is `curl --fail -L --retry 3 --retry-delay 5` followed by the PowerShell second method on the same URL and file (uv: curl only, order offline skip, curl, check, secondary URL), the Miniconda order (curl, PowerShell, check, offline test, secondary URL), the embed retry caps and the swap cap of three with the `ping -n 2` pause, the probe repeats of the check; every log text the script matches is a live `call :log` line; the script's 21 literal ids with their tags (Item 116 added three: an installed uv and an installed Miniconda used as they are in offline mode with a control run each, and the downloads with PATH cut to System32; Item 127 added two, `self.netres.uv.acquire` and `.unpackfail`, and `uv_unpack_problems` pins that the unpack line prints its reason, appends to the setup log and holds exactly four double quotes, and that a missing `uv.exe` is followed by the listing and the fallback reason; Item 128 added `self.netres.uv.partial` and pins that the unpack's exit code is tested on the two lines directly after the unpack line (`if errorlevel 1` and `if not errorlevel 0`, for a negative code), that the failure flag is cleared once before the unpack, that a failed unpack deletes `uv.exe`, `uvx.exe` and `uvw.exe` before the verdict and that the verdict is `if defined HP_UV_OK`, never a bare `if exist uv.exe (`, with a mutation case for each; the follow-up `self.netres.uv.survivor` adds the pins of the marker `~uv_bin\~unpack.incomplete`: written before the unpack, one removal guarded by the unpack's success, the done flag cleared once before the unpack, the veto line, and the test of the marker before the cached-binary test, each with a mutation case), its stub, server, scrub and own `exit 1` / `exit 0`; the real-lane-only gating step and its upload; README and the registry name the rows; synthetic cases prove each rule can fail |
 | `test_venv_probe.py` | Item 113: what `tests/selfapps_venv_probe.ps1` assumes of `run_setup.bat` -- the `:try_venv_fallback` block is cut by two lines that occur exactly once (`:try_venv_fallback`, `:try_system_fallback`), its six labels, the labels it reaches (`:log`, `:resolve_system_python`, `:download_get_pip`) and the variables it reads (the driver sets them or the script leaves a test hook undefined on purpose); the create line, exactly one unindented probe line `"%HP_PY%" -c "import sys" >nul 2>&1` after `:venv_create_pip_ready` (never inside a parenthesized block), the canary hook before it, the interpreter-exists check before it, `:venv_canary_fail` clearing `HP_PY` before `exit /b 1`; each log text the rows match is a live `call :log` line; the script's four literal ids with their tags (two occurrences each), its csc stub, scrub, process-tree kill and own `exit 1` / `exit 0`; the real-lane-only gating step and its upload; README and the registry name the rows and the `REQ-023.1` gap entry is gone; the judging functions run through real `pwsh` on synthetic ledgers (a probe that passed for a negative exit code, a venv with no interpreter that was selected, a missing decline line); synthetic cases prove each rule can fail |
@@ -656,8 +660,8 @@ but several represent real gaps worth closing before calling the path fully rele
   real since 2026-10-24, see "Aggregate gate" below). "Non-gating" in this item means "has no
   required check of its own", not "cannot block a merge." `ndjson-registry-check` (the doc/code sync
   job; gates since the Item 35 registry slice, see "Registry check gate" below); inert/never-fired NDJSON rows with zero real-CI observation confirmed via
-  `docs/agent-ndjson.md` -- `self.dll_bundle.recover` (see Item 37), `self.failfast.probe`,
-  `self.exe.smokerun` (audit for others, these three are only the confirmed set); the real
+  `docs/agent-ndjson.md` -- `self.failfast.probe`,
+  `self.exe.smokerun` (audit for others, these two are only the confirmed set); the real
   interactive `set /p` prompts and `pause`/`HP_INTERACTIVE_RUN`'s natural un-forced state, neither
   ever exercised in any CI configuration at all (lower priority -- already mitigated via forced-
   branch tests, just not the ambient real-user condition).
@@ -769,73 +773,6 @@ but several represent real gaps worth closing before calling the path fully rele
   `docs/agent-ndjson.md`'s own notes on each currently-inert row already diagnose why it's inert;
   `docs/agent-closed-backlog.md`'s Item 19 entry is relevant prior art for the `cache` lane's own
   non-gating history.
-
-- **Item 37: `self.dll_bundle.recover`'s visibility fix is confirmed via real CI (PR #452); its
-  promotion out of `continue-on-error` (or the whole `cache` lane's) remains open, tracked as an
-  Item 35 slice, not implemented independently.** The DLL-bundling repair loop's own NDJSON row
-  previously never fired in any real CI run at all -- `selfapps_layered_e2e.ps1`'s sub-bootstrap
-  ran with `HP_NDJSON` unset. Fixed by setting `HP_NDJSON` there (pointed at the same shared
-  `~test-results.ndjson` the test's own rows already use, restored in `finally`) and diffing the
-  file before/after to record (since 2026-10-11 the sub-bootstrap writes a private
-  `~layered_e2e_sub.ndjson` and the test forwards the rows, see Item 35), as an informational
-  `details` field on `self.layered_e2e.chain`
-  (deliberately NOT folded into that test's own pass/fail, so a wiring hiccup can't turn an
-  already-proven test red). Confirmed via a real published diagnostics artifact: the row fired
-  TWICE with `state:"repaired"` in one run. One confirmed run is not yet the "several consecutive
-  runs" Item 35's process requires before considering promotion -- that decision is a live next
-  step for a future loop.
-
-- **Item 46: `:die`'s `exit /b` lets most call sites continue executing afterward, producing
-  repeated `pause` prompts and further doomed work instead of a single clear stop -- batched,
-  proven-shape-at-a-time remediation, NOT a small slice.** See `docs/agent-lessons-learned.md`'s
-  `:die` entry for the core mechanism (execution continues past `call :die`; `HP_BOOTSTRAP_STATE`
-  is set at the source so the status file stays honest regardless).
-
-  **Maintainer decision (2026-08-21)**: continue the current approach -- goto-based stopgaps to the
-  nearest safe sink, batched by proven shape across several PRs -- rather than a global `HP_FATAL`
-  flag or converting `:die` itself to a genuinely process-halting `exit` (drop `/b`). The latter is
-  a plausible SEPARATE future effort once the batch inventory shrinks further, not folded into this
-  ongoing work -- see `docs/plan-die-fatal-remediation.md` for the full batch trace/risk
-  classification and `docs/agent-lessons-learned.md`'s `:die` entry for the one existing test
-  contract (`tests/selfapps_entrysmoke_no_interpreter.ps1:171`) that change would need to update
-  deliberately.
-
-  Two non-pausing treatments exist for different shapes of `:die` site: `:warn_build_incomplete`
-  (a genuinely NOT-doomed case -- real verification work still follows) and a straight `goto` to
-  the nearest safe re-entry point (a genuinely doomed chain, where nothing useful follows). Not
-  every `:die` site qualifies for either -- classify doomed-vs-not-doomed before converting a new
-  one.
-
-  **Status**: Bucket B (3 PyInstaller-build-failure sites -> `:warn_build_incomplete`) and Bucket A
-  Batches 1/2/3/5/6 plus one Batch-4 site are merged (PR #468, a same-session follow-on, and PR #528
-  for Batch 6). Batch 6 needed no coordination flag: both callers of `:try_conda_install` go on (the
-  main flow with the next provider, the cascade with the uv build), so `:tci_both_failed`'s two
-  `call :die` became `call :log` with the same text and the end-of-run routine (state `error`, lock
-  released, key press) no longer runs in the middle of a run; rows `self.conda.installfail.*`.
-  **Batch 4's other six sites are done (PR #531, 2026-11-14)**: they were reclassified as benign in the first pass
-  because the continuation is harmless, but the `:die` itself released the lock, forced state `error` and waited for a
-  key press in the middle of the run. Each now logs one `[WARN]` (the dependency list copy an `[ERROR]` with state
-  `error` kept) and goes on; rows `self.softfail.*` (`tests/selfapps_die_writefail.ps1`). **Still open**: candidate (c),
-  converting `:die` to a genuine halt, deferred per the maintainer decision above. A
-  known, unfixed, near-zero-exposure quirk surfaced along the way: `:after_env_skip` writes
-  `state=ok` unconditionally regardless of an earlier `call :die` in the same run
-  (`HP_CI_SKIP_ENV` is test-infrastructure-only). Full detail:
-  `docs/plan-die-fatal-remediation.md`'s "Implementation Status" section.
-
-- **Item 97 follow-ups: the repair loop's first pass shipped (PR #522) and follow-up (a) shipped (PR #542); the extras below are NOT built and none is blocked.**
-  `:hidden_import_consent` (README REQ-018.2 and REQ-018.9) asks ONE question per bootstrap before the `--hidden-import`
-  repair loop's first extra start of the program: default No after 30 seconds; no wait and no repair under
-  `HP_NONINTERACTIVE` or `HP_CI_LANE`; `HP_PVW_KNOWN_IDEMPOTENT` counts as consent; `HP_TEST_REPAIR_ANSWER` answers for the CI
-  scenarios about the repair itself. What shipped, with the red and fix run ids: `docs/agent-closed-backlog.md`, "Item 97
-  first pass" (Item 96, which removed the failure hint's own re-run, is next to it) and "Item 97 follow-up (a)" (the loop reads the
-  check run's saved `~run.out.txt` and `~run.err.txt` first, asks only when the error names a package that can be added, and so
-  needs no start to learn the error). Left, each its own slice: (b) a third answer, "do not ask again for the next N runs", on the consent gates; (c) `HP_PVW_KNOWN_IDEMPOTENT`
-  skipping the other four elective offers too (today it skips only this question, and `PVW_BUILDER=both` skips the
-  optimized-build question); (d) the maintainer's idea of 2026-10-31: ONE up-front, timed consent question (default No, the
-  same timer as the others) instead of the questions that come later in the run, whose Yes acts like
-  `HP_PVW_KNOWN_IDEMPOTENT`, and whose text says why a second run can happen at all (a failure that may be a false failure)
-  and the idempotency risk in a sentence or two; the maintainer asked me to review it once this has settled and to build it if
-  I think it is good. (d) needs (c) first, since its Yes has to be honored by every gate.
 
 - **Item 110, slice (b) only: `tools/exe_smokerun.ps1` stops only the process it started, not the program below it (found by
   Item 106's `self.repair.cap`; slice (a), the optimized build's verification line, was fixed by `self.optbuild.cap`, see

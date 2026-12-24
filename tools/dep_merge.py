@@ -38,7 +38,9 @@ def parse(lines):
         rest = re.sub(r"\s+", "", s[m.end():]).lower()
         if rest and ";" not in rest and "@" not in rest:
             rest = ",".join(sorted(rest.split(",")))
-        got.setdefault(key, (s, key + rest))
+        got.setdefault(key, {})[s] = key + rest
+    for key, lines_of in got.items():  # Item 138: every line of a package stays (marker or URL lines; dep_join.py joined the rest)
+        got[key] = ("\n".join(lines_of), "|".join(sorted(lines_of.values())))
     return (got, extra) if got or extra else (None, [])
 
 
@@ -112,7 +114,7 @@ def main():
         fh.write("".join(k + "\n" for k in dropped if k in header))
     with open("~dep_merge.report.txt", "w", encoding="ascii") as fh:
         for ln in report[:30]:
-            fh.write(ln.encode("ascii", "replace").decode()[:300] + "\n")
+            fh.write(ln.replace("\n", " and ").encode("ascii", "replace").decode()[:300] + "\n")
     if changed:
         open("~dep_merge.changed.txt", "w").close()
     return 0

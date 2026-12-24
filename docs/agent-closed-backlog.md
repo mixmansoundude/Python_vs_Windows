@@ -8696,3 +8696,32 @@ the `rem`-generalization pass had already found), all fixed by rewording with no
   records the entry after a real build and `:fast_entry_check` compares it with the first argument; an EXE with no record is
   rebuilt once when a file is named; a run without an argument keeps reusing the fresh EXE. README REQ-002.3, rows
   `self.entryarg.noarg_reuses`, `.other_entry_rebuilds`, `.same_entry_reuses`, `.no_record_rebuilds_once`; red run `50914698846`.
+
+### Item 46 (`:die` returns, so a failed run went on and asked for a key press more than once)
+
+`:die` ends with `exit /b`, which returns from its own call only. Closed by goto stopgaps in batches, the maintainer's
+decision of 2026-08-21: PyInstaller build failures to `:warn_build_incomplete` and the conda and entry chains to a safe
+sink (PR #468 and a follow-on), the two Miniconda install sites to `call :log` (PR #528), six optional-write sites to a
+`[WARN]` (PR #531, rows `self.softfail.*`). The last slice (PR #587): a run with no Python interpreter still asked for a
+key press three times and ran pipreqs and the dependency step with an empty interpreter. Red row `self.nointerp.onestop`
+in run 51239879620 (3 key prompts, 1 expected). Fix: the failures on the way log and set state `error` without pausing,
+and `:no_interpreter_stop` explains, calls `:die` once and ends the run. Converting `:die` into a real process halt was
+not done; it is in `docs/agent-cold-storage.md`.
+
+### Item 138 (filed 2026-12-23; a second line for a package in one dependency list was erased or ignored)
+
+Found by simulating `tools/dep_merge.py` while reviewing PR #585. One list's lines for a package were reduced to the first one,
+so a pin added below an existing line was erased when `requirements.txt` was rewritten; with two bounds on two lines,
+`uv add --script` kept only the last in the PEP 723 header, the header outranks `requirements.txt`, and the next run dropped
+the other bound. Red rows `self.depmerge.later.second_line` and `.two_bounds` (README REQ-005.1.19 and .20), pushed alone,
+run 51289692345. Fix: `tools/dep_join.py` (`HP_DEP_JOIN`), run by `:dm_join_lines` before anything reads the lists. A new
+payload and not a change to `dep_merge.py` alone, because the header write-back needs the joined line too and neither
+`HP_DEP_MERGE` (about 560 characters free then) nor `HP_PEP723_WRITEBACK` (about 800) had room for the parsing. Not
+covered: the same package on two lines with different markers is left as written.
+
+### Item 37 (`self.dll_bundle.recover`, closed 2026-12-23; the last open part was its promotion to a gating row)
+
+The DLL-bundling row first fired in real CI with PR #452. Its promotion needed no change of its own: the row is listed in
+`tests/expected_rows/cache.txt` (Item 98) and the aggregate gate fails any `pass:false` row in any lane (Item 35), so a
+missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
+run 51343022834.
