@@ -41,6 +41,14 @@
 # cannot pass without testing anything. The proof is the summary note (a scan that worked) or the
 # setup log line that announces the copy (a scan that failed has no such note in its summary).
 #
+#   Bootstrap 4 - a ~embed_python folder, which the embedded Python tier makes inside the program
+#                 folder, holds junk.py (imports yaml) and a package named colorama, the name of
+#                 good.py's one real import.
+#     embed_folder      - the scan does not read that folder: requirements.auto.txt lists colorama,
+#                         neither it nor requirements.txt lists PyYAML, and the pre-check report names no
+#                         file of the folder. pipreqs counts every folder and .py name it walks as a module
+#                         of the program, so reading it added junk and dropped the real import.
+#
 # derived requirement: the child bootstraps run with RUNNER_TEMP pointed at a folder private to this
 # script (tests\~pipreqs_output_temp), so the sentinel and every cleanup touch only that folder and
 # never another scan's staging folder in the real temp root. Only that private folder is removed.
@@ -48,7 +56,8 @@
 # Lane: real only (gating, uv-first), next to selfapps_pipreqs_encoding.ps1.
 #
 # Emits: self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated,
-#        self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash
+#        self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash,
+#        self.pipreqs.output.embed_folder
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -104,6 +113,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.temp_isolated'; req = 'REQ-005'; pass = $true; desc = 'scan temp folder is not shared (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_named'; req = 'REQ-005'; pass = $true; desc = 'locked old requirements.auto.txt is named, scan reported failed (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_crash'; req = 'REQ-005'; pass = $true; desc = 'locked old requirements.auto.txt is not installed when every scan crashes (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.embed_folder'; req = 'REQ-005'; pass = $true; desc = 'the scan does not read the embedded Python folder (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     exit 0
 }
 
@@ -113,6 +123,7 @@ if (-not (Test-Path $batchPath)) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.temp_isolated'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_named'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_crash'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.embed_folder'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     exit 1
 }
 
@@ -170,6 +181,7 @@ $readonlyPass = $false
 $tempPass = $false
 $lockedPass = $false
 $crashPass = $false
+$embedPass = $false
 $lock = $null
 $lock3 = $null
 $prevCaBundle = if (Test-Path Env:REQUESTS_CA_BUNDLE) { $env:REQUESTS_CA_BUNDLE } else { $null }
@@ -364,6 +376,49 @@ try {
             log                = $log3
         }
     })
+
+    # ---------------- Bootstrap 4: a folder the bootstrapper made is not the program's ------------------
+    # The embedded Python tier unpacks Python and installs pip and its packages into ~embed_python, inside
+    # the program folder. pipreqs counts every folder and .py name it walks as a module of the program, so it
+    # read that folder too: imports of pip's own code went into requirements.txt, and a real import whose name
+    # the folder holds was taken for a local module and dropped. junk.py imports yaml, which the program does
+    # not, and the folder holds a colorama package, the name of good.py's one real import.
+    $dir4 = New-ScenarioDir 'embed_folder' -Clean
+    $site4 = Join-Path $dir4 '~embed_python\Lib\site-packages'
+    New-Item -ItemType Directory -Force -Path (Join-Path $site4 'colorama') | Out-Null
+    [System.IO.File]::WriteAllBytes((Join-Path $site4 'colorama\__init__.py'), $utf8.GetBytes("# stands in for a package of the embedded Python`n"))
+    [System.IO.File]::WriteAllBytes((Join-Path $site4 'junk.py'), $utf8.GetBytes("import yaml`n"))
+
+    $log4 = '~pipreqs_output_embed_folder.log'
+    $exit4 = Invoke-Bootstrap $dir4 $log4
+
+    $setup4 = Read-TextOrEmpty (Join-Path $dir4 '~setup.log')
+    $autoText4 = Read-TextOrEmpty (Join-Path $dir4 'requirements.auto.txt')
+    $reqText4 = Read-TextOrEmpty (Join-Path $dir4 'requirements.txt')
+    # The pre-check reads the folder before pipreqs does and writes one line per file into the setup log, so a
+    # line for good.py shows that it ran and a line for the folder shows that the folder was walked.
+    $checkRan4 = $setup4 -match [regex]::Escape('pipreqs pre-check: good.py')
+    $folderRead4 = $setup4 -match [regex]::Escape('pipreqs pre-check: ~embed_python')
+    $autoHasColorama4 = Test-ReqLine $autoText4 'colorama'
+    $autoHasYaml4 = Test-ReqLine $autoText4 'PyYAML'
+    $reqHasYaml4 = Test-ReqLine $reqText4 'PyYAML'
+    $embedPass = ($exit4 -eq 0) -and $checkRan4 -and (-not $folderRead4) -and $autoHasColorama4 -and (-not $autoHasYaml4) -and (-not $reqHasYaml4)
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.pipreqs.output.embed_folder'
+        req     = 'REQ-005'
+        pass    = $embedPass
+        desc    = 'The dependency scan does not read the embedded Python folder in the program folder: no junk requirement, and a real import is not dropped'
+        details = [ordered]@{
+            exitCode            = $exit4
+            precheckRan         = $checkRan4
+            folderRead          = $folderRead4
+            autoHasColorama     = $autoHasColorama4
+            autoHasYaml         = $autoHasYaml4
+            requirementsHasYaml = $reqHasYaml4
+            autoSnippet         = Get-Snippet $autoText4 160
+            log                 = $log4
+        }
+    })
 } finally {
     if ($null -ne $lock3) { $lock3.Dispose() }
     if ($null -eq $prevCaBundle) { Remove-Item Env:REQUESTS_CA_BUNDLE -ErrorAction SilentlyContinue } else { $env:REQUESTS_CA_BUNDLE = $prevCaBundle }
@@ -375,5 +430,5 @@ try {
     if ($null -eq $prevSkipExe) { Remove-Item Env:HP_SKIP_EXE_SMOKERUN -ErrorAction SilentlyContinue } else { $env:HP_SKIP_EXE_SMOKERUN = $prevSkipExe }
 }
 
-if (-not ($readonlyPass -and $tempPass -and $lockedPass -and $crashPass)) { exit 1 }
+if (-not ($readonlyPass -and $tempPass -and $lockedPass -and $crashPass -and $embedPass)) { exit 1 }
 exit 0

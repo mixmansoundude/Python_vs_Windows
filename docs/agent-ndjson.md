@@ -1750,7 +1750,7 @@ self.pipreqs.encoding.curly_quote, self.pipreqs.encoding.mixed_files, self.pipre
 
 ## selfapps-pipreqs-output NDJSON rows (selfapps_pipreqs_output.ps1, real lane only, GATING)
 
-Item 63 follow-up regression test (PR #478 review; `docs/agent-closed-backlog.md`). Three real
+Item 63 follow-up regression test (PR #478 review; `docs/agent-closed-backlog.md`). Four real
 bootstraps (skip hooks). Bootstraps 1 and 2 use a folder with `good.py` (imports colorama), a cp1252
 file with no coding cookie (forces the UTF-8 copy scan) and `main.py`; their rows also require
 proof that the copy was scanned (the summary says `scanned a UTF-8 copy`, or for a scan that failed
@@ -1777,8 +1777,16 @@ fixed; a delete that failed was not remembered, so a crashed scan promoted the o
 once the scan clears the old output first, fails loudly on a copy-back failure, uses a per-run temp
 folder name and treats a surviving old file as untrusted.
 
+Bootstrap 4 (clean UTF-8 folder) holds a `~embed_python\Lib\site-packages` folder, as the embedded Python tier
+makes it inside the program folder, with `junk.py` (imports `yaml`) and a package named `colorama`:
+`embed_folder` (the scan did not read that folder: the pre-check report names no file of it, `requirements.auto.txt`
+lists `colorama`, and neither it nor `requirements.txt` lists `PyYAML`; `precheckRan` proves the report was
+written). pipreqs counts every folder and `.py` name it walks as a module of the program, so reading that folder
+added the imports of pip's own code and dropped a real import. Expected red on the commit that adds it (the
+ignore list did not name the folder) and green once it does.
+
 ```
-self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash
+self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder
 ```
 
 ## selfapps-entryarg NDJSON rows (selfapps_entryarg.ps1, real lane only, GATING)
