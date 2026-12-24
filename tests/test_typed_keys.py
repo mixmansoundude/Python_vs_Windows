@@ -35,11 +35,11 @@ QUESTIONS = {
 
 # Variables that decide whether the console is read: an inherited one could answer for the run, so the script clears or sets each.
 DECIDERS = {
-    "checkpoint": ["HP_TEST_CHECKPOINT_ANSWER", "HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE"],
-    "window": ["HP_TEST_WINDOWOK_ANSWER", "HP_TEST_FORCE_INTERACTIVE_WINDOWOK", "HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE",
+    "checkpoint": ["HP_TEST_CHECKPOINT_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE"],
+    "window": ["HP_TEST_WINDOWOK_ANSWER", "HP_TEST_FORCE_INTERACTIVE_WINDOWOK", "HP_CI_LANE", "HP_NONINTERACTIVE",
                "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_EXE_KILLED_SILENT", "HP_CASCADE_APPROVED",
                "HP_FASTPATH_USED"],
-    "lastchance": ["HP_TEST_LASTCHANCE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE", "HP_CI_LANE", "NOINPUT",
+    "lastchance": ["HP_TEST_LASTCHANCE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE", "HP_CI_LANE",
                    "HP_NONINTERACTIVE", "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_CASCADE_APPROVED",
                    "HP_FASTPATH_USED", "HP_RTI_OFFERED", "HP_LC_CKPT_RC"],
 }
@@ -119,7 +119,7 @@ def script_problems(batch, script):
         for var in DECIDERS[name]:
             if ('set "%s=' % var) not in text:
                 found.append("%s: the script neither sets nor clears %s, so the runner's value could answer" % (name, var))
-            if var not in ("HP_CI_LANE", "NOINPUT") and var not in read_by_block:
+            if var != "HP_CI_LANE" and var not in read_by_block:
                 found.append("%s: the block no longer reads %s; update DECIDERS" % (name, var))
     echo_free = [ln.strip() for ln in live_bat(norm(batch).split("\n"))]
     for expected in EXPECTED_LOG_TEXTS:

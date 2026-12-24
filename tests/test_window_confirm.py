@@ -107,7 +107,6 @@ class WindowQuestionWiring(unittest.TestCase):
             "if defined HP_TEST_WINDOWOK_ANSWER goto :lc_window_gate_override",
             "if defined HP_TEST_FORCE_INTERACTIVE_WINDOWOK goto :lc_window_gate_interactive",
             "if defined HP_CI_LANE goto :lc_window_gate_auto",
-            "if defined NOINPUT goto :lc_window_gate_auto",
             "if defined HP_NONINTERACTIVE goto :lc_window_gate_auto",
             "goto :lc_window_gate_interactive",
         ]

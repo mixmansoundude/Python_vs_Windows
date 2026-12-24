@@ -2024,7 +2024,7 @@ function Invoke-RealCorrupt {
   $logName = '~corrupt_real_bootstrap.log'
   $envVars = @{ PUBLIC = $pub; HP_FORCE_CONDA_ONLY = '1'; HP_CI_TEST_CONDA_DL = $null; HP_TEST_CORRUPT_CONDA = $null
                 HP_TEST_HEAL_ANSWER = $null; HP_TEST_SKIP_EVICT = $null; PVW_CONDA_EXE = $null; HP_TEST_FORCE_CONDA_FAIL = $null
-                NOINPUT = $null; HP_NONINTERACTIVE = $null }
+                HP_NONINTERACTIVE = $null }
   foreach ($k in $Vars.Keys) { $envVars[$k] = $Vars[$k] }
   if ($envVars['PVW_CONDA_EXE'] -eq '{FAKEBAT}') { $envVars['PVW_CONDA_EXE'] = $fakeBat }
   $saved = Set-ChildEnv $envVars
@@ -2100,10 +2100,10 @@ Write-NdjsonRow ([ordered]@{
 })
 if (($crAsk.Exit -eq 2 -and $crAskAsked -and $crAskDeclined -and -not $crAskEvicted -and $crAsk.BatStillThere)) { $summary.Add('Real corrupt conda decline: PASS') } else { $summary.Add('Real corrupt conda decline: FAIL') }
 
-# Item 135, README REQ-020.2 and REQ-020.3: NOINPUT, or HP_NONINTERACTIVE, with no CI marker takes the answer no without
+# Item 135, README REQ-020.2 and REQ-020.3: HP_NONINTERACTIVE, with no CI marker takes the answer no without
 # asking, so the run stops with exit code 2 and the installation stays. An n is waiting on standard input, so before the fix
 # the run asked, read the n and stopped the same way; the question text, which only the read prints, tells the two apart.
-foreach ($crSig in @(@{ id = 'self.corrupt.conda.real_noinput'; Dir = 'real_noinput'; Name = 'NOINPUT' }, @{ id = 'self.corrupt.conda.real_nonint'; Dir = 'real_nonint'; Name = 'HP_NONINTERACTIVE' })) {
+foreach ($crSig in @(@{ id = 'self.corrupt.conda.real_nonint'; Dir = 'real_nonint'; Name = 'HP_NONINTERACTIVE' })) {
   $crVars = @{ HP_CI_LANE = $null }
   $crVars[$crSig.Name] = '1'
   $crS = Invoke-RealCorrupt -Name $crSig.Dir -Vars $crVars -Stdin 'n'

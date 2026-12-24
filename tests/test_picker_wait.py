@@ -48,7 +48,6 @@ PICK_START = ":pick_entry_interactive"
 PICK_END = ":pick_menu_line"
 
 GATES = (
-    "if defined NOINPUT exit /b 0",
     "if defined HP_NONINTERACTIVE exit /b 0",
     "if defined HP_CI_LANE if not defined HP_TEST_FORCE_PICKER exit /b 0",
 )
@@ -213,7 +212,7 @@ def script_problems(text):
                  "Start-Sleep -Milliseconds 200", "if ($sw.Elapsed.TotalSeconds -ge $timeLimitSec)",
                  "-SetLines @('set \"HP_TEST_FORCE_PICKER=1\"') -Expected 2", "-SetLines @() -Expected 30",
                  "-ExpectFlags @('HP_TEST_FORCE_PICKER') -Expected 2", "-ExpectFlags @() -Expected 30",
-                 "$_ -match '^(HP_|PVW_)' -or $_ -ieq 'NOINPUT'", "$item.Name -match '^(HP_|PVW_)' -or $item.Name -ieq 'NOINPUT'"):
+                 "$_ -match '^(HP_|PVW_)'", "$item.Name -match '^(HP_|PVW_)'"):
         if need not in flat:
             found.append("the script no longer holds %s" % need)
     for need in ("$seconds -lt 4.0", "$Seconds -lt 4.0", "$Seconds -gt 20.0", "$WaitSec -lt ($Expected - 1)", "$WaitSec -gt ($Expected + 8)"):
@@ -233,12 +232,12 @@ def script_problems(text):
         found.append("the pipe method no longer releases its holder after the process is stopped")
     # the flags
     if "Remove-Item -LiteralPath ('Env:' + $name)" not in flat:
-        found.append("the runner's HP_, PVW_ and NOINPUT variables are no longer removed from the process")
+        found.append("the runner's HP_ and PVW_ variables are no longer removed from the process")
     if "[Environment]::SetEnvironmentVariable($name, $scrubbed[$name])" not in flat:
         found.append("the variables that were removed are no longer restored in finally")
     if "set \"' + $_ + '=\"'" not in flat:
         found.append("the wrapper no longer clears the removed variables itself")
-    for need in ("'set HP_> ~pw_env.txt 2>nul'", "'set PVW_>> ~pw_env.txt 2>nul'", "'set NOINPUT>> ~pw_env.txt 2>nul'"):
+    for need in ("'set HP_> ~pw_env.txt 2>nul'", "'set PVW_>> ~pw_env.txt 2>nul'"):
         if need not in flat:
             found.append("the wrapper no longer lists the flags the bootstrap started with: %s is missing" % need)
     order = [flat.find("$clearLines +"), flat.find("$SetLines +"), flat.find("$listAfter +")]

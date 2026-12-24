@@ -1,10 +1,10 @@
-"""Item 111 (README REQ-008.14): NOINPUT or HP_NONINTERACTIVE alone answers the NI-VISA subfolder question with no, without waiting.
+"""Item 111 (README REQ-008.14): HP_NONINTERACTIVE alone answers the NI-VISA subfolder question with no, without waiting.
 
-REQ-008.14 says that in a run with NOINPUT or HP_NONINTERACTIVE set the question of REQ-008.7 is treated as answered with no and the
-run does not wait. :visa_subfolder_gate in run_setup.bat tests four signals in a fixed order before it reads the console (a test
-answer, the CI marker, NOINPUT, HP_NONINTERACTIVE). Every real bootstrap of tests/selfapps_pyvisa_subfolder.ps1 carries the CI
-marker, so the last two tests could be deleted without a row turning red. tests/selfapps_visa_signals.ps1 (three rows,
-self.nivisa.signals.noinput, .nonint and .control; contract-uv lane, gating) cuts the real block out of run_setup.bat, sets one
+REQ-008.14 says that in a run with HP_NONINTERACTIVE set the question of REQ-008.7 is treated as answered with no and the
+run does not wait. :visa_subfolder_gate in run_setup.bat tests three signals in a fixed order before it reads the console (a test
+answer, the CI marker, HP_NONINTERACTIVE). Every real bootstrap of tests/selfapps_pyvisa_subfolder.ps1 carries the CI
+marker, so the last test could be deleted without a row turning red. tests/selfapps_visa_signals.ps1 (two rows,
+self.nivisa.signals.nonint and .control; contract-uv lane, gating) cuts the real block out of run_setup.bat, sets one
 signal at a time under cmd.exe with a stub in place of the console read, and judges what the block did.
 
 What really happens is shown on Windows by that script. These rules read run_setup.bat, the script, batch-check.yml,
@@ -32,11 +32,10 @@ SHALL_TRACE = REPO / "tests" / "test_req_shall_trace.py"
 PWSH = shutil.which("pwsh")
 HARD_TIMEOUT = 120  # seconds, for pwsh start-up on a busy runner
 
-ROW_IDS = ("self.nivisa.signals.noinput", "self.nivisa.signals.nonint", "self.nivisa.signals.control")
+ROW_IDS = ("self.nivisa.signals.nonint", "self.nivisa.signals.control")
 # The tag of each row. The control also names REQ-008.12, the length of the wait (Item 124): its recorded choice line, /T 30 and /D N,
 # is where the real block says so.
 ROW_REQ = {
-    "self.nivisa.signals.noinput": "REQ-008.14",
     "self.nivisa.signals.nonint": "REQ-008.14",
     "self.nivisa.signals.control": "REQ-008.12, REQ-008.14",
 }
@@ -49,13 +48,12 @@ GATE_LABELS = [":visa_subfolder_gate", ":visa_gate_from_override", ":visa_gate_r
 # Every variable the block reads or sets. The script's driver sets or clears each of them, so none comes from the runner.
 KNOWN_VARIABLES = {
     "HP_VISA_DECISION", "HP_VISA_WHERE", "HP_VISA_CHOICE", "HP_VISA_RAW", "HP_VISA_T", "HP_TEST_VISA_ANSWER",
-    "HP_TEST_FORCE_INTERACTIVE_VISA", "HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE", "NEED_VISA",
+    "HP_TEST_FORCE_INTERACTIVE_VISA", "HP_CI_LANE", "HP_NONINTERACTIVE", "NEED_VISA",
 }
 # The lines of the block, in the order the signals are tested (each exactly once, each live).
 HEADING_LINE_START = "echo *** The NI-VISA driver looks needed only by a file in a subfolder:"
 TEST_ANSWER_LINE = "if defined HP_TEST_VISA_ANSWER goto :visa_gate_from_override"
 CI_LINE = "if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_VISA goto :visa_gate_decline"
-NOINPUT_LINE = "if defined NOINPUT goto :visa_gate_decline"
 NONINT_LINE = "if defined HP_NONINTERACTIVE goto :visa_gate_decline"
 TIMER_LINE = 'set "HP_VISA_T=30"'
 ACCEPT_LOG = 'call :log "[INFO] NI-VISA install for a subfolder-only import: accepted."'
@@ -178,7 +176,6 @@ def gate_problems(batch, script_text):
     heading = heading_hits[0] if len(heading_hits) == 1 else None
     test_answer = index_of(TEST_ANSWER_LINE, "the test answer")
     ci = index_of(CI_LINE, "the CI marker")
-    noinput = index_of(NOINPUT_LINE, "NOINPUT")
     nonint = index_of(NONINT_LINE, "HP_NONINTERACTIVE")
     timer = index_of(TIMER_LINE, "the wait of 30 seconds")
     choices = [i for i, ln in enumerate(body) if re.match(r"(?i)choice\s", ln)]
@@ -194,14 +191,14 @@ def gate_problems(batch, script_text):
             found.append("the choice line no longer waits for %HP_VISA_T%, the 30 seconds set above it (/T %HP_VISA_T%)")
         if not re.search(r"(?i)/D\s+N(\s|$)", line):
             found.append("the choice line no longer defaults to N after the wait (/D N)")
-    order = [("the heading", heading), ("the test answer", test_answer), ("the CI marker", ci), ("NOINPUT", noinput),
+    order = [("the heading", heading), ("the test answer", test_answer), ("the CI marker", ci),
              ("HP_NONINTERACTIVE", nonint), ("the timer", timer), ("the console read", choice)]
     known = [(name, at) for name, at in order if at is not None]
     for (n1, a1), (n2, a2) in zip(known, known[1:]):
         if a1 > a2:
             found.append("%s must come before %s, or a run with a signal reaches the console read first" % (n1, n2))
     if choice is not None:
-        for name, at in order[1:5]:
+        for name, at in order[1:4]:
             if at is not None and at > choice:
                 found.append("%s must come before the console read, or a run with that signal waits for an answer nobody can give" % name)
 
@@ -243,16 +240,15 @@ def script_problems(text):
     for row_id, tag in pairs:
         if tag != ROW_REQ.get(row_id):
             found.append("%s must carry the literal req tag %r, found %r" % (row_id, ROW_REQ.get(row_id), tag))
-    for scenario in ("Name = 'noinput'; Signal = 'set \"NOINPUT=1\"'; ExpectRead = $false",
-                     "Name = 'nonint'; Signal = 'set \"HP_NONINTERACTIVE=1\"'; ExpectRead = $false",
+    for scenario in ("Name = 'nonint'; Signal = 'set \"HP_NONINTERACTIVE=1\"'; ExpectRead = $false",
                      "Name = 'control'; Signal = ''; ExpectRead = $true"):
         if scenario not in flat:
             found.append("the scenario list no longer holds: %s" % scenario)
-    clears = ("HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE", "HP_TEST_VISA_ANSWER", "HP_TEST_FORCE_INTERACTIVE_VISA", "HP_VISA_DECISION")
+    clears = ("HP_CI_LANE", "HP_NONINTERACTIVE", "HP_TEST_VISA_ANSWER", "HP_TEST_FORCE_INTERACTIVE_VISA", "HP_VISA_DECISION")
     for name in clears:
         if "'set \"%s=\"'" % name not in flat:
             found.append("the driver no longer clears %s before the scenario's signal is set" % name)
-    if "'set \"NOINPUT=\"'" in flat and "$Scenario.Signal" in flat and flat.index("$Scenario.Signal") < flat.index("'set \"NOINPUT=\"'"):
+    if "'set \"HP_NONINTERACTIVE=\"'" in flat and "$Scenario.Signal" in flat and flat.index("$Scenario.Signal") < flat.index("'set \"HP_NONINTERACTIVE=\"'"):
         found.append("the signal is set before the variables are cleared, so the clear would remove it")
     if "'set \"CHOICE_RC=1\"'" not in flat:
         found.append("the stub for the console read no longer answers Y (errorlevel 1), so a read in spite of a signal would not show")
@@ -277,11 +273,11 @@ def script_problems(text):
                      "-AcceptedPattern $acceptedPattern", "-DeclinedPattern $declinedPattern", "-ExpectRead ([bool]$Scenario.ExpectRead)"):
             if need not in args.split("\n", 2)[0] + "\n" + args.split("\n", 2)[1]:
                 found.append("the verdict no longer hands %s to Get-SignalProblems" % need)
-    for var in ("noinput", "nonint", "control"):
+    for var in ("nonint", "control"):
         if "$pass = [bool](@($%s.Problems).Count -eq 0)" % var not in flat:
             found.append("the row of %s is no longer judged by its list of problems" % var)
-    if flat.count("pass = $pass") < 3:
-        found.append("the three rows no longer write pass = $pass")
+    if flat.count("pass = $pass") < 2:
+        found.append("the two rows no longer write pass = $pass")
     for name in JUDGES:
         if not re.search(r"(?m)^function %s \{" % re.escape(name), t):
             found.append("the judging function %s is missing" % name)
@@ -410,7 +406,7 @@ CONTROL_RESULT = "START\r\nNEED_VISA=1\r\nDECISION=Y\r\nEND\r\n"
 CONTROL_LOG = "[INFO] NI-VISA install for a subfolder-only import: accepted.\r\n"
 
 
-def signal_args(scenario="noinput", **over):
+def signal_args(scenario="nonint", **over):
     args = dict(Scenario=scenario, Finished=True, ResultText=SIGNAL_RESULT, LogText=SIGNAL_LOG, ConsoleText=CONSOLE, ChoiceArgsText="",
                 HeadingPattern=HEADING, AcceptedPattern=ACCEPTED, DeclinedPattern=DECLINED, ExpectRead=False)
     args.update(over)
@@ -432,7 +428,6 @@ def judge_cases():
     c.append(case("decision_other_value", "Get-VisaDecision", ResultText="START\r\nNEED_VISA=3\r\nEND\r\n"))
     c.append(case("decision_not_a_prefix", "Get-VisaDecision", ResultText="START\r\nXNEED_VISA=1\r\nNEED_VISA=12\r\nEND\r\n"))
     # --- Get-SignalProblems: a signal row
-    c.append(case("signal_good_noinput", "Get-SignalProblems", **signal_args("noinput")))
     c.append(case("signal_good_nonint", "Get-SignalProblems", **signal_args("nonint")))
     c.append(case("signal_unfinished", "Get-SignalProblems", **signal_args(Finished=False)))
     c.append(case("signal_no_end", "Get-SignalProblems", **signal_args(ResultText="START\r\n")))
@@ -486,7 +481,6 @@ class JudgeOnSyntheticRuns(unittest.TestCase):
         self.assertEqual(self.r["decision_not_a_prefix"], ["unknown"])
 
     def test_a_signal_run_that_declined_without_reading_the_console_has_no_problem(self):
-        self.assertEqual(self.r["signal_good_noinput"], [])
         self.assertEqual(self.r["signal_good_nonint"], [])
 
     def test_the_control_that_read_once_with_the_30_second_default_and_honored_y_has_no_problem(self):
@@ -590,7 +584,7 @@ class RealFiles(unittest.TestCase):
     def test_the_checks_are_not_vacuous_on_the_real_files(self):
         block = cut_block(self.batch, GATE_START, GATE_END)
         self.assertGreater(len(live_bat(block)), 25)
-        self.assertEqual(len(judge_cases()), 30)
+        self.assertEqual(len(judge_cases()), 29)
         self.assertEqual(sorted(KNOWN_VARIABLES), sorted(variables_in(block) | {"HP_VISA_DECISION"}))
 
     def test_every_judge_the_driver_is_asked_for_is_a_function_of_the_script(self):
@@ -630,19 +624,17 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertIsNone(cut_block("a\n:one\nb\n", ":one", ":two"))
 
     def test_a_signal_that_is_no_longer_tested_is_reported(self):
-        bad = mutate(self.batch, "if defined NOINPUT goto :visa_gate_decline\n", "")
-        self.assertTrue(any("NOINPUT" in f and "expected exactly one live line" in f for f in self.problems(bad)), self.problems(bad))
         bad = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "")
         self.assertTrue(any("HP_NONINTERACTIVE" in f and "expected exactly one live line" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_signal_that_no_longer_declines_is_reported(self):
-        bad = mutate(self.batch, "if defined NOINPUT goto :visa_gate_decline\n", "if defined NOINPUT goto :visa_gate_accept\n")
-        self.assertTrue(any("NOINPUT" in f for f in self.problems(bad)), self.problems(bad))
+        bad = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "if defined HP_NONINTERACTIVE goto :visa_gate_accept\n")
+        self.assertTrue(any("HP_NONINTERACTIVE" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_signal_tested_after_the_console_read_is_reported(self):
-        bad = mutate(self.batch, "if defined NOINPUT goto :visa_gate_decline\nif defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "")
+        bad = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "")
         bad = mutate(bad, "if errorlevel 2 goto :visa_gate_decline\nif not errorlevel 1 goto :visa_gate_decline\ngoto :visa_gate_accept\n",
-                     "if errorlevel 2 goto :visa_gate_decline\nif not errorlevel 1 goto :visa_gate_decline\nif defined NOINPUT goto :visa_gate_decline\n"
+                     "if errorlevel 2 goto :visa_gate_decline\nif not errorlevel 1 goto :visa_gate_decline\n"
                      "if defined HP_NONINTERACTIVE goto :visa_gate_decline\ngoto :visa_gate_accept\n")
         found = self.problems(bad)
         self.assertTrue(any("must come before the console read" in f for f in found), found)
@@ -670,11 +662,11 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertTrue(any(":cleanup_visa" in f and "driver defines only :log" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_block_that_reads_a_new_variable_is_reported(self):
-        bad = mutate(self.batch, 'if defined NOINPUT goto :visa_gate_decline\n', 'if defined NOINPUT goto :visa_gate_decline\nif defined HP_VISA_EXTRA goto :visa_gate_decline\n')
+        bad = mutate(self.batch, 'if defined HP_NONINTERACTIVE goto :visa_gate_decline\n', 'if defined HP_NONINTERACTIVE goto :visa_gate_decline\nif defined HP_VISA_EXTRA goto :visa_gate_decline\n')
         self.assertTrue(any("HP_VISA_EXTRA" in f and "does not define or clear" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_goto_out_of_the_block_is_reported(self):
-        bad = mutate(self.batch, "if defined NOINPUT goto :visa_gate_decline\n", "if defined NOINPUT goto :after_visa_gate\n")
+        bad = mutate(self.batch, "if defined HP_NONINTERACTIVE goto :visa_gate_decline\n", "if defined HP_NONINTERACTIVE goto :after_visa_gate\n")
         self.assertTrue(any(":after_visa_gate" in f and "not a label of the block" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_new_label_inside_the_block_is_reported(self):
@@ -709,7 +701,7 @@ class ScriptRulesCanFail(unittest.TestCase):
         return script_problems(text)
 
     def test_a_row_id_that_is_not_literal_is_caught(self):
-        bad = mutate(self.script, "id = 'self.nivisa.signals.noinput'; req = 'REQ-008.14'; pass = $pass", "id = $rowId; req = 'REQ-008.14'; pass = $pass")
+        bad = mutate(self.script, "id = 'self.nivisa.signals.nonint'; req = 'REQ-008.14'; pass = $pass", "id = $rowId; req = 'REQ-008.14'; pass = $pass")
         self.assertTrue(any("literal" in f for f in self.problems(bad)))
 
     def test_a_row_that_stops_naming_its_shall_is_caught(self):
@@ -721,20 +713,18 @@ class ScriptRulesCanFail(unittest.TestCase):
         bad = mutate(self.script, "id = 'self.nivisa.signals.control'; req = 'REQ-008.12, REQ-008.14'; pass = $pass", "id = 'self.nivisa.signals.control'; req = 'REQ-008.14'; pass = $pass")
         found = self.problems(bad)
         self.assertTrue(any("self.nivisa.signals.control must carry" in f and "REQ-008.12" in f for f in found), found)
-        # and the skip row, which writes all three ids from one helper, is held to the same tags
+        # and the skip row, which writes both ids from one helper, is held to the same tags
         bad = mutate(self.script, "id = 'self.nivisa.signals.control'; req = 'REQ-008.12, REQ-008.14'; pass = $Pass", "id = 'self.nivisa.signals.control'; req = 'REQ-008.14'; pass = $Pass")
         self.assertTrue(any("self.nivisa.signals.control must carry" in f for f in self.problems(bad)))
 
     def test_a_scenario_that_changes_its_signal_or_stops_being_the_control_is_caught(self):
-        bad = mutate(self.script, "Signal = 'set \"NOINPUT=1\"'", "Signal = 'set \"NOINPUT=\"'")
+        bad = mutate(self.script, "Signal = 'set \"HP_NONINTERACTIVE=1\"'", "Signal = 'set \"HP_NONINTERACTIVE=\"'")
         self.assertTrue(any("scenario list" in f for f in self.problems(bad)))
-        bad = mutate(self.script, "Signal = 'set \"HP_NONINTERACTIVE=1\"'", "Signal = 'set \"HP_NONINTERACTIVE=1\"; set \"NOINPUT=1\"'")
-        self.assertTrue(any("scenario list" in f for f in self.problems(bad)))
-        bad = mutate(self.script, "Name = 'control'; Signal = ''; ExpectRead = $true", "Name = 'control'; Signal = 'set \"NOINPUT=1\"'; ExpectRead = $true")
+        bad = mutate(self.script, "Name = 'control'; Signal = ''; ExpectRead = $true", "Name = 'control'; Signal = 'set \"HP_NONINTERACTIVE=1\"'; ExpectRead = $true")
         self.assertTrue(any("scenario list" in f for f in self.problems(bad)))
 
     def test_a_driver_that_stops_clearing_a_variable_or_sets_the_signal_before_clearing_is_caught(self):
-        bad = mutate(self.script, "'set \"HP_CI_LANE=\"', 'set \"NOINPUT=\"', 'set \"HP_NONINTERACTIVE=\"'", "'set \"NOINPUT=\"', 'set \"HP_NONINTERACTIVE=\"'")
+        bad = mutate(self.script, "'set \"HP_CI_LANE=\"', 'set \"HP_NONINTERACTIVE=\"'", "'set \"HP_NONINTERACTIVE=\"'")
         self.assertTrue(any("no longer clears HP_CI_LANE" in f for f in self.problems(bad)))
         early = mutate(self.script, "    $lines = New-Object System.Collections.ArrayList\n    foreach ($l in @(\n        '@echo off', 'setlocal',",
                        "    $lines = New-Object System.Collections.ArrayList\n    if ($Scenario.Signal) { [void]$lines.Add($Scenario.Signal) }\n    foreach ($l in @(\n        '@echo off', 'setlocal',")
@@ -794,7 +784,7 @@ class ScriptRulesCanFail(unittest.TestCase):
     def test_an_unregistered_row_or_one_only_named_in_prose_is_caught(self):
         text = REGISTRY.read_text(encoding="utf-8")
         self.assertTrue(registry_problems(text.replace("self.nivisa.signals.control", "self.nivisa.signals.controlx")))
-        self.assertTrue(registry_problems("```\nself.nivisa.signals.noinput self.nivisa.signals.nonint\n```\nprose: self.nivisa.signals.control\n"))
+        self.assertTrue(registry_problems("```\nself.nivisa.signals.nonint\n```\nprose: self.nivisa.signals.control\n"))
 
     def test_a_shall_that_is_still_listed_as_a_gap_is_caught(self):
         self.assertTrue(shall_list_problems('    "REQ-008.14": "gap: x",\n'))
@@ -819,7 +809,7 @@ class JudgesCanFail(unittest.TestCase):
 
     def test_a_judge_that_forgets_a_driver_that_never_finished_is_caught(self):
         got = self.run_mutated("if (-not $Finished) {", "if ($false) {", ["signal_unfinished"])
-        self.assertNotEqual(got["signal_unfinished"], ["NI-VISA question noinput: the driver did not finish within the time limit"])
+        self.assertNotEqual(got["signal_unfinished"], ["NI-VISA question nonint: the driver did not finish within the time limit"])
 
     def test_a_judge_that_forgets_a_driver_that_stopped_early_is_caught(self):
         got = self.run_mutated("if ($ResultText -notmatch '(?m)^END\\s*$') {", "if ($false) {", ["signal_no_end"])
