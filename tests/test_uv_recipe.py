@@ -141,7 +141,7 @@ class StaticPins(unittest.TestCase):
     def test_the_scrub_and_the_closed_input_are_there(self):
         text = script_text()
         # CodeRabbit, PR 553, fifth round: "closed standard input" is two operations, and ProcessStartInfo alone shows neither
-        for needle in ("HP_", "PVW_", "UV_", "NOINPUT", "VIRTUAL_ENV", "taskkill", "/F /T", "PSModulePath", "ProcessStartInfo",
+        for needle in ("HP_", "PVW_", "UV_", "VIRTUAL_ENV", "taskkill", "/F /T", "PSModulePath", "ProcessStartInfo",
                        "$psi.RedirectStandardInput = $true", "$p.StandardInput.Close()"):
             self.assertIn(needle, text, "the script no longer mentions %s" % needle)
         # the input is closed after the program started and before the wait, so the redirect has to come first

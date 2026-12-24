@@ -75,9 +75,9 @@ function Invoke-SysBuildRun {
     Push-Location -LiteralPath $dir
     try {
         if ($Signal) {
-            # Item 135: the launched shell clears the CI marker and both user signals, then sets only the one under test, because a
+            # Item 135: the launched shell clears the CI marker and the user signal, then sets the one under test, because a
             # variable the job set is not reliably removed from a child by the environment API (docs/agent-lessons-learned.md).
-            cmd /c "set HP_CI_LANE=& set NOINPUT=& set HP_NONINTERACTIVE=& set $Signal=1& run_setup.bat > ~sysbuild_test.log 2>&1 < nul"
+            cmd /c "set HP_CI_LANE=& set HP_NONINTERACTIVE=& set $Signal=1& run_setup.bat > ~sysbuild_test.log 2>&1 < nul"
         } elseif ($NoAnswer) { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1 < nul" } else { cmd /c "run_setup.bat > ~sysbuild_test.log 2>&1" }
         $rc = $LASTEXITCODE
     } finally {
@@ -159,11 +159,11 @@ Write-NdjsonRow ([ordered]@{
     details = [ordered]@{ gateReached = $gateReachedC; declined = $declinedC; skipLog = $skipLogC; promptRead = $promptReadC; noExe = $noExeC }
 })
 
-# Item 135, README REQ-007.19: NOINPUT, or HP_NONINTERACTIVE, with no CI marker and no answer override, declines the same way
+# Item 135, README REQ-007.19: HP_NONINTERACTIVE, with no CI marker and no answer override, declines the same way
 # without a read. Before the fix the gate read the closed input, printed the read prompt and declined on the empty answer, so the
 # read prompt is what tells the two apart.
 $signalPass = $true
-foreach ($sig in @(@{ id = 'self.sysbuild.noinput'; Dir = 'noinput'; Name = 'NOINPUT' }, @{ id = 'self.sysbuild.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
+foreach ($sig in @(@{ id = 'self.sysbuild.nonint'; Dir = 'nonint'; Name = 'HP_NONINTERACTIVE' })) {
     $runS = Invoke-SysBuildRun -Name ('~selftest_sysbuild_' + $sig.Dir) -Builder '' -NoAnswer -Signal $sig.Name
     $txtS = $runS.Text
     $gateReachedS = $txtS -match [regex]::Escape('installs PyInstaller into your system Python')

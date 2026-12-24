@@ -9,8 +9,8 @@ on a network share reaches; the two `errorlevel 11` returns of :determine_entry'
 got the same pause for consistency). tests/selfapps_stop_pause.ps1 (seven rows, self.stoppause.success, .die, .usage, .req011, .sysdir, .unc and
 .marker; contract-uv lane, gating) runs run_setup.bat for real without HP_CI_LANE and with standard input held open, and judges what
 the console log and the process did. Item 135 widened the exception: the pauses read HP_NOPAUSE, which run_setup.bat sets once
-from the CI marker or either documented user control (NOINPUT, HP_NONINTERACTIVE), and two more rows (.noinput, .nonint) run the
-same six folders with one of those controls and no marker.
+from the CI marker or the documented user control HP_NONINTERACTIVE, and one more row (.nonint) runs the
+same six folders with that control and no marker.
 
 What really happens is shown on Windows by that script. These rules read run_setup.bat, the script, batch-check.yml,
 docs/agent-ndjson.md and tests/test_req_shall_trace.py as text, and run the script's own judging function through a real pwsh on
@@ -39,7 +39,7 @@ HARD_TIMEOUT = 120  # seconds, for pwsh start-up on a busy runner
 ROW_IDS = (
     "self.stoppause.success", "self.stoppause.die", "self.stoppause.usage", "self.stoppause.req011",
     "self.stoppause.sysdir", "self.stoppause.unc", "self.stoppause.marker",
-    "self.stoppause.noinput", "self.stoppause.nonint",
+    "self.stoppause.nonint",
 )
 ROW_REQ = "REQ-016.8"
 GAP_SHALL = "REQ-016.8"
@@ -114,7 +114,7 @@ PAUSE_TAIL = re.compile(r"(?i)if\s+not\s+defined\s+HP_NOPAUSE\s*(?:\(\s*)?pause\
 
 def pause_site_problems(batch, sites):
     """For each (what, anchor, exit line): the first live `exit /b` line after the unique anchor line is the stop's exit, and the last
-    three live lines in front of it end with a pause that HP_NOPAUSE (the CI marker, NOINPUT or HP_NONINTERACTIVE) switches off."""
+    three live lines in front of it end with a pause that HP_NOPAUSE (the CI marker or HP_NONINTERACTIVE) switches off."""
     found = []
     live = [ln.strip() for ln in live_bat(lines_of(batch))]
     for site in sites:
@@ -176,7 +176,7 @@ def script_problems(text):
             found.append("the scenario table no longer holds: %s" % line)
     for need in (
         "$psi.RedirectStandardInput = $true",
-        "if (($n -like 'HP_*') -or ($n -like 'PVW_*') -or ($n -eq 'NOINPUT')) { $psi.EnvironmentVariables.Remove($n) }",
+        "if (($n -like 'HP_*') -or ($n -like 'PVW_*')) { $psi.EnvironmentVariables.Remove($n) }",
         "if ($Marker) { $psi.EnvironmentVariables['HP_CI_LANE'] = 'test' }",
         "if ($Marker) { $p.StandardInput.Close() }",
         "$deadline = $started.AddMilliseconds(240000)",
@@ -523,7 +523,7 @@ class RealFiles(unittest.TestCase):
         self.assertEqual(len(judge_cases()), 16)
         self.assertEqual(len(scenario_patterns(self.script)), 6)
         self.assertEqual(sum(site[3] if len(site) > 3 else 1 for site in FIXED_SITES), 6)
-        self.assertEqual(len(registry_ids(REGISTRY.read_text(encoding="utf-8")) & set(ROW_IDS)), 9)
+        self.assertEqual(len(registry_ids(REGISTRY.read_text(encoding="utf-8")) & set(ROW_IDS)), 8)
         self.assertGreater(len(live_bat(lines_of(self.batch))), 1000)
 
     def test_every_judge_the_driver_is_asked_for_is_a_function_of_the_script(self):
@@ -668,8 +668,8 @@ class ScriptRulesCanFail(unittest.TestCase):
                 self.assertTrue(any("scenario table" in f for f in self.problems(mutate(self.script, old, new))))
 
     def test_a_scrub_that_lets_the_runners_marker_through_is_caught(self):
-        bad = mutate(self.script, "if (($n -like 'HP_*') -or ($n -like 'PVW_*') -or ($n -eq 'NOINPUT')) { $psi.EnvironmentVariables.Remove($n) }",
-                     "if (($n -like 'PVW_*') -or ($n -eq 'NOINPUT')) { $psi.EnvironmentVariables.Remove($n) }")
+        bad = mutate(self.script, "if (($n -like 'HP_*') -or ($n -like 'PVW_*')) { $psi.EnvironmentVariables.Remove($n) }",
+                     "if (($n -like 'PVW_*')) { $psi.EnvironmentVariables.Remove($n) }")
         self.assertTrue(any("no longer holds the line" in f for f in self.problems(bad)))
 
     def test_a_marker_set_before_the_scrub_is_caught(self):

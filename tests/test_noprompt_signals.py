@@ -1,18 +1,18 @@
-"""Item 135: every wait for the keyboard honors all three signals of a non-interactive run (open question 2).
+"""Item 135: every wait for the keyboard honors both signals of a non-interactive run (open question 2).
 
-The README Terms define a non-interactive run as one in which NOINPUT, HP_NONINTERACTIVE or the CI marker HP_CI_LANE is
-set. Until this item, four questions and every "press any key" stop read only HP_CI_LANE, so a run that set NOINPUT or
-HP_NONINTERACTIVE (the documented user controls) still waited: the system Python consent (REQ-014.4), the system Python
+The README Terms define a non-interactive run as one in which HP_NONINTERACTIVE or the CI marker HP_CI_LANE is
+set. Until this item, four questions and every "press any key" stop read only HP_CI_LANE, so a run that set
+HP_NONINTERACTIVE (the documented user control) still waited: the system Python consent (REQ-014.4), the system Python
 EXE build (REQ-007.19) and the damaged conda repair (REQ-020.2) waited for Enter with no time limit, the provider cascade
 offer waited 30 seconds, and the 15 `pause` stops (REQ-016.8) waited for a key. A scheduled or scripted run with a
 console open hung there.
 
-The fix: each of the four questions takes its existing "no answer" outcome when NOINPUT or HP_NONINTERACTIVE is set, and
-every `pause` reads one flag, HP_NOPAUSE, which the top of the file clears and then sets from the three signals.
+The fix: each of the four questions takes its existing "no answer" outcome when HP_NONINTERACTIVE is set, and
+every `pause` reads one flag, HP_NOPAUSE, which the top of the file clears and then sets from the two signals.
 
-What really happens is shown on Windows by rows in four scripts (self.stoppause.noinput/.nonint,
-self.ux.system.gate.noinput/.nonint, self.sysbuild.noinput/.nonint, self.cascade.noinput/.nonint) and in selftest.ps1
-(self.corrupt.conda.real_noinput/.real_nonint). These rules read run_setup.bat and those scripts as text, so a gate that
+What really happens is shown on Windows by rows in four scripts (self.stoppause.nonint,
+self.ux.system.gate.nonint, self.sysbuild.nonint, self.cascade.nonint) and in selftest.ps1
+(self.corrupt.conda.real_nonint). These rules read run_setup.bat and those scripts as text, so a gate that
 drops a signal, a pause that goes back to reading only the CI marker, or a row that stops being written fails here with a
 sentence, before a Windows run is needed. Synthetic cases prove each rule can fail.
 """
@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 BATCH = REPO / "run_setup.bat"
 TESTS = REPO / "tests"
 
-USER_SIGNALS = ("NOINPUT", "HP_NONINTERACTIVE")
+USER_SIGNALS = ("HP_NONINTERACTIVE",)
 SIGNALS = ("HP_CI_LANE",) + USER_SIGNALS
 
 # (label of the gate, regular expression of its keyboard read, regular expression of the "no answer" outcome that a
@@ -38,11 +38,11 @@ GATES = (
 
 # (script, row ids it has to write literally, the baseline files that have to list them)
 ROWS = (
-    ("selfapps_stop_pause.ps1", ("self.stoppause.noinput", "self.stoppause.nonint"), ("expected_rows/contract-uv.txt",)),
-    ("selfapps_ux_hardening.ps1", ("self.ux.system.gate.noinput", "self.ux.system.gate.nonint"), None),
-    ("selfapps_sysbuild.ps1", ("self.sysbuild.noinput", "self.sysbuild.nonint"), None),
-    ("selfapps_cascade_timed.ps1", ("self.cascade.noinput", "self.cascade.nonint"), ("expected_rows/conda-full.txt",)),
-    ("selftest.ps1", ("self.corrupt.conda.real_noinput", "self.corrupt.conda.real_nonint"), None),
+    ("selfapps_stop_pause.ps1", ("self.stoppause.nonint",), ("expected_rows/contract-uv.txt",)),
+    ("selfapps_ux_hardening.ps1", ("self.ux.system.gate.nonint",), None),
+    ("selfapps_sysbuild.ps1", ("self.sysbuild.nonint",), None),
+    ("selfapps_cascade_timed.ps1", ("self.cascade.nonint",), ("expected_rows/conda-full.txt",)),
+    ("selftest.ps1", ("self.corrupt.conda.real_nonint",), None),
 )
 # For the scripts above that give None, the new ids go into every baseline file that already lists this sibling row.
 SIBLINGS = {
@@ -68,7 +68,7 @@ def is_pause(line):
 
 
 def gate_problems(text):
-    """One sentence for each gate that reads the keyboard before it has looked at both user signals."""
+    """One sentence for each gate that reads the keyboard before it has looked at the user signal."""
     out = []
     lines = lines_of(text)
     for label, read, outcome in GATES:
@@ -94,7 +94,7 @@ def gate_problems(text):
 
 
 def pause_problems(text):
-    """One sentence for each pause that does not read HP_NOPAUSE, and for a flag that is not built from all three signals."""
+    """One sentence for each pause that does not read HP_NOPAUSE, and for a flag that is not built from both signals."""
     out = []
     lines = lines_of(text)
     pauses = [i for i, ln in enumerate(lines) if is_pause(ln)]
@@ -107,7 +107,7 @@ def pause_problems(text):
         gated_block = re.match(r"(?i)\s*pause\s*$", here) is not None and \
             re.match(r"(?i)\s*if\s+not\s+defined\s+HP_NOPAUSE\s*\(\s*$", prev) is not None
         if not (gated_here or gated_block):
-            out.append("line %d: `%s` does not read HP_NOPAUSE, so a run with NOINPUT or HP_NONINTERACTIVE set waits for a key"
+            out.append("line %d: `%s` does not read HP_NOPAUSE, so a run with HP_NONINTERACTIVE set waits for a key"
                        % (i + 1, here.strip()))
     live = [(i, ln.strip()) for i, ln in enumerate(lines) if not is_comment(ln)]
     clear = [i for i, ln in live if ln == 'set "HP_NOPAUSE="']
@@ -126,7 +126,7 @@ def pause_problems(text):
     others = [i for i, ln in live if re.search(r'(?i)\bset\s+"?HP_NOPAUSE=', ln)
               and ln != 'set "HP_NOPAUSE="' and not any(ln == 'if defined %s set "HP_NOPAUSE=1"' % s for s in SIGNALS)]
     for i in others:
-        out.append("line %d sets HP_NOPAUSE outside the four lines that build it" % (i + 1))
+        out.append("line %d sets HP_NOPAUSE outside the three lines that build it" % (i + 1))
     return out
 
 
@@ -179,11 +179,11 @@ def baselines_for(script):
 
 
 class RealFile(unittest.TestCase):
-    def test_every_gate_reads_both_user_signals_before_the_keyboard(self):
+    def test_every_gate_reads_the_user_signal_before_the_keyboard(self):
         problems = gate_problems(BATCH.read_text(encoding="ascii"))
         self.assertEqual([], problems, "\n".join(problems))
 
-    def test_every_pause_reads_the_flag_built_from_all_three_signals(self):
+    def test_every_pause_reads_the_flag_built_from_both_signals(self):
         problems = pause_problems(BATCH.read_text(encoding="ascii"))
         self.assertEqual([], problems, "\n".join(problems))
 
@@ -202,21 +202,17 @@ GOOD_GATES = "\n".join([
     ":system_python_consent_gate",
     "if defined HP_TEST_SYSCON_ANSWER (",
     ') else if defined HP_CI_LANE (', '  set "HP_SYSCON_CHOICE=n"',
-    ') else if defined NOINPUT (', '  set "HP_SYSCON_CHOICE=n"',
     ') else if defined HP_NONINTERACTIVE (', '  set "HP_SYSCON_CHOICE=n"',
     ') else (', '  set /p "HP_SYSCON_CHOICE=Your choice [y/n]: "', ")",
     ":system_build_consent_gate",
-    ') else if defined NOINPUT (', '  set "HP_SYSBUILD_RAW=n"',
     ') else if defined HP_NONINTERACTIVE (', '  set "HP_SYSBUILD_RAW=n"',
     ') else (', '  set /p "HP_SYSBUILD_RAW=  Build the standalone EXE now? [Y/N] "', ")",
     ":conda_binary_corrupt",
     ":heal_prompt",
-    ') else if defined NOINPUT (', '  set "HP_HEAL_RAW=n"',
     ') else if defined HP_NONINTERACTIVE (', '  set "HP_HEAL_RAW=n"',
     ') else (', '  set /p "HP_HEAL_RAW=  Would you like to delete it and rebuild? [Y/N] "', ")",
     ":cascade_consent_gate",
     "if defined HP_CI_LANE if not defined HP_TEST_FORCE_INTERACTIVE_CASCADE goto :cascade_consent_ci_decline",
-    "if defined NOINPUT goto :cascade_consent_ci_decline",
     "if defined HP_NONINTERACTIVE goto :cascade_consent_ci_decline",
     ":cascade_consent_interactive",
     'choice /C YN /N /T %HP_CASCADE_T% /D N /M "  Try the next Python provider to resolve them? "',
@@ -226,7 +222,6 @@ GOOD_PAUSES = "\n".join([
     "@echo off",
     'set "HP_NOPAUSE="',
     'if defined HP_CI_LANE set "HP_NOPAUSE=1"',
-    'if defined NOINPUT set "HP_NOPAUSE=1"',
     'if defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"',
     "if errorlevel 1 (",
     "  if not defined HP_NOPAUSE ( pause )",
@@ -245,9 +240,9 @@ class Synthetic(unittest.TestCase):
         self.assertEqual([], gate_problems(GOOD_GATES))
         self.assertEqual([], pause_problems(GOOD_PAUSES))
 
-    def test_a_gate_without_noinput_fails(self):
-        bad = GOOD_GATES.replace(') else if defined NOINPUT (\n  set "HP_SYSCON_CHOICE=n"\n', "", 1)
-        self.assertTrue(any("system_python_consent_gate" in p and "NOINPUT" in p for p in gate_problems(bad)))
+    def test_a_gate_without_the_user_signal_fails(self):
+        bad = GOOD_GATES.replace(') else if defined HP_NONINTERACTIVE (\n  set "HP_SYSCON_CHOICE=n"\n', "", 1)
+        self.assertTrue(any("system_python_consent_gate" in p and "HP_NONINTERACTIVE" in p for p in gate_problems(bad)))
 
     def test_a_gate_reading_the_signal_after_the_keyboard_fails(self):
         bad = GOOD_GATES.replace("if defined HP_NONINTERACTIVE goto :cascade_consent_ci_decline\n", "", 1) + \
@@ -283,12 +278,12 @@ class Synthetic(unittest.TestCase):
         self.assertTrue(any("cleared 0 times" in p for p in pause_problems(bad)))
 
     def test_a_flag_built_after_the_first_pause_fails(self):
-        bad = GOOD_PAUSES.replace('if defined NOINPUT set "HP_NOPAUSE=1"\n', "", 1) + '\nif defined NOINPUT set "HP_NOPAUSE=1"'
-        self.assertTrue(any("NOINPUT" in p and "first pause" in p for p in pause_problems(bad)))
+        bad = GOOD_PAUSES.replace('if defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"\n', "", 1) + '\nif defined HP_NONINTERACTIVE set "HP_NOPAUSE=1"'
+        self.assertTrue(any("HP_NONINTERACTIVE" in p and "first pause" in p for p in pause_problems(bad)))
 
     def test_a_flag_set_elsewhere_fails(self):
         bad = GOOD_PAUSES + '\nset "HP_NOPAUSE=1"'
-        self.assertTrue(any("outside the four lines" in p for p in pause_problems(bad)))
+        self.assertTrue(any("outside the three lines" in p for p in pause_problems(bad)))
 
     def test_a_comment_pause_is_not_a_pause(self):
         self.assertFalse(is_pause("rem then pause"))
@@ -313,16 +308,16 @@ class Synthetic(unittest.TestCase):
     def test_a_row_named_only_in_a_skip_list_fails(self):
         skip = "foreach ($id in @('self.a.one')) { Write-NdjsonRow ([ordered]@{ id = $id; pass = $true }) }"
         self.assertTrue(row_problems(skip, ("self.a.one",), {"x.txt": "self.a.one\n"}))
-        table = skip + "\nforeach ($sig in @(@{ id = 'self.a.one'; Name = 'NOINPUT' })) { }"
+        table = skip + "\nforeach ($sig in @(@{ id = 'self.a.one'; Name = 'HP_NONINTERACTIVE' })) { }"
         self.assertEqual([], row_problems(table, ("self.a.one",), {"x.txt": "self.a.one\n"}))
 
     def test_the_real_stop_pause_script_without_its_judged_rows_fails(self):
         text = (TESTS / "selfapps_stop_pause.ps1").read_text(encoding="ascii")
         mutated = "\n".join(ln for ln in lines_of(text)
-                             if not (ln.startswith("Write-NdjsonRow") and "'self.stoppause.noinput'" in ln))
-        self.assertNotEqual(text.count("'self.stoppause.noinput'"), mutated.count("'self.stoppause.noinput'"))
-        problems = row_problems(mutated, ("self.stoppause.noinput",), {"x.txt": "self.stoppause.noinput\n"})
-        self.assertTrue(any("self.stoppause.noinput" in p for p in problems), problems)
+                             if not (ln.startswith("Write-NdjsonRow") and "'self.stoppause.nonint'" in ln))
+        self.assertNotEqual(text.count("'self.stoppause.nonint'"), mutated.count("'self.stoppause.nonint'"))
+        problems = row_problems(mutated, ("self.stoppause.nonint",), {"x.txt": "self.stoppause.nonint\n"})
+        self.assertTrue(any("self.stoppause.nonint" in p for p in problems), problems)
 
 
 if __name__ == "__main__":

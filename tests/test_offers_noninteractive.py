@@ -2,11 +2,11 @@
 
 REQ-018.9 [critical]: the bootstrapper shall, in a non-interactive run, decline each elective offer (the
 post-execution checkpoint, the optimized build, the missing-package install and the last-chance offer) without
-waiting for input. The README Terms define a non-interactive run as one where NOINPUT, HP_NONINTERACTIVE or
+waiting for input. The README Terms define a non-interactive run as one where HP_NONINTERACTIVE or
 HP_CI_LANE is set. Every CI lane sets HP_CI_LANE, so a gate that read only that variable passed every older row.
 
-What really happens in a bootstrap is checked by tests/selfapps_offers_noninteractive.ps1 (rows self.offers.noinput,
-.nonint, .cilane and .control, real lane). These rules read run_setup.bat, that script and batch-check.yml as text,
+What really happens in a bootstrap is checked by tests/selfapps_offers_noninteractive.ps1 (rows self.offers.nonint,
+.cilane and .control, real lane). These rules read run_setup.bat, that script and batch-check.yml as text,
 so a gate that drops a signal, a reworded prompt or a step that stops gating fails here with a sentence, before a
 Windows run is needed. Synthetic cases prove each rule can fail.
 """
@@ -20,7 +20,7 @@ SCRIPT = REPO / "tests" / "selfapps_offers_noninteractive.ps1"
 WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 README = REPO / "README.md"
 
-SIGNALS = ("HP_CI_LANE", "NOINPUT", "HP_NONINTERACTIVE")
+SIGNALS = ("HP_CI_LANE", "HP_NONINTERACTIVE")
 
 # (name, heading echoed before the gate, the prompt text only the interactive read prints,
 #  the regex the PowerShell script uses for the decline line, the log texts the batch has to hold,
@@ -41,7 +41,7 @@ OFFERS = (
      "Last chance: automated run, no question asked; keeping this build."),
 )
 
-IDS = ("self.offers.noinput", "self.offers.nonint", "self.offers.cilane", "self.offers.control")
+IDS = ("self.offers.nonint", "self.offers.cilane", "self.offers.control")
 READ = re.compile(r"(?i)\b(set /p|choice)\b")
 
 
@@ -58,7 +58,7 @@ def is_echo(line):
 
 
 def gate_problems(text):
-    """For each offer: the heading is an echo line, the interactive read follows it, the three signals are tested
+    """For each offer: the heading is an echo line, the interactive read follows it, both signals are tested
     on live lines between the two, and the decline log lines exist."""
     lines = lines_of(text)
     found = []
@@ -109,8 +109,7 @@ def script_problems(text):
     if "'Last chance: neither; keeping this build'" not in text:
         found.append("the script does not hold the answered-question line of the last-chance offer")
     # one signal per scenario, exactly as the README defines the term
-    for scenario, set_line, flag in (("noinput", 'set "NOINPUT=1"', "NOINPUT"),
-                                     ("nonint", 'set "HP_NONINTERACTIVE=1"', "HP_NONINTERACTIVE"),
+    for scenario, set_line, flag in (("nonint", 'set "HP_NONINTERACTIVE=1"', "HP_NONINTERACTIVE"),
                                      ("cilane", 'set "HP_CI_LANE=offers"', "HP_CI_LANE")):
         pattern = r"-ExpectFlags @\('%s'\) -Scenario '%s' -SetLines @\('%s'\)" % (flag, scenario, re.escape(set_line))
         if not re.search(pattern, text):
@@ -125,7 +124,7 @@ def script_problems(text):
         found.append("the flags are not removed with the Env: drive")
     if "'set \"' + $_ + '=\"'" not in text:
         found.append("the wrapper does not clear each flag again with set NAME=")
-    if not re.search(r"set HP_> ~offers_env\.txt 2>nul", text) or not re.search(r"set NOINPUT>> ~offers_env\.txt 2>nul", text):
+    if not re.search(r"set HP_> ~offers_env\.txt 2>nul", text) or not re.search(r"set PVW_>> ~offers_env\.txt 2>nul", text):
         found.append("the verdict listing of the flags after the scenario's own set line is missing")
     if "sys.exit(3)" not in text:
         found.append("the lc program no longer exits 3")
@@ -186,7 +185,7 @@ class RealFiles(unittest.TestCase):
         self.script = SCRIPT.read_text(encoding="utf-8")
         self.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_every_offer_reads_all_three_signals_before_it_asks(self):
+    def test_every_offer_reads_both_signals_before_it_asks(self):
         self.assertEqual(gate_problems(self.batch), [])
 
     def test_the_script_regexes_match_the_lines_the_batch_logs(self):
@@ -204,8 +203,8 @@ class RealFiles(unittest.TestCase):
 
     def test_the_signals_are_the_ones_the_readme_defines(self):
         readme = README.read_text(encoding="utf-8")
-        self.assertIn("`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` is set", readme)
-        self.assertEqual(sorted(SIGNALS), sorted(["NOINPUT", "HP_NONINTERACTIVE", "HP_CI_LANE"]))
+        self.assertIn("`HP_NONINTERACTIVE` or `HP_CI_LANE` is set", readme)
+        self.assertEqual(sorted(SIGNALS), sorted(["HP_NONINTERACTIVE", "HP_CI_LANE"]))
 
     def test_the_rows_are_registered(self):
         registry = (REPO / "docs" / "agent-ndjson.md").read_text(encoding="utf-8")
@@ -245,9 +244,9 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertGreater(changed, 0, "the synthetic case needs a line to change")
         return "\n".join(lines)
 
-    def test_a_gate_that_ignores_noinput_is_caught(self):
-        text = self._drop_signal_from_gate("NOINPUT", "Verification finished", "Run again via the interpreter now")
-        self.assertTrue(any("checkpoint" in f and "NOINPUT" in f for f in gate_problems(text)))
+    def test_a_checkpoint_gate_that_ignores_hp_noninteractive_is_caught(self):
+        text = self._drop_signal_from_gate("HP_NONINTERACTIVE", "Verification finished", "Run again via the interpreter now")
+        self.assertTrue(any("checkpoint" in f and "HP_NONINTERACTIVE" in f for f in gate_problems(text)))
 
     def test_a_gate_that_ignores_hp_noninteractive_is_caught(self):
         text = self._drop_signal_from_gate("HP_NONINTERACTIVE", "Want to build an optimized version too", "Build the optimized version now")
@@ -258,17 +257,17 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("runtime install" in f and "HP_CI_LANE" in f for f in gate_problems(text)))
 
     def test_the_last_chance_gate_is_held_to_the_same_rule(self):
-        text = self._drop_signal_from_gate("NOINPUT", "Your program stopped with an error", "Your choice, W or R or C or N")
-        self.assertTrue(any("last chance" in f and "NOINPUT" in f for f in gate_problems(text)))
+        text = self._drop_signal_from_gate("HP_NONINTERACTIVE", "Your program stopped with an error", "Your choice, W or R or C or N")
+        self.assertTrue(any("last chance" in f and "HP_NONINTERACTIVE" in f for f in gate_problems(text)))
 
     def test_a_signal_that_is_only_in_a_comment_does_not_count(self):
-        text = self._drop_signal_from_gate("NOINPUT", "Verification finished", "Run again via the interpreter now")
+        text = self._drop_signal_from_gate("HP_NONINTERACTIVE", "Verification finished", "Run again via the interpreter now")
         lines = lines_of(text)
         head = next(i for i, ln in enumerate(lines) if "Verification finished" in ln and is_echo(ln))
         at = next(i for i in range(head, len(lines)) if "defined HP_NEVER_SET" in lines[i])
-        lines[at] = "rem " + lines[at].strip().replace("HP_NEVER_SET", "NOINPUT")
-        self.assertIn("defined NOINPUT", lines[at])
-        self.assertTrue(any("checkpoint" in f and "NOINPUT" in f for f in gate_problems("\n".join(lines))))
+        lines[at] = "rem " + lines[at].strip().replace("HP_NEVER_SET", "HP_NONINTERACTIVE")
+        self.assertIn("defined HP_NONINTERACTIVE", lines[at])
+        self.assertTrue(any("checkpoint" in f and "HP_NONINTERACTIVE" in f for f in gate_problems("\n".join(lines))))
 
     def test_a_reworded_heading_is_caught(self):
         text = self.batch.replace("Want to build an optimized version too?", "Want an optimized build as well?")
@@ -296,11 +295,11 @@ class EachRuleCanFail(unittest.TestCase):
         self.assertTrue(any("self.offers.nonint" in f for f in script_problems(text)))
 
     def test_a_scenario_that_sets_two_signals_is_caught(self):
-        text = self.script.replace("-SetLines @('set \"NOINPUT=1\"')", "-SetLines @('set \"NOINPUT=1\"', 'set \"HP_CI_LANE=x\"')")
-        self.assertTrue(any("scenario noinput" in f for f in script_problems(text)))
+        text = self.script.replace("-SetLines @('set \"HP_NONINTERACTIVE=1\"')", "-SetLines @('set \"HP_NONINTERACTIVE=1\"', 'set \"HP_CI_LANE=x\"')")
+        self.assertTrue(any("scenario nonint" in f for f in script_problems(text)))
 
     def test_a_control_that_sets_a_signal_is_caught(self):
-        text = self.script.replace("-Scenario 'control' -SetLines @()", "-Scenario 'control' -SetLines @('set \"NOINPUT=1\"')")
+        text = self.script.replace("-Scenario 'control' -SetLines @()", "-Scenario 'control' -SetLines @('set \"HP_NONINTERACTIVE=1\"')")
         self.assertTrue(any("control scenario" in f for f in script_problems(text)))
 
     def test_open_standard_input_is_caught(self):

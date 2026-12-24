@@ -68,7 +68,7 @@ def script_problems(text):
         if needle not in text:
             found.append("the script no longer sets %s" % needle)
     if "set \"' + $n + '=\"'" not in text:
-        found.append("the fallback wrapper does not clear each HP_*/PVW_*/NOINPUT variable with set \"NAME=\"")
+        found.append("the fallback wrapper does not clear each HP_*/PVW_* variable with set \"NAME=\"")
     if "$lockAtVenv = [bool](Test-Path -LiteralPath $lockDir)" not in text:
         found.append("the lock folder is no longer looked at once when the venv line appears")
     return found
