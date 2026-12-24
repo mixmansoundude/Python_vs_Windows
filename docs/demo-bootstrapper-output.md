@@ -735,7 +735,8 @@ continues to the second prompt:
 ```
 
 (same shape -- `:offer_optimized_build`, also an unbounded `set /p`, also defaults to decline on
-anything but a leading Y). Both prompts genuinely fire on essentially every
+anything but a leading Y). Keys pressed while the program ran are discarded just before this question is read too
+(README REQ-018.46). Both prompts genuinely fire on essentially every
 successful default run (the checkpoint is called after every clean verification; the optimized-
 build offer only skips if the AV-Safe-Build-Path Tier A Nuitka fallback already ran, or the
 verification itself failed) -- **this is not an edge case, it's what most real users see twice in
@@ -3392,6 +3393,9 @@ interpreter, and the EXE must have been built by PyInstaller, not Tier A's Nuitk
 covered in full in `docs/agent-lessons-learned.md`'s "--hidden-import auto-recovery must stay
 STRICT" entry; Scenario 16 covers the case where three rebuilds still don't resolve it.
 
+Keys pressed while the program ran are discarded when this question is asked, so a stray `y` cannot start the
+program again (README REQ-018.48).
+
 **Saying no (Item 97, source excerpt, `[Extrapolated Branch]` like the rest of the panel):** the question above is asked once
 per run, before the repair loop's first extra start, with the default No after 30 seconds. A no, a timeout, and a run
 that is not interactive (`NOINPUT`, `HP_NONINTERACTIVE` or `HP_CI_LANE` set) start nothing and rebuild nothing, so the
@@ -4785,6 +4789,9 @@ The question itself is one line. It is asked once per bootstrap and it waits at 
 ```
   Install and check? [Y/N, defaults to N after 30s]
 ```
+
+Keys pressed while the program ran are discarded when the question is asked, so a stray `y` cannot start the
+install (README REQ-018.47).
 
 Only an explicit yes starts anything. N, a bare Enter, Ctrl+C and no answer within 30 seconds all end the offer
 with one log line: nothing is installed, no file is edited, nothing is rebuilt and the module is only named, as

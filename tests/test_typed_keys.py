@@ -95,7 +95,8 @@ def stripped_live(block):
 
 
 def flush_problems(batch):
-    """Each question's read stands once, with the key-discarding line directly in front of it."""
+    """Each question's read stands once; a "set /p" read has the key-discarding line directly in front of it. A "choice"
+    read needs none: choice.exe discards the pending keys itself (run 51463600580, the rows passed on the unfixed file)."""
     found = []
     for name, (start, end, read, between, _calls) in QUESTIONS.items():
         block = cut_block(batch, start, end)
@@ -105,6 +106,8 @@ def flush_problems(batch):
         body = stripped_live(block)
         if body.count(read) != 1:
             found.append("%s: the read must stand exactly once: %s" % (name, read))
+            continue
+        if read.startswith("choice "):
             continue
         at = body.index(read)
         want = [FLUSH] + between
@@ -263,6 +266,10 @@ class TheRulesCanFail(unittest.TestCase):
         without = block.replace(FLUSH + "\n" + anchor, anchor)
         bad = self.batch.replace(block, without)
         self.assertTrue(any(f.startswith("window:") for f in flush_problems(bad)))
+
+    def test_a_choice_question_that_turns_into_set_p_is_reported(self):
+        bad = mutate(self.batch, QUESTIONS["repair"][2], 'set /p "HP_HIC_RAW=  Start your program again? [Y/N] "')
+        self.assertTrue(any(f.startswith("repair: the read must stand exactly once") for f in flush_problems(bad)))
 
     def test_a_block_that_calls_something_new_is_reported(self):
         bad = mutate(self.batch, "call :run_failfast_probe checkpoint\n", "call :run_failfast_probe checkpoint\ncall :new_thing\n")

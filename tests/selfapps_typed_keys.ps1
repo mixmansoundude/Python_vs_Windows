@@ -7,7 +7,8 @@
 # offer (REQ-018.42), the "run again via the interpreter" checkpoint (REQ-018.44), "did the window open and work" (REQ-018.45),
 # the optimized build (REQ-018.46), the install of a missing package (REQ-018.47) and the repair of the EXE (REQ-018.48). The
 # last two are timed "choice" questions; their later answer is "y", so that a run that takes it also shows that typed keys
-# reach choice.
+# reach choice. choice.exe discards the pending keys itself, so those two blocks have no flush line of their own; their rows
+# hold the behavior.
 # A redirected input (a pipe or a file) is not a person at a keyboard, so nothing may be discarded or read from it.
 #
 # How a key is typed. The script starts each driver with a new hidden console window of its own, whose standard input is that
@@ -443,11 +444,13 @@ $rtiRedirected = Invoke-Run -Key 'runtimeinstall' -Mode 'redirected'
 $rtiProblems = @(Get-RunProblems -Label 'runtime install' -Mode 'console' -Run $rtiConsole -Expect '(?m)^ACCEPTED' -Forbid 'Runtime install: declined')
 $rtiProblems += @(Get-RunProblems -Label 'runtime install' -Mode 'redirected' -Run $rtiRedirected -Expect '(?m)^ACCEPTED' -Forbid 'Runtime install: declined')
 if (-not $runnerPython) { $rtiProblems += 'runtime install: no python was found on this runner' }
+$rtiProblems += $controlNote
 
 $hicConsole = Invoke-Run -Key 'repair' -Mode 'console'
 $hicRedirected = Invoke-Run -Key 'repair' -Mode 'redirected'
 $hicProblems = @(Get-RunProblems -Label 'repair' -Mode 'console' -Run $hicConsole -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
 $hicProblems += @(Get-RunProblems -Label 'repair' -Mode 'redirected' -Run $hicRedirected -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
+$hicProblems += $controlNote
 
 foreach ($set in @($controlProblems, $cpProblems, $winProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems)) {
     foreach ($s in $set) { Write-Host ('PROBLEM: ' + $s) }
