@@ -65,6 +65,24 @@ class Join(unittest.TestCase):
         items = ["six", 'six==1.16.0; sys_platform == "win32"']
         self.assertEqual(joined(*items), (items, []))
 
+    def test_a_continued_line_is_read_as_one_line(self):
+        # CodeRabbit on PR #596: read as separate lines, the backslash ended up in the middle of the joined line
+        # and the rewritten requirements.txt no longer installed.
+        out = joined("six>=1.16.0\\", ",<1.17.0", "six!=1.16.5")[0]
+        self.assertEqual(out, ["six>=1.16.0,<1.17.0,!=1.16.5"])
+
+    def test_a_continued_line_with_a_hash_stays_as_written(self):
+        items = ["six==1.16.0 \\", "    --hash=sha256:0123", "six>=1.0"]
+        self.assertEqual(joined(*items), (items, []))
+
+    def test_the_last_pin_counts_even_when_it_repeats_an_earlier_one(self):
+        out, report = joined("six==1.16.0", "six==1.17.0", "six==1.16.0")
+        self.assertEqual(out, ["six==1.16.0"])
+        self.assertIn("==1.17.0 is not used", report[0])
+
+    def test_a_wildcard_is_not_an_exact_pin(self):
+        self.assertEqual(joined("six>=1.16.0", "six==1.*")[0], ["six>=1.16.0,==1.*"])
+
 
 class Files(unittest.TestCase):
     def run_in(self, files):
@@ -98,6 +116,28 @@ class Files(unittest.TestCase):
         self.assertIn("in pyproject.toml;", done.stdout)
         self.assertIn("in the PEP 723 header;", done.stdout)
 
+    def test_the_records_of_the_last_run_are_joined_without_a_message(self):
+        two = b"six>=1.16.0\nsix<1.17.0\n"
+        records = ("~dep_base.requirements.txt", "~dep_base.pyproject.txt", "~dep_base.pep723.txt")
+        done, after = self.run_in({name: two for name in records})
+        self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+        self.assertEqual(after, {name: b"six>=1.16.0,<1.17.0\n" for name in records})
+
+    def test_a_record_from_before_the_join_does_not_read_as_an_edit(self):
+        # The first run after the change: the records still hold two lines, the lists are joined now. Nothing was
+        # edited, so the exact version in the header must still win.
+        two, pin = b"six>=1.16.0\nsix<1.17.0\n", b"six==1.16.0\n"
+        files = {"requirements.txt": pin, "~dep_base.requirements.txt": pin,
+                 "~requirements.pyproject.txt": two, "~dep_base.pyproject.txt": two,
+                 "~requirements.pep723.txt": pin, "~dep_base.pep723.txt": pin}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, data in files.items():
+                (Path(tmp) / name).write_bytes(data)
+            for tool in (SOURCE, REPO / "tools" / "dep_merge.py"):
+                done = subprocess.run([sys.executable, str(tool)], cwd=tmp, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual((Path(tmp) / "requirements.txt").read_bytes().replace(b"\r\n", b"\n"), pin)
+
     def test_a_list_that_cannot_be_replaced_exits_3(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "requirements.txt").write_bytes(b"six\nsix==1.16.0\n")
@@ -117,8 +157,15 @@ class Wiring(unittest.TestCase):
         self.assertLess(call, self.bat.index("\n:dm_merge", start))
         self.assertIn('call :emit_from_base64 "~dep_join.py" HP_DEP_JOIN', self.bat)
 
+    def test_what_was_joined_is_reported_even_when_a_later_list_fails(self):
+        start = self.bat.index("\n:dm_join_lines")
+        block = self.bat[start:self.bat.index("\n:dm_join_done", start)]
+        self.assertLess(block.index('type "~dep_join.txt"'), block.index('if not "%HP_DM_RC%"=="0"'))
+
     def test_the_helper_reads_the_file_names_the_batch_file_uses(self):
         self.assertIn('set "PEP723_REQ=~requirements.pep723.txt"', self.bat)
+        for name in ("requirements", "pyproject", "pep723"):
+            self.assertIn('"~dep_base.%s.txt"' % name, self.bat)
         self.assertIn('"~requirements.pyproject.txt"', self.bat)
 
     def test_payload_matches_the_source(self):
