@@ -2468,7 +2468,7 @@ runs of `run_setup.bat` with standard input closed, each in a folder of its own 
 program, and a second run does the same), `self.pathchars.drag` (a file named `app (1).py` is dragged on: it is the program that runs),
 `self.pathchars.ampersand` (a folder named `Sales & Marketing`: the run sets up and builds, every line that names the folder or a
 dragged file is printed whole, and no stray "is not recognized" or extra "cannot find the path" line appears) and
-`self.pathchars.summary` (in a plain folder, `~pipreqs.summary.txt` holds exactly one whole `Phase:` line). The unit test
+`self.pathchars.summary` (in a plain folder, with the dependency scan switched off so that the line carries a note in parentheses, `~pipreqs.summary.txt` holds exactly one whole `Phase:` line). The unit test
 `tests/test_block_paren_paths.py` holds the same shapes in the batch file. The rows skip with `skip=true` off Windows. Evidence
 (`tests/~path_chars_evidence.txt`) is in the `test-logs` artifact.
 

@@ -13,7 +13,9 @@
 #                                        extra diagnostic run accepted; no line of the console or the setup log is cut at the "&" and
 #                                        cmd reports no command it cannot find
 #   self.pathchars.summary    REQ-005    ~pipreqs.summary.txt holds one Phase line with its whole note (the note has parentheses). The
-#                                        folder of this row has an ordinary name; its run is also the control the "&" row compares with
+#                                        folder has an ordinary name; the dependency scan is switched off (HP_SKIP_PIPREQS) because an
+#                                        ordinary scan writes a Phase line with no note. The control the "&" row compares with is a
+#                                        separate ordinary run
 #
 # A run passes only if it ended with exit code 0 and state ok and the program's own output is there, so a bootstrap that stopped early
 # cannot pass. The judging lives in functions that take plain values and return a list of problems.
@@ -146,7 +148,7 @@ function Get-SummaryProblems {
 
 # One bootstrap of the folder. FileArg is a file of that folder handed over as its full path (what a drag gives), or empty.
 function Invoke-Run {
-    param([string]$Dir, [string]$FileArg, [string]$LogName, [string]$CheckpointAnswer)
+    param([string]$Dir, [string]$FileArg, [string]$LogName, [string]$CheckpointAnswer, [string]$SkipPipreqs = '')
     $res = [ordered]@{ Finished = $false; Exit = -1; State = ''; Console = ''; Setup = ''; Out = ''; CheckpointOut = ''; Summary = ''; Error = '' }
     try {
         foreach ($old in @('~run.out.txt', '~checkpoint_run.out.txt', '~bootstrap.status.json')) {
@@ -154,7 +156,7 @@ function Invoke-Run {
             if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Force }
         }
         $vars = [ordered]@{
-            HP_SKIP_PIPREQS = ''; HP_SKIP_NIVISA = ''; HP_SKIP_ENTRY_SMOKE = ''; HP_SKIP_EXE_SMOKERUN = ''; HP_TEST_FORCE_EMIT_FAIL = ''
+            HP_SKIP_PIPREQS = $SkipPipreqs; HP_SKIP_NIVISA = ''; HP_SKIP_ENTRY_SMOKE = ''; HP_SKIP_EXE_SMOKERUN = ''; HP_TEST_FORCE_EMIT_FAIL = ''
             HP_TEST_REPAIR_ANSWER = ''; HP_TEST_LASTCHANCE_ANSWER = ''; HP_TEST_CHECKPOINT_ANSWER = $CheckpointAnswer; HP_TEST_RTM_ANSWER = ''
             HP_PVW_KNOWN_IDEMPOTENT = ''; PVW_BUILDER = ''; PVW_PROVIDER = ''
         }
@@ -227,14 +229,18 @@ New-Item -ItemType Directory -Force -Path $root | Out-Null
 $anyRed = $false
 $runs = New-Object System.Collections.ArrayList
 
-# --- the control: an ordinary folder name. It also gives the summary row its run. ---
+# --- the control: an ordinary folder name, run the ordinary way. ---
 $plain = New-ProgramFolder -Name 'plain' -Programs ([ordered]@{ 'app.py' = 'PATHCHARS_CONTROL_RAN' })
 $control = Invoke-Run -Dir $plain -FileArg '' -LogName '~pc_console1.log' -CheckpointAnswer ''
 [void]$runs.Add([pscustomobject]@{ Name = 'plain'; Run = $control })
 $controlText = [string]$control.Console + "`n" + [string]$control.Setup
 $controlPathCount = Get-MatchCount $controlText 'cannot find the path'
 
-$summaryProblems = @(@(Get-RunProblems -Run $control -Label 'the control run' -Token 'PATHCHARS_CONTROL_RAN') + @(Get-SummaryProblems $control.Summary))
+# --- the summary: the scan switched off gives the Phase line a note in parentheses. ---
+$summaryDir = New-ProgramFolder -Name 'summary' -Programs ([ordered]@{ 'app.py' = 'PATHCHARS_SUMMARY_RAN' })
+$summaryRun = Invoke-Run -Dir $summaryDir -FileArg '' -LogName '~pc_console1.log' -CheckpointAnswer '' -SkipPipreqs '1'
+[void]$runs.Add([pscustomobject]@{ Name = 'summary'; Run = $summaryRun })
+$summaryProblems = @(@(Get-RunProblems -Run $summaryRun -Label 'the summary run' -Token 'PATHCHARS_SUMMARY_RAN') + @(Get-SummaryProblems $summaryRun.Summary))
 $summaryPass = ($summaryProblems.Count -eq 0)
 if (-not $summaryPass) { $anyRed = $true }
 Write-NdjsonRow ([ordered]@{
@@ -243,8 +249,8 @@ Write-NdjsonRow ([ordered]@{
     pass    = $summaryPass
     desc    = 'The dependency scan summary holds one Phase line with its whole note'
     details = [ordered]@{
-        problems = @($summaryProblems); state = $control.State; summary = @(Get-Excerpt $control.Summary 8)
-        excerpt = $(if ($summaryPass) { @() } else { @(Get-Excerpt $control.Console 40) })
+        problems = @($summaryProblems); state = $summaryRun.State; summary = @(Get-Excerpt $summaryRun.Summary 8)
+        excerpt = $(if ($summaryPass) { @() } else { @(Get-Excerpt $summaryRun.Console 40) })
     }
 })
 
