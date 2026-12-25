@@ -826,6 +826,17 @@ class ConsoleJudge(unittest.TestCase):
         self.assertEqual((stats["timestamped"], len(problems)), (1, 1))
         self.assertIn("[INFO] Building the widget at 12:00:00.00 now.", problems[0])
 
+    def test_the_folder_names_in_the_ignore_list_of_the_scan_command_are_not_judged(self):
+        # The value of --ignore is a list of folder names, one of them "build". The line is as Windows run 51764996319 printed it.
+        line = ("Fri 12/25/2026 10:06:26.36 [INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath "
+                "'D:\\a\\app\\requirements.auto.txt' --encoding utf-8 --ignore "
+                "'.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests'")
+        problems, stats = ew.console_check(line + "\n", ew.parse_rules(""))
+        self.assertEqual((problems, stats["timestamped"], stats["triggered"]), ([], 1, 0))
+        # Only the quoted list is left out; the same word anywhere else on the line is still judged.
+        problems, stats = ew.console_check(line + " then build it\n", ew.parse_rules(""))
+        self.assertEqual((len(problems), stats["triggered"]), (1, 1))
+
     def test_a_rule_file_problem_is_not_hidden_by_a_clean_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             rules, log = Path(tmp) / "rules.txt", Path(tmp) / "console.log"

@@ -2017,6 +2017,18 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
 
+## A path or a note printed inside a block ends the block, and cmd refuses a redirect written in front of `for` (Items 139, 140)
+
+`%VAR%` inside a `( )` block is put into the text when the block is read, so a `)` in it (`New folder (2)`, `app (1).py`, the note
+`(pipreqs skipped for uv mode)`) closes the block early: the run stops with "was unexpected at this time" or a line is cut and both
+branches of an if/else run. An unquoted `&` splits any line into two commands. Print such a value through
+`for /f "delims=" %%L in ("%VAR%") do ... %%L`, or keep the line out of a block (`if defined X >> "file" echo ...`). `:log` and `:die`
+escape `&` in their own message. **A redirect may not stand in front of `for` or `if`**: `> "file" for /f ...` stops the whole batch
+with "for %L in was unexpected at this time." (exit 255). Write `(for /f ...) > "file"` or put the redirect after `do`.
+`tests/test_block_paren_paths.py` holds both rules; `tests/selfapps_path_chars.ps1` (`self.pathchars.*`) runs such folders.
+
+---
+
 ## A frozen EXE words a self-shadowing import two ways; a hint that reads the error must read both (PR 590)
 
 `qrcode.py` doing `import qrcode` ends as `AttributeError: partially initialized module 'qrcode' from '...\qrcode.py' has no attribute ...`.
