@@ -118,11 +118,31 @@ def block_problems(text: str) -> list[str]:
     ]
 
 
+# :log and :die echo the message unquoted. This line, earlier in the same routine, makes every "&" in it literal.
+MSG_ESCAPE = 'if defined MSG set "MSG=%MSG:&=^&%"'
+
+
+def escaped_message_lines(text: str) -> set[int]:
+    """Numbers of the lines that follow MSG_ESCAPE before the next label."""
+    covered = set()
+    escaped = False
+    for number, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip()
+        if line.startswith(":") and not line.startswith("::"):
+            escaped = False
+        elif line == MSG_ESCAPE:
+            escaped = True
+        elif escaped:
+            covered.add(number)
+    return covered
+
+
 def ampersand_problems(text: str) -> list[str]:
+    covered = escaped_message_lines(text)
     return [
         "line %d: %%%s is a path and is unquoted: %s" % (number, name, line)
         for number, _depth, name, line in scan(text)[0]
-        if name in PATH_NAMES and line not in NAME_ONLY_LINES
+        if name in PATH_NAMES and line not in NAME_ONLY_LINES and not (name == "MSG" and number in covered)
     ]
 
 
@@ -164,6 +184,14 @@ def test_the_ampersand_rule_can_fail_and_accepts_the_safe_forms():
     assert len(ampersand_problems("echo Interpreter: %HP_PY%\n")) == 1
     assert len(ampersand_problems('set "A=--savepath \\"%HP_PIPREQS_TARGET%\\""\n')) == 1
     assert len(ampersand_problems('set "HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%"\n')) == 1
-    assert ampersand_problems('set HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%\n') == []
+    assert ampersand_problems('for /f "delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"\n') == []
     assert ampersand_problems('for /f "delims=" %%L in ("%MSG%") do echo %date% %%L\n') == []
     assert ampersand_problems('echo Interpreter: "%HP_PY%"\n') == []
+
+
+def test_a_message_echo_passes_only_after_the_escape_line_of_its_own_routine():
+    routine = ':log\nset "MSG=%~1"\n' + MSG_ESCAPE + "\necho %date% %MSG%\n"
+    assert ampersand_problems(routine) == []
+    assert len(ampersand_problems(routine.replace(MSG_ESCAPE + "\n", ""))) == 1
+    assert len(ampersand_problems(routine + ":die\necho %MSG%\n")) == 1
+    assert len(ampersand_problems(":log\necho %MSG%\n" + MSG_ESCAPE + "\n")) == 1

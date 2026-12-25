@@ -976,7 +976,7 @@ class BatchSide(unittest.TestCase):
         cls.live = [ln.strip() for ln in live_bat(lines_of(BATCH.read_text(encoding="utf-8", errors="replace")))]
 
     def test_the_interpreter_line_the_row_reads_is_printed_once(self):
-        self.assertEqual(self.live.count("echo Interpreter: %HP_PY%"), 1)
+        self.assertEqual(self.live.count('for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L'), 1)
 
     def test_the_pre_build_log_line_the_row_judges_is_one_live_line(self):
         found = [ln for ln in self.live if "Pre-build collect-submodules:" in ln]

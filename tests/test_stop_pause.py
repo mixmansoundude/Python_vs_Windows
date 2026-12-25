@@ -71,7 +71,7 @@ CONTROL_SITES = (
 # directly in front of, how many such anchors the file holds). Each occurrence is checked.
 FIXED_SITES = (
     ("the Workspace path invalid stops (a missing folder, then a folder that cmd cannot enter, row unc)",
-     "echo [ERROR] Workspace path invalid: %~dp0", "exit /b 1", 2),
+     'for /f "delims=" %%L in ("%~dp0") do echo [ERROR] Workspace path invalid: %%L', "exit /b 1", 2),
     ("the system-folder guard (row sysdir)",
      'call :log "[ERROR] System-directory guard: script root is under a Windows system folder; aborting."', "exit /b 1"),
     ("the REQ-011 pre-flight stop for a dragged file from another folder (row req011)",
@@ -611,10 +611,10 @@ class BatchRulesCanFail(unittest.TestCase):
     def test_each_stop_that_lost_its_pause_is_reported_by_name(self):
         PAUSE = "  if not defined HP_NOPAUSE pause\n"
         cases = (
-            ("Workspace path invalid stops", 'if not exist "%~dp0" (\n  echo [ERROR] Workspace path invalid: %~dp0\n' + PAUSE,
-             'if not exist "%~dp0" (\n  echo [ERROR] Workspace path invalid: %~dp0\n'),
-            ("Workspace path invalid stops", 'if errorlevel 1 (\n  echo [ERROR] Workspace path invalid: %~dp0\n' + PAUSE,
-             'if errorlevel 1 (\n  echo [ERROR] Workspace path invalid: %~dp0\n'),
+            ("Workspace path invalid stops", 'if not exist "%~dp0" (\n  for /f "delims=" %%L in ("%~dp0") do echo [ERROR] Workspace path invalid: %%L\n' + PAUSE,
+             'if not exist "%~dp0" (\n  for /f "delims=" %%L in ("%~dp0") do echo [ERROR] Workspace path invalid: %%L\n'),
+            ("Workspace path invalid stops", 'if errorlevel 1 (\n  for /f "delims=" %%L in ("%~dp0") do echo [ERROR] Workspace path invalid: %%L\n' + PAUSE,
+             'if errorlevel 1 (\n  for /f "delims=" %%L in ("%~dp0") do echo [ERROR] Workspace path invalid: %%L\n'),
             ("system-folder guard", 'aborting."\n' + PAUSE + "  exit /b 1\n", 'aborting."\n  exit /b 1\n'),
             ("REQ-011 pre-flight", "  call :release_lock\n" + PAUSE + "  exit /b 1\n)\nrem derived requirement: CLAUDE.md Item 67",
              "  call :release_lock\n  exit /b 1\n)\nrem derived requirement: CLAUDE.md Item 67"),

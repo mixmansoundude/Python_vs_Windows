@@ -457,7 +457,7 @@ isolate one mechanism from the other):
 
 ```
 [INFO] pipreqs 0.4.13 installed successfully; using it for dependency discovery.
-[INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath "...\requirements.auto.txt" --ignore ".git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests"
+[INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath '...\requirements.auto.txt' --ignore '.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests'
 *** [WARN] Dependencies were auto-detected via pipreqs
 *** [WARN] Auto-detection may be incomplete or incorrect
 *** [INFO] Consider adding requirements.txt or PEP 723 metadata for reliability
@@ -3046,7 +3046,7 @@ including the "pipreqs (direct) command:" line's own display-only caveat, noted 
 Creating Python environment '<env>' -- this may take several minutes...
 [INFO] runtime.txt written: python-3.14.6
 [INFO] pipreqs 0.4.13 installed successfully; using it for dependency discovery.
-[INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath "...\requirements.auto.txt" --ignore ".git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests"
+[INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath '...\requirements.auto.txt' --ignore '.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests'
 [INFO] DEP_INSTALLED_CAPTURED=1
 [INFO] Environment snapshot written: ~environment.lock.txt
 [INFO] Building standalone executable -- this may take a minute or two...

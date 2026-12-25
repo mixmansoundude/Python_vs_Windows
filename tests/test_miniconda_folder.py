@@ -39,7 +39,7 @@ BAT_ONCE = (
     'set "CONDA_ALT=%MC%\\Scripts\\conda.bat"',
     'set "MINICONDA_ROOT=%MC%"',
     'call :log "[BOOT] REQ-009: Selected Python provider: Conda (Portable)."',
-    "echo Interpreter: %HP_PY%",
+    'for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L',
 )
 ENV_PATH_LINE = 'set "ENV_PATH=%MINICONDA_ROOT%\\envs\\%ENVNAME%"'
 
@@ -190,7 +190,7 @@ class SyntheticRulesCanFail(unittest.TestCase):
     def test_a_reworded_provider_line_or_interpreter_line_is_reported(self):
         text = BAT.read_text(encoding="utf-8", errors="replace")
         self.assertTrue(batch_problems(text.replace("Selected Python provider: Conda (Portable).", "Selected Python provider: conda.")))
-        self.assertTrue(batch_problems(text.replace("echo Interpreter: %HP_PY%", "echo Python: %HP_PY%")))
+        self.assertTrue(batch_problems(text.replace('for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L', 'for /f "delims=" %%L in ("%HP_PY%") do echo Python: %%L')))
 
     def test_a_changed_environment_path_is_reported(self):
         text = BAT.read_text(encoding="utf-8", errors="replace").replace(ENV_PATH_LINE, 'set "ENV_PATH=%MINICONDA_ROOT%\\%ENVNAME%"')
