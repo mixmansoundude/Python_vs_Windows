@@ -2107,10 +2107,13 @@ When one of the lines pins an exact version, the last such pin is used and the c
 ```
 
 A list in `pyproject.toml` or a PEP 723 header is not edited by this step, so the same line says `they are read as one line`.
-If the step itself fails, the run goes on with the lists as written and says:
+A line continued with a backslash is read together with the lines it takes in, as pip reads it.
+
+If the step itself fails, the run goes on and says so. A list joined before the failure stays joined and is named
+above this line; the others are used as written:
 
 ```
-*** [WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
+[WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
 ```
 
 ---
@@ -2412,7 +2415,8 @@ skip, one that genuinely checks `~conda.lastupdate`'s timestamp rather than assu
 [INFO] Conda base update: skipped (last update less than 30 days ago).
 ```
 
-Once that timestamp finally IS more than 30 days old, `:cbu_run` fires for real:
+Once that timestamp is more than 30 days old, or when there is no record at all (an installation from before the
+record existed), `:cbu_run` fires for real:
 
 ```
 [INFO] Conda base update: running (30 days or more since the last update, or no record).

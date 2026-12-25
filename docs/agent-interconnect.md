@@ -1392,7 +1392,10 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
   merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
   `parse` turns a package's lines into one entry, and `uv add --script` keeps only the last of two lines. A marker, URL or
-  option line is left alone, and `dep_merge.py` keeps every such line of a package. A failure warns and goes on.
+  option line is left alone, and `dep_merge.py` keeps every such line of a package. A failure warns and goes on; what was
+  already rewritten is printed first, so `:dm_join_lines` types `~dep_join.txt` before it reads the exit code. The records
+  (`~dep_base.*.txt`) are joined by the same helper, silently: a record left unjoined reads as the user's edit and
+  outranks an exact version in the header. A continued line is joined as pip joins it before it is matched.
 - **Records**: `~dep_base.requirements.txt`, `~dep_base.pyproject.txt`, `~dep_base.pep723.txt`, written by
   `:dep_merge_snapshot` from `:success` (before `:release_lock`) only when the install fully succeeded
   (`HP_DM_INSTALL_FAILED` is set at every install failure site), the state is not `error`, the provider is not system, and
