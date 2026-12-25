@@ -39,7 +39,7 @@ row was found/fixed" bug-hunt detail belongs in `docs/agent-closed-backlog.md`.
 ```
 self.harness.started, self.bootstrap.state, self.empty_repo.msg,
 self.empty_repo.no_spurious_warn,
-self.env.smoke.conda, self.env.smoke.run, self.env.smoke.uv, self.env.smoke.minicondafolder, envsmoke.run,
+self.env.smoke.conda, self.env.smoke.run, self.env.smoke.uv, self.env.smoke.minicondafolder, self.env.smoke.progress, envsmoke.run,
 self.uv.managed.interpreter,
 self.exe.build, self.exe.run, self.exe.build.xfail,
 self.builder.override,
@@ -588,10 +588,14 @@ self.pvw_idempotent.discovery
 `PVW_PYTHON_EXE`/`PVW_WORKSPACE` had zero prior coverage of any kind, and all five `PVW_*`
 overrides had zero coverage of their invalid-value behavior. Four scenarios: valid/invalid for
 both variables. `self.pvw.python_exe.valid`/`self.pvw.workspace.valid` prove the override is
-genuinely honored (log line fires, the app runs via the borrowed/relocated interpreter/venv, the
-default path is never created). `self.pvw.python_exe.invalid`/`self.pvw.workspace.invalid` prove
-the failure absorbs gracefully (a smoke-test warning, or a fallthrough into the already-established
-`:uv_venv_fail` -> conda-create chain) rather than crashing uncontrolled. All four skip with
+genuinely honored (log line fires, the app runs; `python_exe.valid` also requires that a
+requirement is installed into the borrowed interpreter and not into the run's own `.uv_env`, that
+an EXE is built and passes its check run, and that it prints the text of a module that only the
+borrowed interpreter has, and
+`workspace.valid` that the default path is never created). `self.pvw.python_exe.invalid` requires
+the smoke-test warning, the no-interpreter message, no EXE and state `error`;
+`self.pvw.workspace.invalid` requires a fall through the already-established
+`:uv_venv_fail` -> conda-create chain. Tags: REQ-009.27 to REQ-009.30. All four skip with
 `skip=true` in the conda-full lane (uv is never the provider there).
 
 ```
@@ -2217,8 +2221,9 @@ self.consent.cancel.repair
 
 ## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
 
-README REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran cannot answer a question that follows the run.
-The script cuts `:run_postexec_checkpoint` and `:last_chance_offer` out of `run_setup.bat`, runs each under cmd.exe in a hidden
+README REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran cannot answer a question that follows the
+run. The script cuts `:run_postexec_checkpoint`, `:last_chance_offer`, `:offer_optimized_build`, `:runtime_install_offer` and
+`:hidden_import_consent` out of `run_setup.bat`, runs each under cmd.exe in a hidden
 console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
 answer from inside the driver before the question, and the real answer from outside once the question has waited six seconds.
 A question row passes when the stray keys did not answer it, the later answer did, and a second run with standard input
@@ -2232,6 +2237,9 @@ self.typedkeys.control
 self.typedkeys.checkpoint
 self.typedkeys.window
 self.typedkeys.lastchance
+self.typedkeys.optbuild
+self.typedkeys.runtimeinstall
+self.typedkeys.repair
 ```
 
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)

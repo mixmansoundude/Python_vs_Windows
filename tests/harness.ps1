@@ -409,7 +409,8 @@ Write-Result -Id 'batch.wording.optbuild_rerun' -Desc 'Item 68: the optimized-bu
 # CLAUDE.md Item 68 (maintainer 2026-10-16): the optimized-build offer never asks and never starts the program
 # in a non-interactive run. Source order check: the answer is resolved from the test hook, then the CI lane,
 # and HP_NONINTERACTIVE (each defaulting to n), and only the final else reaches the set /p question.
-$optGateRx = 'else if defined HP_CI_LANE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else if defined HP_NONINTERACTIVE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else \(\s*set /p "HP_OPTBUILD_RAW='
+# The one line allowed between that else and the question discards keys typed earlier (README REQ-018.46).
+$optGateRx = 'else if defined HP_CI_LANE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else if defined HP_NONINTERACTIVE \(\s*set "HP_OPTBUILD_RAW=n"\s*\) else \(\s*(?:powershell [^\r\n]*\[Console\]::ReadKey[^\r\n]*\s+)?set /p "HP_OPTBUILD_RAW='
 $optGateOk = ($optOfferStart -ge 0) -and ($AllText.Substring($optOfferStart) -match $optGateRx)
 Write-Result -Id 'batch.optbuild.noninteractive_default' -Desc 'Item 68: the optimized-build offer defaults to no without prompting under HP_CI_LANE and HP_NONINTERACTIVE' -Pass $optGateOk -Details @{ gateChainFound = $optGateOk }
 # CLAUDE.md Item 68 (second report, 2026-10-09): running the printed interpreter path with no script opens a

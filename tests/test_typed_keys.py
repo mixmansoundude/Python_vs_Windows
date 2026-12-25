@@ -1,6 +1,6 @@
-"""README REQ-018.42, .44 and .45: keys pressed while the program ran cannot answer a question that follows the run.
+"""README REQ-018.42 and .44 to .48: keys pressed while the program ran cannot answer a question that follows the run.
 
-What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (four rows, self.typedkeys.*, contract-uv lane),
+What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (seven rows, self.typedkeys.*, contract-uv lane),
 which types into a real console. This file holds what that script assumes of run_setup.bat, runs its judging function on
 synthetic runs, and pins the CI step and the registry. ASCII only.
 """
@@ -31,6 +31,14 @@ QUESTIONS = {
     "lastchance": (":last_chance_offer", ":lc_last_line", 'set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "',
                    ['set "HP_LC_RAW="'],
                    {":log", ":run_failfast_probe", ":lc_last_line", ":lc_row", ":provider_memory_note_pass"}),
+    "optbuild": (":offer_optimized_build", ":optbuild_build",
+                 'set /p "HP_OPTBUILD_RAW=  Build the optimized version now? [Y/N] "', [], {":log", ":optbuild_build"}),
+    "runtimeinstall": (":runtime_install_offer", ":rti_accepted",
+                       'choice /C YN /N /T 30 /D N /M "  Install and check? [Y/N, defaults to N after 30s] "', [],
+                       {":log", ":rti_accepted", ":rti_cleanup", ":rti_row", ":emit_from_base64"}),
+    "repair": (":hidden_import_consent", ":run_exe_smokerun",
+               'choice /C YN /N /T 30 /D N /M "  Start your program again to try the repair? [Y/N, defaults to N after 30s] "',
+               [], {":log"}),
 }
 
 # Variables that decide whether the console is read: an inherited one could answer for the run, so the script clears or sets each.
@@ -42,6 +50,12 @@ DECIDERS = {
     "lastchance": ["HP_TEST_LASTCHANCE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE", "HP_CI_LANE",
                    "HP_NONINTERACTIVE", "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_CASCADE_APPROVED",
                    "HP_FASTPATH_USED", "HP_RTI_OFFERED", "HP_LC_CKPT_RC"],
+    "optbuild": ["HP_TEST_OPTBUILD_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE", "HP_BUILDER",
+                 "HP_NUITKA_FALLBACK_USED", "HP_EXE_EXIT"],
+    "runtimeinstall": ["HP_TEST_RTM_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE", "HP_RTI_OFFERED",
+                       "HP_RTI_VERIFYING", "HP_RTM_FOUND", "HP_ENV_MODE", "HP_NUITKA_FALLBACK_USED"],
+    "repair": ["HP_TEST_REPAIR_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE", "HP_PVW_KNOWN_IDEMPOTENT",
+               "HP_HIC_ANSWER"],
 }
 
 # Every line the script's rows look for, as it appears in the batch file's call :log.
@@ -52,6 +66,11 @@ EXPECTED_LOG_TEXTS = [
     "you said the window opened and worked",
     "Last chance: neither; keeping this build.",
     "you said it worked; keeping this build",
+    "Optimized build: declined.",
+    "Optimized build: accepted",
+    "Runtime install: declined.",
+    "Repair loop: declined.",
+    "Repair loop: accepted.",
 ]
 
 ROWS = {
@@ -59,6 +78,9 @@ ROWS = {
     "self.typedkeys.checkpoint": "REQ-018.44",
     "self.typedkeys.window": "REQ-018.45",
     "self.typedkeys.lastchance": "REQ-018.42",
+    "self.typedkeys.optbuild": "REQ-018.46",
+    "self.typedkeys.runtimeinstall": "REQ-018.47",
+    "self.typedkeys.repair": "REQ-018.48",
 }
 
 UPLOADS = [
@@ -73,7 +95,8 @@ def stripped_live(block):
 
 
 def flush_problems(batch):
-    """Each question's read stands once, with the key-discarding line directly in front of it."""
+    """Each question's read stands once; a "set /p" read has the key-discarding line directly in front of it. A "choice"
+    read needs none: choice.exe discards the pending keys itself (run 51463600580, the rows passed on the unfixed file)."""
     found = []
     for name, (start, end, read, between, _calls) in QUESTIONS.items():
         block = cut_block(batch, start, end)
@@ -83,6 +106,8 @@ def flush_problems(batch):
         body = stripped_live(block)
         if body.count(read) != 1:
             found.append("%s: the read must stand exactly once: %s" % (name, read))
+            continue
+        if read.startswith("choice "):
             continue
         at = body.index(read)
         want = [FLUSH] + between
@@ -105,7 +130,7 @@ def cut_problems(batch):
             found.append("%s: the block calls %s, which the driver of selfapps_typed_keys.ps1 does not define" % (name, extra))
         inside = set(ln.strip() for ln in block if ln.strip().startswith(":"))
         for target in re.findall(r"(?i)\bgoto\s+(:[A-Za-z_0-9]+)", "\n".join(live_bat(block))):
-            if target not in inside:
+            if target not in inside | calls:
                 found.append("%s: the block jumps to %s, which is outside it" % (name, target))
     return found
 
@@ -130,6 +155,12 @@ def script_problems(batch, script):
         sites = re.findall(r"id = '%s'; req = '([^']*)'" % re.escape(row_id), text)
         if sites != [req, req]:
             found.append("%s must be emitted at two literal sites with req %s, found %s" % (row_id, req, sites))
+    judged = re.findall(r"id = 'self\.typedkeys\.(?!control')(\w+)'; req = '[^']*'; pass = \(\$(\w+)\.Count -eq 0\)", text)
+    if sorted(name for name, _ in judged) != sorted(QUESTIONS):
+        found.append("every question row must pass on its own problem list, found %s" % [name for name, _ in judged])
+    for name, var in judged:
+        if not re.search(r"(?m)^\$%s \+= \$controlNote$" % var, text):
+            found.append("%s: a failed control run must fail this row; $%s never takes $controlNote" % (name, var))
     if not re.search(r"\{ exit 1 \}\nexit 0\s*$", text):
         found.append("the script must end with its own exit 1 / exit 0")
     return found
@@ -236,6 +267,10 @@ class TheRulesCanFail(unittest.TestCase):
         bad = self.batch.replace(block, without)
         self.assertTrue(any(f.startswith("window:") for f in flush_problems(bad)))
 
+    def test_a_choice_question_that_turns_into_set_p_is_reported(self):
+        bad = mutate(self.batch, QUESTIONS["repair"][2], 'set /p "HP_HIC_RAW=  Start your program again? [Y/N] "')
+        self.assertTrue(any(f.startswith("repair: the read must stand exactly once") for f in flush_problems(bad)))
+
     def test_a_block_that_calls_something_new_is_reported(self):
         bad = mutate(self.batch, "call :run_failfast_probe checkpoint\n", "call :run_failfast_probe checkpoint\ncall :new_thing\n")
         self.assertTrue(any(":new_thing" in f for f in cut_problems(bad)))
@@ -243,6 +278,10 @@ class TheRulesCanFail(unittest.TestCase):
     def test_a_script_that_stops_clearing_a_decider_is_reported(self):
         script = read(SCRIPT).replace('set "HP_TEST_CHECKPOINT_ANSWER="', "rem gone")
         self.assertTrue(any("HP_TEST_CHECKPOINT_ANSWER" in f for f in script_problems(self.batch, script)))
+
+    def test_a_row_that_ignores_the_control_run_is_reported(self):
+        script = mutate(norm(read(SCRIPT)), "$lcProblems += $controlNote\n", "")
+        self.assertTrue(any(f.startswith("lastchance: a failed control") for f in script_problems(self.batch, script)))
 
     def test_a_tag_change_is_reported(self):
         script = norm(read(SCRIPT)).replace("id = 'self.typedkeys.window'; req = 'REQ-018.45'",

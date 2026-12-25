@@ -100,6 +100,7 @@ self.entry.testmodule.script
 self.entrysmoke.no_interpreter_guard
 self.env.smoke.conda
 self.env.smoke.minicondafolder
+self.env.smoke.progress
 self.env.smoke.run
 self.env.smoke.uv
 self.envname.allsep

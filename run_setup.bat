@@ -4396,6 +4396,7 @@ if defined HP_TEST_OPTBUILD_ANSWER (
 ) else if defined HP_NONINTERACTIVE (
   set "HP_OPTBUILD_RAW=n"
 ) else (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
   set /p "HP_OPTBUILD_RAW=  Build the optimized version now? [Y/N] "
 )
 set "HP_OPTBUILD_CHOICE=%HP_OPTBUILD_RAW:~0,1%"

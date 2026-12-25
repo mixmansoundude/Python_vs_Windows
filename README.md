@@ -112,8 +112,13 @@ imports installed**.
 - **REQ-001.2** [major] The bootstrapper **shall**, when the path of the folder contains an accented Latin
   letter (for example e with an acute accent, U+00E9), set up and run the program the same way it does for a
   path of ASCII letters only.
+- **REQ-001.3** [minor] The bootstrapper **shall**, before it installs the dependencies and before it builds the
+  EXE, print a message that names the step and says it can take a minute or more, and, when Miniconda is the
+  provider, do the same before it creates the environment.
 
 > **Notes (non-normative).**
+> - REQ-001.3 is one message at the start of each long step, not a repeated sign of life during it
+>   (`self.env.smoke.progress`, every lane).
 > - REQ-001.2 is exercised with the folder `Caf<U+00E9> Test\Jos<U+00E9>` (an accented letter in two
 >   components, one with a space). The environment name, and so the EXE name, loses the accented letter
 >   (`Jos_.exe`). Characters outside the system code page, and the Miniconda location (REQ-003.2), are not
@@ -548,6 +553,23 @@ name.
   > - When the system-Python build consent of REQ-014 is asked under `nuitka`, its question names Nuitka, not
   >   PyInstaller, as the tool it would install.
 
+  Two super-user overrides name an interpreter or a place for the environment:
+
+  - **REQ-009.27** [minor] The bootstrapper **shall**, when `PVW_PYTHON_EXE` is set to a Python interpreter, use
+    that interpreter in place of the provider's for pip installs, for the EXE build and for checking the
+    program, and say so on the console.
+  - **REQ-009.28** [minor] The bootstrapper **shall**, when `PVW_PYTHON_EXE` names a path that does not run as
+    Python, report that no Python interpreter can be used, build no EXE and end the run in state `error`.
+  - **REQ-009.29** [minor] The bootstrapper **shall**, when `PVW_WORKSPACE` is set and uv is the provider, create
+    the uv environment in that folder instead of `.uv_env`.
+  - **REQ-009.30** [minor] The bootstrapper **shall**, when no environment can be created at the path in
+    `PVW_WORKSPACE` (for example a file is there), go on with the next provider.
+
+  > **Notes (non-normative).**
+  > - Both are super-user overrides in the sense of REQ-019: nothing a double-click run needs depends on them.
+  > - Under Miniconda, packages that conda installs still go to the conda environment; the override changes the
+  >   interpreter that pip, the build and the check use. The rows run under uv (`self.pvw.*`, `uv` lane).
+
 ## [REQ-006] Channels Policy
 
 **Goal.** When conda is the selected provider, packages should come from the community channel conda-forge only, so
@@ -826,6 +848,14 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
 ### Reactive Repair (Warnfix)
 
 - REQ-005.9 -- Missing import detection and repair: If missing modules are detected during dependency install or EXE build, the bootstrapper must attempt to identify and install them automatically. Names known in advance to be un-installable are filtered out before any install is attempted, so repair never wastes a cycle on something guaranteed to fail: the standard library of the interpreter that built the program (a stdlib name can match an unrelated, broken old package on PyPI), platform-only and removed standard-library modules, obsolete Python 2 compatibility shims a dependency's own code still references, other interpreters' and operating systems' modules (`java`, `AppKit`), PyInstaller's own runtime modules (`pyimod02_importers`), and any `X.attr` whose package `X` is already installed (installing `X` cannot add an attribute). A missing module is also installed only when the program's own code imports it: an entry whose importers are all the standard library or installed packages (`pandas.io.sql` asking for `sqlalchemy`, `plotly.basewidget` asking for `traitlets`) is that library's optional backend, left to the library's own dependency metadata, and an importer that cannot be placed counts as the program's own so a real dependency is never dropped.
+
+---
+
+- **REQ-005.14** [minor] The bootstrapper **shall**, when its missing-module repair meets an import named
+  `serial`, `bs4` or `sklearn`, ask for the package `pyserial`, `beautifulsoup4` or `scikit-learn` respectively.
+
+  > **Note (non-normative).** `self.parse_warn.table` checks the name the repair hands to the installer. The
+  > detection before the build is pipreqs' own name mapping and is not checked for these names.
 
 ---
 
@@ -1202,6 +1232,15 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.45** [minor] The bootstrapper **shall**, before it reads the answer to the window question of REQ-018.28
   from the console, discard the keys pressed before the question was asked, and **shall not** discard anything when
   its input is redirected.
+- **REQ-018.46** [minor] The bootstrapper **shall**, before it reads the answer to the optimized-build question of
+  REQ-018.2 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.47** [minor] The bootstrapper **shall**, before it reads the answer to the install question of
+  REQ-018.14 from the console, discard the keys pressed before the question was asked, and **shall not** discard
+  anything when its input is redirected.
+- **REQ-018.48** [minor] The bootstrapper **shall**, before it reads the answer to the question that asks to start
+  the program again for a repair of the EXE (REQ-018.2) from the console, discard the keys pressed before the question
+  was asked, and **shall not** discard anything when its input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1223,9 +1262,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
 >   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
 >   (`tests/selfapps_lastchance.ps1`, `real` lane).
-> - REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran, for example Enter or a `y` typed at
+> - REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran, for example Enter or a `y` typed at
 >   a program that no longer listened, stays in the console and would answer the next question before the user had
->   read it. Each of the three questions that follow a run discards those keys first. A redirected input is not a
+>   read it. Each of the six questions that follow a run discards those keys first. A redirected input is not a
 >   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
 >   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
 >   question.
@@ -1547,6 +1586,8 @@ Operational knobs, not needed for normal double-click use:
 | `HP_SKIP_PEP723_WRITEBACK=1` | Skip the PEP 723 header write-back (`uv add --script`) after a fresh install or warnfix repair | REQ-005.11 |
 | `HP_VERBOSE_CONSOLE=1` | Opt-in: also echo `[DEBUG]`/`[TRACE]`/`[INSTALL]`-tagged lines to the live console (suppressed by default; always written to `~setup.log` either way) | -- |
 | `HP_NONINTERACTIVE=1` | Skip the interactive entry picker; take the alphabetical default when no other rule picks a file. Also skip the end-of-run pause and answer the consent questions with no without waiting (non-interactive run, see Terms) | REQ-002, REQ-016.8 |
+| `PVW_PYTHON_EXE=<python.exe>` | Super-user: use this interpreter in place of the provider's | REQ-009.27 |
+| `PVW_WORKSPACE=<folder>` | Super-user: create the uv environment in this folder instead of `.uv_env` (uv provider only) | REQ-009.29 |
 | `PVW_PROVIDER=conda` | Super-user: use only the Miniconda provider for this run, no cascade after a failure, no read or write of `~provider.state.json`; any other value stops the run | REQ-009.15 |
 | `PVW_BUILDER=auto\|pyinstaller\|nuitka\|both` | Super-user: choose the build tool for the EXE (default `auto`: PyInstaller first, Nuitka as fallback and as the elective upgrade); an unrecognized value is ignored with one warning | REQ-009.17 |
 

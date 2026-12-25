@@ -46,6 +46,29 @@ function Invoke-WithEnvOverrides {
     }
 }
 
+# README REQ-009.27 and REQ-009.28: what a PVW_PYTHON_EXE run has to show. The judges take plain values and
+# tests/test_item137_rows.py runs them through pwsh on runs that must fail for each comparison.
+function Get-PyExeValidProblems {
+    param([int]$ExitCode, [string]$LogText, [string]$OverridePy, [string]$RunText, [bool]$DepInOverride, [bool]$DepInOwnEnv)
+    if ($ExitCode -ne 0) { "the bootstrapper exited with $ExitCode" }
+    if (-not $LogText.Contains('[INFO] Python host: using super-user override PVW_PYTHON_EXE.')) { 'the console does not say the override is used' }
+    if (-not $LogText.Contains("Interpreter: $OverridePy")) { "the interpreter line does not name $OverridePy" }
+    if (-not $LogText.Contains('[INFO] PyInstaller produced dist\')) { 'no EXE was built' }
+    if (-not $LogText.Contains('[INFO] EXE smokerun: exited 0 (ok)')) { 'the check run of the EXE did not pass' }
+    if (-not $RunText.Contains('stage2-override-ok from-override-only-module')) { 'the program did not run with the module that only the override interpreter has' }
+    if (-not $DepInOverride) { 'the requirement was not installed with the override interpreter' }
+    if ($DepInOwnEnv) { 'the requirement was installed in the environment of the provider' }
+}
+
+function Get-PyExeInvalidProblems {
+    param([string]$LogText, [int]$ExeCount, [string]$State)
+    if (-not $LogText.Contains('[INFO] Python host: using super-user override PVW_PYTHON_EXE.')) { 'the console does not say the override is used' }
+    if (-not $LogText.Contains('[WARN] Interpreter smoke test failed (continuing).')) { 'the interpreter test did not fail' }
+    if (-not $LogText.Contains('No Python interpreter is available')) { 'the console does not say no interpreter can be used' }
+    if ($ExeCount -ne 0) { "an EXE was built ($ExeCount in dist)" }
+    if ($State -ne 'error') { "the run did not end in state error (state '$State')" }
+}
+
 # Non-Windows skip
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     $platform = [System.Environment]::OSVersion.Platform.ToString()
@@ -121,12 +144,20 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
         if (Test-Path $stage2Dir) { Remove-Item -Recurse -Force $stage2Dir }
         New-Item -ItemType Directory -Force -Path $stage2Dir | Out-Null
         Copy-Item -LiteralPath (Join-Path $repo 'run_setup.bat') -Destination $stage2Dir -Force
-        Set-Content -LiteralPath (Join-Path $stage2Dir 'stage2_app.py') -Value 'print("stage2-override-ok")' -Encoding Ascii
+        # derived requirement: REQ-009.27 also covers the EXE build. pvw_override_marker is a bare file in the override
+        # interpreter's site-packages and nowhere else (not on PyPI), so the EXE can print its text only when that
+        # interpreter built it. Discovery is skipped below so no step asks an index for the name.
+        Set-Content -LiteralPath (Join-Path $stage1Dir '.uv_env\Lib\site-packages\pvw_override_marker.py') -Value 'TEXT = "from-override-only-module"' -Encoding Ascii
+        Set-Content -LiteralPath (Join-Path $stage2Dir 'stage2_app.py') -Value @('import pvw_override_marker', 'print("stage2-override-ok " + pvw_override_marker.TEXT)') -Encoding Ascii
+        # Stage 1 has no requirements.txt, so six is in neither environment before stage 2 installs it.
+        Set-Content -LiteralPath (Join-Path $stage2Dir 'requirements.txt') -Value 'six' -Encoding Ascii
+        $depBefore = Test-Path -LiteralPath (Join-Path $stage1Dir '.uv_env\Lib\site-packages\six.py')
 
         $stage2Exit = Invoke-WithEnvOverrides -Overrides @{
-            HP_CI_LANE      = 'test'
-            HP_SKIP_PIPREQS = '1'
-            PVW_PYTHON_EXE  = $stage1Py
+            HP_CI_LANE                  = 'test'
+            HP_SKIP_PIPREQS             = '1'
+            HP_SKIP_AUTOPEP_DISCOVERY   = '1'
+            PVW_PYTHON_EXE              = $stage1Py
         } -Body {
             Push-Location -LiteralPath $stage2Dir
             try {
@@ -147,23 +178,22 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
         if (Test-Path -LiteralPath $stage2RunOut) {
             $stage2RunText = Get-Content -LiteralPath $stage2RunOut -Raw -Encoding Ascii
         }
-        $overrideLogFound = ($stage2LogText -match [regex]::Escape('[INFO] Python host: using super-user override PVW_PYTHON_EXE.'))
-        $appRan = ($stage2RunText -match [regex]::Escape('stage2-override-ok'))
-        # Stage 2's OWN .uv_env must never have been created -- the override applies before uv's
-        # own venv would otherwise be relevant to HP_PY, but if this env exists it does not by
-        # itself disprove the override (uv still creates it as a side effect of normal
-        # acquisition); the decisive signal is the log line + the app actually running via the
-        # borrowed interpreter, both already asserted above.
-        $pyExePass = ($stage2Exit -eq 0) -and $overrideLogFound -and $appRan
+        $depInOverride = (-not $depBefore) -and (Test-Path -LiteralPath (Join-Path $stage1Dir '.uv_env\Lib\site-packages\six.py'))
+        $depInOwnEnv = Test-Path -LiteralPath (Join-Path $stage2Dir '.uv_env\Lib\site-packages\six.py')
+        $pyExeProblems = @(Get-PyExeValidProblems -ExitCode $stage2Exit -LogText $stage2LogText -OverridePy $stage1Py -RunText $stage2RunText -DepInOverride $depInOverride -DepInOwnEnv $depInOwnEnv)
+        $pyExePass = ($pyExeProblems.Count -eq 0)
         Write-NdjsonRow ([ordered]@{
             id      = 'self.pvw.python_exe.valid'
+            req     = 'REQ-009.27'
             pass    = $pyExePass
             desc    = 'PVW_PYTHON_EXE super-user override: a valid interpreter path wins over provider selection'
             details = [ordered]@{
-                stage1Py         = $stage1Py
-                stage2Exit       = $stage2Exit
-                overrideLogFound = $overrideLogFound
-                appRan           = $appRan
+                stage1Py      = $stage1Py
+                stage2Exit    = $stage2Exit
+                depBefore     = $depBefore
+                depInOverride = $depInOverride
+                depInOwnEnv   = $depInOwnEnv
+                problems      = $pyExeProblems
             }
         })
     }
@@ -236,6 +266,7 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
     $workspacePass = ($wsExit -eq 0) -and $wsDebugLogFound -and $customPyExists -and $defaultEnvAbsent -and $wsAppRan
     Write-NdjsonRow ([ordered]@{
         id      = 'self.pvw.workspace.valid'
+        req     = 'REQ-009.29'
         pass    = $workspacePass
         desc    = 'PVW_WORKSPACE super-user override: relocates the uv venv to a custom path'
         details = [ordered]@{
@@ -293,26 +324,25 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
     if (Test-Path -LiteralPath $pyInvalidLogPath) {
         $pyInvalidLogText = Get-Content -LiteralPath $pyInvalidLogPath -Raw -Encoding Ascii
     }
-    $overrideLogFound = ($pyInvalidLogText -match [regex]::Escape('[INFO] Python host: using super-user override PVW_PYTHON_EXE.'))
-    $smokeWarnFound = ($pyInvalidLogText -match [regex]::Escape('[WARN] Interpreter smoke test failed (continuing).'))
-    # derived requirement: the whole point is "no uncontrolled crash" -- the bootstrap must have
-    # produced SOME real exit code (the test's own cmd /c call always returns one; there is no
-    # separate "did it hang" signal here since PowerShell's own subprocess call is itself
-    # unbounded, but a real, non-null exit code combined with the log file actually being written
-    # is the available proof this run completed rather than the parent job's own outer CI timeout
-    # being what stopped it).
-    $completedGracefully = ($null -ne $pyInvalidExit) -and (Test-Path -LiteralPath $pyInvalidLogPath)
-    $pyExeInvalidPass = $overrideLogFound -and $smokeWarnFound -and $completedGracefully
+    $pyInvalidExeCount = @(Get-ChildItem -Path (Join-Path $pyInvalidDir 'dist\*.exe') -ErrorAction SilentlyContinue).Count
+    $pyInvalidState = ''
+    $pyInvalidStatus = Join-Path $pyInvalidDir '~bootstrap.status.json'
+    if (Test-Path -LiteralPath $pyInvalidStatus) {
+        $pyInvalidState = [string](Get-Content -LiteralPath $pyInvalidStatus -Raw -Encoding Ascii | ConvertFrom-Json).state
+    }
+    $pyInvalidProblems = @(Get-PyExeInvalidProblems -LogText $pyInvalidLogText -ExeCount $pyInvalidExeCount -State $pyInvalidState)
+    $pyExeInvalidPass = ($pyInvalidProblems.Count -eq 0)
     Write-NdjsonRow ([ordered]@{
         id      = 'self.pvw.python_exe.invalid'
+        req     = 'REQ-009.28'
         pass    = $pyExeInvalidPass
-        desc    = 'PVW_PYTHON_EXE super-user override: an invalid interpreter path is absorbed gracefully, not an uncontrolled crash'
+        desc    = 'PVW_PYTHON_EXE super-user override: a path that does not run ends in a named error and no EXE'
         details = [ordered]@{
-            bogusPy              = $bogusPy
-            pyInvalidExit        = $pyInvalidExit
-            overrideLogFound     = $overrideLogFound
-            smokeWarnFound       = $smokeWarnFound
-            completedGracefully  = $completedGracefully
+            bogusPy       = $bogusPy
+            pyInvalidExit = $pyInvalidExit
+            state         = $pyInvalidState
+            exeCount      = $pyInvalidExeCount
+            problems      = $pyInvalidProblems
         }
     })
 }
@@ -380,6 +410,7 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
     $workspaceInvalidPass = $wsInvalidDebugLogFound -and $cascadeReached -and $wsInvalidCompletedGracefully
     Write-NdjsonRow ([ordered]@{
         id      = 'self.pvw.workspace.invalid'
+        req     = 'REQ-009.30'
         pass    = $workspaceInvalidPass
         desc    = 'PVW_WORKSPACE super-user override: a path occupied by a file cascades to the conda fallback, not a crash'
         details = [ordered]@{

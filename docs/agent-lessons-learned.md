@@ -1758,9 +1758,10 @@ and that nothing sits between. Adding the guard moved a line that two mutation c
 they failed with "anchor not found" and not with a finding: when a fix inserts a line into a block that mutation cases edit, run them
 before pushing and keep each anchor to one unique line.
 
-## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44, .45)
+## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44 to .48)
 
-A `set /p` that follows a run of the program reads whatever was typed while the program ran. A test cannot show that with a
+A `set /p` that follows a run of the program reads whatever was typed while the program ran (a `choice` does not: it discards the
+pending keys itself, so its row passes with no flush line, and no red test can be had for it). A test cannot show that with a
 redirected standard input. It can with a console of its own: start the driver in a hidden window, then from another process
 call `FreeConsole`, `AttachConsole(<driver pid>)`, open `CONIN$` and write `INPUT_RECORD`s with `WriteConsoleInputW`
 (`tests/selfapps_typed_keys.ps1`). Type the stray answer before the question, the real answer after the question has waited a few
