@@ -7119,7 +7119,8 @@ exit /b 0
 if "%HP_JOB_SUMMARY%"=="" exit /b 0
 set "HP_SUMMARY_PATH=%HP_JOB_SUMMARY%"
 if not defined HP_PIPREQS_SUMMARY_PHASE set "HP_PIPREQS_SUMMARY_PHASE=<unknown>"
-> "%HP_SUMMARY_PATH%" for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L
+rem cmd refuses a redirect in front of "for", so the loop sits in a block and the block is redirected.
+(for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L) > "%HP_SUMMARY_PATH%"
 >> "%HP_SUMMARY_PATH%" echo Pipreqs command: pipreqs . --force --mode compat --savepath "%HP_PIPREQS_SUMMARY_CMD_PATH%" --encoding utf-8%HP_PIPREQS_SUMMARY_IGNORE%
 if defined HP_PIPREQS_SUMMARY_NOTE (
   >> "%HP_SUMMARY_PATH%" echo Phase: %HP_PIPREQS_SUMMARY_PHASE% %HP_PIPREQS_SUMMARY_NOTE%

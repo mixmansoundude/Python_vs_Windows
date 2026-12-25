@@ -146,6 +146,19 @@ def ampersand_problems(text: str) -> list[str]:
     ]
 
 
+# cmd.exe refuses a redirect written in front of "for" ("for %L in was unexpected at this time.") and the whole batch
+# file stops there. It happened in the pipreqs summary writer of the first version of this fix.
+REDIRECT_BEFORE_COMMAND = re.compile(r'>{1,2}\s*(?:"[^"]*"|[^\s"&|()<>]+)\s+(?:for|if)\s', re.IGNORECASE)
+
+
+def redirect_problems(text: str) -> list[str]:
+    return [
+        "line %d: a redirect stands in front of for or if: %s" % (number, raw.strip())
+        for number, raw in enumerate(text.split("\n"), 1)
+        if not re.match(r"^\s*@?(rem(\s|$)|:)", raw.lower()) and REDIRECT_BEFORE_COMMAND.search(raw.strip())
+    ]
+
+
 def _batch_text() -> str:
     return (REPO_ROOT / "run_setup.bat").read_text(encoding="latin-1")
 
@@ -195,3 +208,16 @@ def test_a_message_echo_passes_only_after_the_escape_line_of_its_own_routine():
     assert len(ampersand_problems(routine.replace(MSG_ESCAPE + "\n", ""))) == 1
     assert len(ampersand_problems(routine + ":die\necho %MSG%\n")) == 1
     assert len(ampersand_problems(":log\necho %MSG%\n" + MSG_ESCAPE + "\n")) == 1
+
+
+def test_no_redirect_stands_in_front_of_for_or_if():
+    problems = redirect_problems(_batch_text())
+    assert not problems, "\n".join(problems)
+
+
+def test_the_redirect_rule_can_fail_and_accepts_the_safe_forms():
+    assert len(redirect_problems('> "%S%" for /f "delims=" %%L in ("%X%") do echo %%L\n')) == 1
+    assert len(redirect_problems('if defined A >> "%LOG%" if defined B echo x\n')) == 1
+    assert len(redirect_problems('for %%A in (1) do >nul for %%B in (2) do echo x\n')) == 1
+    assert redirect_problems('(for /f "delims=" %%L in ("%X%") do echo %%L) > "%S%"\n') == []
+    assert redirect_problems('for /f "delims=" %%L in ("%X%") do >> "%LOG%" echo %%L\n') == []
