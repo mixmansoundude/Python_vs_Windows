@@ -1037,6 +1037,20 @@ or `\`.
 
 ---
 
+## A tool that walks the project folder must leave out the folders the bootstrapper makes inside it
+
+pipreqs 0.4.13 takes every folder name and `.py` file name it walks for a module of the program, so it leaves those
+names out of the requirements, and it reads the imports of every `.py` it walks. `~embed_python` (the embedded Python
+tier: pip, pipreqs and their vendored code) sits inside the program folder, so the scan added pip's own imports
+(`HTMLParser`, `chardet`, `brotli`: the single atomic install then failed and nothing was installed) and dropped a real
+import whose name the folder holds (`requests`). `requirements.txt` kept the junk, so the folder stayed broken, and a
+later uv run read it too. A grep of a captured `~setup.log` for `pipreqs pre-check: ~` shows it. **Rule: a new folder
+the bootstrapper creates inside the program folder goes on `HP_PIPREQS_IGNORE` (and the robocopy `/XD` list) in the
+same change.** The other walkers (`autopep_merge.local_names`, `collect_submodules`, `detect_visa`) skip every `~` or
+dot folder already; `tools/fast_check.ps1` still hashes `~embed_python`, which only costs time.
+
+---
+
 ## `py_compile` is not a read-only check: it writes a `.pyc` and fails when it cannot
 
 `python -m py_compile entry.py` writes `__pycache__\entry.cpython-*.pyc` next to the file. When that write is
@@ -1754,6 +1768,20 @@ seconds, and require that the question was still waiting. A control run with two
 question at all; without it, a test whose keys never arrive passes for the wrong reason. It runs on a hosted `windows-latest`
 runner. The fix is one `[Console]::ReadKey($true)` loop guarded by `-not [Console]::IsInputRedirected`, so a piped answer is
 never consumed.
+
+---
+
+## `popd` leaves ERRORLEVEL as it was, and a relative log path follows the current folder (Item 132 slice 3)
+
+The pipreqs staging scan ran `pipreqs`, then `popd`, then `if errorlevel 1` to report a failed `popd`: `popd` does not
+reset ERRORLEVEL in this `.bat` file, so a scan that crashed with exit 1 printed `popd failed`, which was false. (The
+same check after `pushd` is sound: `pushd` set it to 0 on success, where `robocopy` had just left 1.) And `LOG` is the
+relative `~setup.log`, so the `call :log` that announced the scan between `pushd` and `popd` wrote into a `~setup.log`
+inside the temporary copy, deleted with it: the console showed the line and the app's setup log lost it. **Rules: test
+`popd` by comparing `%CD%` with the folder saved before `pushd`; log nothing while the current folder is a temporary
+one.** Row `self.pipreqs.output.locked_crash` (`commandLogged`, `popdWarned`) holds both.
+
+---
 
 ## `if errorlevel 1` after a program launch misses a negative exit code; copy `%ERRORLEVEL%` and compare it as text (Item 113)
 

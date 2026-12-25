@@ -2826,6 +2826,10 @@ jobs:
             tests\~selftest_pipreqs_output_lockedcrash\~pipreqs_direct.log
             tests/~selftest_pipreqs_output_lockedcrash/~pipreqs_precheck.txt
             tests\~selftest_pipreqs_output_lockedcrash\~pipreqs_precheck.txt
+            tests/~selftest_pipreqs_output_embed_folder/~pipreqs_output_embed_folder.log
+            tests/~selftest_pipreqs_output_embed_folder/~setup.log
+            tests/~selftest_pipreqs_output_embed_folder/requirements.auto.txt
+            tests/~selftest_pipreqs_output_embed_folder/requirements.txt
             tests/~selftest_entryarg/~entryarg_run1.log
             tests\~selftest_entryarg\~entryarg_run1.log
             tests/~selftest_entryarg/~entryarg_run1_setup.log

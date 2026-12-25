@@ -1311,8 +1311,9 @@ sibling `.py` file or folder as a third-party import, and one name PyPI does not
 atomic `uv pip install -r requirements.txt` install nothing at all (pandas, openpyxl and the rest were
 left out and the EXE verification run exited 1). `local_names()` walks the whole tree below the folder that holds
 `requirements.txt` (nested names count, like pipreqs), normalizes like PEP 503 and skips the same folders pipreqs ignores; its `IGNORE_DIRS`
-must stay equal to `HP_PIPREQS_IGNORE` in `run_setup.bat` and to `SKIP` in `tools/pipreqs_precheck.py`
-(`test_ignored_folders_equal_the_pipreqs_ignore_list` pins the first pair). Skipped names go to the setup
+must stay equal to the names of `HP_PIPREQS_IGNORE` in `run_setup.bat` that do not start with `~` (it skips every `~` or dot folder by
+their first character), pinned by `test_ignored_folders_equal_the_pipreqs_ignore_list`; `tools/pipreqs_precheck.py` gets that list as
+its argument and adds pipreqs' own built-in names (`SKIP`). Skipped names go to the setup
 log as `skipped local: a,b` (the helper's stdout is appended to `%LOG%`). Regression:
 `self.realapp.local_modules` (`tests/selfapps_realapp_pandas_excel.ps1`, real lane, gating).
 
@@ -1552,6 +1553,13 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   name, not omitted. The copy therefore also keeps empty folders. The helper's `SKIP` set equals pipreqs'
   built-in ignore list and the `--ignore` list is passed in from `HP_PIPREQS_IGNORE`, so the helper and the
   direct invocation prune the same folders; change one list, change the other.
+- **The folders the bootstrapper makes inside the program folder are on that list** (`~embed_python` and
+  `~embed_python_swap`; `~uv_bin` holds no `.py`). pipreqs counts every folder and `.py` name it walks as a
+  local module and reports the imports of every `.py` it walks, so reading a tool folder that holds Python code
+  adds junk requirements (`HTMLParser` from pip's own code made an install fail) and drops a real import whose
+  name the folder holds (`requests`). The robocopy fallback's `/XD` list has to name every folder of the list,
+  because its scan passes no `--ignore` (`tests/test_pipreqs_precheck.py`, `self.pipreqs.output.embed_folder`);
+  `autopep_merge.local_names()` needs no entry, it skips every folder whose name starts with `~` or a dot.
 - **Every pipreqs invocation passes `--encoding utf-8`** (direct, UTF-8 copy, and the older robocopy
   fallback), and the `pipreqs.flags` gate in `tests/harness.ps1` requires it on the first matching
   invocation line. The gate also needs that line to start `pipreqs.pipreqs . --force --mode compat
@@ -1595,7 +1603,10 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   that scan runs after `pushd` into the copy, which `:after_pipreqs_run` deletes, so a relative name put the
   log inside the copy and a failed staging scan ended with `<log tail unavailable>` in the summary and no
   traceback in the setup log. `self.pipreqs.output.locked_crash` requires the crash reason to be visible in the
-  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason.
+  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason. `LOG` itself is
+  relative (`~setup.log`), so a `call :log` made between that `pushd` and `popd` writes into the copy's setup log:
+  the staging command is logged before the `pushd`, and `popd` is checked by comparing `%CD%` with the folder saved
+  before it, because `popd` leaves the scan's ERRORLEVEL as it was.
   **An absolute path is a user-chosen folder name, so `:write_pipreqs_summary` hands the summary and log paths to
   PowerShell through `$env:HP_SUMMARY_PATH`/`$env:HP_PIPREQS_FAILURE_LOG` and uses `-LiteralPath`**, never pasted into a
   single-quoted literal (a folder named `O'Brien` ends the literal early and the log tail is silently lost; a
@@ -2169,7 +2180,7 @@ interpreter, or a Nuitka-built EXE (`HP_NUITKA_FALLBACK_USED`, whose rebuild fla
 one `[INFO] Runtime install: not offered` line and write state `not_offered`.
 - **Prompt**: the CI-safe consent-gate pattern. The prompt text is echoed unconditionally, then
   `HP_TEST_RTM_ANSWER` (Y or N) wins, then `HP_CI_LANE`/`HP_NONINTERACTIVE` resolve to no, then a
-  `choice /T 30 /D N`. A bare Enter, a timeout and a missing `choice.exe` all mean no.
+  `choice /T 30 /D N`. A timeout and a missing `choice.exe` mean no; `choice` ignores a bare Enter.
 - **Module to package**: `~runtime_module_scan.py --packages` prints `module package` per line. The table
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says

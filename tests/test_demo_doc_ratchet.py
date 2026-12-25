@@ -48,7 +48,7 @@ BASELINE = ROOT / "tests" / "demo_doc_baseline.txt"
 # The number of entries of tests/demo_doc_baseline.txt. Lower it by one for each line you
 # delete (a message the demo doc quotes now). Raise it only on purpose, with the reason in the
 # pull request: the list is meant to shrink, never to take in new text.
-BASELINE_ENTRIES = 320
+BASELINE_ENTRIES = 248
 
 # run_setup.bat has about 900 console-visible records (558 `call :log` or tagged calls, 327 `echo`
 # and 13 prompts). A floor well below that still catches an extraction that silently reads nothing,
