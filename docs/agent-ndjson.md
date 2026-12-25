@@ -583,7 +583,9 @@ self.pvw_idempotent.discovery
 overrides had zero coverage of their invalid-value behavior. Four scenarios: valid/invalid for
 both variables. `self.pvw.python_exe.valid`/`self.pvw.workspace.valid` prove the override is
 genuinely honored (log line fires, the app runs; `python_exe.valid` also requires that a
-requirement is installed into the borrowed interpreter and not into the run's own `.uv_env`, and
+requirement is installed into the borrowed interpreter and not into the run's own `.uv_env`, that
+an EXE is built and passes its check run, and that it prints the text of a module that only the
+borrowed interpreter has, and
 `workspace.valid` that the default path is never created). `self.pvw.python_exe.invalid` requires
 the smoke-test warning, the no-interpreter message, no EXE and state `error`;
 `self.pvw.workspace.invalid` requires a fall through the already-established

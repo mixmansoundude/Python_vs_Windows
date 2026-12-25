@@ -844,9 +844,8 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
 
 ---
 
-- **REQ-005.14** [minor] The bootstrapper **shall**, when its missing-module repair meets an import whose
-  package has another name (`serial` is `pyserial`, `bs4` is `beautifulsoup4`, `sklearn` is `scikit-learn`),
-  ask for the package by its own name.
+- **REQ-005.14** [minor] The bootstrapper **shall**, when its missing-module repair meets an import named
+  `serial`, `bs4` or `sklearn`, ask for the package `pyserial`, `beautifulsoup4` or `scikit-learn` respectively.
 
   > **Note (non-normative).** `self.parse_warn.table` checks the name the repair hands to the installer. The
   > detection before the build is pipreqs' own name mapping and is not checked for these names.

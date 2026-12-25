@@ -53,7 +53,9 @@ function Get-PyExeValidProblems {
     if ($ExitCode -ne 0) { "the bootstrapper exited with $ExitCode" }
     if (-not $LogText.Contains('[INFO] Python host: using super-user override PVW_PYTHON_EXE.')) { 'the console does not say the override is used' }
     if (-not $LogText.Contains("Interpreter: $OverridePy")) { "the interpreter line does not name $OverridePy" }
-    if (-not $RunText.Contains('stage2-override-ok')) { 'the program did not run' }
+    if (-not $LogText.Contains('[INFO] PyInstaller produced dist\')) { 'no EXE was built' }
+    if (-not $LogText.Contains('[INFO] EXE smokerun: exited 0 (ok)')) { 'the check run of the EXE did not pass' }
+    if (-not $RunText.Contains('stage2-override-ok from-override-only-module')) { 'the program did not run with the module that only the override interpreter has' }
     if (-not $DepInOverride) { 'the requirement was not installed with the override interpreter' }
     if ($DepInOwnEnv) { 'the requirement was installed in the environment of the provider' }
 }
@@ -142,15 +144,20 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
         if (Test-Path $stage2Dir) { Remove-Item -Recurse -Force $stage2Dir }
         New-Item -ItemType Directory -Force -Path $stage2Dir | Out-Null
         Copy-Item -LiteralPath (Join-Path $repo 'run_setup.bat') -Destination $stage2Dir -Force
-        Set-Content -LiteralPath (Join-Path $stage2Dir 'stage2_app.py') -Value 'print("stage2-override-ok")' -Encoding Ascii
+        # derived requirement: REQ-009.27 also covers the EXE build. pvw_override_marker is a bare file in the override
+        # interpreter's site-packages and nowhere else (not on PyPI), so the EXE can print its text only when that
+        # interpreter built it. Discovery is skipped below so no step asks an index for the name.
+        Set-Content -LiteralPath (Join-Path $stage1Dir '.uv_env\Lib\site-packages\pvw_override_marker.py') -Value 'TEXT = "from-override-only-module"' -Encoding Ascii
+        Set-Content -LiteralPath (Join-Path $stage2Dir 'stage2_app.py') -Value @('import pvw_override_marker', 'print("stage2-override-ok " + pvw_override_marker.TEXT)') -Encoding Ascii
         # Stage 1 has no requirements.txt, so six is in neither environment before stage 2 installs it.
         Set-Content -LiteralPath (Join-Path $stage2Dir 'requirements.txt') -Value 'six' -Encoding Ascii
         $depBefore = Test-Path -LiteralPath (Join-Path $stage1Dir '.uv_env\Lib\site-packages\six.py')
 
         $stage2Exit = Invoke-WithEnvOverrides -Overrides @{
-            HP_CI_LANE      = 'test'
-            HP_SKIP_PIPREQS = '1'
-            PVW_PYTHON_EXE  = $stage1Py
+            HP_CI_LANE                  = 'test'
+            HP_SKIP_PIPREQS             = '1'
+            HP_SKIP_AUTOPEP_DISCOVERY   = '1'
+            PVW_PYTHON_EXE              = $stage1Py
         } -Body {
             Push-Location -LiteralPath $stage2Dir
             try {

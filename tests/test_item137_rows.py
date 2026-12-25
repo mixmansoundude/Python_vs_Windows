@@ -32,6 +32,8 @@ OVERRIDE = "[INFO] Python host: using super-user override PVW_PYTHON_EXE."
 SMOKE = "[WARN] Interpreter smoke test failed (continuing)."
 NOPY = "*** [ERROR] No Python interpreter is available; your program was not run and no EXE was built. ***"
 PY = "C:\\w\\stage1\\.uv_env\\Scripts\\python.exe"
+EXE_OK = "[INFO] EXE smokerun: exited 0 (ok)"
+MARKED = "stage2-override-ok from-override-only-module\n"
 
 
 def console(*lines):
@@ -42,7 +44,7 @@ class TheMessagesExist(unittest.TestCase):
     def test_each_text_the_judges_look_for_is_a_live_line_of_the_batch_file(self):
         live = "\n".join(live_bat(lines_of(BAT.read_text(encoding="ascii"))))
         for text in (CREATE.replace("demo", "%ENVNAME%"), INSTALL, BUILD, BUILT.replace("demo", "%ENVNAME%"),
-                     OVERRIDE, SMOKE, NOPY):
+                     OVERRIDE, SMOKE, NOPY, EXE_OK):
             self.assertTrue(text in live, "no live line of run_setup.bat holds: " + text)
 
 
@@ -83,8 +85,8 @@ PROGRESS_CASES = (
 
 
 def valid(name, **change):
-    args = dict(ExitCode=0, LogText=console(OVERRIDE, "Interpreter: " + PY), OverridePy=PY,
-                RunText="stage2-override-ok\n", DepInOverride=True, DepInOwnEnv=False)
+    args = dict(ExitCode=0, LogText=console(OVERRIDE, "Interpreter: " + PY, BUILT, EXE_OK), OverridePy=PY,
+                RunText=MARKED, DepInOverride=True, DepInOwnEnv=False)
     args.update(change)
     return case(name, "Get-PyExeValidProblems", **args)
 
@@ -92,9 +94,13 @@ def valid(name, **change):
 VALID_CASES = (
     (valid("good"), []),
     (valid("exit", ExitCode=1), ["exited with 1"]),
-    (valid("no_override_line", LogText=console("Interpreter: " + PY)), ["override is used"]),
-    (valid("other_interpreter", LogText=console(OVERRIDE, "Interpreter: C:\\x\\python.exe")), ["interpreter line"]),
+    (valid("no_override_line", LogText=console("Interpreter: " + PY, BUILT, EXE_OK)), ["override is used"]),
+    (valid("other_interpreter", LogText=console(OVERRIDE, "Interpreter: C:\\x\\python.exe", BUILT, EXE_OK)),
+     ["interpreter line"]),
+    (valid("no_exe", LogText=console(OVERRIDE, "Interpreter: " + PY, EXE_OK)), ["no EXE was built"]),
+    (valid("exe_failed", LogText=console(OVERRIDE, "Interpreter: " + PY, BUILT)), ["check run of the EXE"]),
     (valid("not_run", RunText=""), ["did not run"]),
+    (valid("marker_missing", RunText="stage2-override-ok\n"), ["only the override interpreter has"]),
     (valid("dep_missing", DepInOverride=False), ["not installed with the override"]),
     (valid("dep_in_own_env", DepInOwnEnv=True), ["environment of the provider"]),
 )
