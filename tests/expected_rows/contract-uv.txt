@@ -13,6 +13,7 @@
 # Item 136's eight self.realworld.* rows (PR #566, the four known issues included): true in the contract-uv lane of 50561578518 (head 4025e67), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Item 136's second batch, eight more self.realworld.* rows (PR #576, four known issues included): true in the contract-uv lane of 50664274090 (head afe3998), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Item 136's third batch, eight more self.realworld.* rows (PR #579, four known issues included): true in the contract-uv lane of 50943251211 (head e7165af), with no pass:false row in that lane; the first run of the head that lists them is the second observation
+# Items 139 and 140's 4 rows (self.pathchars.ampersand/drag/folder/summary, PR #597): pass true in run 51797748542
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -120,6 +121,10 @@ self.optbuild.cap
 self.parse_warn.pytest
 self.parse_warn.table
 self.parse_warn.table.v6
+self.pathchars.ampersand
+self.pathchars.drag
+self.pathchars.folder
+self.pathchars.summary
 self.postflight.argshint
 self.prime.bootstrap
 self.prime.exe.build
