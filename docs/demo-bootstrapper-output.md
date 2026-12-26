@@ -4614,6 +4614,42 @@ With every gap now resolved, the EXE finally verifies clean and the run complete
      "C:\Users\Public\Documents\Miniconda3\envs\_selftest_layered_e2e\python.exe" "app.py"
 ```
 
+**When the DLL repair cannot finish.** A warning for a DLL that the conda environment does not hold is noted and
+skipped. REAL CI CAPTURE, run `51834370226`, job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_warnfix_real/~warnfix_real_bootstrap.log`:
+
+```
+Fri 12/25/2026 19:22:10.89 [INFO][DLL_BUNDLE] Detected native-DLL warning for 'impi.dll' but could not locate a matching file under the conda env's Library\bin; skipping.
+```
+
+The other ways it stops (source excerpt, `[Extrapolated Branch]`): no repair for a Nuitka-built EXE or for a provider
+other than conda, a rebuild that fails or leaves no EXE, and the limit of three added DLLs:
+
+```
+[INFO][DLL_BUNDLE] Detected native-DLL warning for '<dll>'; skipping repair: dist\<env>.exe was built via the fallback build system (Nuitka), which has its own DLL discovery mechanism, not this PyInstaller-specific repair.
+[INFO][DLL_BUNDLE] Detected native-DLL warning for '<dll>'; native-DLL bundling repair for the EXE requires the conda provider (current provider: <provider>); skipping.
+[ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: <dll>; the previous build may no longer be valid.
+[ERROR][DLL_BUNDLE] PyInstaller did not produce dist\<env>.exe while bundling native DLL dependency: <dll>.
+[WARN][DLL_BUNDLE] Native-DLL bundling reached its 3-attempt cap with another native-DLL dependency still detected (first seen: '<dll>'); <count> DLL(s) were bundled, but at least one more remains unbundled -- the EXE may still fail to load it.
+```
+
+If the EXE then fails its check run, the closing panel names the library (source excerpt, `[Extrapolated Branch]`; one of
+the three, for a repair that did not run, one that ran and did not fix it, and one that fixed it):
+
+```
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE, but no automatic repair for it ran
+ during this build. This may or may not be related to the caveat above.
+
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE, and an automatic repair was attempted
+ but did not fully resolve it. This may be related to the caveat above.
+
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE and was automatically repaired; it is
+ likely not the cause of the caveat above.
+```
+
 **Why this run matters beyond any single mechanism**: every other scenario in this document proves
 ONE repair mechanism works in isolation. This is the only real capture in this repo's CI history
 showing all four -- provider cascade, warnfix, `--hidden-import` recovery, and native-DLL

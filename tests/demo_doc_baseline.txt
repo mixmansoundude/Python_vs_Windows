@@ -6,7 +6,6 @@
 # Quote a message in the demo doc, then delete its line here and lower BASELINE_ENTRIES in that test.
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
 (see the ERROR message above for why), but your code ran
-NOTE: a missing native library (<V>) was detected while
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
 Some files may be locked. Close any Python/conda windows and try again.
 Tip: to avoid the alphabetical fallback next time, do any one of these:
@@ -26,8 +25,6 @@ Your environment and dependencies ARE installed correctly.
 [ERROR] REQ-021: entry failed the syntax check: <V>
 [ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <V>
 [ERROR] find_entry helper syntax error
-[ERROR][DLL_BUNDLE] PyInstaller did not produce dist\<V>.exe while bundling native DLL dependency: <V>.
-[ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: <V>; the previous build may no longer be valid.
 [INFO] CI self-test: skipping environment bootstrap
 [INFO] CI skip: no entry script detected.
 [INFO] Conda base update: skipped (already ran this session).
@@ -57,9 +54,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] Repair loop: using the answer given earlier in this run.
 [INFO] uv: skipped (HP_FORCE_CONDA_ONLY=1).
 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
-[INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>' but could not locate a matching file under the conda env's Library\bin; skipping.
-[INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>'; native-DLL bundling repair for the EXE requires the conda provider (current provider: <V>); skipping.
-[INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>'; skipping repair: dist\<V>.exe was built via the fallback build system (Nuitka), which has its own DLL discovery mechanism, not this PyInstaller-specific repair.
 [REPAIR] missing modules detected; installing and rebuilding. The standalone EXE is rebuilt after the install.
 [REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
 [REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
@@ -95,11 +89,4 @@ Your environment and dependencies ARE installed correctly.
 [WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
 [WARN] system fallback: interpreter not available.
 [WARN] system fallback: resolved interpreter path missing.
-[WARN][DLL_BUNDLE] Native-DLL bundling reached its 3-attempt cap with another native-DLL dependency still detected (first seen: '<V>'); <V> DLL(s) were bundled, but at least one more remains unbundled -- the EXE may still fail to load it.
-but did not fully resolve it. This may be related to the caveat above.
-during this build. This may or may not be related to the caveat above.
-likely not the cause of the caveat above.
-packaging your app as a standalone EXE and was automatically repaired; it is
-packaging your app as a standalone EXE, and an automatic repair was attempted
-packaging your app as a standalone EXE, but no automatic repair for it ran
 successfully just now using the prepared Python environment.
