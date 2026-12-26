@@ -167,6 +167,18 @@ class TestNoFalsePositives(_Base):
             self.assertFalse(_has(pip, pkg), f"unexpected {pkg} in pip")
 
 
+class TestCommentAtTheEndOfALine(_Base):
+    # The merge keeps a person's comments (README REQ-005.1.22), so a list can reach this step with them
+    def test_the_version_before_the_comment_reaches_conda(self):
+        conda, _ = _run(self._tmp, "six<1.17  # ceiling\ncertifi>=2024.2.2,<2030  # certs\n")
+        self.assertIn("six <1.17", conda)
+        self.assertIn("certifi >=2024.2.2,<2030", conda)
+
+    def test_the_rules_still_see_the_package_name(self):
+        conda, pip = _run(self._tmp, "pandas  # the data one\n")
+        self.assertTrue(_has(conda, "openpyxl") and _has(pip, "openpyxl"))
+
+
 class TestRequirementsWriteback(_Base):
     # Regression coverage for a real bug: every non-conda provider (uv/venv/system/
     # embed -- the default since the uv-first REQ-009 reorder) installs directly from

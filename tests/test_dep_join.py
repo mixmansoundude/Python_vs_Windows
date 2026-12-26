@@ -40,7 +40,12 @@ class Join(unittest.TestCase):
         self.assertEqual(joined("requests[socks]", "requests[security] >= 2.0")[0], ["requests[security,socks]>=2.0"])
 
     def test_spaces_and_comments_do_not_hide_a_line(self):
-        self.assertEqual(joined("six  # the old one", "six == 1.16.0  # pinned")[0], ["six==1.16.0"])
+        # Item 145, README REQ-005.1.22: the comments of the joined lines move to the one line that is left
+        self.assertEqual(joined("six  # the old one", "six == 1.16.0  # pinned")[0], ["six==1.16.0  # the old one  # pinned"])
+
+    def test_the_comment_of_a_joined_line_is_kept(self):
+        out = joined("six>=1.16.0  # floor", "certifi  # certs", "six<1.17.0")[0]
+        self.assertEqual(out, ["six>=1.16.0,<1.17.0  # floor", "certifi  # certs"])
 
     def test_lines_it_does_not_understand_stay_as_written(self):
         items = ['numpy<2; python_version<"3.9"', 'numpy>=2; python_version>="3.9"', "six @ https://example.invalid/six.whl",
@@ -75,6 +80,21 @@ class Join(unittest.TestCase):
         items = ["six==1.16.0 \\", "    --hash=sha256:0123", "six>=1.0"]
         self.assertEqual(joined(*items), (items, []))
 
+    def test_a_comment_line_after_a_backslash_stays_its_own_line(self):
+        # CodeRabbit on PR #600, README REQ-005.1.21: it was moved to the end of the joined line
+        self.assertEqual(joined("six>=1", "six<2 \\", "# reason")[0], ["six>=1,<2", "# reason"])
+
+    def test_that_comment_line_does_not_take_in_the_line_after_the_joined_one(self):
+        # moved there with its backslash, it made pip read the certifi line as part of the comment
+        self.assertEqual(joined("six>=1", "certifi", "six<2 \\", "# note \\")[0],
+                         ["six>=1,<2", "certifi", "# note \\"])
+
+    def test_a_moved_comment_that_ends_in_a_backslash_does_not_take_in_the_next_line(self):
+        # two backslashes on the last line: one is read as a continuation, one is left in the comment, which is
+        # harmless there but not once the comment stands above another requirement
+        out = joined("six>=1", "certifi", "six<2  # in C:\\\\")[0]
+        self.assertEqual(out, ["six>=1,<2  # in C:\\ ", "certifi"])
+
     def test_the_last_pin_counts_even_when_it_repeats_an_earlier_one(self):
         out, report = joined("six==1.16.0", "six==1.17.0", "six==1.16.0")
         self.assertEqual(out, ["six==1.16.0"])
@@ -97,6 +117,19 @@ class Files(unittest.TestCase):
         done, after = self.run_in({"requirements.txt": before})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(after, {"requirements.txt": b"\xef\xbb\xbfsix==1.16.0\r\n# caf\xe9 \xc3\x85\r\ncertifi\r\n"})
+
+    def test_a_comment_keeps_its_last_byte_when_lines_are_joined(self):
+        # CodeRabbit on PR #600: str.strip() also removes U+00A0, the second byte of a UTF-8 "a" with a grave accent
+        before = "six>=1.16.0  # voil\u00e0\nsix<1.17.0\n".encode("utf-8")
+        done, after = self.run_in({"requirements.txt": before})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(after["requirements.txt"], "six>=1.16.0,<1.17.0  # voil\u00e0\n".encode("utf-8"))
+
+    def test_a_backslash_in_a_comment_does_not_take_in_the_next_line(self):
+        # without the space after it, pip would read the joined line and the certifi line as one
+        done, after = self.run_in({"requirements.txt": b"six>=1.16.0  # in C:\\ \nsix<1.17.0\ncertifi\n"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(after["requirements.txt"], b"six>=1.16.0,<1.17.0  # in C:\\ \ncertifi\n")
 
     def test_a_list_with_nothing_to_join_is_not_written(self):
         before = b"six\ncertifi\n"

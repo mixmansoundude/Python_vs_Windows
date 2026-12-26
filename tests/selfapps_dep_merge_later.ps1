@@ -30,6 +30,7 @@
 #        F2 second_line  six==1.16.0 appended below the first line          -> installed at 1.16.0, the pin stays (Item 138)
 #   G  requirements.txt = six>=1.16.0 and six<1.17.0 on two lines
 #        G2 two_bounds   nothing changed (dist removed so the flow runs)   -> both bounds are still there (Item 138)
+#           comments     the same two runs                                 -> the comments are still there (Item 145)
 #
 # A row passes only on its named sub-checks (the files, the log line and the installed set), and each later row also
 # requires its own baseline run to have agreed, so a broken first run cannot hide behind a later pass.
@@ -40,7 +41,7 @@
 # Lane: real only (the header write-back is uv-only), gating from its first run (AGENTS.md "New tests gate
 # immediately"). Eighteen bootstraps with the build; every package comes from PyPI, which the lane already depends on.
 # Emits: self.depmerge.later.baseline, .delete, .add, .stable, .pyproject_keeps, .pin_edit, .header_add, .delete_last,
-# .second_line, .two_bounds
+# .second_line, .two_bounds, .comments
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -75,7 +76,7 @@ function Write-DmRow {
 $allIds = @(
     'self.depmerge.later.baseline', 'self.depmerge.later.delete', 'self.depmerge.later.add', 'self.depmerge.later.stable',
     'self.depmerge.later.pyproject_keeps', 'self.depmerge.later.pin_edit', 'self.depmerge.later.header_add', 'self.depmerge.later.delete_last',
-    'self.depmerge.later.second_line', 'self.depmerge.later.two_bounds'
+    'self.depmerge.later.second_line', 'self.depmerge.later.two_bounds', 'self.depmerge.later.comments'
 )
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     foreach ($rowId in $allIds) {
@@ -397,7 +398,7 @@ Write-DmRow -Id 'self.depmerge.later.second_line' -Tag @{ req = 'REQ-005.1.20' }
 
 # ---- G: requirements.txt holds two bounds for one package on two lines. uv add --script keeps only the last of them in the
 # header, and the header outranks requirements.txt, so the run after the first one dropped the lower bound (Item 138).
-$dirG = New-Folder -Name 'g' -Files @{ 'app.py' = $stub; 'requirements.txt' = "six>=1.16.0`nsix<1.17.0`n" }
+$dirG = New-Folder -Name 'g' -Files @{ 'app.py' = $stub; 'requirements.txt' = "# lab bounds`nsix>=1.16.0  # floor`nsix<1.17.0  # ceiling`n" }
 $g1 = Invoke-Run -Dir $dirG -Label 'g1'
 $firstOkG = ($g1.Exit -eq 0) -and ($g1.State -ceq 'ok') -and ((Get-InstalledVersion -Dir $dirG -Name 'six') -eq '1.16.0')
 $g2 = Invoke-Run -Dir $dirG -Label 'g2' -ForceFlow
@@ -411,6 +412,18 @@ if (-not $pass) { $anyRed = $true }
 Write-DmRow -Id 'self.depmerge.later.two_bounds' -Tag @{ req = 'REQ-005.1.19' } -Pass ([bool]$pass) -Desc 'REQ-005.1: two version bounds written on two lines for one package are both still in requirements.txt and in the header after the next run' -Details ([ordered]@{
     firstRunOk = [bool]$firstOkG; exitCode = $g2.Exit; state = $g2.State; installedSixVersion = $sixVersionG
     lowerKept = [bool]$lowerKeptG; upperKept = [bool]$upperKeptG; headerSpec = [string]$g2.Hdr['six']; requirementsText = ($g2.ReqText -replace "`r?`n", '|')
+})
+
+# The second run merges requirements.txt with the header the first run wrote, which rewrites the file (Item 145).
+$lineKeptG = $g2.ReqText -match '(?m)^# lab bounds\s*$'
+$floorKeptG = $g2.ReqText -match '(?m)^six\b.*# floor\b'
+$ceilingKeptG = $g2.ReqText -match '(?m)^six\b.*# ceiling\b'
+$mergedG = $g2.Log -match [regex]::Escape('Dependency lists merged')
+$pass = $firstOkG -and ($g2.Exit -eq 0) -and ($g2.State -ceq 'ok') -and $mergedG -and $lineKeptG -and $floorKeptG -and $ceilingKeptG
+if (-not $pass) { $anyRed = $true }
+Write-DmRow -Id 'self.depmerge.later.comments' -Tag @{ req = 'REQ-005.1.21, REQ-005.1.22' } -Pass ([bool]$pass) -Desc 'REQ-005.1: the comments a user wrote in requirements.txt are still there after the lines are joined and the lists are merged' -Details ([ordered]@{
+    firstRunOk = [bool]$firstOkG; exitCode = $g2.Exit; state = $g2.State; merged = [bool]$mergedG
+    commentLineKept = [bool]$lineKeptG; floorCommentKept = [bool]$floorKeptG; ceilingCommentKept = [bool]$ceilingKeptG; requirementsText = ($g2.ReqText -replace "`r?`n", '|')
 })
 
 if ($anyRed) { exit 1 }

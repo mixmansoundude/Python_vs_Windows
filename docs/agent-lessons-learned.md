@@ -1397,9 +1397,9 @@ Exceeding it crashes cmd.exe with exit code `-1073740791` (`STATUS_STACK_BUFFER_
 silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
-tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (192-char
+tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (268-char
 margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
-(`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 244, see the payload table in CLAUDE.md); `tools/sync_payload.py`
+(`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 4, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
 import base64
@@ -1495,7 +1495,8 @@ it is a change to both and to both unit tests. Two details from writing that tes
 .WaitForExit(5000)` statement prints its `True`/`False` result as a stdout line unless it is cast to `[void]`, which breaks a unit test
 that expects the exit code to be the whole output (harmless to `for /f`, which keeps the last line); and a mutation case that edits "the
 repair line" by an anchor must select that line (`in_the_repair_line` in `tests/test_repair_cap.py`), because the same text now occurs in
-two places and an exactly-once anchor stops being unique. `tools/exe_smokerun.ps1` still has the shape (CLAUDE.md Item 110 slice (b)).
+two places and an exactly-once anchor stops being unique. `tools/exe_smokerun.ps1` had the same shape until PR #577 made it stop the tree and bound the wait on the pipes after the
+stop (its `taskkill` call itself has no deadline).
 
 **Why the fail-fast probe default is 10000ms, not 5000ms**: a PyInstaller *onefile* EXE must first
 extract its bundled runtime and boot an embedded interpreter before ANY user code (or its failure)
@@ -2083,3 +2084,13 @@ process, and check a rewritten pattern against the old one on random strings bui
 `from qrcode import QRCode` in the same file ends as `ImportError: cannot import name 'QRCode' from partially initialized module 'qrcode'
 (most likely due to a circular import) (...\qrcode.py)`: no `from '...'`, the path follows in brackets. Neither carries the "consider
 renaming" text a plain interpreter adds, so probe wording with a real PyInstaller build, and give a row each form of the statement.
+
+---
+
+## A change that keeps text in a file has to check every program that reads that file (Item 145)
+
+The merge began to keep the user's end-of-line comments in `requirements.txt`. The unit tests of the merge passed, and the
+real-lane header row went red: `uv add --script` refuses an argument with a comment, so the script header got no list, and
+`prep_requirements.py` dropped a version bound from the conda list. `uv pip install -r` reads comments, which is why the
+install still worked. **Rule: when a file gains or keeps something, list its readers and give each one a test with that
+input.** A step that turns a line into a command argument must strip ` #...` itself.

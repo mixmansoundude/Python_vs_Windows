@@ -40,6 +40,12 @@ class ReadPackages(unittest.TestCase):
             path = self._write(tmp, "requests\n\n# a comment\ncertifi\n   \n#another\n")
             self.assertEqual(read_packages(path), ["requests", "certifi"])
 
+    def test_the_comment_at_the_end_of_a_line_is_not_part_of_the_package(self):
+        # uv add --script refuses a package argument that has a comment ("Trailing `# floor` is not allowed")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp, "six>=1.16.0  # floor\ncertifi\t# certs\npkg @ https://example.invalid/a.whl#sha256=00\n")
+            self.assertEqual(read_packages(path), ["six>=1.16.0", "certifi", "pkg @ https://example.invalid/a.whl#sha256=00"])
+
     def test_missing_file_returns_empty(self):
         self.assertEqual(read_packages("/nonexistent/path/pkgs.txt"), [])
 

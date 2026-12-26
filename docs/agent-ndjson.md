@@ -1356,7 +1356,9 @@ first run to have agreed (`baselineOk`), so a broken first run cannot hide behin
 list stay installed in the environment (documented, harmless), so the rows assert the lists and the log, not an absence
 from `~dependency_installed.txt`. Skips on non-Windows. `.second_line` (REQ-005.1.20, Item 138) runs `requirements.txt` =
 `six`, appends `six==1.16.0` below it and requires 1.16.0 installed and the pin still in the file and in the header. `.two_bounds` (REQ-005.1.19) starts with `six>=1.16.0` and `six<1.17.0` on two lines and
-requires both bounds in `requirements.txt` and in the header after a second run that changes nothing.
+requires both bounds in `requirements.txt` and in the header after a second run that changes nothing. `.comments`
+(REQ-005.1.21 and .22, Item 145) reads the same two runs: the comment line above the two lines and both end-of-line comments are
+still in `requirements.txt` after the second run merged it with the header.
 
 ```
 self.depmerge.later.baseline
@@ -1369,6 +1371,7 @@ self.depmerge.later.header_add
 self.depmerge.later.delete_last
 self.depmerge.later.second_line
 self.depmerge.later.two_bounds
+self.depmerge.later.comments
 ```
 
 ## selfapps-log-rotate NDJSON rows (selfapps_log_rotate.ps1, real lane only, gating)

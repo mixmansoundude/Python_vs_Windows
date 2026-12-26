@@ -1,7 +1,4 @@
-"""dep_merge (Item 89): merge requirements.txt, pyproject and PEP 723 dependency lists; see README REQ-005.1.
-Runs in the app folder on fixed file names (FILE, BASE: snapshots from the last good run).
-Exit 0 done, 1 nothing to do, 3 error. Rank on conflict: header, pyproject, requirements.txt.
-"""
+# Item 89, README REQ-005.1. Exit 0 done, 1 nothing to do, 3 error.
 import os
 import re
 import sys
@@ -15,14 +12,17 @@ NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 
 def read(path):
     try:
-        with open(path, encoding="utf-8-sig", errors="replace") as fh:
-            return fh.read().splitlines()
+        with open(path, "rb") as fh:
+            data = fh.read()
     except OSError:
         return None
+    try:
+        return data.decode("utf-8-sig").splitlines()
+    except ValueError:  # uv wants UTF-8
+        return data.decode("cp1252", "replace").splitlines()
 
 
 def parse(lines):
-    """Return ({key: (text, signature)}, [lines that name no package]), or (None, []) for a missing or empty file."""
     if lines is None:
         return None, []
     got, extra = {}, []
@@ -39,13 +39,12 @@ def parse(lines):
         if rest and ";" not in rest and "@" not in rest:
             rest = ",".join(sorted(rest.split(",")))
         got.setdefault(key, {})[s] = key + rest
-    for key, lines_of in got.items():  # Item 138: every line of a package stays (marker or URL lines; dep_join.py joined the rest)
+    for key, lines_of in got.items():  # Item 138: keep every line
         got[key] = ("\n".join(lines_of), "|".join(sorted(lines_of.values())))
     return (got, extra) if got or extra else (None, [])
 
 
 def merge(cur, base):
-    """cur, base: {source: parsed dict or None}. Return (merged {key: text}, dropped keys, report lines)."""
     out, report, dropped, gone = {}, [], [], {}
     for s in RANK:
         if cur[s] is not None and base[s] is not None:
@@ -53,19 +52,16 @@ def merge(cur, base):
                 if k not in cur[s]:
                     gone.setdefault(k, []).append(s)
 
-    def fresh(s, k):  # new or edited since the last run, so not a leftover of what we wrote
+    def fresh(s, k):  # new or edited
         return base[s] is None or k not in base[s] or base[s][k][1] != cur[s][k][1]
 
     def said(srcs):
         return " and ".join(LABEL[s] for s in srcs)
 
-    names = []
-    for s in ("req", "pyproject", "pep723"):
-        names += [k for k in (cur[s] or {}) if k not in names]
-    for k in names:
+    for k in dict.fromkeys(k for s in RANK[::-1] for k in cur[s] or {}):
         have = [s for s in RANK if cur[s] and k in cur[s]]
         new = [s for s in have if fresh(s, k)]
-        live = [s for s in have if s == "pyproject" or s in new]  # pyproject.toml is never rewritten by us
+        live = [s for s in have if s == "pyproject" or s in new]  # we never rewrite it
         if k in gone and not live:
             dropped.append(k)
             report.append("[INFO] Removed %s: you removed it from %s since the last run, so it is removed everywhere."
@@ -75,7 +71,7 @@ def merge(cur, base):
             report.append("[WARN] %s was removed from %s but %s still lists it, so it stays. Remove it there too."
                           % (k, said(gone[k]), said(live)))
         pool = new or have
-        pool = [s for s in pool if cur[s][k][1] != k] or pool  # a bare name never beats a constrained entry
+        pool = [s for s in pool if cur[s][k][1] != k] or pool  # a bare name never beats a constraint
         win = pool[0]
         if len({cur[s][k][1] for s in pool}) > 1:
             report.append("[WARN] Conflict for %s: %s; using %s from %s, which ranks highest. Edit it there to change it."
@@ -83,6 +79,29 @@ def merge(cur, base):
                              cur[win][k][0], LABEL[win]))
         out[k] = cur[win][k][0]
     return out, dropped, report
+
+
+def layout(old, out, extras):
+    # comments stay, new lines go last
+    want, rest, res, at = {k: t.split("\n") for k, t in out.items()}, list(extras), [], {}
+    for raw in old or []:
+        body = re.sub(r"\s+#.*$", "", raw.strip())
+        if not body or body[0] == "#":
+            res.append(raw)
+        elif body in rest:
+            rest.remove(body)
+            res.append(raw)
+        else:
+            k = re.sub(r"[-_.]+", "-", NAME.match(body).group()).lower()
+            tail, left = raw.strip()[len(body):], want.get(k)
+            if left:
+                line = body if body in left else left[0]
+                left.remove(line)
+                at[k] = len(res)
+                res.append(raw if line == body else line + tail)
+            elif k in at:  # no line left, not removed
+                res[at[k]] += tail
+    return res + [t for left in want.values() for t in left] + rest
 
 
 def main():
@@ -97,16 +116,16 @@ def main():
     if not here or (len(here) < 2 and not later):
         return 1
     out, dropped, report = merge(cur, base)
-    # changed: a list (or an include or option line of requirements.txt) differs from, or has no, snapshot, so the install must not be skipped as already satisfied
+    # changed: do not skip the install
     changed = extras != old_extras or any(
         base[s] is None or {k: v[1] for k, v in cur[s].items()} != {k: v[1] for k, v in base[s].items()} for s in here)
-    kept = list(out.values()) + [e for e in extras if e not in out.values()]
     parts = ["%s %d" % (LABEL[s], len(cur[s])) for s in here]
     if len(here) > 1:
         report.insert(0, "[INFO] Dependency lists merged: %s; %d packages." % (", ".join(parts), len(out)))
     header = cur["pep723"] or {}
     tmp = "~requirements.merge.tmp"
     if here != ["req"]:
+        kept = layout(read(FILE["req"]), out, extras)
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write("\n".join(kept) + "\n")
         os.replace(tmp, FILE["req"])
@@ -123,6 +142,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # derived requirement: a failing merge must never stop the run
+    except Exception as exc:  # derived requirement: never stop the run
         sys.stderr.write("dep_merge: %s\n" % str(exc).encode("ascii", "replace").decode())
         sys.exit(3)
