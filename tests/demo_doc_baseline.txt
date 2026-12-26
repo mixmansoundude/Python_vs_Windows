@@ -7,7 +7,6 @@
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
 "<V>" -m pip list
 (see the ERROR message above for why), but your code ran
-*** Conda environment creation could not complete. This may be a temporary network issue.
 *** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
 *** PVW_BUILDER=nuitka is set, so the standalone EXE build installs Nuitka into your system Python. ***
 *** PyInstaller is not used. Nuitka compiles your program, which can take a long time, and it may ***
@@ -30,9 +29,6 @@ Tip: to avoid the alphabetical fallback next time, do any one of these:
 To run pip, use the interpreter's -m option, for example:
 Try the next Python provider to resolve them? [Y/N, defaults to N after <V>s]
 Your environment and dependencies ARE installed correctly.
-[BOOT] REQ-009: Selected Python provider: Embedded Python (python.org).
-[BOOT] REQ-009: Selected Python provider: Local venv (fallback).
-[ERROR] 'conda' not found on PATH after bootstrap.
 [ERROR] 'python -V' failed after bootstrap.
 [ERROR] 'python' not found on PATH after bootstrap.
 [ERROR] CI skip: entry helper staging failed
@@ -42,35 +38,24 @@ Your environment and dependencies ARE installed correctly.
 [ERROR] Could not delete corrupt conda dir; files may be locked.
 [ERROR] Could not determine entry point
 [ERROR] Fresh Miniconda install failed after self-healing eviction.
-[ERROR] Miniconda install failed (both AllUsers and JustMe).
-[ERROR] PVW_PROVIDER has a value this bootstrapper does not accept. The only accepted value is conda. Remove PVW_PROVIDER or set it to conda.
 [ERROR] PyInstaller did not produce dist\<V>.exe during warnfix rebuild.
 [ERROR] PyInstaller execution failed during warnfix rebuild; the previous build may no longer be valid.
 [ERROR] REQ-021: entry failed the syntax check: <V>
 [ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <V>
-[ERROR] conda env create failed.
-[ERROR] conda.bat not found after bootstrap.
 [ERROR] find_entry helper syntax error
-[ERROR] python.exe missing from conda environment.
 [ERROR][DLL_BUNDLE] PyInstaller did not produce dist\<V>.exe while bundling native DLL dependency: <V>.
 [ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: <V>; the previous build may no longer be valid.
-[HINT] PVW_PROVIDER=conda is set, so no other provider was tried. Run again without PVW_PROVIDER to let the normal provider order try.
 [INFO] Building the standalone EXE with the fallback build system only. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
 [INFO] CI self-test: skipping environment bootstrap
 [INFO] CI skip: no entry script detected.
 [INFO] Conda base update: skipped (already ran this session).
 [INFO] Conda-only flag active: fallbacks disabled.
-[INFO] Conda-only mode: skipping fallback attempts.
 [INFO] Detected pyvisa/visa import only in a subfolder; the NI-VISA install needs your OK.
-[INFO] Downloading Miniconda from <V>...
-[INFO] Downloading get-pip.py from <V>...
 [INFO] Entry smoke breadcrumb exists: <V>
 [INFO] Env state written: ~env.state.json
 [INFO] Fail-fast probe: still running after <V> <V>; this is your program's real run, not a reason to rebuild the EXE. If it has a GUI it may have opened minimized or on another window; if it is a background/console app with no window, that is expected. The bootstrapper is waiting for it to finish so it can report the final result -- it will not force-stop it.
 [INFO] Launching your program now via the <V> interpreter: <V> <V>
 [INFO] Log: <V>
-[INFO] Miniconda download succeeded from fallback URL.
-[INFO] Miniconda installed successfully.
 [INFO] Miniconda probe downloaded <V> bytes.
 [INFO] NI-VISA install for a subfolder-only import: accepted.
 [INFO] No entry script detected; skipping PyInstaller packaging.
@@ -83,7 +68,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] PVW_BUILDER=nuitka: skipping the standard PyInstaller build.
 [INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild.
 [INFO] PVW_BUILDER=pyinstaller: the fallback build system is switched off, so the failed standard build stands.
-[INFO] PVW_PROVIDER=conda: using conda only for this run, no other provider will be tried. Remove PVW_PROVIDER to go back to the normal order.
 [INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
 [INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
 [INFO] REQ-002: found a *.py.txt file -- Windows may be hiding known file extensions.
@@ -91,7 +75,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] REQ-007: system-Python EXE build consent: accepted.
 [INFO] REQ-009: cascade consent: declined.
 [INFO] REQ-009: cascade declined; keeping current build.
-[INFO] REQ-009: conda-only mode; cascade beyond conda suppressed; keeping current build.
 [INFO] REQ-009: provider tiers exhausted after <V>; keeping current build.
 [INFO] REQ-012: HP_SKIP_ENTRY_SMOKE set; skipping entry-script smoke test (no user code executed).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; reusing cached EXE without running it (skipped by request).
@@ -102,9 +85,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] REQ-013: Connectivity prompt: user chose offline (N).
 [INFO] REQ-013: Connectivity restored after retry (HTTPS, ICMP blocked).
 [INFO] REQ-013: Connectivity restored after retry.
-[INFO] REQ-013: Offline mode: skipping Miniconda download.
-[INFO] REQ-013: Offline mode: skipping get-pip.py download.
-[INFO] REQ-013: Offline mode: skipping uv download.
 [INFO] REQ-013: Still offline after Y; re-prompting.
 [INFO] REQ-014: Consent gate test: user accepted.
 [INFO] REQ-014: Consent gate test: user declined.
@@ -116,25 +96,8 @@ Your environment and dependencies ARE installed correctly.
 [INFO] Repair loop: HP_PVW_KNOWN_IDEMPOTENT is set, so no question is asked and your program may be started again.
 [INFO] Repair loop: using the answer given earlier in this run.
 [INFO] The standard EXE build did not complete; attempting a fallback build with Nuitka. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
-[INFO] Trying fallback Miniconda URL: <V>...
-[INFO] Trying fallback get-pip.py URL: <V>...
-[INFO] Trying fallback uv URL: <V>...
 [INFO] Using super-user override for PVW_BUILDER: <V>
-[INFO] conda create: dropping the write-back-derived exact Python pin; conda will resolve its own latest compatible Python instead.
-[INFO] conda create: dropping the write-back-derived exact Python pin; using the original pre-write-back Python constraint instead.
-[INFO] embed fallback ready: <V>
-[INFO] embed fallback: a Python version request was found in this folder.
-[INFO] embed fallback: swapped to requested Python <V>.
-[INFO] get-pip.py download succeeded from fallback URL.
-[INFO] runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote. Ignoring it so conda can choose a version it has.
-[INFO] uv download succeeded from fallback URL.
 [INFO] uv: skipped (HP_FORCE_CONDA_ONLY=1).
-[INFO] uv: skipped (PVW_PROVIDER=conda).
-[INFO] uv: skipped (provider memory: conda).
-[INFO] uv: venv created at .uv_env via uv run --no-project fallback
-[INFO] uv: ~uv_bin holds the files listed next.
-[INFO] venv fallback ready: <V>
-[INFO] venv fallback: pip bootstrapped successfully via get-pip.py.
 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
 [INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>' but could not locate a matching file under the conda env's Library\bin; skipping.
 [INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>'; native-DLL bundling repair for the EXE requires the conda provider (current provider: <V>); skipping.
@@ -150,13 +113,9 @@ Your environment and dependencies ARE installed correctly.
 [VISA] skipped (disabled)
 [VISA] skipped (subfolder_only)
 [WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
-[WARN] Attempting venv fallback...
 [WARN] CI skip: system Python non-zero
-[WARN] Cached uv.exe failed health check; clearing and re-downloading.
 [WARN] Conda env name resolved to empty; defaulting to 'env'.
 [WARN] Could not fully remove <V>.
-[WARN] Could not stage ~condarc; the environment gets no .condarc, and every conda command of this run names conda-forge itself.
-[WARN] Could not write .condarc into the new environment; every conda command of this run names conda-forge itself.
 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
 [WARN] Could not write ~detect_visa.py; the NI-VISA check is skipped, so a program that needs NI-VISA may not find it.
 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
@@ -173,7 +132,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] Fast-path hash write failed; the next run will rebuild the EXE.
 [WARN] Installer timeout helper could not be emitted; running <V> without a timeout ceiling.
 [WARN] Miniconda download probe failed; continuing to bootstrap.
-[WARN] Miniconda: all download URLs failed.
 [WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
 [WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
 [WARN] Optimized build finished but did not produce output; your app is still ready to use as-is. Your current EXE is unchanged.
@@ -184,11 +142,9 @@ Your environment and dependencies ARE installed correctly.
 [WARN] PVW_BUILDER is not one of auto, pyinstaller, nuitka or both; using auto.
 [WARN] PyInstaller execution failed; will verify your code directly via Python instead. reason=build_error
 [WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
-[WARN] REQ-009: cascade target conda create failed; keeping current build.
 [WARN] REQ-009: cascade target embedded Python unavailable; keeping current build.
 [WARN] REQ-009: cascade target venv unavailable; keeping current build.
 [WARN] REQ-009: dependencies for this provider may still be incomplete. If the run below fails or behaves unexpectedly, re-run and accept the cascade prompt to try a different provider, or check/edit requirements.txt yourself if you believe the automatic install missed something it shouldn't have.
-[WARN] REQ-009: requested Python not in embed table; using <V> instead.
 [WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
 [WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.
 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
@@ -203,44 +159,13 @@ Your environment and dependencies ARE installed correctly.
 [WARN] The NI-VISA driver failed to install. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. The installer exit code is in ~setup.log. Setup continues.
 [WARN] The fallback build failed and PVW_BUILDER=nuitka skipped PyInstaller; will verify your code directly via Python instead. reason=builder_nuitka
 [WARN] The fallback build system says it does not support this Python version yet, so it cannot build the EXE here until a newer release of it does. Installing Visual Studio would not change that.
-[WARN] UV_FALLBACK reason=acquire_failed
-[WARN] UV_FALLBACK reason=offline
 [WARN] UV_FALLBACK reason=test_forced_fail
-[WARN] UV_FALLBACK reason=venv_create_failed
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
-[WARN] conda create: retry after transient failure also failed.
 [WARN] dist\<V>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
-[WARN] embed fallback: checksum verification or extraction failed.
-[WARN] embed fallback: checksum verification or extraction failed; retrying download once.
-[WARN] embed fallback: could not write ~embed_extract.ps1.
-[WARN] embed fallback: download failed (both curl and PowerShell).
-[WARN] embed fallback: get-pip.py bootstrap failed.
-[WARN] embed fallback: get-pip.py download failed.
-[WARN] embed fallback: interpreter created but failed canary probe (import sys, pip).
-[WARN] embed fallback: interpreter missing after version-check stage.
-[WARN] embed fallback: swap move failed; interpreter may be missing.
-[WARN] get-pip.py: all download URLs failed.
 [WARN] pushd skipped, chooser root missing: <V>
 [WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
 [WARN] system fallback: interpreter not available.
 [WARN] system fallback: resolved interpreter path missing.
-[WARN] uv-first: detect_python via uv run failed; will download Miniconda.
-[WARN] uv: acquisition failed; will use conda for env creation.
-[WARN] uv: all download URLs failed.
-[WARN] uv: an earlier unpack did not finish, so the uv files in ~uv_bin are not used as they are and the archive is unpacked again.
-[WARN] uv: the unpack did not end in success, so the uv files left in ~uv_bin are deleted.
-[WARN] uv: uv run --no-project venv also failed; falling back to conda create.
-[WARN] uv: venv creation failed; falling back to conda create.
-[WARN] uv: venv creation failed; retrying via uv run --no-project (malformed pyproject.toml guard).
-[WARN] uv: zip too small (<V> bytes); skipping extract.
-[WARN] venv fallback: get-pip.py bootstrap failed.
-[WARN] venv fallback: get-pip.py download failed; venv has no pip.
-[WARN] venv fallback: interpreter created but failed canary probe (import sys).
-[WARN] venv fallback: interpreter missing after --without-pip creation.
-[WARN] venv fallback: interpreter missing after creation.
-[WARN] venv fallback: python -m venv --without-pip also failed.
-[WARN] venv fallback: python -m venv failed; retrying once with --without-pip.
-[WARN] venv fallback: system Python not found.
 [WARN][DLL_BUNDLE] Native-DLL bundling reached its 3-attempt cap with another native-DLL dependency still detected (first seen: '<V>'); <V> DLL(s) were bundled, but at least one more remains unbundled -- the EXE may still fail to load it.
 automatically. If a window appeared and worked normally, this caveat
 but did not fully resolve it. This may be related to the caveat above.

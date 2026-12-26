@@ -106,7 +106,7 @@ captured blocks of Scenarios 4 and 37 were taken before the change and show the 
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
-topics last -- rather than the order each was originally reviewed. Fourteen Parts total; see the table
+topics last -- rather than the order each was originally reviewed. Fifteen Parts total; see the table
 of contents for the full current list. Extend with a new Part as new feature areas get reviewed,
 rather than growing any existing Part indefinitely.
 
@@ -196,6 +196,11 @@ conflate:
   - [Scenario 48: Three dependency lists become one, and a change you make stays](#scenario-48-three-dependency-lists-become-one-and-a-change-you-make-stays)
   - [Scenario 49: The dependency scan, and what it says when it cannot finish](#scenario-49-the-dependency-scan-and-what-it-says-when-it-cannot-finish)
   - [Scenario 50: Installing the packages, and what the console says when it does not work](#scenario-50-installing-the-packages-and-what-the-console-says-when-it-does-not-work)
+- [Part XV: When the preferred Python provider cannot be used](#part-xv-when-the-preferred-python-provider-cannot-be-used)
+  - [Scenario 51: uv cannot be used, or cannot make the environment](#scenario-51-uv-cannot-be-used-or-cannot-make-the-environment)
+  - [Scenario 52: The embedded Python](#scenario-52-the-embedded-python)
+  - [Scenario 53: A local virtual environment](#scenario-53-a-local-virtual-environment)
+  - [Scenario 54: Miniconda, the PVW_PROVIDER switch and the memory of what worked](#scenario-54-miniconda-the-pvw_provider-switch-and-the-memory-of-what-worked)
 
 ---
 
@@ -5535,3 +5540,235 @@ interpreter; under uv a missing lock file is noted; and an environment snapshot 
 ```
 
 ---
+
+## Part XV: When the preferred Python provider cannot be used
+
+The bootstrapper asks uv first. When uv cannot be had or cannot make the environment, it goes to Miniconda, then
+to the embedded Python from python.org, then to a local virtual environment, and to the system Python last
+(Scenario 27 shows the question it asks). These scenarios show what the console says on each of those paths.
+
+### Scenario 51: uv cannot be used, or cannot make the environment
+
+**What's tested:** README REQ-009 and REQ-013. `tests/selftest.ps1`: `self.corrupt.uv.*`. `tests/selfapps_net_resilience.ps1`
+(`real` lane): `self.netres.uv.*`. `tests/selfapps_uv_venv_fail.ps1` (`contract-uv` lane): `self.uv.venvfail.conda`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, job `160250298579` (`uv-dl-fallback` lane), and
+source excerpts of the uv step, marked `[Extrapolated Branch]`. The captured runs are forced by the tests.
+
+**The first download address fails and the pinned second one works** (REAL CI CAPTURE, run `51834370226`, job
+`160250298579` (`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_corrupt_uv/~corrupt_uv_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:41:27.99 [INFO] Trying fallback uv URL: https://github.com/astral-sh/uv/releases/download/0.7.3/uv-x86_64-pc-windows-msvc.zip...
+Fri 12/25/2026 19:41:28.17 [INFO] uv download succeeded from fallback URL.
+Fri 12/25/2026 19:41:28.92 [INFO] uv: acquired at ~uv_bin\uv.exe
+Fri 12/25/2026 19:41:29.33 [INFO] uv-first: Miniconda download skipped.
+```
+
+**Offline: uv and Miniconda are not downloaded** (REAL CI CAPTURE, run `51834370226`, job `160250298579`
+(`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_venv_fallback/~venv_fallback.log`):
+
+```
+Fri 12/25/2026 19:26:18.77 [INFO] REQ-013: Offline mode: skipping uv download.
+Fri 12/25/2026 19:26:18.80 [WARN] UV_FALLBACK reason=offline
+[INFO] Installing Miniconda into "C:\Users\Public\Documents\Miniconda3"...
+Fri 12/25/2026 19:26:18.85 [INFO] REQ-013: Offline mode: skipping Miniconda download.
+```
+
+**Other ways the uv step ends** (source excerpt of the uv step, `[Extrapolated Branch]`). A damaged or half
+unpacked uv is thrown away and fetched again; when no uv can be had, Miniconda is next:
+
+```
+[WARN] Cached uv.exe failed health check; clearing and re-downloading.
+[WARN] uv: an earlier unpack did not finish, so the uv files in ~uv_bin are not used as they are and the archive is unpacked again.
+[WARN] uv: all download URLs failed.
+[WARN] uv: zip too small (0 bytes); skipping extract.
+[WARN] uv: the unpack did not end in success, so the uv files left in ~uv_bin are deleted.
+[WARN] uv: acquisition failed; will use conda for env creation.
+[INFO] uv: ~uv_bin holds the files listed next.
+[WARN] UV_FALLBACK reason=acquire_failed
+[WARN] uv-first: detect_python via uv run failed; will download Miniconda.
+```
+
+**uv cannot make the environment** (source excerpt of `:uv_venv_fail`, `[Extrapolated Branch]`). This happens, for
+example, when `runtime.txt` asks for a Python that uv has no build of, such as 3.7 on Windows. uv is tried a second
+time without reading the project files, and then Miniconda is used, installed first when the computer has none
+(README "Provider fallback trigger"):
+
+```
+[WARN] uv: venv creation failed; retrying via uv run --no-project (malformed pyproject.toml guard).
+[WARN] uv: uv run --no-project venv also failed; falling back to conda create.
+[WARN] uv: venv creation failed; falling back to conda create.
+[WARN] UV_FALLBACK reason=venv_create_failed
+[INFO] Installing Miniconda into "C:\Users\Public\Documents\Miniconda3"...
+```
+
+When the second try works, the run stays with uv and says so: `[INFO] uv: venv created at .uv_env via uv run --no-project fallback`.
+
+### Scenario 52: The embedded Python
+
+**What's tested:** README REQ-009 and REQ-013.16 to REQ-013.18. `tests/selfapps_ux_hardening.ps1`:
+`self.embed.fallback.real` and `.decline`, `self.embed.dl.retry`. `tests/selfapps_embed_version.ps1` (`real` lane):
+`self.embed.version.*`. `tests/selfapps_net_resilience.ps1` (`real` lane): `self.netres.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, jobs `160250298579` (`uv-dl-fallback` lane) and
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs force the two
+providers before this one to fail.
+
+**The download, checksum and pip** (REAL CI CAPTURE, run `51834370226`, job `160250298579` (`uv-dl-fallback`
+lane), `uv-dl-fallback/tests/~selftest_embed_real/~embed_real.log`):
+
+```
+Fri 12/25/2026 19:27:35.44 [WARN] Attempting embedded Python download (REQ-009 Tier 5)...
+Fri 12/25/2026 19:27:35.46 [INFO] Downloading embedded Python 3.15.1 from https://www.python.org/ftp/python/3.15.1/python-3.15.1-embed-amd64.zip...
+Fri 12/25/2026 19:27:36.52 [INFO] embed fallback: 3.15.1 extracted and verified.
+Fri 12/25/2026 19:27:37.36 [INFO] Downloading get-pip.py from https://bootstrap.pypa.io/get-pip.py...
+Fri 12/25/2026 19:27:41.71 [INFO] embed fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_embed_real\~embed_python\python.exe
+Fri 12/25/2026 19:27:41.73 [BOOT] REQ-009: Selected Python provider: Embedded Python (python.org).
+```
+
+**A version the folder asks for** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_embed_ver_range/~embver_boot.log`):
+
+```
+Fri 12/25/2026 20:34:54.92 [INFO] embed fallback: a Python version request was found in this folder.
+Fri 12/25/2026 20:34:55.78 [INFO] embed fallback: swapped to requested Python 3.12.
+```
+
+**When a step of this tier fails** (source excerpt of `:try_embed_fallback` and `:download_get_pip`,
+`[Extrapolated Branch]`). The download and the unpack are each tried once more; a failed tier hands over to the
+local virtual environment:
+
+```
+[WARN] embed fallback: download failed (both curl and PowerShell).
+[WARN] embed fallback: could not write ~embed_extract.ps1.
+[WARN] embed fallback: checksum verification or extraction failed; retrying download once.
+[WARN] embed fallback: checksum verification or extraction failed.
+[WARN] embed fallback: swap move failed; interpreter may be missing.
+[WARN] embed fallback: interpreter missing after version-check stage.
+[WARN] REQ-009: requested Python not in embed table; using 3.10 instead.
+[INFO] REQ-013: Offline mode: skipping get-pip.py download.
+[INFO] Trying fallback get-pip.py URL: https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py...
+[INFO] get-pip.py download succeeded from fallback URL.
+[WARN] get-pip.py: all download URLs failed.
+[WARN] embed fallback: get-pip.py download failed.
+[WARN] embed fallback: get-pip.py bootstrap failed.
+[WARN] embed fallback: interpreter created but failed canary probe (import sys, pip).
+```
+
+### Scenario 53: A local virtual environment
+
+**What's tested:** README REQ-023. `tests/selfapps_ux_hardening.ps1`: `self.venv.*`. `tests/selfapps_venv_probe.ps1`
+(`real` lane): `self.venvprobe.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, job `160250298579` (`uv-dl-fallback` lane), and
+source excerpts marked `[Extrapolated Branch]`. The captured runs force the tiers before this one, and the second
+one also forces the first `python -m venv` to fail.
+
+**The virtual environment of the Python already on the computer** (REAL CI CAPTURE, run `51834370226`, job
+`160250298579` (`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_venv_fallback/~venv_fallback.log`):
+
+```
+Fri 12/25/2026 19:26:18.95 [WARN] Attempting venv fallback...
+Fri 12/25/2026 19:26:23.30 [INFO] venv fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_venv_fallback\.venv\Scripts\python.exe
+Fri 12/25/2026 19:26:23.32 [BOOT] REQ-009: Selected Python provider: Local venv (fallback).
+```
+
+**A Python without `ensurepip`** (REAL CI CAPTURE, same run and job,
+`uv-dl-fallback/tests/~selftest_venv_nopip_retry/~venv_nopip.log`):
+
+```
+Fri 12/25/2026 19:26:59.78 [WARN] Attempting venv fallback...
+Fri 12/25/2026 19:26:59.93 [WARN] venv fallback: python -m venv failed; retrying once with --without-pip.
+Fri 12/25/2026 19:27:00.06 [INFO] Downloading get-pip.py from https://bootstrap.pypa.io/get-pip.py...
+Fri 12/25/2026 19:27:05.25 [INFO] venv fallback: pip bootstrapped successfully via get-pip.py.
+Fri 12/25/2026 19:27:05.31 [INFO] venv fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_venv_nopip_retry\.venv\Scripts\python.exe
+Fri 12/25/2026 19:27:05.33 [BOOT] REQ-009: Selected Python provider: Local venv (fallback).
+```
+
+**When it cannot be made** (source excerpt of `:try_venv_fallback`, `[Extrapolated Branch]`). A venv whose
+interpreter does not start, for example because a DLL is missing, is refused too:
+
+```
+[WARN] venv fallback: system Python not found.
+[WARN] venv fallback: python -m venv --without-pip also failed.
+[WARN] venv fallback: interpreter missing after --without-pip creation.
+[WARN] venv fallback: get-pip.py download failed; venv has no pip.
+[WARN] venv fallback: get-pip.py bootstrap failed.
+[WARN] venv fallback: interpreter missing after creation.
+[WARN] venv fallback: interpreter created but failed canary probe (import sys).
+```
+
+### Scenario 54: Miniconda, the PVW_PROVIDER switch and the memory of what worked
+
+**What's tested:** README REQ-009, REQ-013, REQ-020 and REQ-022. `tests/selfapps_provider_memory.ps1`:
+`self.provider.*`. `tests/selfapps_conda_evict.ps1` (`contract-uv` lane): `self.corrupt.conda.evict.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, jobs `160250298536` (`uv` lane) and
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs use temporary
+folders in place of `%PUBLIC%`, and the failed environment is forced by the test.
+
+**Asking for Miniconda with `PVW_PROVIDER=conda`** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv`
+lane), `uv/tests/~selftest_provider_forced/~pv_forced2_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:35:52.72 [INFO] PVW_PROVIDER=conda: using conda only for this run, no other provider will be tried. Remove PVW_PROVIDER to go back to the normal order.
+Fri 12/25/2026 19:35:53.41 [INFO] Fast path: not reusing dist\_selftest_provider_forced.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+Fri 12/25/2026 19:35:53.44 [INFO] uv: UV_PYTHON_PREFERENCE=only-managed (orchestration uses managed Python).
+Fri 12/25/2026 19:35:53.46 [INFO] uv: skipped (PVW_PROVIDER=conda).
+```
+
+```
+[INFO] Installing Miniconda into "C:\Users\runneradmin\AppData\Local\Temp\pvw_public_forced_e33c3ca4\Documents\Miniconda3"...
+Fri 12/25/2026 19:35:54.18 [INFO] Downloading Miniconda from https://repo.anaconda.com/miniconda/Miniconda3-latest-Windows-x86_64.exe...
+Fri 12/25/2026 19:35:54.94 [INFO] Launching Miniconda AllUsers installer (timeout ceiling: 3600000 ms).
+Fri 12/25/2026 19:36:44.93 [INFO] Miniconda installed successfully.
+```
+
+**Under the switch a failure stops here** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_provider_forcedstop/~pv_stop_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:40:18.14 [ERROR] conda env create failed.
+Fri 12/25/2026 19:40:18.15 [INFO] Conda-only mode: skipping fallback attempts.
+Fri 12/25/2026 19:40:18.17 [HINT] PVW_PROVIDER=conda is set, so no other provider was tried. Run again without PVW_PROVIDER to let the normal provider order try.
+```
+
+**Any other value of the switch** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_provider_invalid1/~pv_invalid_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:30:42.04 [ERROR] PVW_PROVIDER has a value this bootstrapper does not accept. The only accepted value is conda. Remove PVW_PROVIDER or set it to conda.
+```
+
+**A program that needed Miniconda last time starts there** (REAL CI CAPTURE, run `51834370226`, job
+`160250298536` (`uv` lane), `uv/tests/~selftest_provider_remember/~pv_rem2_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:38:45.03 [INFO] Provider memory: starting with conda, the provider that worked for this program last time. To go back to the normal order, delete ~provider.state.json in this folder.
+Fri 12/25/2026 19:38:45.05 [INFO] uv: UV_PYTHON_PREFERENCE=only-managed (orchestration uses managed Python).
+Fri 12/25/2026 19:38:45.07 [INFO] uv: skipped (provider memory: conda).
+```
+
+**What Miniconda itself can say** (source excerpt of the Miniconda steps, `[Extrapolated Branch]`). A failed
+download is tried with a second address, a damaged install is offered for reinstall (Scenario 12 shows that
+question), and when no environment can be made the run says so:
+
+```
+[INFO] Trying fallback Miniconda URL: https://repo.anaconda.com/miniconda/Miniconda3-latest-Windows-x86_64.exe...
+[INFO] Miniconda download succeeded from fallback URL.
+[WARN] Miniconda: all download URLs failed.
+[ERROR] Miniconda install failed (both AllUsers and JustMe).
+[ERROR] conda.bat not found after bootstrap.
+[ERROR] 'conda' not found on PATH after bootstrap.
+*** Conda environment creation could not complete. This may be a temporary network issue.
+[WARN] conda create: retry after transient failure also failed.
+[ERROR] python.exe missing from conda environment.
+[INFO] conda create: dropping the write-back-derived exact Python pin; conda will resolve its own latest compatible Python instead.
+[INFO] conda create: dropping the write-back-derived exact Python pin; using the original pre-write-back Python constraint instead.
+[INFO] runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote. Ignoring it so conda can choose a version it has.
+[WARN] Could not stage ~condarc; the environment gets no .condarc, and every conda command of this run names conda-forge itself.
+[WARN] Could not write .condarc into the new environment; every conda command of this run names conda-forge itself.
+[WARN] REQ-009: cascade target conda create failed; keeping current build.
+[INFO] REQ-009: conda-only mode; cascade beyond conda suppressed; keeping current build.
+```
