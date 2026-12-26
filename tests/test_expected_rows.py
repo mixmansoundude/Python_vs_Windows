@@ -447,6 +447,16 @@ class ToolChecksThePostHarnessFile(Tmp):
         self.assertNotIn("lane=real", out)
         self.assertNotIn("every listed row was written", out)
 
+    def test_a_row_that_failed_in_a_lane_with_no_list_fails_too(self):
+        # CodeRabbit on PR #600: the check must not depend on the lane having a list
+        write_baseline(self.baseline, {"real": ["batch.a"]})
+        write_lane(self.results, "real", ["batch.a"], stage="post")
+        write_lane(self.results, "newlane", [], stage="post",
+                   extra_lines=[json.dumps({"id": "x.one", "pass": False})])
+        rc, out = self.check_post()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("expected-post-rows: FAILED ROW lane=newlane id=x.one", out)
+
     def test_a_failed_pre_harness_row_is_left_to_the_lane_verdict(self):
         write_baseline(self.baseline, {"real": ["a.one"]})
         write_lane(self.results, "real", ["a.one"], extra_lines=[json.dumps({"id": "a.two", "pass": False})])
