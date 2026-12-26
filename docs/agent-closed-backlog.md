@@ -8725,3 +8725,13 @@ The DLL-bundling row first fired in real CI with PR #452. Its promotion needed n
 `tests/expected_rows/cache.txt` (Item 98) and the aggregate gate fails any `pass:false` row in any lane (Item 35), so a
 missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
 run 51343022834.
+
+### Item 147 (filed 2026-12-26; a key pressed after a `set /p` question was on screen was thrown away)
+
+The five questions that follow a run (checkpoint, optimized build, last-chance menu, window, Miniconda) discarded the
+pending keys directly before the read, which is after the question is on screen, so an answer typed at once was lost and
+a bare Enter then meant no. The reply on PR 589 that this gap was too small to move the line for was the reviewing
+session's own judgment, not a maintainer decision; it was filed here to be fixed. Fix: the same
+line runs before each question's first shown line, and before the last-chance offer is shown again after `R`, and it is
+skipped on automated runs, which never read the console. Rows: the early and rerun runs of `self.typedkeys.*`
+(`tests/selfapps_typed_keys.ps1`, contract-uv lane).

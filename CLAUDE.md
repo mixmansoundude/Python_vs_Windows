@@ -805,11 +805,6 @@ but several represent real gaps worth closing before calling the path fully rele
   writing them turns the gate red. **Since the fix PRs merged**: the first three are must-pass rows, and `notepad_ansi`
   stays a known issue on purpose (the run stops and says the file is not saved as UTF-8, REQ-021.7).
 
-- **Item 147: a key pressed after a `set /p` question is on screen is thrown away.** The five questions that follow a run
-  (checkpoint, optimized build, last-chance menu, window, Miniconda) discard the pending keys directly before the read, which is
-  after the heading is shown. An answer typed at once is lost, and a bare Enter then means no (README REQ-018.42, .44 to .48,
-  .52). Fix: discard before the question shows. Rows: the early and rerun runs of `self.typedkeys.*`.
-
 - **Item 148 (unproven guess): `:provider_memory_write` may miss a failed write of `~provider.state.json` and print the success
   line.** A failed redirect may leave ERRORLEVEL alone, so `if errorlevel 1` does not see it. Row `self.provider.writefail`
   decides it; if it does not reproduce, close the item with that evidence.
