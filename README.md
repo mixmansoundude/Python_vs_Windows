@@ -118,7 +118,8 @@ imports installed**.
 
 > **Notes (non-normative).**
 > - REQ-001.3 is one message at the start of each long step, not a repeated sign of life during it
->   (`self.env.smoke.progress`, every lane).
+>   (`self.env.smoke.progress`, every lane). The row orders the messages; `tests/test_item137_rows.py` holds that
+>   each one stands ahead of its own step in `run_setup.bat`.
 > - REQ-001.2 is exercised with the folder `Caf<U+00E9> Test\Jos<U+00E9>` (an accented letter in two
 >   components, one with a space). The environment name, and so the EXE name, loses the accented letter
 >   (`Jos_.exe`). Characters outside the system code page, and the Miniconda location (REQ-003.2), are not
@@ -557,9 +558,11 @@ name.
 
   - **REQ-009.27** [minor] The bootstrapper **shall**, when `PVW_PYTHON_EXE` is set to a Python interpreter, use
     that interpreter in place of the provider's for pip installs, for the EXE build and for checking the
-    program, and say so on the console.
+    program, and say so on the console, except in a run that reuses a still fresh cached EXE (REQ-007.3), which
+    uses no interpreter.
   - **REQ-009.28** [minor] The bootstrapper **shall**, when `PVW_PYTHON_EXE` names a path that does not run as
-    Python, report that no Python interpreter can be used, build no EXE and end the run in state `error`.
+    Python, report that no Python interpreter can be used, build no EXE and end the run in state `error`, except
+    in a run that reuses a still fresh cached EXE (REQ-007.3), which uses no interpreter.
   - **REQ-009.29** [minor] The bootstrapper **shall**, when `PVW_WORKSPACE` is set and uv is the provider, create
     the uv environment in that folder instead of `.uv_env`.
   - **REQ-009.30** [minor] The bootstrapper **shall**, when no environment can be created at the path in
