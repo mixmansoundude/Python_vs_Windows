@@ -5,16 +5,11 @@
 # nor this list has, and when a line of this list is quoted by the doc now or is not printed any more.
 # Quote a message in the demo doc, then delete its line here and lower BASELINE_ENTRIES in that test.
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
-"<V>" -m pip list
 (see the ERROR message above for why), but your code ran
 NOTE: a missing native library (<V>) was detected while
-NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
-Running that interpreter with no script opens an interactive Python prompt.
 Some files may be locked. Close any Python/conda windows and try again.
-The reason Windows gave is:
 Tip: to avoid the alphabetical fallback next time, do any one of these:
-To run pip, use the interpreter's -m option, for example:
 Try the next Python provider to resolve them? [Y/N, defaults to N after <V>s]
 Your environment and dependencies ARE installed correctly.
 [ERROR] 'python -V' failed after bootstrap.
@@ -39,7 +34,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] Conda-only flag active: fallbacks disabled.
 [INFO] Entry smoke breadcrumb exists: <V>
 [INFO] Env state written: ~env.state.json
-[INFO] Fail-fast probe: still running after <V> <V>; this is your program's real run, not a reason to rebuild the EXE. If it has a GUI it may have opened minimized or on another window; if it is a background/console app with no window, that is expected. The bootstrapper is waiting for it to finish so it can report the final result -- it will not force-stop it.
 [INFO] Launching your program now via the <V> interpreter: <V> <V>
 [INFO] Log: <V>
 [INFO] Miniconda probe downloaded <V> bytes.
@@ -69,22 +63,15 @@ Your environment and dependencies ARE installed correctly.
 [REPAIR] missing modules detected; installing and rebuilding. The standalone EXE is rebuilt after the install.
 [REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
 [REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
-[STATUS] Run Status: TIMED OUT (hit the ~30s verification cap; the EXE was force-stopped, not necessarily broken)
 [WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
 [WARN] CI skip: system Python non-zero
 [WARN] Conda env name resolved to empty; defaulting to 'env'.
 [WARN] Could not fully remove <V>.
 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
-[WARN] EXE smokerun: could not emit ~exe_smokerun.ps1; treating as a failed run.
-[WARN] EXE smokerun: dist\<V>.exe could not be started, so it is removed and your program is checked through Python instead.
 [WARN] Entry smoke missing breadcrumb: <V>
 [WARN] Env state write failed (rc=<V>).
 [WARN] Env-state fast path: <V> not found; falling back to full env rebuild.
-[WARN] Fail-fast probe: could not emit ~failfast_probe.ps1; treating as a failed run.
-[WARN] Fast path standalone EXE (PyInstaller build) exited <V>; discarding cached EXE and rebuilding.
-[WARN] Fast path: could not emit ~fast_check.ps1; skipping fast path.
-[WARN] Fast-path hash write failed; the next run will rebuild the EXE.
 [WARN] Installer timeout helper could not be emitted; running <V> without a timeout ceiling.
 [WARN] Miniconda download probe failed; continuing to bootstrap.
 [WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
@@ -94,7 +81,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] REQ-009: cascade target venv unavailable; keeping current build.
 [WARN] REQ-009: dependencies for this provider may still be incomplete. If the run below fails or behaves unexpectedly, re-run and accept the cascade prompt to try a different provider, or check/edit requirements.txt yourself if you believe the automatic install missed something it shouldn't have.
 [WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
-[WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.
 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, interpreter run also unverified.
 [WARN] REQ-016: Post-flight note printed; cached EXE kept despite a non-zero exit after the fail-fast probe.
@@ -105,20 +91,15 @@ Your environment and dependencies ARE installed correctly.
 [WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
-[WARN] dist\<V>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
 [WARN] pushd skipped, chooser root missing: <V>
 [WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
 [WARN] system fallback: interpreter not available.
 [WARN] system fallback: resolved interpreter path missing.
 [WARN][DLL_BUNDLE] Native-DLL bundling reached its 3-attempt cap with another native-DLL dependency still detected (first seen: '<V>'); <V> DLL(s) were bundled, but at least one more remains unbundled -- the EXE may still fail to load it.
-automatically. If a window appeared and worked normally, this caveat
 but did not fully resolve it. This may be related to the caveat above.
-does not necessarily mean anything is wrong.
 during this build. This may or may not be related to the caveat above.
 likely not the cause of the caveat above.
-own window and prints nothing to the console -- that produces the exact
 packaging your app as a standalone EXE and was automatically repaired; it is
 packaging your app as a standalone EXE, and an automatic repair was attempted
 packaging your app as a standalone EXE, but no automatic repair for it ran
-same silence as a genuinely hung program, so we cannot tell them apart
 successfully just now using the prepared Python environment.

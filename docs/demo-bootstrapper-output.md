@@ -714,6 +714,19 @@ Both happen to be 0 in this clean run, so the distinction isn't visible here, bu
 knowing they're two independent things (see CLAUDE.md's "User-code exit-code semantics" Known
 Finding).
 
+**The closing panel today** also says how to use the interpreter. REAL CI CAPTURE, run `51834370226` (commit `af8053b`,
+now part of `main`), job `160250298420` (`real` lane), `real/tests/~selftest_offers_control_rti/~offers_console.log`:
+
+```
+ RUNNING YOUR APP
+   Double-click dist\_selftest_offers_control_rti.exe to run it.
+   You can also run it directly via the interpreter at any time:
+     "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_offers_control_rti\.uv_env\Scripts\python.exe" "app.py"
+     Running that interpreter with no script opens an interactive Python prompt.
+     To run pip, use the interpreter's -m option, for example:
+       "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_offers_control_rti\.uv_env\Scripts\python.exe" -m pip list
+```
+
 ---
 
 ### Scenario 5: The two elective prompts a real user faces after every successful run
@@ -885,6 +898,31 @@ identity is trusted as-is, no REQ-002 re-selection), pipreqs entirely (no `pipre
 invocation of any kind, cached or otherwise. The reused EXE genuinely gets EXECUTED, not merely
 detected -- confirmed by the real `Entry smoke exit=0`/`[STATUS]` lines above, which come from an
 actual process launch.
+
+**A cached EXE that does not run** is thrown away and built again. REAL CI CAPTURE, run `51834370226`, job
+`160250298420` (`real` lane), `real/tests/~selftest_unlaunch_fast/~unlaunch_run2.log` (a test had replaced the EXE
+with a text file):
+
+```
+[WARN] The program could not be started, so it was not run.
+    The reason Windows gave is:
+The specified executable is not a valid application for this OS platform.
+Fri 12/25/2026 19:58:51.81 [INFO] Entry smoke exit=-1
+Fri 12/25/2026 19:58:51.83 [STATUS] Run Status: FAILED (Exit Code: -1)
+Fri 12/25/2026 19:58:51.85 [WARN] Fast path standalone EXE (PyInstaller build) exited -1; discarding cached EXE and rebuilding.
+```
+
+Other things this shortcut can say (source excerpts, `[Extrapolated Branch]`). A cached EXE that ran past the probe window
+and then exited non-zero is kept, because that is your program's own result (Scenario 43b); a helper that cannot be
+written skips the shortcut; and a hash that cannot be saved means the next run builds again:
+
+```
+[INFO] Fail-fast probe: still running after <number> <unit>; this is your program's real run, not a reason to rebuild the EXE. If it has a GUI it may have opened minimized or on another window; if it is a background/console app with no window, that is expected. The bootstrapper is waiting for it to finish so it can report the final result -- it will not force-stop it.
+[WARN] dist\<env>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
+[WARN] Fail-fast probe: could not emit ~failfast_probe.ps1; treating as a failed run.
+[WARN] Fast path: could not emit ~fast_check.ps1; skipping fast path.
+[WARN] Fast-path hash write failed; the next run will rebuild the EXE.
+```
 
 ---
 
@@ -3043,6 +3081,25 @@ the table does not list keeps the older wording, "add X, or the package that pro
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 
+**An EXE that Windows will not start** (a damaged file, for instance) is removed, and the program is checked through
+Python instead. REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_unlaunch_smoke/~unlaunch_boot.log` (a test had replaced the new EXE with a text file):
+
+```
+Fri 12/25/2026 19:58:24.70 [WARN] EXE smokerun: dist\_selftest_unlaunch_smoke.exe could not be started, so it is removed and your program is checked through Python instead.
+    The reason Windows gave is:
+The specified executable is not a valid application for this OS platform.
+Fri 12/25/2026 19:58:24.74 [INFO] Running entry script smoke test via uv interpreter.
+Fri 12/25/2026 19:58:24.81 [INFO] Entry smoke exit=0
+Fri 12/25/2026 19:58:24.82 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+```
+
+If the helper that starts the EXE cannot be written, the run is taken as failed (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] EXE smokerun: could not emit ~exe_smokerun.ps1; treating as a failed run.
+```
+
 ---
 
 ## Part VII: Full startup-to-shutdown walkthroughs
@@ -4161,6 +4218,38 @@ branch's own literal source text):
 Note what's missing compared to the main-run wording above: no mention of output extending the
 wait, no guidance toward the program's own quit/exit option -- a real interactive program hitting
 this check during hidden-import recovery is still force-stopped at 30 seconds flat, output or not.
+
+**A window program, or any program that prints nothing** is stopped after about 30 seconds, and the closing panel says
+why that alone does not mean failure. REAL CI CAPTURE, run `51834370226`, job `160250298386` (`contract-uv` lane),
+`contract-uv/tests/~selftest_launchcap_silent/~lc_console.log`:
+
+```
+Fri 12/25/2026 19:23:54.46 [INFO] EXE smokerun: testing dist\_selftest_launchcap_silent.exe
+[INFO] Process ID 5680. If it seems stuck: Task Manager > Details tab > find this PID > End Task (this window stays open).
+Fri 12/25/2026 19:24:25.32 [WARN] EXE smokerun: exited -1 (non-zero)
+Fri 12/25/2026 19:24:25.35 [STATUS] Run Status: TIMED OUT (hit the ~30s verification cap; the EXE was force-stopped, not necessarily broken)
+```
+
+```
+============================================================
+ SETUP COMPLETE -- WITH A CAVEAT
+============================================================
+ We packaged your app, but couldn't fully verify it runs as a
+ standalone program. Your Python environment was set up and the
+ packaging step completed without a fatal error.
+
+ NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
+ own window and prints nothing to the console -- that produces the exact
+ same silence as a genuinely hung program, so we cannot tell them apart
+ automatically. If a window appeared and worked normally, this caveat
+ does not necessarily mean anything is wrong.
+```
+
+After the panel, the log line is:
+
+```
+Fri 12/25/2026 19:24:26.02 [WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.
+```
 
 ### Scenario 42: Argv passthrough (REQ-026) -- launch arguments through the bootstrapper
 
