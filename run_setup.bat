@@ -1325,6 +1325,10 @@ call :log "[WARN] uv: venv creation failed; falling back to conda create."
 set "UV_FALLBACK_REASON=venv_create_failed"
 call :log "[WARN] UV_FALLBACK reason=venv_create_failed"
 set "HP_UV_EXE="
+rem derived requirement (Item 141, README "Provider fallback trigger"): a uv-first run skipped Miniconda, so a venv that uv
+rem cannot make had no conda to go on to. It is installed here only when no conda.bat is set yet, so PVW_CONDA_EXE stands.
+if defined HP_UV_PROVIDING_PYTHON if not defined CONDA_BAT call :cascade_acquire_conda
+set "HP_UV_PROVIDING_PYTHON="
 :try_conda_create
 call :log "[INFO] HP_ENV_MODE=conda"
 if "%HP_TEST_FORCE_CONDA_FAIL%"=="1" goto :hp_test_conda_fail

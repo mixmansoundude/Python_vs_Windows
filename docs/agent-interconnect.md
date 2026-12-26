@@ -1455,6 +1455,15 @@ parser, and exits 0/empty on malformed TOML) ever gets a chance to detect and wa
 `re.search(r'^\[project\s*$', txt, re.MULTILINE)` (must not assume `tomllib` -- see the embedded-
 helper baseline in `docs/agent-lessons-learned.md`).
 
+**The conda step after a failed `uv venv` needs Miniconda installed (Item 141).** A uv-first run skips the Miniconda
+download, so when `uv venv` fails and the `--no-project` retry does not help (a `runtime.txt` that asks for a Python uv
+has no build of, such as 3.7 on Windows), `:uv_venv_fail` calls `:cascade_acquire_conda` before `:try_conda_create`
+(only when no `CONDA_BAT` is set, so `PVW_CONDA_EXE` stands) and clears `HP_UV_PROVIDING_PYTHON`. Without the call the
+create ran `call "" create` and no conda was ever tried. Only that fall-through gets the two lines; the `goto
+:try_conda_create` of a run with no uv and of `:cascade_from_uv` do not pass through them. Rows:
+`self.uv.venvfail.conda` (`tests/selfapps_uv_venv_fail.ps1`, contract-uv). `self.pvw.workspace.invalid` gives its run a
+`PUBLIC` of its own, because that path installs Miniconda now.
+
 ### Three TOML readers, one oracle (Item 79)
 
 **Touch any of them, must understand the others and `tests/test_toml_oracle.py`.** `tools/pyproj_deps.py`
