@@ -5304,12 +5304,13 @@ Sat 12/19/2026 22:05:02.92 [INFO] DEP_INSTALL_SOURCE=requirements.txt
 folder that declared nothing shows 0 there. `autopep723`, a second detector, then runs under uv and adds what
 the first one missed (README REQ-005.12).
 
-Some Python versions cannot install pipreqs itself. The run says so, and says what takes over:
+pipreqs itself can fail to install. The run says so, and says what takes over:
 
-**pipreqs cannot be installed** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_embed_real/~embed_real.log`):
+**pipreqs cannot be installed** (source excerpt of `:after_env_mode_selection`, `[Extrapolated Branch]`; the line
+now names the log instead of a cause, because a missing build tool can stop it too):
 
 ```
-Sat 12/19/2026 22:52:27.96 [WARN] pipreqs install failed (Python version incompatible with pipreqs). Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification.
+[WARN] pipreqs install failed; ~setup.log has the reason. Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification.
 ```
 
 pipreqs stops at the first file it cannot decode or parse, so a folder with such a file is scanned as a copy:
@@ -5614,7 +5615,8 @@ When the second try works, the run stays with uv and says so: `[INFO] uv: venv c
 
 **Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, jobs `160250298579` (`uv-dl-fallback` lane) and
 `160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs force the two
-providers before this one to fail.
+providers before this one to fail. After pip, the tier installs setuptools and wheel, which get-pip no longer brings
+from Python 3.12 on, so that a package with no wheel can still be built.
 
 **The download, checksum and pip** (REAL CI CAPTURE, run `51834370226`, job `160250298579` (`uv-dl-fallback`
 lane), `uv-dl-fallback/tests/~selftest_embed_real/~embed_real.log`):
@@ -5654,6 +5656,7 @@ local virtual environment:
 [WARN] get-pip.py: all download URLs failed.
 [WARN] embed fallback: get-pip.py download failed.
 [WARN] embed fallback: get-pip.py bootstrap failed.
+[WARN] embed fallback: setuptools and wheel could not be installed, so a package with no wheel may not install.
 [WARN] embed fallback: interpreter created but failed canary probe (import sys, pip).
 ```
 

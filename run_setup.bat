@@ -1685,9 +1685,9 @@ if not defined HP_SKIP_PIPREQS if not defined PEP723_ACTIVE (
     "%HP_PY%" -m pip install -q --disable-pip-version-check pipreqs==%HP_PIPREQS_VERSION% >> "%LOG%" 2>&1
   )
   if errorlevel 1 (
-    call :log "[WARN] pipreqs install failed (Python version incompatible with pipreqs). Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification."
+    call :log "[WARN] pipreqs install failed; ~setup.log has the reason. Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification."
     set "HP_SKIP_PIPREQS=1"
-    set "HP_PIPREQS_SUMMARY_NOTE=(pipreqs unavailable for this Python version)"
+    set "HP_PIPREQS_SUMMARY_NOTE=(pipreqs could not be installed)"
   ) else (
     set "HP_PIPREQS_INSTALL_PASS=1"
     call :log "[INFO] pipreqs %HP_PIPREQS_VERSION% installed successfully; using it for dependency discovery."
@@ -3623,6 +3623,11 @@ if errorlevel 1 (
   exit /b 1
 )
 del "%HP_GETPIP_PY%" >nul 2>&1
+rem derived requirement (Item 146): from Python 3.12 on, get-pip.py installs pip only, and pip builds a package that ships no
+rem wheel, such as docopt which pipreqs needs, with the tools of this interpreter: the embedded ._pth keeps the separate
+rem build folder of pip off the path. So setuptools and wheel go into the embedded interpreter. A failure only warns.
+"%HP_EMBED_PY%" -m pip install -q --disable-pip-version-check setuptools wheel >> "%LOG%" 2>&1
+if errorlevel 1 call :log "[WARN] embed fallback: setuptools and wheel could not be installed, so a package with no wheel may not install."
 
 rem --- canary probe (matches REQ-023's venv canary probe) ---
 rem derived requirement: copy the exit code and compare it as text, as the venv probe does; if errorlevel 1 reads a

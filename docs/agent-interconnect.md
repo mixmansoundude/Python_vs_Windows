@@ -1010,6 +1010,16 @@ in Python until SOME interpreter exists on disk (the one this tier itself is ext
 execution > dynamic resolution" principle as the pipreqs 0.4.13 pin). Integrity via embedded SHA256
 computed once at pin-time, never fetched over the same network path as the download.
 
+**get-pip.py is not enough for the embedded Python: `setuptools` and `wheel` go in too (Item 146).**
+From Python 3.12 on get-pip.py installs pip alone, and pip builds a package that ships no wheel
+(`docopt`, which pipreqs needs) in a temporary folder that it puts on `PYTHONPATH`; the embeddable
+`._pth` file makes the interpreter ignore that, so the build sees only what the interpreter itself
+holds (`error: backend-unavailable ... No module named 'setuptools'`). `:try_embed_fallback`
+therefore installs both right after pip, and only warns when that fails. A new place that runs a fresh
+embeddable Python has the same need. Row `self.embed.sdist.build` (`tests/selfapps_embed_sdist.ps1`,
+real lane, gating; README REQ-009) builds `docopt==0.6.2` on the newest table entry; a failed
+install of pipreqs must name `~setup.log`, not guess a cause.
+
 **Offline-mode test-flag exception touches two call sites**: `HP_TEST_FORCE_EMBED_REAL=1` punches a
 hole through `HP_OFFLINE_MODE=1` at both `:try_embed_fallback`'s own check AND
 `:download_get_pip` (reused from REQ-023b) via an intermediate `HP_GETPIP_SKIP_OFFLINE` OR
