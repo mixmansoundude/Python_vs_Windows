@@ -3536,6 +3536,16 @@ jobs:
             tests\~selftest_lastchance_again\~run.err.txt
             tests/~selftest_lastchance_again/~sub.ndjson
             tests\~selftest_lastchance_again\~sub.ndjson
+            tests/~selftest_lastchance_conda_yes/~lc_conda_yes_bootstrap.log
+            tests/~selftest_lastchance_conda_yes/~setup.log
+            tests/~selftest_lastchance_conda_yes/~run.err.txt
+            tests/~selftest_lastchance_conda_yes/~sub.ndjson
+            tests/~selftest_lastchance_conda_yes/~provider.state.json
+            tests/~selftest_lastchance_conda_enter/~lc_conda_enter_bootstrap.log
+            tests/~selftest_lastchance_conda_enter/~setup.log
+            tests/~selftest_lastchance_conda_enter/~run.err.txt
+            tests/~selftest_lastchance_conda_enter/~sub.ndjson
+            tests/~selftest_lastchance_conda_enter/~provider.state.json
             tests/~selftest_lastchance_window_yes/~lc_window_yes_bootstrap.log
             tests\~selftest_lastchance_window_yes\~lc_window_yes_bootstrap.log
             tests/~selftest_lastchance_window_yes/~setup.log

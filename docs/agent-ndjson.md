@@ -2655,19 +2655,31 @@ automated run resolves to `automated` with no wait, and the error line `Error: a
 intact on the console and in the setup log, with the same non-tilde top-level names as the `worked` run and no
 file named after the operators); `self.lastchance.risk` (README REQ-018.25 and the risk half of REQ-018.2, whose consent rows are `self.repair.*`, Item 97; Item 94a: read from the console of the
 `worked` and `errline` runs, the text between `[C]` and `[N]` says the program runs `once more` and that `running it twice could
-cause harm`, so the user is told before choosing; no extra bootstrap); `self.lastchance.choices` (README REQ-018.23 and REQ-018.39: read from the same two consoles, the six
-lines of the choice each appear exactly once, in order and directly one after the other: what may have happened, `[W]` and `[N]` worded as two answers that
-change nothing but a note of the answer in the setup log, and `[C]` saying that Miniconda is downloaded if needed, the program runs once more, and a pass
-there makes a later run that sets up the environment again start with Miniconda; no extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
+cause harm`, so the user is told before choosing; no extra bootstrap); `self.lastchance.choices` (README REQ-018.23 and REQ-018.39: read from the same two consoles, the eight
+lines of the choice each appear exactly once, in order and directly one after the other: what may have happened, the note that `[W]` and `[N]` only change the
+closing summary and nothing is saved for later runs (Item 143), `[W]` and `[N]` in plain words that do not speak of a warning not yet shown, `[R]`, and `[C]` saying
+that Miniconda is downloaded if needed, the program runs once more, and a pass there makes a later run that sets up the environment again start with Miniconda; no
+extra bootstrap); `self.lastchance.enter` (interpreter site via `HP_SKIP_EXE_SMOKERUN`, a bare Enter
 at the real `set /p` means `neither`, and `HP_TEST_FORCE_EMIT_FAIL=HP_LAST_ERROR_LINE` only drops the last-line part:
 row `hasLine` false); `self.lastchance.checkpoint_ok` (the accepted checkpoint ran the interpreter and it exited 0:
 no prompt, row state `not_offered`, reason `checkpoint_ok`); `self.lastchance.exit0` (no prompt, no row).
 Uv lane (non-gating because a force-stopped silent EXE and a mid-run Miniconda download can fail for transient
 reasons): `self.lastchance.timeout` (exit `-1` is a window app, no prompt even with an answer supplied);
 `self.lastchance.cascade` (answer C: `cascading provider uv to conda`, the program passes on conda, one prompt, one
-row `cascade`); `self.lastchance.cascade_again` (the program fails on conda too: still one prompt, and the conda
-tier writes row `not_offered` with reason `provider`). All skip with `skip=true, reason=non-windows-host` off
+row `cascade`, no Miniconda question); `self.lastchance.cascade_again` (the program fails on conda too: still one offer
+prompt; CLAUDE.md Item 144: the conda tier asks `Did it work anyway?`, and in an automated run that question is echoed,
+logs `Last chance: automated run, no Miniconda question asked`, writes the row `conda_automated` with no pass type and no
+memory file). All skip with `skip=true, reason=non-windows-host` off
 Windows. Expected red on the commit that adds them (no offer exists) and green once `:last_chance_offer` exists.
+
+Item 144 (README REQ-009, uv lane) adds two more rows for that question, both on a program that exits 3 under uv and 4
+under conda. `self.lastchance.conda_yes` (`HP_TEST_CONDAOK_ANSWER=Y`: the two question lines once each and directly one
+after the other, judged by `Get-CondaQuestionProblems`; log `Last chance: you said it worked under Miniconda`; second offer
+row `conda_confirmed` with `passType` `user_confirmed`, provider `conda`, `exitCode` `4`; `~provider.state.json` names conda
+with that pass type; the plain `SETUP COMPLETE` panel and the note of the exit code once). `self.lastchance.conda_enter`
+(a bare Enter at the real `set /p`, `HP_TEST_FORCE_INTERACTIVE_CONDAOK`: log `Last chance: not confirmed under Miniconda`,
+row `conda_declined`, no pass type, no memory file, the caveat panel). `tests/test_conda_confirm.py` pins the batch side.
+Expected red on the commit that adds them (no question exists).
 
 Decided 2026-12-17 (README REQ-018.40 and REQ-018.41, real lane): the `worked` row also asks for the plain `SETUP COMPLETE`
 panel with no caveat heading, the console line `Note: the verification run exited with code 3, and you said it worked.` once and
@@ -2711,6 +2723,8 @@ self.lastchance.exit0
 self.lastchance.timeout
 self.lastchance.cascade
 self.lastchance.cascade_again
+self.lastchance.conda_yes
+self.lastchance.conda_enter
 self.lastchance.window_yes
 self.lastchance.window_enter
 self.lastchance.window_auto

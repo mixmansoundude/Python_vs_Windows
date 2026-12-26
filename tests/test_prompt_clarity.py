@@ -54,20 +54,24 @@ CKPT_TAG = "REQ-018.8, REQ-018.38"
 
 # --- the last-chance offer (README REQ-018.23) --------------------------------------------------------------------------------------
 LC_LEAD = "*** It may still have worked, or it may need a different Python provider. ***"
-LC_W = "***   [W] It worked. Finish normally, without the warning. ***"
+LC_NOTE = "*** W and N only change the closing summary. Nothing is saved for later runs. ***"
+LC_W = "***   [W] It worked. ***"
 LC_R = ("***   [R] Run your program once more with Python, then choose again. "
         "Skip it if running it twice could cause harm. ***")
 LC_C = "***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***"
 LC_C_LATER = "***       If it works there, later runs that set up the environment again start with Miniconda. ***"
 LC_C_RISK = "***       Do not choose it if running it twice could cause harm. ***"
-LC_N = "***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***"
-LC_LINES = [LC_LEAD, LC_W, LC_R, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
+LC_N = "***   [N] It didn't work, or I'm not sure. This is the default. ***"
+LC_LINES = [LC_LEAD, LC_NOTE, LC_W, LC_R, LC_C, LC_C_LATER, LC_C_RISK, LC_N]
 LC_OLD_W = "***   [W] It actually worked. Nothing needs to change. ***"
 LC_OLD_N = "***   [N] Neither. Keep this build. This is the default. ***"
 # the wording of the field feedback of 2026-12-03, replaced when the maintainer decided on 2026-12-17 that W ends without the warning
 LC_PREV_W = "***   [W] It actually worked. Nothing is changed. The setup log only notes your answer. ***"
 LC_PREV_N = "***   [N] Neither. Nothing is changed, same as W. This is the default. ***"
-LC_OLD = (LC_OLD_W, LC_OLD_N, LC_PREV_W, LC_PREV_N)
+# the wording of 2026-12-17, which named a warning the person had not seen yet (Item 143)
+LC_PREV2_W = "***   [W] It worked. Finish normally, without the warning. ***"
+LC_PREV2_N = "***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***"
+LC_OLD = (LC_OLD_W, LC_OLD_N, LC_PREV_W, LC_PREV_N, LC_PREV2_W, LC_PREV2_N)
 LC_JUDGES = ["Get-LastChanceChoiceProblems"]
 LC_TAG = "REQ-018.23, REQ-018.39"
 
@@ -134,6 +138,8 @@ def lastchance_cases():
                   ConsoleText=console([LC_LEAD, LC_OLD_W, LC_C, LC_C_RISK, LC_OLD_N])))
     c.append(case("previous_wording", "Get-LastChanceChoiceProblems",
                   ConsoleText=console([LC_LEAD, LC_PREV_W, LC_C, LC_C_LATER, LC_C_RISK, LC_PREV_N])))
+    c.append(case("wording_with_warning", "Get-LastChanceChoiceProblems",
+                  ConsoleText=console([LC_LEAD, LC_PREV2_W, LC_R, LC_C, LC_C_LATER, LC_C_RISK, LC_PREV2_N])))
     return c
 
 
@@ -321,13 +327,17 @@ class JudgesExpectThePinnedLines(unittest.TestCase):
         self.assertNotIn(HINT_OLD, HINT_LINES)
 
     def test_the_wordings_say_what_the_field_feedback_asked_for(self):
-        # W and N (decided 2026-12-17): W ends normally without the warning, N keeps the build and shows the warning; R runs the
+        # W and N (decided 2026-12-17): W ends normally without the warning, N keeps the build and shows the warning. Item 143:
+        # the person has seen no warning when the offer is shown, so no line names one; a note says W and N only change the
+        # closing summary and nothing is saved for later runs. R runs the
         # program once more with Python and asks again, and names the risk; the line of C says what a pass under Miniconda changes
         # in later runs, and the condition the batch file has (a run that sets up the environment again). Since open question 2
         # was answered B (README REQ-009.9 and REQ-009.26) an earlier error under uv no longer stops the record, so the line no
         # longer names it.
-        self.assertIn("without the warning", LC_W)
-        self.assertIn("show the warning", LC_N)
+        for line in (LC_W, LC_N, LC_NOTE):
+            self.assertNotIn("warning", line)
+        self.assertIn("only change the closing summary", LC_NOTE)
+        self.assertIn("Nothing is saved for later runs", LC_NOTE)
         self.assertIn("This is the default", LC_N)
         self.assertIn("once more with Python", LC_R)
         self.assertIn("choose again", LC_R)
@@ -403,7 +413,7 @@ class CheckpointJudgeOnSyntheticConsoles(unittest.TestCase):
 
 @unittest.skipUnless(PWSH, "pwsh not available")
 class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
-    """The judge of self.lastchance.choices (the same shape: seven lines, once each, in order, directly one after the other)."""
+    """The judge of self.lastchance.choices (the same shape: eight lines, once each, in order, directly one after the other)."""
 
     @classmethod
     def setUpClass(cls):
@@ -413,7 +423,7 @@ class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
     lines = LC_LINES
 
     def test_a_line_between_the_lines_is_named_by_the_places_of_its_neighbours(self):
-        # console lines: 1 status, 2 blank, 3 lead, 4 [W], 5 the extra line, 6 [C] ...
+        # console lines: 1 status, 2 blank, 3 lead, 4 note, 5 the extra line, 6 [W] ...
         self.only("line_inserted_between", "not directly one after the other", "line 6 does not follow line 4")
 
     def test_the_old_wording_of_the_reason_is_one_problem_that_names_the_new_line(self):
@@ -421,14 +431,20 @@ class LastChanceJudgeOnSyntheticConsoles(CheckpointJudgeOnSyntheticConsoles):
 
     def test_the_old_wording_of_w_and_n_and_the_missing_later_runs_line_are_each_named(self):
         found = self.r["old_wording"]
-        self.assertEqual(len(found), 4, found)
-        for line in (LC_W, LC_R, LC_C_LATER, LC_N):
+        self.assertEqual(len(found), 5, found)
+        for line in (LC_NOTE, LC_W, LC_R, LC_C_LATER, LC_N):
             self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
 
     def test_the_previous_wording_without_r_is_named(self):
         found = self.r["previous_wording"]
+        self.assertEqual(len(found), 4, found)
+        for line in (LC_NOTE, LC_W, LC_R, LC_N):
+            self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
+
+    def test_the_wording_that_named_a_warning_is_named(self):
+        found = self.r["wording_with_warning"]
         self.assertEqual(len(found), 3, found)
-        for line in (LC_W, LC_R, LC_N):
+        for line in (LC_NOTE, LC_W, LC_N):
             self.assertTrue(any(line in f and "0 time(s)" in f for f in found), (line, found))
 
 
@@ -827,7 +843,7 @@ def checkpoint_batch_problems(text):
 
 
 def lastchance_batch_problems(text):
-    """The seven echo lines of the last-chance choices stand once, in order, directly before the gates, and the question is unchanged."""
+    """The eight echo lines of the last-chance choices stand once, in order, directly before the gates, and the question is unchanged."""
     raw = norm(text)
     offer = span(bat_body(raw), ":last_chance_offer", ":lc_window")
     if not offer:
@@ -836,15 +852,15 @@ def lastchance_batch_problems(text):
     echoes = ["echo " + ln for ln in LC_LINES]
     at = runs_of(offer, echoes)
     if len(at) != 1:
-        found.append("the seven echo lines of the last-chance choices must stand once, directly one after the other, in order; "
+        found.append("the eight echo lines of the last-chance choices must stand once, directly one after the other, in order; "
                      "found %d place(s)" % len(at))
     elif offer[at[0] + len(echoes):at[0] + len(echoes) + 1] != ['set "HP_LC_CHOICE="']:
-        found.append('the line right after the seven echo lines must be set "HP_LC_CHOICE=" (nothing may sit between the choices '
+        found.append('the line right after the eight echo lines must be set "HP_LC_CHOICE=" (nothing may sit between the choices '
                      "and the gates)")
     if offer.count(LC_QUESTION) != 1:
         found.append("the question line must stand exactly once: " + LC_QUESTION)
     elif at and offer.index(LC_QUESTION) < at[0] + len(echoes):
-        found.append("the question must come after the seven echo lines")
+        found.append("the question must come after the eight echo lines")
     for old in LC_OLD:
         if old in raw:
             found.append("an old wording is still in the batch file: " + old)
@@ -884,12 +900,13 @@ def provider_memory_dispatch_problems(body):
 
 
 def lastchance_claim_problems(text):
-    """What the seven lines promise is what the batch file does.
+    """What the eight lines promise is what the batch file does.
 
     W and N: the answer is logged and the offer ends, nothing that a later run reads is set. C: sets the approval the main line acts
     on, and the cascade downloads Miniconda only when it is not there. Later runs start with Miniconda only through the memory file,
-    which is written only under a pass (a verification run that exited 0, or a confirmed window) on conda after uv was tried, in a
-    run whose state is still ok, and which only a run that sets up the environment again reads (the cached-EXE path returns first)."""
+    which is written only under a pass (a verification run that exited 0, a confirmed window, or a yes to the Miniconda question of
+    Item 144) on conda after uv was tried, in a run whose state is still ok, and which only a run that sets up the environment
+    again reads (the cached-EXE path returns first)."""
     body = bat_body(text)
     worked = section(body, ":lc_worked")
     resolve = span(body, ":lc_gate_resolve", ":lc_worked")
@@ -918,10 +935,11 @@ def lastchance_claim_problems(text):
     gives = [ln for ln in body if PM_GIVES.search(ln)]
     in_note = [ln for ln in section(body, ":provider_memory_note_pass") if PM_GIVES.search(ln)]
     in_yes = [ln for ln in section(body, ":lc_window_yes") if PM_GIVES.search(ln)]
-    if len(gives) != 3 or len(in_note) != 2 or len(in_yes) != 1:
-        found.append("HP_PM_PASS may get a value in exactly three places, two in :provider_memory_note_pass (a verification run "
-                     "that exited 0) and one in :lc_window_yes (a confirmed window); found %d in all, %d and %d there"
-                     % (len(gives), len(in_note), len(in_yes)))
+    in_conda = [ln for ln in section(body, ":lc_conda_yes") if PM_GIVES.search(ln)]
+    if len(gives) != 4 or len(in_note) != 2 or len(in_yes) != 1 or len(in_conda) != 1:
+        found.append("HP_PM_PASS may get a value in exactly four places, two in :provider_memory_note_pass (a verification run "
+                     "that exited 0), one in :lc_window_yes (a confirmed window) and one in :lc_conda_yes (a yes under Miniconda); "
+                     "found %d in all, %d, %d and %d there" % (len(gives), len(in_note), len(in_yes), len(in_conda)))
     if body.count("if defined HP_PM_PASS call :provider_memory_write") != 1:
         found.append("the memory file may be written only when HP_PM_PASS is set (exactly one such call)")
     write = section(body, ":provider_memory_write")
@@ -941,7 +959,8 @@ def lastchance_ending_problems(body):
     """W ends without the warning (decided 2026-12-17): the plain panels say what the user said, nothing else clears the flags.
 
     The post-flight panel and the no-EXE panel each print the note in their plain branch, after the warning dispatch, so the note
-    shows only once the W branch cleared the flag; HP_LC_WORKED_EXIT is cleared at the start of a run and given a value only in W."""
+    shows only once a flag was cleared; HP_LC_WORKED_EXIT is cleared at the start of a run and given a value only by a yes of the
+    user: the W answer, and the yes to the Miniconda question of Item 144."""
     found = []
     note = "if defined HP_LC_WORKED_EXIT echo    " + LC_W_NOTE
     for label, dispatch, end in ((":print_postflight_briefing", "if defined HP_EXE_VERIFY_FAILED goto :pfb_caveat", ":pfb_caveat"),
@@ -952,8 +971,11 @@ def lastchance_ending_problems(body):
     if body.count(note) != 2:
         found.append("the note of a W answer must stand in exactly the two plain panels, found %d" % body.count(note))
     gives = [ln for ln in body if ln.startswith('set "HP_LC_WORKED_EXIT=') and ln != 'set "HP_LC_WORKED_EXIT="']
-    if gives != [LC_W_ENDING[2]]:
-        found.append("HP_LC_WORKED_EXIT may get a value only in the W branch, found: %s" % gives)
+    for ln in LC_W_ENDING:
+        if section(body, ":lc_conda_yes").count(ln) != 1:
+            found.append("the Miniconda yes branch (:lc_conda_yes) must hold the line once: " + ln)
+    if gives != [LC_W_ENDING[2]] * 2:
+        found.append("HP_LC_WORKED_EXIT may get a value only in the W branch and the Miniconda yes branch, found: %s" % gives)
     if 'set "HP_LC_WORKED_EXIT="' not in body:
         found.append("HP_LC_WORKED_EXIT must be cleared at the start of a run")
     return found
@@ -1099,7 +1121,7 @@ class BatchSideWording(unittest.TestCase):
     def test_a_line_between_the_choices_and_the_gates_is_reported(self):
         old = "echo " + LC_N + '\nset "HP_LC_CHOICE="\n'
         bad = mutate(self.text, old, "echo " + LC_N + '\necho *** pick one ***\nset "HP_LC_CHOICE="\n')
-        self.assertTrue(any("right after the seven echo lines" in f for f in lastchance_batch_problems(bad)))
+        self.assertTrue(any("right after the eight echo lines" in f for f in lastchance_batch_problems(bad)))
 
     def test_a_changed_last_chance_question_is_reported(self):
         bad = mutate(self.text, LC_QUESTION, 'set /p "HP_LC_RAW=  Pick: "')
@@ -1111,7 +1133,7 @@ class BatchSideWording(unittest.TestCase):
         bad = mutate(self.text, old, old.replace("\ncall", '\nset "HP_PM_PASS=user_confirmed"\ncall'))
         found = lastchance_claim_problems(bad)
         self.assertTrue(any("W (:lc_worked)" in f and "HP_PM_PASS" in f for f in found), found)
-        self.assertTrue(any("exactly three places" in f for f in found), found)
+        self.assertTrue(any("exactly four places" in f for f in found), found)
 
     def test_a_neither_branch_that_approves_the_cascade_is_reported(self):
         bad = mutate(self.text, 'set "HP_LC_STATE=neither"\n', 'set "HP_LC_STATE=neither"\nset "HP_CASCADE_APPROVED=1"\n')
@@ -1130,9 +1152,9 @@ class BatchSideWording(unittest.TestCase):
         bad = mutate(self.text, "call :select_conda_bat\nif defined CONDA_BAT goto :eof\n", "call :select_conda_bat\n")
         self.assertTrue(any("must leave at once when Miniconda is already there" in f for f in lastchance_claim_problems(bad)))
 
-    def test_a_fourth_place_that_gives_the_memory_a_pass_is_reported(self):
+    def test_a_fifth_place_that_gives_the_memory_a_pass_is_reported(self):
         bad = mutate(self.text, 'set "HP_PM_PASS=exe_ok"\n', 'set "HP_PM_PASS=exe_ok"\nset "HP_PM_PASS=other"\n')
-        self.assertTrue(any("exactly three places" in f for f in lastchance_claim_problems(bad)))
+        self.assertTrue(any("exactly four places" in f for f in lastchance_claim_problems(bad)))
 
     def test_a_memory_write_that_ignores_the_pass_is_reported(self):
         bad = mutate(self.text, "if defined HP_PM_PASS call :provider_memory_write\n", "call :provider_memory_write\n")
@@ -1173,7 +1195,7 @@ class BatchSideWording(unittest.TestCase):
 
     def test_a_second_place_that_gives_the_worked_exit_is_reported(self):
         bad = mutate(self.text, 'set "HP_LC_STATE=neither"\n', 'set "HP_LC_STATE=neither"\nset "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"\n')
-        self.assertTrue(any("only in the W branch" in f for f in lastchance_claim_problems(bad)))
+        self.assertTrue(any("only in the W branch and the Miniconda yes branch" in f for f in lastchance_claim_problems(bad)))
 
     def test_a_rerun_that_forgets_the_first_result_or_the_question_is_reported(self):
         for line in ('set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"\n', "call :run_failfast_probe lastchance\n"):

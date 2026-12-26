@@ -27,10 +27,11 @@
 #   self.lastchance.risk          README REQ-018.25 (REQ-018.2 stays untraced, see UNTRACED_SHALLS): read from the console text of the worked and errline
 #                                 runs, the [C] choice says the program runs once more AND that running it twice could
 #                                 cause harm (the text between [C] and [N]); no extra bootstrap
-#   self.lastchance.choices       README REQ-018.23: read from the same two consoles, the seven lines of the choice (what may have
-#                                 happened, then what each of W, R, C and N does and changes now and in later runs) each appear
-#                                 exactly once, in that order, directly one after the other; W ends without the warning, N keeps
-#                                 the build and shows it, R runs the program once more with Python; no extra bootstrap
+#   self.lastchance.choices       README REQ-018.23: read from the same two consoles, the eight lines of the choice (what may have
+#                                 happened, that W and N only change the closing summary and save nothing, then what each of W, R,
+#                                 C and N does and changes now and in later runs) each appear exactly once, in that order, directly
+#                                 one after the other; no line speaks of a warning the person has not seen yet (Item 143); no
+#                                 extra bootstrap
 #   self.lastchance.checkpoint_ok the accepted post-execution checkpoint ran the program through the interpreter
 #                                 and it exited 0 (an EXE packaging problem, not the environment): no prompt
 #   self.lastchance.exit0         a run that exits 0 never gets the prompt and no row is written
@@ -40,7 +41,12 @@
 #                                 error: no prompt
 #   self.lastchance.cascade       answer C: the cascade runs uv to conda and the program passes on conda, with
 #                                 the prompt shown exactly once
-#   self.lastchance.cascade_again the program fails on conda too: the prompt is not shown a second time
+#   self.lastchance.cascade_again the program fails on conda too: the offer is not shown a second time; an automated run is asked
+#                                 nothing more and nothing is remembered
+#   self.lastchance.conda_yes     Item 144: the program fails under the Miniconda the cascade reached; the question "Did it work
+#                                 anyway?" is asked and an explicit yes remembers Miniconda (pass type user_confirmed) and ends
+#                                 with the plain summary and the exit-code note
+#   self.lastchance.conda_enter   the same question read from a real set /p, a bare Enter means no and records nothing
 #   self.lastchance.window_yes    Item 82 slice 2: on the conda tier reached through the cascade, a silent program the
 #                                 smoke runner really force-stopped raises the question "Did it open and work?";
 #                                 an explicit yes is recorded as pass type user_confirmed. Item 124 (README REQ-018.30): the
@@ -77,7 +83,7 @@ function Write-NdjsonRow {
 # offer itself showed it.
 function Test-AfterOffer {
     param([string]$Console, [string]$Text)
-    $at = $Console.IndexOf('Your program stopped with an error')
+    $at = $Console.IndexOf('Your program stopped with an error, exit code')
     if ($at -lt 0) { return $false }
     return ($Console.IndexOf($Text, $at, [System.StringComparison]::Ordinal) -ge 0)
 }
@@ -139,9 +145,42 @@ function Get-WindowQuestionProblems {
     return $problems.ToArray()
 }
 
+# The question after a failed run under Miniconda (Item 144) as the user sees it, judged on the console text of one real run: the
+# line that says the program stopped with an error under Miniconda, with its exit code, and the question itself, each on a line of
+# its own, each exactly once and directly one after the other. The text is exact on purpose, like the window question's.
+function Get-CondaQuestionProblems {
+    param([string]$ConsoleText, [string]$ExitCode)
+    $problems = New-Object System.Collections.ArrayList
+    $expected = @(
+        ('*** Your program stopped with an error under Miniconda, exit code ' + $ExitCode + '. ***'),
+        '*** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***'
+    )
+    $condaOut = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
+    $places = New-Object System.Collections.ArrayList
+    foreach ($asked in $expected) {
+        $seen = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $condaOut.Count; $i++) {
+            if ($condaOut[$i] -ceq $asked) { [void]$seen.Add($i) }
+        }
+        if ($seen.Count -ne 1) {
+            [void]$problems.Add("the console holds the line `"$asked`" $($seen.Count) time(s), expected 1")
+        } else {
+            [void]$places.Add([int]$seen[0])
+        }
+    }
+    if ($places.Count -eq $expected.Count) {
+        if ($places[1] -ne ($places[0] + 1)) {
+            [void]$problems.Add('the question does not directly follow the line that says the program stopped')
+        }
+    }
+    return $problems.ToArray()
+}
+
 # The choice of the offer as the user reads it (README REQ-018.23 and REQ-018.25): what may have happened, then what each of W, R,
 # C and N does and what it changes now and in later runs. Decided 2026-12-17: W finishes the run normally, without the warning; N
-# (the default) keeps the build and shows the warning; R runs the program once more with Python and asks again. Only C can change
+# (the default) keeps the build and shows the warning; R runs the program once more with Python and asks again. Item 143: the
+# person has not seen a warning when the offer is shown, so the lines do not name one; a note says W and N only change the closing
+# summary and nothing is saved for later runs. Only C can change
 # a later run, and only a pass under Miniconda makes a later run that sets up the environment again
 # start with Miniconda (a still fresh cached EXE is reused without reading the memory). An apostrophe is written twice inside a
 # single-quoted string. Each line must be a line of its own, exactly once, in this order and directly one after the
@@ -151,12 +190,13 @@ function Get-LastChanceChoiceProblems {
     param([string]$ConsoleText)
     $want = @(
         '*** It may still have worked, or it may need a different Python provider. ***',
-        '***   [W] It worked. Finish normally, without the warning. ***',
+        '*** W and N only change the closing summary. Nothing is saved for later runs. ***',
+        '***   [W] It worked. ***',
         '***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***',
         '***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***',
         '***       If it works there, later runs that set up the environment again start with Miniconda. ***',
         '***       Do not choose it if running it twice could cause harm. ***',
-        '***   [N] It didn''t work, or I''m not sure. Keep the build and show the warning. This is the default. ***'
+        '***   [N] It didn''t work, or I''m not sure. This is the default. ***'
     )
     $problems = New-Object System.Collections.ArrayList
     $consoleLines = @(($ConsoleText -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
@@ -390,9 +430,10 @@ function Invoke-LastChance {
         StaleLeft    = (Test-Path -LiteralPath (Join-Path $workDir '~smokerun_killed.txt'))
         StateFile    = $(if (Test-Path -LiteralPath (Join-Path $workDir '~provider.state.json')) { (Get-Content -LiteralPath (Join-Path $workDir '~provider.state.json') -Raw -Encoding ASCII).Trim() } else { $null })
         WindowPrompt = ($console -match 'Did it open and work')
+        CondaPrompt = ($console -match 'Did it work anyway')
         ExeKept    = ($exeFiles.Count -gt 0)
         TopNames   = $topNames
-        PromptCount = ([regex]::Matches($console, 'Your program stopped with an error')).Count
+        PromptCount = ([regex]::Matches($console, 'Your program stopped with an error, exit code')).Count
     }
 }
 
@@ -528,7 +569,7 @@ if ($runReal) {
         id      = 'self.lastchance.choices'
         req     = 'REQ-018.23, REQ-018.39'
         pass    = $chPass
-        desc    = 'the last-chance offer says what each choice does: W finishes without the warning, R runs the program once more with Python and asks again, N keeps the build and the warning, C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
+        desc    = 'the last-chance offer says what each choice does, without naming a warning that has not been shown: W and N only change the closing summary and save nothing, R runs the program once more with Python and asks again, C downloads Miniconda if needed, runs the program once more and, if it works there, makes a later run that sets up the environment again start with Miniconda'
         details = [ordered]@{
             workedProblems  = $wChoices
             errlineProblems = $eChoices
@@ -685,7 +726,7 @@ if ($runUv) {
     $hcPassedOnConda = ($hc.SetupText -match 'Entry smoke exit=0') -and ($hc.SetupText -match 'Run Status: SUCCESS')
     $hcOnce = ($hc.PromptCount -eq 1) -and ($hc.OfferRows -eq 1)
     $hcPass = $hcPrecond -and $hcCascaded -and $hcPassedOnConda -and $hcOnce -and ($hc.State -eq 'cascade') -and ($hc.Provider -eq 'uv') -and
-              (-not $hc.WindowPrompt)
+              (-not $hc.WindowPrompt) -and (-not $hc.CondaPrompt)
     if (-not $hcPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.cascade'
@@ -702,10 +743,11 @@ if ($runUv) {
             rowState      = $hc.State
             rowProvider   = $hc.Provider
             windowPrompt  = $hc.WindowPrompt
+            condaPrompt   = $hc.CondaPrompt
         }
     })
 
-    # ---- cascade_again: the program fails on conda as well, and the offer is not repeated ----
+    # ---- cascade_again: the program fails on conda as well; the offer is not repeated, an automated run is asked nothing ----
     $ha = Invoke-LastChance -Name 'again' -AppCode ($appCondaTemplate.Replace('__CONDA_EXIT__', '4')) -EnvVars @{
         HP_TEST_LASTCHANCE_ANSWER = 'C'
         HP_TEST_SYSCON_ANSWER = 'N'
@@ -714,15 +756,17 @@ if ($runUv) {
     $haCascaded = $ha.SetupText -match 'cascading provider uv to conda'
     $haFailedOnConda = $ha.SetupText -match 'Entry smoke exit=4'
     $haNotAgain = ($ha.PromptCount -eq 1) -and ($ha.OfferRows -eq 2)
-    $haSecondRow = @($ha.SetupText -split "`n" | Where-Object { $_ -match 'Last chance: not offered \(provider\)' }).Count -ge 1
-    $haPass = $haPrecond -and $haCascaded -and $haFailedOnConda -and $haNotAgain -and $haSecondRow -and ($ha.State -eq 'cascade') -and
-              (-not $ha.WindowPrompt)
+    $haAutomated = @($ha.SetupText -split "`n" | Where-Object { $_ -match 'Last chance: automated run, no Miniconda question asked' }).Count -eq 1
+    $haNothing = ($ha.LastState -eq 'conda_automated') -and ([string]::IsNullOrEmpty($ha.LastPassType)) -and ($null -eq $ha.StateFile)
+    $haQuestion = @(Get-CondaQuestionProblems -ConsoleText $ha.Console -ExitCode '4')
+    $haPass = $haPrecond -and $haCascaded -and $haFailedOnConda -and $haNotAgain -and $haAutomated -and $haNothing -and
+              ($haQuestion.Count -eq 0) -and ($ha.State -eq 'cascade') -and (-not $ha.WindowPrompt)
     if (-not $haPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.cascade_again'
         req     = 'REQ-009, REQ-018.26'
         pass    = $haPass
-        desc    = 'when the program also fails on conda the prompt is not shown a second time'
+        desc    = 'when the program also fails on conda the offer is not shown a second time; the Miniconda question resolves to no in an automated run without waiting and records nothing'
         details = [ordered]@{
             exitCode       = $ha.RunExit
             precondition   = $haPrecond
@@ -730,9 +774,81 @@ if ($runUv) {
             failedOnConda  = $haFailedOnConda
             promptCount    = $ha.PromptCount
             offerRows      = $ha.OfferRows
-            notOfferedLogged = $haSecondRow
+            automatedLogged = $haAutomated
+            recordedNothing = $haNothing
+            questionProblems = @($haQuestion)
             rowState       = $ha.State
+            lastState      = $ha.LastState
             windowPrompt   = $ha.WindowPrompt
+        }
+    })
+
+    # ---- conda_*: Item 144. uv fails, answer C cascades, the program fails on conda too with a real exit code ----
+    $condaApp = $appCondaTemplate.Replace('__CONDA_EXIT__', '4')
+    $condaEnv = @{ HP_TEST_LASTCHANCE_ANSWER = 'C'; HP_TEST_SYSCON_ANSWER = 'N' }
+
+    $cy = Invoke-LastChance -Name 'conda_yes' -AppCode $condaApp -EnvVars ($condaEnv + @{ HP_TEST_CONDAOK_ANSWER = 'Y' })
+    $cyPrecond = ($cy.SetupText -match 'Entry smoke exit=3') -and ($cy.SetupText -match 'cascading provider uv to conda') -and
+                 ($cy.SetupText -match 'Entry smoke exit=4')
+    $cyQuestion = @(Get-CondaQuestionProblems -ConsoleText $cy.Console -ExitCode '4')
+    $cyAsked = $cy.CondaPrompt -and ($cy.PromptCount -eq 1) -and ($cyQuestion.Count -eq 0)
+    $cyLogged = $cy.SetupText -match 'Last chance: you said it worked under Miniconda'
+    $cyRecorded = ($cy.OfferRows -eq 2) -and ($cy.State -eq 'cascade') -and ($cy.LastState -eq 'conda_confirmed') -and
+                  ($cy.LastPassType -eq 'user_confirmed') -and ($cy.LastProvider -eq 'conda') -and ($cy.LastExit -eq '4')
+    # Item 66: the yes is remembered, tagged user_confirmed, so a later setup starts with Miniconda.
+    $cyRemembered = ($cy.StateFile -match '"provider":"conda"') -and ($cy.StateFile -match '"passType":"user_confirmed"')
+    $cyEnding = Get-PanelEnding -ConsoleText $cy.Console
+    $cyNote = Get-WorkedNoteCount -ConsoleText $cy.Console -ExitCode '4'
+    $cyPass = $cyPrecond -and $cyAsked -and $cyLogged -and $cyRecorded -and $cyRemembered -and ($cyEnding -eq 'plain') -and ($cyNote -eq 1)
+    if (-not $cyPass) { $allPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.lastchance.conda_yes'
+        req     = 'REQ-009'
+        pass    = $cyPass
+        desc    = 'a program that stops with an error under Miniconda raises the question whether it worked anyway, and an explicit yes remembers Miniconda and ends with the plain summary and the exit-code note'
+        details = [ordered]@{
+            exitCode     = $cy.RunExit
+            precondition = $cyPrecond
+            asked        = $cyAsked
+            questionProblems = @($cyQuestion)
+            logged       = $cyLogged
+            recorded     = $cyRecorded
+            remembered   = $cyRemembered
+            stateFile    = $cy.StateFile
+            ending       = $cyEnding
+            noteCount    = $cyNote
+            offerRows    = $cy.OfferRows
+            lastState    = $cy.LastState
+            lastPassType = $cy.LastPassType
+            lastProvider = $cy.LastProvider
+            lastExitCode = $cy.LastExit
+        }
+    })
+
+    $ce = Invoke-LastChance -Name 'conda_enter' -AppCode $condaApp -Stdin "`r`n" -EnvVars ($condaEnv + @{ HP_TEST_FORCE_INTERACTIVE_CONDAOK = '1' })
+    $cePrecond = ($ce.SetupText -match 'Entry smoke exit=3') -and ($ce.SetupText -match 'cascading provider uv to conda') -and
+                 ($ce.SetupText -match 'Entry smoke exit=4')
+    $ceAsked = $ce.CondaPrompt -and ($ce.Console -match '\[y/N\]')
+    $ceNothing = ($ce.SetupText -match 'Last chance: not confirmed under Miniconda') -and ($ce.SetupText -notmatch 'user_confirmed') -and
+                 ($ce.OfferRows -eq 2) -and ($ce.LastState -eq 'conda_declined') -and ([string]::IsNullOrEmpty($ce.LastPassType)) -and
+                 ($null -eq $ce.StateFile)
+    $ceEnding = Get-PanelEnding -ConsoleText $ce.Console
+    $cePass = $cePrecond -and $ceAsked -and $ceNothing -and ($ceEnding -eq 'caveat')
+    if (-not $cePass) { $allPass = $false }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.lastchance.conda_enter'
+        req     = 'REQ-009'
+        pass    = $cePass
+        desc    = 'a bare Enter at the Miniconda question means no: nothing is remembered and the warning stays'
+        details = [ordered]@{
+            exitCode     = $ce.RunExit
+            precondition = $cePrecond
+            asked        = $ceAsked
+            recordedNothing = $ceNothing
+            ending       = $ceEnding
+            offerRows    = $ce.OfferRows
+            lastState    = $ce.LastState
+            lastPassType = $ce.LastPassType
         }
     })
 
