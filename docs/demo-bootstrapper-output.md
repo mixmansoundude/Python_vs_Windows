@@ -258,6 +258,36 @@ information beyond confirming the two lines are adjacent). `~bootstrap.status.js
 wrong folder entirely, gets a clear, immediate, non-alarming message rather than the bootstrapper
 attempting (and inevitably failing) to build an environment for nothing.
 
+**Two hints for two ordinary mistakes.** A run that finds no `.py` file looks twice more before it
+ends, because two mistakes give the same silence. The exit code stays 0 and the status stays
+`no_python_files` either way.
+
+A file saved as `script.py.txt` (Windows hides the `.txt` by default) gets the first hint. It does not
+name the file, because a name can hold an `&` that the console would read as a command.
+
+**Source:** source excerpt, `run_setup.bat` `:check_hidden_ext_hint`; row `self.empty_repo.pytxt_hint` (`tests/selftest.ps1`).
+
+```
+Hint: found a file ending in .py.txt -- Windows may be hiding known file extensions.
+In File Explorer's View tab, turn on File name extensions, then rename the file so it ends in .py instead of .py.txt.
+[INFO] REQ-002: found a *.py.txt file -- Windows may be hiding known file extensions.
+```
+
+A `.py` file one folder down, the layout an unzipped project often has, gets the second (timestamps
+omitted):
+
+**Source:** REAL CI CAPTURE, run `51834370226`, job `160250298498` (`conda-full` lane), row `self.empty_repo.subfolder_hint` (`tests/selftest.ps1`).
+
+```
+[INFO] Python file count: 0
+Python file count: 0
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: found .py file(s) in a subfolder, but this script only looks in the exact folder it is in.
+Move run_setup.bat next to your scripts, or move your scripts up into this folder, then run it again.
+[INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
+```
+
 ### Scenario 2: Pre-flight guards, lock acquisition, and entry detection on a clean run
 
 **What's tested:** no single dedicated test asserts the CLEAN (non-firing) pass of these checks --
@@ -1298,7 +1328,7 @@ WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix
 Your choice [y/n]: Fri 12/25/2026 20:24:11.37 [INFO] REQ-013: Connectivity prompt: user chose offline (N).
 ```
 
-The test sends the answer through a pipe, so the next log line follows the `Your choice [y/n]: ` prompt on the same
+The test reads the answer from a file, so the next log line follows the `Your choice [y/n]: ` prompt on the same
 line. `Y` checks again (two pings, then two web requests); `N` proceeds offline (`HP_OFFLINE_MODE=1` for the rest of
 the run).
 

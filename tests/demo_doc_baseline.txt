@@ -14,11 +14,7 @@
 *** The Python pyvisa package is installed either way. ***
 *** download a C compiler on the first build. ***
 Build the standalone EXE now? [Y/N]
-Hint: found .py file(s) in a subfolder, but this script only looks in the exact folder it is in.
-Hint: found a file ending in .py.txt -- Windows may be hiding known file extensions.
-In File Explorer's View tab, turn on File name extensions, then rename the file so it ends in .py instead of .py.txt.
 Install the NI-VISA driver now? [Y/N, defaults to N after <V>s]
-Move run_setup.bat next to your scripts, or move your scripts up into this folder, then run it again.
 NOTE: a missing native library (<V>) was detected while
 NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
@@ -69,8 +65,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild.
 [INFO] PVW_BUILDER=pyinstaller: the fallback build system is switched off, so the failed standard build stands.
 [INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
-[INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
-[INFO] REQ-002: found a *.py.txt file -- Windows may be hiding known file extensions.
 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: <V>
 [INFO] REQ-007: system-Python EXE build consent: accepted.
 [INFO] REQ-009: cascade consent: declined.
