@@ -40,7 +40,12 @@ class Join(unittest.TestCase):
         self.assertEqual(joined("requests[socks]", "requests[security] >= 2.0")[0], ["requests[security,socks]>=2.0"])
 
     def test_spaces_and_comments_do_not_hide_a_line(self):
-        self.assertEqual(joined("six  # the old one", "six == 1.16.0  # pinned")[0], ["six==1.16.0"])
+        # Item 145, README REQ-005.1.21: the comments of the joined lines move to the one line that is left
+        self.assertEqual(joined("six  # the old one", "six == 1.16.0  # pinned")[0], ["six==1.16.0  # the old one  # pinned"])
+
+    def test_the_comment_of_a_joined_line_is_kept(self):
+        out = joined("six>=1.16.0  # floor", "certifi  # certs", "six<1.17.0")[0]
+        self.assertEqual(out, ["six>=1.16.0,<1.17.0  # floor", "certifi  # certs"])
 
     def test_lines_it_does_not_understand_stay_as_written(self):
         items = ['numpy<2; python_version<"3.9"', 'numpy>=2; python_version>="3.9"', "six @ https://example.invalid/six.whl",
