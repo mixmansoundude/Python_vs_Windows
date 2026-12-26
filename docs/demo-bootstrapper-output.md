@@ -1784,6 +1784,30 @@ not independently captured.
 structurally cannot loop -- it either lands on a working tier or exhausts and stops, exactly as
 shown here.
 
+**When you say no** the run keeps the build it has. REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of
+`main`), job `160250298420` (`real` lane), `real/tests/~selftest_exefail/~exefail_bootstrap.log` (a program that imports a
+module that does not exist):
+
+```
+Fri 12/25/2026 19:34:02.39 [REPAIR] missing modules detected; installing and rebuilding. The standalone EXE is rebuilt after the install.
+Fri 12/25/2026 19:34:09.95 [REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
+*** Some dependencies could not be installed under the current Python provider. ***
+Fri 12/25/2026 19:34:10.34 [INFO] REQ-009: cascade consent: declined.
+Fri 12/25/2026 19:34:10.36 [INFO] REQ-009: cascade declined; keeping current build.
+Fri 12/25/2026 19:34:10.37 [WARN] REQ-009: dependencies for this provider may still be incomplete. If the run below fails or behaves unexpectedly, re-run and accept the cascade prompt to try a different provider, or check/edit requirements.txt yourself if you believe the automatic install missed something it shouldn't have.
+Fri 12/25/2026 19:34:10.78 [WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
+```
+
+The question itself (source excerpt, `[Extrapolated Branch]`, since a test answers it for the run), and the other ways the
+offer ends:
+
+```
+Try the next Python provider to resolve them? [Y/N, defaults to N after <number>s]
+[INFO] REQ-009: provider tiers exhausted after <provider>; keeping current build.
+[WARN] REQ-009: cascade target embedded Python unavailable; keeping current build.
+[WARN] REQ-009: cascade target venv unavailable; keeping current build.
+```
+
 ---
 
 ### Scenario 16: `--hidden-import` auto-recovery (success and exhaustion)
@@ -1868,6 +1892,14 @@ module some Python-3 code still conditionally imports, which no Python-3 environ
 The rebuild still happens (bundling whatever WAS successfully installed), but this specific
 unresolved-after-rebuild situation is exactly what feeds `HP_CASCADE_CANDIDATE` -- setting up the
 provider-cascade offer documented fully in Scenario 15.
+
+If the rebuild itself fails, or leaves no EXE, the run says so and no longer trusts the earlier build (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+[ERROR] PyInstaller execution failed during warnfix rebuild; the previous build may no longer be valid.
+[ERROR] PyInstaller did not produce dist\<env>.exe during warnfix rebuild.
+```
 
 ---
 
@@ -2090,6 +2122,14 @@ threshold), it's evicted automatically and the run proceeds normally with no use
 
 Staleness is deliberately age-based, not PID-liveness-based -- a dead process's PID can be
 recycled by an unrelated program, so trusting PID liveness for automated eviction would be unsafe.
+
+When the lock cannot be judged or cannot be taken, the run goes on without it and says so (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+[WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
+[WARN] REQ-024: could not acquire lock after evicting stale lock; continuing without it.
+```
 
 ---
 

@@ -9,7 +9,6 @@
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
 Some files may be locked. Close any Python/conda windows and try again.
 Tip: to avoid the alphabetical fallback next time, do any one of these:
-Try the next Python provider to resolve them? [Y/N, defaults to N after <V>s]
 Your environment and dependencies ARE installed correctly.
 [ERROR] 'python -V' failed after bootstrap.
 [ERROR] 'python' not found on PATH after bootstrap.
@@ -20,8 +19,6 @@ Your environment and dependencies ARE installed correctly.
 [ERROR] Could not delete corrupt conda dir; files may be locked.
 [ERROR] Could not determine entry point
 [ERROR] Fresh Miniconda install failed after self-healing eviction.
-[ERROR] PyInstaller did not produce dist\<V>.exe during warnfix rebuild.
-[ERROR] PyInstaller execution failed during warnfix rebuild; the previous build may no longer be valid.
 [ERROR] REQ-021: entry failed the syntax check: <V>
 [ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <V>
 [ERROR] find_entry helper syntax error
@@ -38,9 +35,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: <V>
 [INFO] REQ-007: system-Python EXE build consent: accepted.
-[INFO] REQ-009: cascade consent: declined.
-[INFO] REQ-009: cascade declined; keeping current build.
-[INFO] REQ-009: provider tiers exhausted after <V>; keeping current build.
 [INFO] REQ-012: HP_SKIP_ENTRY_SMOKE set; skipping entry-script smoke test (no user code executed).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; reusing cached EXE without running it (skipped by request).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; skipping EXE verification (skipped by request).
@@ -54,8 +48,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] Repair loop: using the answer given earlier in this run.
 [INFO] uv: skipped (HP_FORCE_CONDA_ONLY=1).
 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
-[REPAIR] missing modules detected; installing and rebuilding. The standalone EXE is rebuilt after the install.
-[REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
 [REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
 [WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
 [WARN] CI skip: system Python non-zero
@@ -68,12 +60,8 @@ Your environment and dependencies ARE installed correctly.
 [WARN] Env-state fast path: <V> not found; falling back to full env rebuild.
 [WARN] Installer timeout helper could not be emitted; running <V> without a timeout ceiling.
 [WARN] Miniconda download probe failed; continuing to bootstrap.
-[WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
 [WARN] PUBLIC env var not defined; Miniconda path may be invalid.
 [WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
-[WARN] REQ-009: cascade target embedded Python unavailable; keeping current build.
-[WARN] REQ-009: cascade target venv unavailable; keeping current build.
-[WARN] REQ-009: dependencies for this provider may still be incomplete. If the run below fails or behaves unexpectedly, re-run and accept the cascade prompt to try a different provider, or check/edit requirements.txt yourself if you believe the automatic install missed something it shouldn't have.
 [WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, interpreter run also unverified.
@@ -81,8 +69,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] REQ-021: syntax pre-check could not decide, exit code <V>; continuing without it.
 [WARN] REQ-021: syntax pre-check helper could not be written; continuing without it.
 [WARN] REQ-021: the find_entry syntax check could not run, exit code <V>; continuing without it.
-[WARN] REQ-024: could not acquire lock after evicting stale lock; continuing without it.
-[WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
 [WARN] pushd skipped, chooser root missing: <V>
