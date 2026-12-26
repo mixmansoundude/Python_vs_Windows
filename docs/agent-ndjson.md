@@ -198,6 +198,20 @@ find the file specified." and the running line was written into a file named `30
 self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
 ```
 
+## contract-uv lane rows: a `uv venv` that fails reaches Miniconda (`selfapps_uv_venv_fail.ps1`, gating, Item 141)
+
+README REQ-009 (an environment creation that fails cascades to the next provider tier) for the uv tier. One real
+bootstrap of a folder whose `runtime.txt` names `python-3.7`: uv has no Python 3.7 for Windows, so `uv venv` fails.
+The bootstrapper then has to install Miniconda, which the uv-first start had not downloaded, and run the program under
+Python 3.7. The row requires the uv-first line, the `UV_FALLBACK reason=venv_create_failed` line, Miniconda installed
+into the run's own empty `PUBLIC` (the launch file records it with `set PUBLIC>`), the conda provider line, the
+interpreter under that Miniconda's environment, the program's `VENVFAIL_APP_RAN 3.7` line in `~run.out.txt`, state `ok`
+with exit code 0 and `runtime.txt` unchanged. It is skipped (pass, `skip`) under `HP_FORCE_CONDA_ONLY` and off Windows.
+
+```
+self.uv.venvfail.conda
+```
+
 ## contract-uv lane rows (flag-triggered)
 
 ```

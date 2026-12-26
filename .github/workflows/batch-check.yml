@@ -1896,6 +1896,16 @@ jobs:
         run: |
           & tests\selfapps_conda_update.ps1
 
+      # derived requirement: Item 141 -- README REQ-009 (an environment that cannot be created moves on to the next
+      # provider) for the uv tier: a runtime.txt that asks for Python 3.7, which uv cannot provide on Windows, must end
+      # in a Miniconda install and a program run under 3.7. One real bootstrap with its own empty PUBLIC folder; it
+      # downloads Miniconda (about 100 MB), so it runs on one lane only. Gating on purpose (aggregate check).
+      - name: "Self-test: a failed uv venv reaches Miniconda (contract-uv only)"
+        if: ${{ matrix.mode == 'contract-uv' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_uv_venv_fail.ps1
+
       # derived requirement: Item 112 -- README REQ-013 (network resilience) shown with real downloads: the retry of a failed
       # download, the PowerShell second method, the order of the reachability check and the secondary URL, the offline skip
       # lines, the second download after a checksum or extraction failure and the folder replacement tried again. The real
@@ -2892,6 +2902,7 @@ jobs:
             tests\~selftest_entryarg\~bootstrap.status.json
             tests/~selftest_conda5xx/**
             tests/~selftest_netres/**
+            tests/~selftest_uv_venv_fail/~*.*
             tests/~selftest_venvprobe/**
             tests/~selftest_pep723_uverr/~uverr_bootstrap.log
             tests\~selftest_pep723_uverr\~uverr_bootstrap.log
