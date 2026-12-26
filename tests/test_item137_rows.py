@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from judge_support import PWSH, case, lines_of, live_bat, norm, run_cases  # noqa: E402
+from judge_support import PWSH, case, lines_of, live_bat, mutate, norm, run_cases  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 BAT = REPO / "run_setup.bat"
@@ -46,6 +46,62 @@ class TheMessagesExist(unittest.TestCase):
         for text in (CREATE.replace("demo", "%ENVNAME%"), INSTALL, BUILD, BUILT.replace("demo", "%ENVNAME%"),
                      OVERRIDE, SMOKE, NOPY, EXE_OK):
             self.assertTrue(text in live, "no live line of run_setup.bat holds: " + text)
+
+
+# README REQ-001.3 says "before": the announcement has to stand ahead of the first command of its own step. The row only
+# orders the console messages, so it stays green when a message moves below its step but above the next message.
+STEPS = (
+    ("conda environment", "this may take several minutes...", r'call "%CONDA_BAT%" create '),
+    ("dependency install", "Installing dependencies -- this may take a few minutes...",
+     r'"%HP_PY%" -m pip install -r requirements\.txt|"%HP_UV_EXE%" pip install .*-r requirements\.txt|'
+     r'call "%CONDA_BAT%" install .*%%P|call :conda_bulk_install'),
+    ("EXE build", "Building standalone executable -- this may take a minute or two...",
+     r'"%HP_PY%" -m PyInstaller |"%HP_UV_EXE%" pip install .*\bpyinstaller\b|"%HP_PY%" -m pip install .*\bpyinstaller\b'),
+)
+
+
+def order_problems(bat_text):
+    """One sentence for each step whose announcement does not stand ahead of the step's first command."""
+    live = [ln.strip() for ln in live_bat(lines_of(bat_text))]
+    found = []
+    for step, message, command in STEPS:
+        said = [i for i, ln in enumerate(live) if ln.startswith("call :log") and message in ln]
+        ran = [i for i, ln in enumerate(live) if re.match(command, ln)]
+        if len(said) != 1:
+            found.append("%s: %d announcements, not one" % (step, len(said)))
+        elif not ran:
+            found.append("%s: no command of the step was found" % step)
+        elif said[0] > ran[0]:
+            found.append("%s: the announcement stands below %s" % (step, live[ran[0]]))
+    return found
+
+
+class TheAnnouncementsStandAheadOfTheirSteps(unittest.TestCase):
+    def setUp(self):
+        self.text = norm(BAT.read_text(encoding="ascii"))
+
+    def test_the_batch_file_announces_each_step_before_it_starts(self):
+        self.assertEqual(order_problems(self.text), [])
+
+    def moved_below(self, message, command_start):
+        """The batch file with the announcement cut out and put right after the first line that starts a command."""
+        said = next(ln for ln in self.text.split("\n") if ln.strip().startswith("call :log") and message in ln)
+        text = mutate(self.text, said + "\n", "")
+        lines = text.split("\n")
+        at = next(i for i, ln in enumerate(lines) if re.match(command_start, ln.strip()))
+        lines.insert(at + 1, said)
+        return "\n".join(lines)
+
+    def test_an_announcement_moved_below_its_step_is_found(self):
+        for step, message, command in STEPS:
+            found = order_problems(self.moved_below(message, command))
+            self.assertEqual(len(found), 1, "%s: %s" % (step, found))
+            self.assertIn(step + ": the announcement stands below", found[0])
+
+    def test_a_missing_announcement_is_found(self):
+        for step, message, _ in STEPS:
+            found = order_problems(self.text.replace(message, "working..."))
+            self.assertEqual(found, ["%s: 0 announcements, not one" % step])
 
 
 class RowsAreTagged(unittest.TestCase):
