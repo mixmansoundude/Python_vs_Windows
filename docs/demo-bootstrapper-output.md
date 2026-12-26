@@ -797,6 +797,14 @@ CAPTURE, run `30328748330`, job `90179708091`) -- only its own terse follow-up `
 is hidden. Neither of these two gates fires on this Part's happy path; both are
 documented fully in Pass 4.
 
+**When you say yes to the second run** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_launch_ledger_d/~ledger_d.log`):
+
+```
+Fri 12/25/2026 19:41:57.86 [INFO] REQ-018: post-execution checkpoint (exe): accepted; running a second time via the interpreter.
+Fri 12/25/2026 19:41:57.87 [INFO] REQ-018: note -- this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ (e.g. bundled resources).
+```
+
 ---
 
 ## Part II: Second run, nothing changed (repeat-run fast paths)
@@ -1647,6 +1655,27 @@ acquirable at all through conda, there's nothing left for this tier to hand back
 launches are bounded by a generous 60-minute timeout (not unbounded), based on real-world reports
 of Miniconda's silent installer hanging indefinitely on some machines.
 
+**Other lines of this stage.** The first is from the capture of a test that faked damage (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_heal_decline/~heal_decline_bootstrap.log`):
+
+```
+Fri 12/25/2026 20:39:07.15 [INFO] Miniconda probe downloaded 165537176 bytes.
+```
+
+The rest are failures and housekeeping (source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] Log: ~setup.log
+[WARN] Miniconda download probe failed; continuing to bootstrap.
+[WARN] PUBLIC env var not defined; Miniconda path may be invalid.
+[ERROR] 'python' not found on PATH after bootstrap.
+[ERROR] 'python -V' failed after bootstrap.
+[ERROR] Conda not found at: <path to conda.bat>
+[WARN] <name> installer exceeded its <number> ms timeout ceiling; terminated.
+[WARN] Installer timeout helper could not be emitted; running <name> without a timeout ceiling.
+[INFO] Conda base update: skipped (already ran this session).
+```
+
 ---
 
 ### Scenario 14: Standalone embed-tier download (REQ-009 Tier 5) -- decline and real success
@@ -1878,6 +1907,21 @@ resolving -- REAL CI CAPTURE):
 `~bootstrap.status.json` still reads `state: ok` in this case -- the user's own program repeatedly
 failing to import something is not a bootstrapper failure (the environment and build lifecycle
 both succeeded); see CLAUDE.md's "User-code exit-code semantics" Known Finding.
+
+**Inside the repair loop** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~repair_consent_evidence.txt`; a test answered the consent question and one run set
+`HP_PVW_KNOWN_IDEMPOTENT`):
+
+```
+[INFO] Repair loop: using the answer given earlier in this run.
+[INFO] Repair loop: HP_PVW_KNOWN_IDEMPOTENT is set, so no question is asked and your program may be started again.
+```
+
+If a rebuild inside the loop fails, the loop stops (source excerpt, `[Extrapolated Branch]`):
+
+```
+[REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
+```
 
 ---
 
@@ -2230,6 +2274,14 @@ running the bootstrapper a second time does not duplicate the signature (`self.u
 `sigCount:1`). This runs unconditionally on every bootstrap invocation, independent of provider or
 entry-file state -- it is one of the first things `run_setup.bat` does after the pre-flight guards.
 
+An old `eol=crlf` rule in an existing `.gitattributes` is changed to `-text`; and a check that answers oddly is only
+reported (source excerpt, `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-015: Migrated stale *.bat/*.cmd eol=crlf rule to -text in .gitattributes.
+[WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
+```
+
 ---
 
 ### Scenario 21: Python-version precedence (REQ-004) and dependency-source precedence (`pyproject.toml`)
@@ -2359,6 +2411,29 @@ above this line; the others are used as written:
 
 ```
 [WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
+```
+
+**When a helper or a file cannot be written** the run goes on and says what it skipped (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_softfail_evidence/`; a test made each helper fail):
+
+```
+Fri 12/25/2026 20:01:48.19 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
+Fri 12/25/2026 20:02:48.18 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
+```
+
+The environment record and name have the same kind of line (the first is from a real capture, job `160250298420`
+(`real` lane), `real/tests/~pyvisa/~pyvisa_bootstrap.log`; the rest are source excerpts, `[Extrapolated Branch]`):
+
+```
+Fri 12/25/2026 20:24:08.84 [INFO] Env state written: ~env.state.json
+```
+
+```
+[WARN] Env state write failed (rc=<code>).
+[WARN] Env-state fast path: <python.exe> not found; falling back to full env rebuild.
+[WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
+[WARN] Conda env name resolved to empty; defaulting to 'env'.
+[WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
 ```
 
 ---
@@ -2841,6 +2916,29 @@ line, the Tip guidance, and the alphabetical default all fire correctly; that te
 full console log to CI on failure, so the exact text below is still not an independently captured
 console dump.
 
+**The other ends of the entry choice.** More than nine candidates print the tip below instead of a menu (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+  Tip: to avoid the alphabetical fallback next time, do any one of these:
+```
+
+A folder with no start file (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_die_emit_determine_entry/~die_emit_determine_entry_bootstrap.log`; a test made the helper
+fail):
+
+```
+Fri 12/25/2026 20:00:06.35 [ERROR] Could not determine entry point
+Fri 12/25/2026 20:00:06.46 [INFO] No entry script detected; skipping PyInstaller packaging.
+```
+
+Two rarer lines of the same step (source excerpt, `[Extrapolated Branch]`):
+
+```
+[ERROR] find_entry helper syntax error
+[WARN] pushd skipped, chooser root missing: <folder>
+```
+
 ---
 
 ### Scenario 29: Pre-flight syntax-error rejection (REQ-021), and a real bug it exposed
@@ -3050,6 +3148,22 @@ variant) rather than the EXE-focused `:print_postflight_briefing` -- distinct pa
 genuinely distinct outcome (no packaged deliverable exists, but the app runs fine via the prepared
 interpreter).
 
+**When the answer is yes** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298386` (`contract-uv` lane),
+`contract-uv/tests/~sysbuild_accept_evidence.txt`):
+
+```
+Fri 12/25/2026 19:30:25.32 [INFO] REQ-007: system-Python EXE build consent: accepted.
+```
+
+On the no-EXE path the program is started with the prepared Python, and a system Python that cannot be used says why
+(source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] Launching your program now via the <provider> interpreter: <python.exe> <entry file>
+[WARN] system fallback: interpreter not available.
+[WARN] system fallback: resolved interpreter path missing.
+```
+
 ---
 
 ### Scenario 31: EXE smoke-run diagnostic hints (companion to Scenario 16)
@@ -3170,6 +3284,14 @@ If the helper that starts the EXE cannot be written, the run is taken as failed 
 
 ```
 [WARN] EXE smokerun: could not emit ~exe_smokerun.ps1; treating as a failed run.
+```
+
+**A missing Visual C++ runtime** is named after the failed check run (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job
+`160250298420` (`real` lane), `real/tests/~selftest_vcruntime_exe/~vcruntime_exe_bootstrap.log`; a test made the two
+DLLs look missing):
+
+```
+Fri 12/25/2026 20:14:30.74 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: msvcp140.dll and vcruntime140_1.dll. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
 ```
 
 ---
@@ -3630,6 +3752,23 @@ variant of this same loop (a module that genuinely can't be installed, e.g. `Str
 documented in Scenario 17 -- that variant still reaches `[REPAIR] rebuild complete after warnfix.`
 (bundling whatever DID install) and is what actually feeds the provider cascade Scenario 33 above
 walks through.
+
+**The lines around the warnfix step as they read today** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real`
+lane), `real/tests/~pyvisa/~pyvisa_bootstrap.log` and `real/tests/~selftest_collect/~collect_bootstrap.log`, and job
+`160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`):
+
+```
+Fri 12/25/2026 20:24:21.01 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
+Fri 12/25/2026 19:18:37.30 [INFO] Pre-build collect-submodules:--collect-submodules=plotly -- PyInstaller options for the standalone EXE
+Fri 12/25/2026 19:47:12.94 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: C:\Users\Public\Documents\Miniconda3\envs\_selftest_workdir_optbuild\Library\bin\libexpat.dll
+Fri 12/25/2026 20:24:09.73 [INFO] Entry smoke breadcrumb exists: ~entry1_bootstrap.log
+```
+
+If the breadcrumb file is not there, the run says so (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] Entry smoke missing breadcrumb: <file>
+```
 
 ### Scenario 35: Full walkthrough -- `--hidden-import` auto-recovery succeeds on the first rebuild
 
@@ -4358,6 +4497,13 @@ Both are additive to the launch commands already shown in each panel, not a sepa
 matching this bootstrapper's general rule that env-var/CLI flags only ever add an opt-in path or
 suppress an optional step, never gate a behavior the Prime Directive needs (see CLAUDE.md's
 `[REQ-019]`).
+
+The bootstrapper says that it forwards them (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_launch_ledger_d/~ledger_d.log`):
+
+```
+Fri 12/25/2026 19:41:43.83 [INFO] REQ-026: extra launch argument(s) detected; they will be forwarded to your program at every launch.
+```
 
 ### Scenario 43: Honest ambiguous-exit messaging (REQ-027)
 

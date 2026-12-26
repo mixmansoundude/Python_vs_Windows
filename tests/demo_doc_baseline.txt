@@ -5,58 +5,18 @@
 # nor this list has, and when a line of this list is quoted by the doc now or is not printed any more.
 # Quote a message in the demo doc, then delete its line here and lower BASELINE_ENTRIES in that test.
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
+# What was left on 2026-12-26 (14 messages) is printed only by test or CI runs.
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
-Tip: to avoid the alphabetical fallback next time, do any one of these:
-[ERROR] 'python -V' failed after bootstrap.
-[ERROR] 'python' not found on PATH after bootstrap.
 [ERROR] CI skip: entry helper staging failed
-[ERROR] Conda not found at: <V>
 [ERROR] Corrupt conda binary in CI; cache must be cleared.
-[ERROR] Could not determine entry point
-[ERROR] find_entry helper syntax error
 [INFO] CI self-test: skipping environment bootstrap
 [INFO] CI skip: no entry script detected.
-[INFO] Conda base update: skipped (already ran this session).
 [INFO] Conda-only flag active: fallbacks disabled.
-[INFO] Entry smoke breadcrumb exists: <V>
-[INFO] Env state written: ~env.state.json
-[INFO] Launching your program now via the <V> interpreter: <V> <V>
-[INFO] Log: <V>
-[INFO] Miniconda probe downloaded <V> bytes.
-[INFO] No entry script detected; skipping PyInstaller packaging.
-[INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
-[INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: <V>
-[INFO] REQ-007: system-Python EXE build consent: accepted.
 [INFO] REQ-012: HP_SKIP_ENTRY_SMOKE set; skipping entry-script smoke test (no user code executed).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; reusing cached EXE without running it (skipped by request).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; skipping EXE verification (skipped by request).
 [INFO] REQ-014: Consent gate test: user accepted.
 [INFO] REQ-014: Consent gate test: user declined.
-[INFO] REQ-015: Migrated stale *.bat/*.cmd eol=crlf rule to -text in .gitattributes.
-[INFO] REQ-018: note -- this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ (e.g. bundled resources).
-[INFO] REQ-018: post-execution checkpoint (<V>): accepted; running a second time via the interpreter.
-[INFO] REQ-026: extra launch argument(s) detected; they will be forwarded to your program at every launch.
-[INFO] Repair loop: HP_PVW_KNOWN_IDEMPOTENT is set, so no question is asked and your program may be started again.
-[INFO] Repair loop: using the answer given earlier in this run.
 [INFO] uv: skipped (HP_FORCE_CONDA_ONLY=1).
-[INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
-[REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
-[WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
 [WARN] CI skip: system Python non-zero
-[WARN] Conda env name resolved to empty; defaulting to 'env'.
-[WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
-[WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
-[WARN] Entry smoke missing breadcrumb: <V>
-[WARN] Env state write failed (rc=<V>).
-[WARN] Env-state fast path: <V> not found; falling back to full env rebuild.
-[WARN] Installer timeout helper could not be emitted; running <V> without a timeout ceiling.
-[WARN] Miniconda download probe failed; continuing to bootstrap.
-[WARN] PUBLIC env var not defined; Miniconda path may be invalid.
-[WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
-[WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
 [WARN] UV_FALLBACK reason=test_forced_fail
-[WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
-[WARN] pushd skipped, chooser root missing: <V>
-[WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
-[WARN] system fallback: interpreter not available.
-[WARN] system fallback: resolved interpreter path missing.
