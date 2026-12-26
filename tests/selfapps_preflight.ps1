@@ -308,7 +308,7 @@ if ($pkgLauncherShown) {
     $lnD['state'] = Read-State $pkgRoot
     $lnD['programRan'] = Test-Has ((Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole) 'PKG_LAUNCHER_OK 4.5.6'
     $lnD['noPackageScreen'] = -not (Test-Has $lnConsole $pkgHeading)
-    $lnD['helpNote'] = (Test-Has $lnConsole 'your program is a package') -and (Test-Has $lnConsole 'run_setup.bat run_mypkg.py --help')
+    $lnD['helpNote'] = (Test-Has $lnConsole 'your program is a package') -and (Test-Has $lnConsole 'run_setup.bat "run_mypkg.py" --help')
     $lnPass = ($lnD['state'] -eq 'ok') -and $lnD['programRan'] -and $lnD['noPackageScreen'] -and $lnD['helpNote']
 }
 Write-NdjsonRow ([ordered]@{
@@ -379,7 +379,7 @@ $abD = [ordered]@{
     argumentsKept  = Test-Has ($abRunOut + "`n" + $abConsole) 'PKG_ABOVE_OK 5 one|two words'
     exeCount       = $abExe.Count
     exeRunsAlone   = Test-Has $abExeText 'PKG_ABOVE_OK 5 direct'
-    helpNote       = Test-Has $abConsole 'run_setup.bat run_tool.py --help'
+    helpNote       = Test-Has $abConsole 'run_setup.bat "run_tool.py" --help'
     notBuiltHere   = -not (Test-Path -LiteralPath (Join-Path $abDir 'dist'))
     filesUnchanged = (Get-PkgFilesText $abDir $abFiles) -ceq $abBefore
 }

@@ -219,14 +219,14 @@ class OptionsNote(unittest.TestCase):
     """README REQ-016.20: a run of a starter file ends with how to see and pass the package's options."""
 
     def test_both_briefings_print_it(self):
-        self.assertIn("\n:pfb_runapp\ncall :pfb_package_help\n", BAT)
-        self.assertIn("\n:noexe_runapp\ncall :pfb_package_help\n", BAT)
+        self.assertIn("\n:pfb_runapp_noninterp\ncall :pfb_package_help\n", BAT)
+        self.assertIn("\ncall :pfb_package_help\n", block(":noexe_runapp", ":print_fastpath_ambiguous_note"))
 
     def test_only_a_starter_name_next_to_its_folder_counts(self):
         body = block(":pfb_package_help", ":print_no_exe_briefing")
         self.assertIn(r'findstr /x /r /c:"HP_ENTRY=run_[A-Za-z_][A-Za-z0-9_]*\.py" >nul 2>&1 || exit /b 0', body)
         self.assertIn('if not exist "%HP_ENTRY:~4,-3%\\" exit /b 0', body)
-        self.assertIn("run_setup.bat %HP_ENTRY% --help", body)
+        self.assertIn("run_setup.bat \"%HP_ENTRY%\" --help", body)
 
 
 if __name__ == "__main__":

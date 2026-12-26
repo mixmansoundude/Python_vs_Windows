@@ -4680,12 +4680,12 @@ have to guess that `W` stores something.
 ### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
 
 **What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
-(`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
-(`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
+(`tests/selftest.ps1`), `self.preflight.package` and its `.launcher`, `.starter`, `.above` and `.keep` rows
+(`tests/selfapps_preflight.ps1`), and `tests/test_package_gate.py`.
 
-**Source:** source excerpts of `:check_deep_main_hint`, `:preflight_package_hint` and
-`tools/preflight_check.py --package`, with the text the tests above pin. Not yet replaced by a real CI
-capture; swap in the capture once the rows have run green.
+**Source:** source excerpts of `:check_deep_main_hint` and `:package_gate`, with the text `tools/package_gate.py`
+prints and the tests above pin. Not yet replaced by a real CI capture; swap in the capture once the rows have run
+green.
 
 **46a. No Python files at the top, a `__main__.py` further down.** A markitdown checkout keeps its entry
 at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the root there are no
@@ -4742,36 +4742,131 @@ nothing is written and the run ends with the hints above. A program that needs i
 to do anything, as `rpchecker` does (`-u` or `-f`), still gets them after the launcher's name on a later run
 (Scenario 42): `run_setup.bat run_rpchecker.py -f sample-urls.txt`.
 
-**46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
-`__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
-goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console
-and in `~setup.log`:
+**46b. The entry file belongs to a package.** Run from inside the `markitdown` folder, the entry is
+`__main__.py`, which has `from .__about__ import __version__` near the top. Python can never start such a file from
+its own folder, so setup says so before it installs any of the program's packages, and asks (README REQ-021.8 to
+REQ-021.14):
 
 ```
+*** This program can't start from this folder. ***
+*** If setup went on, it would be sure to fail. ***
+  __main__.py is part of the "markitdown" package. Line 4 is:
+      from .__about__ import __version__
+  The dot means "from my own package", and Python can only follow it
+  when the program is started from the folder ABOVE "markitdown".
 
-Note: __main__.py in the "markitdown" folder belongs to a Python package.
-  Line 4: from .__about__ import __version__
-  A dot import like this only works when the folder is loaded as a package. Run as a loose
-  script, Python stops with "attempted relative import with no known parent package".
-  To run it, save these two lines as run_markitdown.py in the folder above the package folder:
-      from markitdown.__main__ import main
-      main()
-  Then copy run_setup.bat next to run_markitdown.py and run: run_setup.bat run_markitdown.py
+What it needs:
+  1. A small starter file, C:\Work\src\run_markitdown.py,
+     with these lines:
+         from markitdown.__main__ import main
+         main()
+  2. A copy of run_setup.bat next to it, in C:\Work\src
+  3. Setup run from there: run_setup.bat run_markitdown.py
 
-[INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
+Why a starter file? "python -m markitdown" also works once the packages it
+needs are installed, but you'd have to type it in the right folder each
+time, and an EXE can't be built from it. The starter file stays, so you
+can use it again and build an EXE from it.
+
+Good to know: setup in C:\Work\src puts its log, Python
+environment and EXE there, and reads the .py files in and under that
+folder to decide which packages to install.
+  It also holds: old_project, test.py
+  Setup may install packages for those too.
+  It does not read C:\Work\pyproject.toml
+  To use the packages listed in it, copy it there before setup runs.
+
+  [A] Do steps 1, 2 and 3 for me.
+  [S] Do step 1 only. I'll do 2 and 3.
+  [N] Do nothing. I'll do all three. This is the default.
+  None of these changes your package's own files.
+
+  Your choice, A or S or N [N]: _
 ```
 
-The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments, nothing
+The `It also holds` lines show only when the folder above has other `.py` files, or folders with some in them. The
+`It does not read` lines show only when that folder has no `requirements.txt` and no `pyproject.toml`, and the package
+folder or the folder one further up has one. `None of these changes your package's own files.` is about the choices:
+by then setup has already put its own working files (`~setup.log`, `.uv_env`) in the package folder.
+
+**Answer A** writes both files, ends this run and starts setup in the folder above, with the same program arguments.
+What follows on the screen is that new run from its first line, and it ends with the note of 46c:
+
+```
+*** Ready in C:\Work\src: run_markitdown.py, run_setup.bat ***
+[INFO] Package folder: setup starts again in the folder above, with run_markitdown.py. Its log and its result are in that folder.
+```
+
+**Answer S** writes the starter file and stops:
+
+```
+*** Ready in C:\Work\src: run_markitdown.py ***
+[INFO] Package folder: step 1 is done. Steps 2 and 3 above are yours to do.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**Answer N, a bare Enter, or anything else** changes nothing:
+
+```
+[INFO] Package folder: nothing was changed. The steps are listed above.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+An automated run shows the same screen, does not wait and does the same as N:
+
+```
+[INFO] Package folder: automated run, no question asked; nothing was changed.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+If the folder above cannot be written, setup leaves nothing behind there and says so:
+
+```
+*** Could not write in C:\Work\src (Permission denied). Nothing was changed there. ***
+[WARN] Package folder: setup could not do that. The steps above are yours to do.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**When setup leaves choices out.** Nothing in the folder above is ever replaced. With a different `run_setup.bat` there,
+step 2 adds `A different one is there. Replace it only if this one is newer.`, A is left out and the question is
+`Your choice, S or N [N]:`. With a different `run_markitdown.py` there, step 1 adds `A different file of that name is
+there, and setup does not replace it.` and there is no question. The same holds when a name has to change first
+(`1. Rename the folder "my-app" to "my_app". A name that Python can import holds only letters, digits and underscores.`)
+or when the folder above is the top folder of a drive (`1. Move the "markitdown" folder into a new folder.`):
+
+```
+*** Setup can't do these steps for you here, so they are yours to do. ***
+[INFO] REQ-021: the entry file belongs to a package; showed the steps, no question asked.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**Which starter lines.** `main()` is used only when the file has a top-level `main()` that takes no arguments, nothing
 else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
-exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the two lines are
-`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
-startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
-names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the
-import as Python reads it, not the whole source line, so a comment on that line stays out of the log. When a folder or file name
-cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
-(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
-inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
-Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).
+exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the starter file has three lines:
+`import runpy`, `def _pvw_bundle(): import <package>.<module> as _pvw_main` (never called; it lets PyInstaller find the
+package for the EXE) and `runpy.run_module("<package>.<module>", run_name="__main__", alter_sys=True)`, which runs the
+file's own startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the starter
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the import as Python
+reads it, not the whole source line, so a comment on that line stays out of the log. The check looks only at top-level
+statements: a dot import inside `try:`, an `if` block or a function shows no screen, and neither does a file that sets
+`__package__` itself. If the check cannot finish, the run goes on:
+
+```
+[WARN] REQ-021: the check for a package's entry file could not finish; continuing without it.
+```
+
+**46c. The end of a run that used a starter file (README REQ-016.20).** When the entry is `run_<name>.py` with a folder
+`<name>` next to it, whether you wrote it or setup did (46a or 46b), both briefings add this after the commands that run
+the program:
+
+```
+ NOTE: your program is a package, and a package often needs to be told
+ what to do. If it printed an error, or seemed to wait, that may be why.
+   See its options:  run_setup.bat "run_markitdown.py" --help
+   Then add yours:   run_setup.bat "run_markitdown.py" report.pdf
+ Not every package has --help. Its README or website lists the options,
+ and any other programs it needs.
+```
 
 ---
 

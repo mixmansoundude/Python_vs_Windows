@@ -108,9 +108,14 @@ and after the fix on purpose: a `return` outside a function is accepted by ast.p
 compiler, so it pins that the in-memory check stays as strict as py_compile was),
 self.preflight.no_powershell, self.preflight.ps_check_fail, self.preflight.lf_only,
 self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
-self.preflight.package, self.preflight.package.launcher (real and conda-full lanes -- selfapps_preflight.ps1;
-REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
-with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
+self.preflight.package, self.preflight.package.launcher, self.preflight.package.starter, self.preflight.package.above,
+self.preflight.package.keep (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.8 to REQ-021.14 and REQ-016.20:
+an entry file with an unguarded module-level dot import belongs to a package. First row: an automated run shows the
+steps before anything is installed, changes nothing above and stops with state error, exit 1. `.launcher` does the
+printed steps by hand and needs the program's output, state ok and the note about options. `.starter` answers S through
+`HP_TEST_PACKAGE_ANSWER`: only the starter file, with the printed lines. `.above` answers A from another folder, with
+arguments, below `R&D files`: starter and copy written, that run ends ok, and its EXE prints the package's output.
+`.keep` answers A with a different starter file already above: it is kept and no choice is offered),
 self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
