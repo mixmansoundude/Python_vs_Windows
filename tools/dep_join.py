@@ -26,8 +26,11 @@ def logical(lines):
     for i, raw in enumerate(lines):
         body = raw.rstrip("\r\n")
         comment = body.lstrip().startswith("#")
+        if comment and held:  # a comment line stays a line of its own
+            yield held, text
+            held, text = [], ""
         held.append(i)
-        text += " " + body if comment else body
+        text += body
         if body.endswith("\\") and not comment:
             text = text[:-1]
             continue
@@ -65,6 +68,8 @@ def join(lines, label):
             for i in indices:
                 out[i] = ""
         notes = "".join("  " + m.group(4) for _, m in hits if m.group(4))
+        if notes.endswith("\\"):
+            notes += " "  # without it pip reads the next line into the comment
         out[first] = one + notes + lines[first][len(lines[first].rstrip("\r\n")):]
     return out, report
 

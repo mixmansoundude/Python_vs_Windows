@@ -5135,8 +5135,9 @@ Sat 12/19/2026 22:05:40.73 [INFO] PEP723_USED=1
 Sat 12/19/2026 22:05:40.74 [INFO] DEP_LAYER_PEP723=1
 ```
 
-When the merge rewrites `requirements.txt`, the person's lines stay in their order, with their comment lines and
-end-of-line comments (README REQ-005.1.21 and .22, `self.depmerge.later.comments`). A package that only another list names
+When the merge rewrites `requirements.txt`, the person's comment lines stay, and the lines of the packages it keeps stay in
+their order with their end-of-line comments; a removed package's line goes, with its end-of-line comment (README
+REQ-005.1.21 and .22, `self.depmerge.later.comments`). A package that only another list names
 goes at the end. The rewritten file is saved as UTF-8, which uv requires.
 
 A removal is a change too (README REQ-005.1.8). In this run the person has deleted `termcolor` from

@@ -93,8 +93,10 @@ The `HP_CI_SKIP_ENV` path still runs one `py_compile` on `~find_entry.py` and di
   unexpected or duplicate lane, fails the "Aggregate self-test verdicts" check (a required check). `model-quick-fix` and
   `publish_diag` keep `if: ${{ always() }}`, so the iterate gate and the Pages publish still run when it fails
   (run `40123300274`, with a throwaway red row in `contract-uv-fail`: the aggregate job failed at that step and the
-  Pages publish still succeeded). Only the pre-harness rows count there; the
-  post-harness `batch.*` and self-test rows are gated per lane by "Gate on NDJSON results". A row that records a
+  Pages publish still succeeded). The lane verdict covers the pre-harness rows only. The post-harness `batch.*` and
+  self-test rows are failed per lane by "Gate on NDJSON results", which `continue-on-error` hides on six lanes, so the
+  aggregate step's `--stage post` check of `tools/check_expected_rows.py` fails on any `pass:false` row in that file too,
+  listed or not (Item 35, PR #600). A row that records a
   finding writes `pass:true` plus a `details` flag, because `pass:false` is the row-level failure signal the verdict
   reads (a missing, unexpected or duplicate lane fails it separately).
   `tests/test_aggregate_gate.py` pins the step, the lane list (equal to the matrix) and the `always()` jobs; do not
@@ -231,6 +233,8 @@ pre-harness snapshot, so the first lists could not see about 119 ids per lane (a
   call must not answer for a second one that never started); `$value` ANDs `$rc`, `$rowsRc` and `$postRc`. The gate row
   `diag.selftest_gate.verdict` carries `post_rows_exit` next to `expected_rows_exit`; the step summary has "Expected
   post-harness rows" and the report artifact `expected-post-rows.txt`/`.json`. The console tag is `expected-post-rows:`.
+- **Failed rows (this stage only)**: a row with `pass:false` in the post file fails the check (`expected-post-rows: FAILED
+  ROW lane=... id=...`), listed or not and waiver or not. The first stage does not look at `pass`: the lane verdict does that.
 - **Same rules as the first stage**: ids not counts, a conditional row is not listed, the cache lane's waiver rows
   (`self.cache.corrupted`, `self.cache.bootstrap.failed` are written to BOTH files, and "Run tests" is skipped then) waive that
   lane's post list too. Regenerate with `generate --stage post --results <one dir per run> ... --baseline

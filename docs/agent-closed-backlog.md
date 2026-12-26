@@ -5074,6 +5074,10 @@ updated `self.exe.smokerun.exedata.xfail` scenarios both pass for real.
 
 ### Item 35 (closed 2026-12-24; every written row gates and is required to be written)
 
+A CodeRabbit review of PR #600 found one gap after the first write-up: a `pass:false` row in the post-harness file of a
+lane with `continue-on-error` left the aggregate check green. The post stage of `tools/check_expected_rows.py` fails on
+it now.
+
 Checked against run 51510225433 (all eight lanes, 678 row ids): the aggregate check fails on any `pass:false` row, the
 expected-row lists require the rows to be written, and the only rows no list names yet were the three PR #587 adds.
 The one row that skips in every lane is `conda.url` (opt-in). The two rows the entry below calls inert both fire now:
@@ -5217,7 +5221,7 @@ The rule that the Pages publish is never blocked stays in `docs/agent-interconne
 
 `tools/exe_smokerun.ps1` now tries to stop the whole process tree with `taskkill /T /F` and stops waiting on the pipes
 5 seconds later. If `taskkill` is missing or fails, `Kill()` stops the started process only, a program below it can stay
-alive, and the runner warns about it (see `docs/agent-interconnect.md`, "The stop is a tree stop"). The entry below was not updated by that PR:
+alive, and the runner warns about it when that program still holds one of the output pipes after the wait (see `docs/agent-interconnect.md`, "The stop is a tree stop"). The entry below was not updated by that PR:
 
 - **Item 110, slice (b) only: `tools/exe_smokerun.ps1` stops only the process it started, not the program below it (found by
   Item 106's `self.repair.cap`; slice (a), the optimized build's verification line, was fixed by `self.optbuild.cap`, see

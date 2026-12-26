@@ -61,7 +61,7 @@ def merge(cur, base):
     for k in dict.fromkeys(k for s in RANK[::-1] for k in cur[s] or {}):
         have = [s for s in RANK if cur[s] and k in cur[s]]
         new = [s for s in have if fresh(s, k)]
-        live = [s for s in have if s == "pyproject" or s in new]  # we never rewrite it
+        live = [s for s in have if s == "pyproject" or s in new]  # not ours
         if k in gone and not live:
             dropped.append(k)
             report.append("[INFO] Removed %s: you removed it from %s since the last run, so it is removed everywhere."
@@ -71,7 +71,7 @@ def merge(cur, base):
             report.append("[WARN] %s was removed from %s but %s still lists it, so it stays. Remove it there too."
                           % (k, said(gone[k]), said(live)))
         pool = new or have
-        pool = [s for s in pool if cur[s][k][1] != k] or pool  # a bare name never beats a constraint
+        pool = [s for s in pool if cur[s][k][1] != k] or pool  # bare names lose
         win = pool[0]
         if len({cur[s][k][1] for s in pool}) > 1:
             report.append("[WARN] Conflict for %s: %s; using %s from %s, which ranks highest. Edit it there to change it."
@@ -93,7 +93,7 @@ def layout(old, out, extras):
             res.append(raw)
         else:
             k = re.sub(r"[-_.]+", "-", NAME.match(body).group()).lower()
-            tail, left = raw.strip()[len(body):], want.get(k)
+            tail, left = raw.lstrip()[len(body):], want.get(k)
             if left:
                 line = body if body in left else left[0]
                 left.remove(line)
@@ -113,7 +113,8 @@ def main():
             extras, old_extras = more, old_more
     here = [s for s in RANK if cur[s] is not None]
     later = any(base[s] is not None for s in RANK)
-    if not here or (len(here) < 2 and not later):
+    old = read(FILE["req"])
+    if not here or not (later or here[1:] or old and cur["req"] is None):
         return 1
     out, dropped, report = merge(cur, base)
     # changed: do not skip the install
@@ -125,7 +126,7 @@ def main():
     header = cur["pep723"] or {}
     tmp = "~requirements.merge.tmp"
     if here != ["req"]:
-        kept = layout(read(FILE["req"]), out, extras)
+        kept = layout(old, out, extras)
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write("\n".join(kept) + "\n")
         os.replace(tmp, FILE["req"])
@@ -142,6 +143,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # derived requirement: never stop the run
+    except Exception as exc:  # never stop the run
         sys.stderr.write("dep_merge: %s\n" % str(exc).encode("ascii", "replace").decode())
         sys.exit(3)
