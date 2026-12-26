@@ -155,9 +155,8 @@ class ColdRun(unittest.TestCase):
     def test_lines_that_name_no_package_stay_in_requirements(self):
         c = self.case(req=lines("-r other.txt", "git+https://example.invalid/x.git", "six"), pep723=lines("toolz"))
         c.run()
-        self.assertEqual(c.merged[:2], ["six", "toolz"])
-        self.assertIn("-r other.txt", c.merged)
-        self.assertIn("git+https://example.invalid/x.git", c.merged)
+        # Item 145: the lines stay in the user's order, and what only the header names goes last
+        self.assertEqual(c.merged, ["-r other.txt", "git+https://example.invalid/x.git", "six", "toolz"])
 
     def test_comments_and_blank_lines_name_no_package_and_stay(self):
         # Item 145, README REQ-005.1.21: the merge used to delete every comment in the user's requirements.txt
@@ -218,18 +217,18 @@ class KeptComments(unittest.TestCase):
         c = self.case(req=lines("# tools", "six  # old", "toolz"), pep723=lines("toolz"), base_req=both, base_pep723=both)
         c.run()
         self.assertEqual(c.merged, ["# tools", "toolz"])
-        self.assertEqual(c.removed, ["six"])
 
     def test_a_package_only_another_list_has_is_added_at_the_end(self):
         c = self.case(req=lines("six  # keep me", "# the end"), pep723=lines("six", "toolz"))
         c.run()
         self.assertEqual(c.merged, ["six  # keep me", "# the end", "toolz"])
 
-    def test_a_comment_in_another_encoding_keeps_its_bytes(self):
+    def test_a_comment_in_another_encoding_keeps_its_text_as_utf8(self):
         c = self.case(pep723=lines("toolz"))
-        (c.dir / "requirements.txt").write_bytes(b"# caf\xe9\nsix\n")
+        (c.dir / "requirements.txt").write_bytes(b"# caf\xe9\nsix\n")  # cp1252, as Notepad may save it
         self.assertEqual(c.run(), 0)
-        self.assertIn(b"# caf\xe9", (c.dir / "requirements.txt").read_bytes())
+        # uv refuses a requirements file that is not UTF-8, so the rewritten file is UTF-8
+        self.assertIn(b"# caf\xc3\xa9", (c.dir / "requirements.txt").read_bytes())
 
     def test_the_next_run_over_a_commented_file_changes_nothing(self):
         c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))

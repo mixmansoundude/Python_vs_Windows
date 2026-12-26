@@ -5135,6 +5135,10 @@ Sat 12/19/2026 22:05:40.73 [INFO] PEP723_USED=1
 Sat 12/19/2026 22:05:40.74 [INFO] DEP_LAYER_PEP723=1
 ```
 
+When the merge rewrites `requirements.txt`, the person's lines stay in their order, with their comment lines and
+end-of-line comments (README REQ-005.1.21, `self.depmerge.later.comments`). A package that only another list names
+goes at the end. The rewritten file is saved as UTF-8, which uv requires.
+
 A removal is a change too (README REQ-005.1.8). In this run the person has deleted `termcolor` from
 `requirements.txt` and added a pin for a version that does not exist. The header that the bootstrapper wrote
 still lists `termcolor`, and it goes from every list:

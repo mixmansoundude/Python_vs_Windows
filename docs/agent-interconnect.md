@@ -1419,7 +1419,12 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
 - **Coupled strings**: the report lines `Dependency lists merged`, `Conflict for`, `Removed`, `was removed from ... still lists
   it, so it stays`, the INFO `Dependency lists recorded for the next run`, the WARN `could not be merged` are matched by
   `self.depsource.*`, `self.pep723.pyproject.merge` and `self.depmerge.later.*`; the old `found; overrides requirements.txt`
-  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin about 240 characters.
+  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin 24 characters.
+- **The rewrite keeps the user's file (Item 145, README REQ-005.1.21)**: `layout()` walks the old `requirements.txt`
+  and puts each merged line where the user's line for that package was, with its comment; comment and blank lines
+  stay; a package no list keeps loses its line and its end-of-line comment; lines only another list had go last.
+  `dep_join.py` moves the comments of joined lines to the one line that is left. A file that is not UTF-8 is read as
+  cp1252 and written as UTF-8, because `uv pip install -r` refuses anything else (checked with uv 0.11.32).
 - **Not changed on purpose**: the fast path (an unchanged folder never reaches the merge), REQ-004 version precedence, and the
   pipreqs fallback (only when nothing is declared). **Item 91**: the Item 65 runtime-install offer appends its package to
   `requirements.txt` for every dependency source; `:dep_merge_snapshot` records the file as it stands at `:success`, appended
