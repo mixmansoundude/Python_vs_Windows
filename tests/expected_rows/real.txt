@@ -80,7 +80,9 @@ self.depmerge.later.delete_last
 self.depmerge.later.header_add
 self.depmerge.later.pin_edit
 self.depmerge.later.pyproject_keeps
+self.depmerge.later.second_line
 self.depmerge.later.stable
+self.depmerge.later.two_bounds
 self.depsource.all_three
 self.depsource.conflict
 self.depsource.nothing_declared
@@ -142,6 +144,7 @@ self.entryarg.stops_release_lock
 self.entryarg.wildcard
 self.env.smoke.conda
 self.env.smoke.minicondafolder
+self.env.smoke.progress
 self.env.smoke.run
 self.env.smoke.uv
 self.envname.allsep
@@ -250,6 +253,7 @@ self.pep723.writeback.uverr
 self.pipreqs.encoding.curly_quote
 self.pipreqs.encoding.mixed_files
 self.pipreqs.encoding.never_no_imports
+self.pipreqs.output.embed_folder
 self.pipreqs.output.locked_crash
 self.pipreqs.output.locked_named
 self.pipreqs.output.readonly_replaced

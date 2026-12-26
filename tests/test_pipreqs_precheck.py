@@ -346,6 +346,40 @@ class BatchCallSite(unittest.TestCase):
         self.assertLess(call, direct)
 
 
+class BootstrapperFoldersAreNotScanned(TreeCase):
+    """The embedded Python tier puts Python, pip and its packages in ~embed_python, inside the program folder.
+
+    pipreqs counts every folder and .py name it walks as a module of the program, so it wrote the imports of
+    pip's own code into requirements.txt and dropped a real import whose name the folder held. The direct scan
+    (--ignore), the pre-check and the robocopy fallback copy all have to leave the folder out.
+    """
+
+    FOLDERS = ("~embed_python", "~embed_python_swap")
+
+    def setUp(self):
+        super().setUp()
+        self.bat = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'^set "HP_PIPREQS_IGNORE=([^"\r\n]+)"', self.bat, re.MULTILINE)
+        self.assertIsNotNone(m, "HP_PIPREQS_IGNORE assignment not found in run_setup.bat")
+        self.ignore = m.group(1)
+
+    def test_the_ignore_list_names_the_embedded_python_folders(self):
+        for name in self.FOLDERS:
+            self.assertIn(name, self.ignore.split(","))
+
+    def test_the_fallback_copy_leaves_out_every_ignored_folder(self):
+        m = re.search(r'^robocopy \. "%HP_PIPREQS_STAGE_ROOT%"[^\n]*\^\n\s*/XD ([^\n]*?)\s*\^\n', self.bat, re.MULTILINE)
+        self.assertIsNotNone(m, "the robocopy /XD line of the fallback copy was not found")
+        self.assertEqual(sorted(set(self.ignore.split(",")) - set(m.group(1).split())), [])
+
+    def test_the_pre_check_does_not_read_the_embedded_python_folder(self):
+        self.t.put("app.py", "import colorama\n")
+        for name in self.FOLDERS:
+            self.t.put(name + "/Lib/site-packages/junk.py", "import yaml\n")
+        self.assertEqual(self.t.run(self.ignore), 0)
+        self.assertEqual([ln for ln in self.t.lines() if "~embed_python" in ln], [])
+
+
 class SummaryWriterIsApostropheSafe(unittest.TestCase):
     """Item 81 follow-up: the summary writer must not paste a path into a single-quoted PowerShell string.
 

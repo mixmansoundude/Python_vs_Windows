@@ -1103,20 +1103,22 @@ instead of falling through into `:conda_create_done`'s body (which used to uncon
 `HP_PY` to a never-created path, re-detect that, and call `:handle_conda_failure` A SECOND TIME --
 replaying the embed/venv attempts and the REQ-014 consent prompt twice for one real user).
 
-**Does NOT reduce total pause count to one.** `:after_env_mode_selection` has its OWN
-`if not defined HP_PY (...)` check a few dozen lines below its label, which now fires instead
-(`HP_PY` is genuinely undefined post-fix) -- the fix relocates pause #2 to an already-precedented
-site, it does not eliminate it. A further slice targeting that check is the natural next step if
-reducing to one pause is ever pursued.
+**There is one stop for "no interpreter" (Item 46, README REQ-016.8, row `self.nointerp.onestop`).**
+The failures on the way there (both `conda env create failed` sites, `python.exe missing`) log their
+`[ERROR]` line, set state `error` and go on to `:after_env_mode_selection`. There
+`if not defined HP_PY goto :no_interpreter_stop` prints the explanation (`:say_no_interpreter`, shared
+with `:preflight_compile`), calls `:die` once and ends the run. A new failure that can leave no
+interpreter must reach that label with `HP_PY` undefined (clear it if it was set) and must not call
+`:die` itself, or the user gets two key presses again.
 
 ### Batch 1 (Item 46 Bucket A): the conda-acquisition-probe chain collapses the same way
 
 Sibling fix, one step earlier in the acquisition flow: 5 chained sites (`conda.bat not found after
 bootstrap`, `where conda`/`where python`/`python -V` not-found, `Conda not found at:`) all shared
 one root cause and could previously stack 4-5 back-to-back `[ERROR]`/pause pairs before finally
-reaching `:try_conda_create` and dying there too. Each of the 5 `call :die` lines now also
-`goto :after_env_mode_selection`. **Same limitation as above** -- collapses worst-case 5-6 stacked
-pauses down to 2 (the first specific site, plus the same `:after_env_mode_selection` sink), not 1.
+reaching `:try_conda_create` and dying there too. Each of the 5 sites sets state `error`, logs its
+line with `call :log` and goes to `:after_env_mode_selection`, so the only key press is the one at
+`:no_interpreter_stop` (see the section above).
 `:try_conda_install`'s own two failure sites (`:tci_both_failed`, Batch 6) now `call :log` and
 return (they were `call :die`, the END-of-run routine: state `error`, status file, lock released, key press), because both
 callers go on: the main flow falls into this chain's own top as it resumes and then tries embedded Python, venv and system,
@@ -1309,8 +1311,9 @@ sibling `.py` file or folder as a third-party import, and one name PyPI does not
 atomic `uv pip install -r requirements.txt` install nothing at all (pandas, openpyxl and the rest were
 left out and the EXE verification run exited 1). `local_names()` walks the whole tree below the folder that holds
 `requirements.txt` (nested names count, like pipreqs), normalizes like PEP 503 and skips the same folders pipreqs ignores; its `IGNORE_DIRS`
-must stay equal to `HP_PIPREQS_IGNORE` in `run_setup.bat` and to `SKIP` in `tools/pipreqs_precheck.py`
-(`test_ignored_folders_equal_the_pipreqs_ignore_list` pins the first pair). Skipped names go to the setup
+must stay equal to the names of `HP_PIPREQS_IGNORE` in `run_setup.bat` that do not start with `~` (it skips every `~` or dot folder by
+their first character), pinned by `test_ignored_folders_equal_the_pipreqs_ignore_list`; `tools/pipreqs_precheck.py` gets that list as
+its argument and adds pipreqs' own built-in names (`SKIP`). Skipped names go to the setup
 log as `skipped local: a,b` (the helper's stdout is appended to `%LOG%`). Regression:
 `self.realapp.local_modules` (`tests/selfapps_realapp_pandas_excel.ps1`, real lane, gating).
 
@@ -1385,6 +1388,14 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   hold `<>|&%^`), `~dep_merge.removed.txt` (names to remove from a header we wrote) and `~dep_merge.changed.txt` (a list
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
+- **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
+  README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
+  merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
+  `parse` turns a package's lines into one entry, and `uv add --script` keeps only the last of two lines. A marker, URL or
+  option line is left alone, and `dep_merge.py` keeps every such line of a package. A failure warns and goes on; what was
+  already rewritten is printed first, so `:dm_join_lines` types `~dep_join.txt` before it reads the exit code. The records
+  (`~dep_base.*.txt`) are joined by the same helper, silently: a record left unjoined reads as the user's edit and
+  outranks an exact version in the header. A continued line is joined as pip joins it before it is matched.
 - **Records**: `~dep_base.requirements.txt`, `~dep_base.pyproject.txt`, `~dep_base.pep723.txt`, written by
   `:dep_merge_snapshot` from `:success` (before `:release_lock`) only when the install fully succeeded
   (`HP_DM_INSTALL_FAILED` is set at every install failure site), the state is not `error`, the provider is not system, and
@@ -1408,7 +1419,7 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
 - **Coupled strings**: the report lines `Dependency lists merged`, `Conflict for`, `Removed`, `was removed from ... still lists
   it, so it stays`, the INFO `Dependency lists recorded for the next run`, the WARN `could not be merged` are matched by
   `self.depsource.*`, `self.pep723.pyproject.merge` and `self.depmerge.later.*`; the old `found; overrides requirements.txt`
-  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin 560 characters.
+  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin about 240 characters.
 - **Not changed on purpose**: the fast path (an unchanged folder never reaches the merge), REQ-004 version precedence, and the
   pipreqs fallback (only when nothing is declared). **Item 91**: the Item 65 runtime-install offer appends its package to
   `requirements.txt` for every dependency source; `:dep_merge_snapshot` records the file as it stands at `:success`, appended
@@ -1545,6 +1556,13 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   name, not omitted. The copy therefore also keeps empty folders. The helper's `SKIP` set equals pipreqs'
   built-in ignore list and the `--ignore` list is passed in from `HP_PIPREQS_IGNORE`, so the helper and the
   direct invocation prune the same folders; change one list, change the other.
+- **The folders the bootstrapper makes inside the program folder are on that list** (`~embed_python` and
+  `~embed_python_swap`; `~uv_bin` holds no `.py`). pipreqs counts every folder and `.py` name it walks as a
+  local module and reports the imports of every `.py` it walks, so reading a tool folder that holds Python code
+  adds junk requirements (`HTMLParser` from pip's own code made an install fail) and drops a real import whose
+  name the folder holds (`requests`). The robocopy fallback's `/XD` list has to name every folder of the list,
+  because its scan passes no `--ignore` (`tests/test_pipreqs_precheck.py`, `self.pipreqs.output.embed_folder`);
+  `autopep_merge.local_names()` needs no entry, it skips every folder whose name starts with `~` or a dot.
 - **Every pipreqs invocation passes `--encoding utf-8`** (direct, UTF-8 copy, and the older robocopy
   fallback), and the `pipreqs.flags` gate in `tests/harness.ps1` requires it on the first matching
   invocation line. The gate also needs that line to start `pipreqs.pipreqs . --force --mode compat
@@ -1588,7 +1606,10 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   that scan runs after `pushd` into the copy, which `:after_pipreqs_run` deletes, so a relative name put the
   log inside the copy and a failed staging scan ended with `<log tail unavailable>` in the summary and no
   traceback in the setup log. `self.pipreqs.output.locked_crash` requires the crash reason to be visible in the
-  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason.
+  summary or setup log. Any new log written after a `pushd` must be absolute for the same reason. `LOG` itself is
+  relative (`~setup.log`), so a `call :log` made between that `pushd` and `popd` writes into the copy's setup log:
+  the staging command is logged before the `pushd`, and `popd` is checked by comparing `%CD%` with the folder saved
+  before it, because `popd` leaves the scan's ERRORLEVEL as it was.
   **An absolute path is a user-chosen folder name, so `:write_pipreqs_summary` hands the summary and log paths to
   PowerShell through `$env:HP_SUMMARY_PATH`/`$env:HP_PIPREQS_FAILURE_LOG` and uses `-LiteralPath`**, never pasted into a
   single-quoted literal (a folder named `O'Brien` ends the literal early and the log tail is silently lost; a
@@ -2038,12 +2059,14 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
-**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44, .45).** The checkpoint's
-`set /p`, the window question and the last-chance offer each run the same `[Console]::ReadKey($true)` line directly in front of the
-read (the last two before `set "HP_LC_RAW="`). It reads nothing when standard input is redirected. A new question after a run gets the
-same line, an entry in `tests/test_typed_keys.py` and a scenario in `tests/selfapps_typed_keys.ps1`, which types into a hidden
-console with `WriteConsoleInputW`. The optimized-build offer (`set /p`) and the runtime-install and repair questions (timed `choice`)
-do not discard yet, so a key typed during an earlier run can still answer them.
+**Every read that follows a run of the program first discards pending keys (README REQ-018.42 and .44 to .48).** The checkpoint,
+the optimized-build offer, the window question and the last-chance offer read with `set /p`, which takes what is already typed, so
+each runs the same `[Console]::ReadKey($true)` line directly in front of the read (before `set "HP_LC_RAW="` for the two
+`:last_chance_offer` reads). It reads nothing when standard input is redirected. The runtime-install and repair questions are timed
+`choice` questions, and `choice.exe` discards the pending keys itself (run `51463600580`: `self.typedkeys.runtimeinstall` and
+`.repair` passed on the unfixed batch file while `.optbuild` failed), so they carry no such line. A new question after a run gets the
+line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in
+`tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`.
 
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
@@ -2162,7 +2185,7 @@ interpreter, or a Nuitka-built EXE (`HP_NUITKA_FALLBACK_USED`, whose rebuild fla
 one `[INFO] Runtime install: not offered` line and write state `not_offered`.
 - **Prompt**: the CI-safe consent-gate pattern. The prompt text is echoed unconditionally, then
   `HP_TEST_RTM_ANSWER` (Y or N) wins, then `HP_CI_LANE`/`HP_NONINTERACTIVE` resolve to no, then a
-  `choice /T 30 /D N`. A bare Enter, a timeout and a missing `choice.exe` all mean no.
+  `choice /T 30 /D N`. A timeout and a missing `choice.exe` mean no; `choice` ignores a bare Enter.
 - **Module to package**: `~runtime_module_scan.py --packages` prints `module package` per line. The table
   (`_PIP`, one conda difference `_CONDA`) is a subset of `tools/parse_warn.py`'s `TRANSLATIONS`; a unit test
   fails when they disagree, except `cv2` (warnfix says the conda-forge name `opencv`, PyPI says
@@ -2449,7 +2472,7 @@ therefore asks ONE question before its first extra start (maintainer decision 20
     keeps the word `again` and the risk sentence within six lines so `tests/test_rerun_prompts.py` still counts it.
   - Not read on purpose: output of the program's later runs. The pre-read is only ever the check run's own text, the one run the
     README allows without consent.
-- **Left for later** (CLAUDE.md, "Item 97 follow-ups"): "do not ask again for N runs", the known-idempotent skip on the other
+- **Shelved** (`docs/agent-cold-storage.md`, "Item 97 extras"): "do not ask again for N runs", the known-idempotent skip on the other
   four offers, and the maintainer's up-front consent question.
 - **The cap on each of the loop's runs (Item 106, README REQ-018.7)**: the loop's start line (`:hidden_import_loop`, the inline
   PowerShell after `set "HP_HIR_EXE=..."`) starts both pipe reads, waits 30 seconds, ends the process TREE with `taskkill /F /T /PID`

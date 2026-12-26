@@ -60,6 +60,25 @@ function Get-CondaFolderProblems {
 
 $script:RecordedPipreqs = $false
 
+# README REQ-001.3: what the console of a full run has to say before each long step.
+# tests/test_item137_rows.py runs this through pwsh on consoles that must fail for each comparison.
+function Get-ProgressProblems {
+    param([string]$Console, [bool]$CondaSelected)
+    $install = $Console.IndexOf('Installing dependencies -- this may take a few minutes')
+    $build = $Console.IndexOf('Building standalone executable -- this may take a minute or two')
+    $built = $Console.IndexOf('PyInstaller produced')
+    if ($built -lt 0) { 'no EXE was built, so there is no build step to judge' }
+    if ($install -lt 0) { 'no message before the dependencies are installed' }
+    if ($build -lt 0) { 'no message before the EXE is built' }
+    if ($install -ge 0 -and $build -ge 0 -and $install -gt $build) { 'the install message comes after the build message' }
+    if ($build -ge 0 -and $built -ge 0 -and $build -gt $built) { 'the build message comes after the build' }
+    if ($CondaSelected) {
+        $create = $Console.IndexOf('this may take several minutes')
+        if ($create -lt 0) { 'no message before the conda environment is created' }
+        if ($create -ge 0 -and $install -ge 0 -and $create -gt $install) { 'the environment message comes after the install message' }
+    }
+}
+
 function Check-PipreqsFailure {
     param(
         [string]$LogPath,
@@ -499,6 +518,19 @@ Write-NdjsonRow ([ordered]@{
         interpreterPath = $interpreterPath
         condaBatExists = $folderBatExists
         problems = $folderProblems
+    }
+})
+
+# self.env.smoke.progress (REQ-001.3): the long steps of a full run are announced before they start.
+$progressProblems = @(Get-ProgressProblems -Console $bltxt -CondaSelected $folderCondaSelected)
+Write-NdjsonRow ([ordered]@{
+    id='self.env.smoke.progress'
+    req='REQ-001.3'
+    pass=[bool]($progressProblems.Count -eq 0)
+    desc='The console says what starts before the environment is created (conda), the dependencies are installed and the EXE is built'
+    details=[ordered]@{
+        condaSelected = $folderCondaSelected
+        problems = $progressProblems
     }
 })
 
