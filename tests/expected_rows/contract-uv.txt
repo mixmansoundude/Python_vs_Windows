@@ -39,6 +39,10 @@ self.bootstrap.state
 self.caveat.runline
 self.caveat.sentences
 self.collect.unused
+self.conda.base.update
+self.conda.base.update.crashed
+self.conda.base.update.failed
+self.conda.base.update.skip
 self.conda.installfail.cascade
 self.consent.cancel.cascade
 self.consent.cancel.install
@@ -95,6 +99,7 @@ self.entry.testmodule.only
 self.entry.testmodule.script
 self.env.smoke.conda
 self.env.smoke.minicondafolder
+self.env.smoke.progress
 self.env.smoke.run
 self.env.smoke.uv
 self.envname.allsep
@@ -186,6 +191,9 @@ self.tilde.workfolder
 self.typedkeys.checkpoint
 self.typedkeys.control
 self.typedkeys.lastchance
+self.typedkeys.optbuild
+self.typedkeys.repair
+self.typedkeys.runtimeinstall
 self.typedkeys.window
 self.uv.first.miniconda.skip
 self.uv.managed.interpreter

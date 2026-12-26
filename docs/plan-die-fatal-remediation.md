@@ -1,4 +1,4 @@
-# Plan: `:die` Non-Halting Fall-Through Remediation (CLAUDE.md Active Backlog Item 46, Bucket A)
+# Plan: `:die` Non-Halting Fall-Through Remediation (Item 46, Bucket A, closed)
 
 **Status:** Research pass complete (2026-08-18); maintainer decision recorded and full 20-site
 trace completed (2026-08-21, see Finding 3 and "Batch Roadmap" below) -- grounded directly against
@@ -7,11 +7,12 @@ written from memory or inference. **Batch 1 is merged** (PR #468). Batches 2, 3,
 Batch 4 (the `Could not stage ~condarc` site) are implemented, with regression tests and CI wiring,
 landing as a follow-on PR stacked on Batch 1. Batch 6 (PR #528) is done as `call :die` to `call :log`, no
 coordination flag. **The rest of Batch 4 (the six failed-write sites) is done too (PR #531, see "Batch 4, second pass"
-below)**; the "Active Python interpreter not resolved" sink remains deferred, per "Batch Roadmap" below. See CLAUDE.md's Item 46 entry for the
+below)**. The last slice, the "Active Python interpreter not resolved" sink, is done (PR #587, `:no_interpreter_stop`),
+so Item 46 is closed. See its entry in `docs/agent-closed-backlog.md` for the
 full incident history (Bucket B, closed; Bucket A slice 1, closed) this plan picks up from, and
 "Batch Roadmap" below for exactly what's implemented vs. what remains.
 **Owner:** Supervisor (Python_vs_Windows)
-**Related:** CLAUDE.md Active Backlog Item 46, `docs/agent-lessons-learned.md`'s `:die` entry,
+**Related:** closed Item 46, `docs/agent-lessons-learned.md`'s `:die` entry,
 `docs/agent-interconnect.md`'s "Genuine (non-cascade) conda-create exhaustion" section, PR #437
 (Item 45), PR #438 (Bucket B), PR #439 (Bucket A slice 1), `tools/audit_batch_exit_paths.py`.
 

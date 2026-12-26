@@ -39,7 +39,7 @@ row was found/fixed" bug-hunt detail belongs in `docs/agent-closed-backlog.md`.
 ```
 self.harness.started, self.bootstrap.state, self.empty_repo.msg,
 self.empty_repo.no_spurious_warn,
-self.env.smoke.conda, self.env.smoke.run, self.env.smoke.uv, self.env.smoke.minicondafolder, envsmoke.run,
+self.env.smoke.conda, self.env.smoke.run, self.env.smoke.uv, self.env.smoke.minicondafolder, self.env.smoke.progress, envsmoke.run,
 self.uv.managed.interpreter,
 self.exe.build, self.exe.run, self.exe.build.xfail,
 self.builder.override,
@@ -60,7 +60,7 @@ directly one after the other, so the reason for the second run comes before the 
 self.entry.entry1, self.entry.entryA, self.entry.entryB, self.entry.entryC, self.entry.entryD, self.entry.entryE,
 self.entry.guard, self.entry.fallback, self.entry.fallback.guard, self.entry.ignored,
 self.entry.helper.invoke.absent, self.entry.results, self.entry.spaced-path, self.entry.picker,
-self.entry.picker.overflow, self.entry.picker.number, self.entry.picker.metafile,
+self.entry.picker.overflow, self.entry.picker.number, self.entry.picker.metafile, self.entry.picker.helper,
 self.entry.testmodule.guard, self.entry.testmodule.library, self.entry.testmodule.script, self.entry.testmodule.only
 (real, conda-full and every other lane -- selfapps_entry.ps1; REQ-002.27 and .28, Item 125: a test module is not taken as the entry while the folder holds a
 program file; `.guard` and `.library` are the two that were red before the fix, `.script` is the control that a test_*.py file without a framework import stays
@@ -115,6 +115,7 @@ self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; RE
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
 self.entrysmoke.no_interpreter_guard,
+self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,
 self.cascade.exec (uv lane only -- selfapps_cascade.ps1; non-gating),
 self.cascade.conda_create_fail (uv lane only -- selfapps_cascade_conda_create_fail.ps1; non-gating),
@@ -180,16 +181,21 @@ fallback URL is tried and uv is acquired). `self.dl.conda.fallback` passes with 
 self.dl.conda.fallback, self.dl.uv.fallback
 ```
 
-## conda-full lane rows (HP_TEST_CONDA_UPDATE=1, flag-triggered)
+## contract-uv lane rows: the periodic conda base update (`selfapps_conda_update.ps1`)
 
-NOT currently wired to CI; conda base update is implemented in run_setup.bat but
-HP_TEST_CONDA_UPDATE injection was removed because it causes conda solver corruption
-in shared CI runners. Decision (docs/plan-test-suite-gaps.md T10, 2026-10-17): leave the script and this entry
-as they are; wiring it into `conda-full` would run `conda update -n base` on the Miniconda every other row in that
-lane uses. Revisit if a throwaway Miniconda root becomes cheap to create in the lane.
+The real `:conda_base_update` and `:log` blocks of `run_setup.bat` run under cmd.exe against a stub `conda.bat`, so no
+Miniconda and no network are involved and the lane's own conda is never updated (a real `conda update -n base` changes
+conda for every row after it, which is why the earlier log-reading version of the script was wired into no lane).
+`self.conda.base.update`: no record, and a record 31 days old, each update conda once and write the record; the
+"running" message is on the console and in the log as one line and no stray file appears. `.skip`: a first install and
+a one day old record do not call conda, and the skip message prints. `.failed`: conda ends with 1, warned, no record.
+`.crashed`: conda ends with a negative code, the same as a failure (the Item 113 rule). The first version of the two
+messages held `<` and `>=`, which `:log` hands to cmd.exe as redirects: the skip line failed with "The system cannot
+find the file specified." and the running line was written into a file named `30` in the user's folder
+(`tests/test_conda_update.py` now holds every message to no shell operator).
 
 ```
-self.conda.base.update  (test file: tests/selfapps_conda_update.ps1 -- not run in CI)
+self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
 ```
 
 ## contract-uv lane rows (flag-triggered)
@@ -409,7 +415,7 @@ ends a timed `choice` at once: method `console` starts `cmd.exe` in a hidden con
 starts it with standard input redirected to a pipe the harness holds open. Each method is first calibrated with a bare `choice /T 5 /D 1`, which must
 still be waiting after 4 seconds and return the default 1 (details `calibrations`, one entry per method with `seconds` and `answer`); the first
 that passes is used for both bootstraps, and when neither does both rows are red with the calibration sentences, never skipped. The clock starts
-when the console log first holds `If you do nothing, the alphabetically-first file is used: a_app.py` (the line directly before the one that reads
+when the console log first holds `If you do nothing, the default file is used: a_app.py` (the line directly before the one that reads
 the answer) and stops when `~setup.log` first holds `Picker entry selected: a_app.py` (the line directly after it), polled every 200 ms, so the
 figure (`waitSec`) is the wait plus at most half a second; the program is then stopped with `taskkill /F /T` because the rest of the run is not the
 claim. `.control` runs with the test setting and must measure 1 to 10 seconds and read `wait 2s` in the prompt, which shows the measurement follows
@@ -432,8 +438,8 @@ Item 37, PR #452): `selfapps_layered_e2e.ps1` explicitly sets `HP_NDJSON` for it
 sub-bootstrap (the opposite of most other isolated-sub-bootstrap tests, which deliberately unset
 it; since 2026-10-11 it is a private `~layered_e2e_sub.ndjson` whose rows the test forwards to the
 shared stream, see the layered section below) so this row fires for real, recorded as an informational (non-gating) detail on
-`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. One confirmed
-run is not yet enough for Item 35's promotion-out-of-`continue-on-error` bar.
+`self.layered_e2e.chain`'s own row rather than folded into that test's pass/fail. The row itself
+gates: it is in the `cache` lane's expected list, and the aggregate check fails on `pass:false`.
 
 `batch.dll_bundle.ndjson`/`.pct_sanitizer`/`.second_pass`/`.caveat_hint` (`tests/harness.ps1`) are
 four SEPARATE static wiring/fixture checks in the same family, none of which prove runtime
@@ -582,10 +588,14 @@ self.pvw_idempotent.discovery
 `PVW_PYTHON_EXE`/`PVW_WORKSPACE` had zero prior coverage of any kind, and all five `PVW_*`
 overrides had zero coverage of their invalid-value behavior. Four scenarios: valid/invalid for
 both variables. `self.pvw.python_exe.valid`/`self.pvw.workspace.valid` prove the override is
-genuinely honored (log line fires, the app runs via the borrowed/relocated interpreter/venv, the
-default path is never created). `self.pvw.python_exe.invalid`/`self.pvw.workspace.invalid` prove
-the failure absorbs gracefully (a smoke-test warning, or a fallthrough into the already-established
-`:uv_venv_fail` -> conda-create chain) rather than crashing uncontrolled. All four skip with
+genuinely honored (log line fires, the app runs; `python_exe.valid` also requires that a
+requirement is installed into the borrowed interpreter and not into the run's own `.uv_env`, that
+an EXE is built and passes its check run, and that it prints the text of a module that only the
+borrowed interpreter has, and
+`workspace.valid` that the default path is never created). `self.pvw.python_exe.invalid` requires
+the smoke-test warning, the no-interpreter message, no EXE and state `error`;
+`self.pvw.workspace.invalid` requires a fall through the already-established
+`:uv_venv_fail` -> conda-create chain. Tags: REQ-009.27 to REQ-009.30. All four skip with
 `skip=true` in the conda-full lane (uv is never the provider there).
 
 ```
@@ -1344,7 +1354,9 @@ header` logged, header names empty); the next run (dist removed so the flow runs
 would if the records were left as they were. Every later row also requires its folder's
 first run to have agreed (`baselineOk`), so a broken first run cannot hide behind a later pass. Packages removed from a
 list stay installed in the environment (documented, harmless), so the rows assert the lists and the log, not an absence
-from `~dependency_installed.txt`. Skips on non-Windows.
+from `~dependency_installed.txt`. Skips on non-Windows. `.second_line` (REQ-005.1.20, Item 138) runs `requirements.txt` =
+`six`, appends `six==1.16.0` below it and requires 1.16.0 installed and the pin still in the file and in the header. `.two_bounds` (REQ-005.1.19) starts with `six>=1.16.0` and `six<1.17.0` on two lines and
+requires both bounds in `requirements.txt` and in the header after a second run that changes nothing.
 
 ```
 self.depmerge.later.baseline
@@ -1355,6 +1367,8 @@ self.depmerge.later.pyproject_keeps
 self.depmerge.later.pin_edit
 self.depmerge.later.header_add
 self.depmerge.later.delete_last
+self.depmerge.later.second_line
+self.depmerge.later.two_bounds
 ```
 
 ## selfapps-log-rotate NDJSON rows (selfapps_log_rotate.ps1, real lane only, gating)
@@ -1678,8 +1692,14 @@ is genuinely absent (proving that block is skipped) and the new `:after_env_mode
 message appears instead -- this fix relocates the second pause to an already-precedented site, it
 does not eliminate it (see CLAUDE.md's Item 46 entry).
 
+`self.nointerp.onestop` (Item 46, README REQ-016.8) is a second bootstrap of the same kind with `HP_CI_LANE` and
+`HP_NONINTERACTIVE` removed and standard input `nul`, so every `pause` prints its prompt and returns: the run must explain
+that no interpreter is available, end at `[ERROR] Active Python interpreter not resolved.` with nothing after it but the
+prompt, show exactly one `Press any key to continue`, and leave state `error` with process exit code 0.
+
 ```
 self.entrysmoke.no_interpreter_guard
+self.nointerp.onestop
 ```
 
 ---
@@ -1750,7 +1770,7 @@ self.pipreqs.encoding.curly_quote, self.pipreqs.encoding.mixed_files, self.pipre
 
 ## selfapps-pipreqs-output NDJSON rows (selfapps_pipreqs_output.ps1, real lane only, GATING)
 
-Item 63 follow-up regression test (PR #478 review; `docs/agent-closed-backlog.md`). Three real
+Item 63 follow-up regression test (PR #478 review; `docs/agent-closed-backlog.md`). Four real
 bootstraps (skip hooks). Bootstraps 1 and 2 use a folder with `good.py` (imports colorama), a cp1252
 file with no coding cookie (forces the UTF-8 copy scan) and `main.py`; their rows also require
 proof that the copy was scanned (the summary says `scanned a UTF-8 copy`, or for a scan that failed
@@ -1767,15 +1787,26 @@ deleted nor overwritten): `locked_named` (summary `Phase: failed`, a console `[W
 `REQUESTS_CA_BUNDLE` to a file that does not exist, which makes pipreqs crash on its PyPI lookup
 in every scan (uv ignores the variable): `locked_crash` (`crashSeen` proves the crash happened, from the traceback in `~pipreqs_direct.log`,
 then neither `~dependency_resolved.txt` nor `requirements.txt` lists the old `six`, the summary says
-`Phase: failed`, and a console `[WARN]` names `requirements.auto.txt`). Skips with
+`Phase: failed`, and a console `[WARN]` names `requirements.auto.txt`; `stagingRan`, `commandLogged` and
+`popdWarned`: the fallback scan ran (the console shows its command), `~setup.log` keeps that command (the
+scan runs in the copy's folder and the log path is relative) and no `popd failed` line was printed, since
+`popd` does not reset the errorlevel of the crashed scan). Skips with
 `skip=true, reason=non-windows-host` off Windows. Expected red on the commit that adds it (the
 copy-back failure was only a log line and the old file was accepted; the temp folder name was
 fixed; a delete that failed was not remembered, so a crashed scan promoted the old file) and green
 once the scan clears the old output first, fails loudly on a copy-back failure, uses a per-run temp
 folder name and treats a surviving old file as untrusted.
 
+Bootstrap 4 (clean UTF-8 folder) holds a `~embed_python\Lib\site-packages` folder, as the embedded Python tier
+makes it inside the program folder, with `junk.py` (imports `yaml`) and a package named `colorama`:
+`embed_folder` (the scan did not read that folder: the pre-check report names no file of it, `requirements.auto.txt`
+lists `colorama`, and neither it nor `requirements.txt` lists `PyYAML`; `precheckRan` proves the report was
+written). pipreqs counts every folder and `.py` name it walks as a module of the program, so reading that folder
+added the imports of pip's own code and dropped a real import. Expected red on the commit that adds it (the
+ignore list did not name the folder) and green once it does.
+
 ```
-self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash
+self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder
 ```
 
 ## selfapps-entryarg NDJSON rows (selfapps_entryarg.ps1, real lane only, GATING)
@@ -2190,8 +2221,9 @@ self.consent.cancel.repair
 
 ## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
 
-README REQ-018.42, REQ-018.44 and REQ-018.45: a key pressed while the program ran cannot answer a question that follows the run.
-The script cuts `:run_postexec_checkpoint` and `:last_chance_offer` out of `run_setup.bat`, runs each under cmd.exe in a hidden
+README REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran cannot answer a question that follows the
+run. The script cuts `:run_postexec_checkpoint`, `:last_chance_offer`, `:offer_optimized_build`, `:runtime_install_offer` and
+`:hidden_import_consent` out of `run_setup.bat`, runs each under cmd.exe in a hidden
 console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
 answer from inside the driver before the question, and the real answer from outside once the question has waited six seconds.
 A question row passes when the stray keys did not answer it, the later answer did, and a second run with standard input
@@ -2205,6 +2237,9 @@ self.typedkeys.control
 self.typedkeys.checkpoint
 self.typedkeys.window
 self.typedkeys.lastchance
+self.typedkeys.optbuild
+self.typedkeys.runtimeinstall
+self.typedkeys.repair
 ```
 
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)

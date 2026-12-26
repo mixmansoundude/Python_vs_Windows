@@ -657,6 +657,11 @@ If you must surface such a value, forward it only through a tightly double-quote
 actual command, and log a separate operator-free display string instead (e.g. `HP_UV_PY_REQ`,
 quoted at the uv call site, vs. `HP_UV_PY_DISP`, safe for `:log`).
 
+**Literal text is checked (`tests/test_conda_update.py`)**: no message handed to `:log`, `:die`, `:handle_conda_failure` or
+`:warn_build_incomplete` may hold `<`, `>`, `|` or `&`. The conda base update's two messages did for months
+(`< 30 days` read a file named 30 and printed nothing, `>=30 days` wrote the line into a new file named `30` in the
+user's folder), because no lane ran that block. Write "less than" and "or more" in words.
+
 **Deferred tech debt -- do NOT "fix" `:log` globally with delayed expansion.** Blocked by three CI
 static checks (`batch.delayed.off`, `batch.delayed.enable_absent`, `batch.bang.scan` -- no `!` in
 live batch lines), which exist because process-wide delayed expansion previously caused
@@ -1032,6 +1037,20 @@ or `\`.
 
 ---
 
+## A tool that walks the project folder must leave out the folders the bootstrapper makes inside it
+
+pipreqs 0.4.13 takes every folder name and `.py` file name it walks for a module of the program, so it leaves those
+names out of the requirements, and it reads the imports of every `.py` it walks. `~embed_python` (the embedded Python
+tier: pip, pipreqs and their vendored code) sits inside the program folder, so the scan added pip's own imports
+(`HTMLParser`, `chardet`, `brotli`: the single atomic install then failed and nothing was installed) and dropped a real
+import whose name the folder holds (`requests`). `requirements.txt` kept the junk, so the folder stayed broken, and a
+later uv run read it too. A grep of a captured `~setup.log` for `pipreqs pre-check: ~` shows it. **Rule: a new folder
+the bootstrapper creates inside the program folder goes on `HP_PIPREQS_IGNORE` (and the robocopy `/XD` list) in the
+same change.** The other walkers (`autopep_merge.local_names`, `collect_submodules`, `detect_visa`) skip every `~` or
+dot folder already; `tools/fast_check.ps1` still hashes `~embed_python`, which only costs time.
+
+---
+
 ## `py_compile` is not a read-only check: it writes a `.pyc` and fails when it cannot
 
 `python -m py_compile entry.py` writes `__pycache__\entry.cpython-*.pyc` next to the file. When that write is
@@ -1380,7 +1399,7 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (192-char
 margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
-(`HP_RUNTIME_MODULE_SCAN` 354, `HP_DEP_MERGE` 560, see the payload table in CLAUDE.md); `tools/sync_payload.py`
+(`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 244, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
 import base64
@@ -1739,9 +1758,10 @@ and that nothing sits between. Adding the guard moved a line that two mutation c
 they failed with "anchor not found" and not with a finding: when a fix inserts a line into a block that mutation cases edit, run them
 before pushing and keep each anchor to one unique line.
 
-## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44, .45)
+## A CI runner can type at a hidden console, so "keys pressed before the question" is testable (README REQ-018.42, .44 to .48)
 
-A `set /p` that follows a run of the program reads whatever was typed while the program ran. A test cannot show that with a
+A `set /p` that follows a run of the program reads whatever was typed while the program ran (a `choice` does not: it discards the
+pending keys itself, so its row passes with no flush line, and no red test can be had for it). A test cannot show that with a
 redirected standard input. It can with a console of its own: start the driver in a hidden window, then from another process
 call `FreeConsole`, `AttachConsole(<driver pid>)`, open `CONIN$` and write `INPUT_RECORD`s with `WriteConsoleInputW`
 (`tests/selfapps_typed_keys.ps1`). Type the stray answer before the question, the real answer after the question has waited a few
@@ -1749,6 +1769,20 @@ seconds, and require that the question was still waiting. A control run with two
 question at all; without it, a test whose keys never arrive passes for the wrong reason. It runs on a hosted `windows-latest`
 runner. The fix is one `[Console]::ReadKey($true)` loop guarded by `-not [Console]::IsInputRedirected`, so a piped answer is
 never consumed.
+
+---
+
+## `popd` leaves ERRORLEVEL as it was, and a relative log path follows the current folder (Item 132 slice 3)
+
+The pipreqs staging scan ran `pipreqs`, then `popd`, then `if errorlevel 1` to report a failed `popd`: `popd` does not
+reset ERRORLEVEL in this `.bat` file, so a scan that crashed with exit 1 printed `popd failed`, which was false. (The
+same check after `pushd` is sound: `pushd` set it to 0 on success, where `robocopy` had just left 1.) And `LOG` is the
+relative `~setup.log`, so the `call :log` that announced the scan between `pushd` and `popd` wrote into a `~setup.log`
+inside the temporary copy, deleted with it: the console showed the line and the app's setup log lost it. **Rules: test
+`popd` by comparing `%CD%` with the folder saved before `pushd`; log nothing while the current folder is a temporary
+one.** Row `self.pipreqs.output.locked_crash` (`commandLogged`, `popdWarned`) holds both.
+
+---
 
 ## `if errorlevel 1` after a program launch misses a negative exit code; copy `%ERRORLEVEL%` and compare it as text (Item 113)
 
@@ -2016,6 +2050,16 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 - **A premise the row does not control is asserted, not assumed.** The package is installed (the run's pip freeze lists it: a run that never installed
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
+
+## Two optional `\s*` next to each other make a failing match take minutes (PR #587, CodeQL)
+
+`dep_join.py`'s first line pattern read `\s*` in front of an operator and `\s*,?` behind the version, and `\s*\)?\s*` at the end.
+The same run of spaces could be split between them in many ways, so a line that ends in something unexpected (a marker after
+several spaced clauses) was tried every way before it failed. **Rule: every run of whitespace has exactly one place in the pattern
+that can eat it: write `(?:,\s*)?` and `(?:\)\s*)?`, not `\s*,?` and `\s*\)?`.** Test the failing case with a timeout in a child
+process, and check a rewritten pattern against the old one on random strings built from its own tokens.
+
+---
 
 ## A frozen EXE words a self-shadowing import two ways; a hint that reads the error must read both (PR 590)
 
