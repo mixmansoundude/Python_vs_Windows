@@ -221,3 +221,32 @@ def test_the_redirect_rule_can_fail_and_accepts_the_safe_forms():
     assert len(redirect_problems('for %%A in (1) do >nul for %%B in (2) do echo x\n')) == 1
     assert redirect_problems('(for /f "delims=" %%L in ("%X%") do echo %%L) > "%S%"\n') == []
     assert redirect_problems('for /f "delims=" %%L in ("%X%") do >> "%LOG%" echo %%L\n') == []
+
+
+# for /f skips a line that starts with ";" unless its options set eol. A Windows file name may start with ";", and these
+# values can be a bare file name, so a loop over one of them sets eol to "|", which no Windows file name can hold.
+NAME_LOOP = re.compile(r'\bfor\s+/f\s+"([^"]*)"\s+%%\w\s+in\s+\("%(?:HP_ENTRY%|HP_CRUMB%|~1)"\)', re.IGNORECASE)
+
+
+def name_loop_problems(text: str) -> list[str]:
+    return [
+        "line %d: a for /f over a file name does not set eol=|: %s" % (number, raw.strip())
+        for number, raw in enumerate(text.split("\n"), 1)
+        if not re.match(r"^\s*@?(rem(\s|$)|:)", raw.lower())
+        for match in NAME_LOOP.finditer(raw)
+        if "eol=|" not in match.group(1).split()
+    ]
+
+
+def test_a_loop_over_a_file_name_without_eol_is_found():
+    line = 'for /f "delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"'
+    assert len(name_loop_problems(line)) == 1
+    assert len(name_loop_problems('  for /f "delims=" %%L in ("%~1") do echo %%L')) == 1
+    assert len(name_loop_problems('for /f "delims=" %%L in ("%HP_CRUMB%") do >> "%LOG%" echo Chosen entry: %%L')) == 1
+    assert name_loop_problems(line.replace('"delims="', '"eol=| delims="')) == []
+
+
+def test_every_loop_over_a_file_name_keeps_a_leading_semicolon():
+    text = (REPO_ROOT / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+    assert NAME_LOOP.search(text), "no loop over a file name was read, so this rule shows nothing"
+    assert name_loop_problems(text) == []

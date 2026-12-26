@@ -12,6 +12,9 @@
 #   self.pathchars.ampersand  REQ-001.1  a program in "Sales & Marketing" is set up and run, also with a second file dragged in and the
 #                                        extra diagnostic run accepted; no line of the console or the setup log is cut at the "&" and
 #                                        cmd reports no command it cannot find
+#   self.pathchars.semicolon  REQ-002.3  ";name.py", given by its bare name, is the program that runs and is named, also in the extra
+#                                        diagnostic run. A for /f loop reads a line that starts with ";" as a comment unless it sets
+#                                        eol, so a loop added for ")" and "&" can drop this name
 #   self.pathchars.summary    REQ-005    ~pipreqs.summary.txt holds one Phase line with its whole note (the note has parentheses). The
 #                                        folder has an ordinary name; the dependency scan is switched off (HP_SKIP_PIPREQS) because an
 #                                        ordinary scan writes a Phase line with no note. The control the "&" row compares with is a
@@ -24,7 +27,7 @@
 # requirement-trace tests scan text, not PowerShell).
 #
 # Lane: contract-uv only, gating from its first run (AGENTS.md "New tests gate immediately").
-# Emits: self.pathchars.folder, self.pathchars.drag, self.pathchars.ampersand, self.pathchars.summary
+# Emits: self.pathchars.folder, self.pathchars.drag, self.pathchars.ampersand, self.pathchars.semicolon, self.pathchars.summary
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -49,6 +52,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.folder'; req = 'REQ-001.1'; pass = $true; desc = 'A program in "New folder (2)" is set up and run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.drag'; req = 'REQ-002.3'; pass = $true; desc = 'A dragged "app (1).py" runs (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.ampersand'; req = 'REQ-001.1'; pass = $true; desc = 'A program in "Sales & Marketing" is set up and run with whole console lines (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.semicolon'; req = 'REQ-002.3'; pass = $true; desc = 'A ";name.py" given by its bare name runs (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.summary'; req = 'REQ-005'; pass = $true; desc = 'The dependency scan summary holds one whole Phase line (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     exit 0
 }
@@ -57,6 +61,7 @@ if (-not (Test-Path $batchPath)) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.folder'; req = 'REQ-001.1'; pass = $false; desc = 'A program in "New folder (2)" is set up and run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.drag'; req = 'REQ-002.3'; pass = $false; desc = 'A dragged "app (1).py" runs: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.ampersand'; req = 'REQ-001.1'; pass = $false; desc = 'A program in "Sales & Marketing" is set up and run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.semicolon'; req = 'REQ-002.3'; pass = $false; desc = 'A ";name.py" given by its bare name runs: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.summary'; req = 'REQ-005'; pass = $false; desc = 'The dependency scan summary holds one whole Phase line: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     exit 1
 }
@@ -146,9 +151,21 @@ function Get-SummaryProblems {
     return @($problems.ToArray())
 }
 
-# One bootstrap of the folder. FileArg is a file of that folder handed over as its full path (what a drag gives), or empty.
+# What is wrong with a run of a file whose name starts with ";", given by its bare name.
+function Get-SemicolonProblems {
+    param($Run, [string]$Name, [string]$Token, [string]$OtherToken)
+    $problems = New-Object System.Collections.ArrayList
+    foreach ($p in @(Get-DragProblems -Run $Run -Dragged $Name -Token $Token -OtherToken $OtherToken)) { [void]$problems.Add($p) }
+    $chosen = @(Get-Lines $Run.Console | Where-Object { $_.StartsWith('Chosen entry: ') -and $_.TrimEnd().EndsWith($Name) })
+    if ($chosen.Count -lt 1) { [void]$problems.Add('the console has no "Chosen entry:" line with the file name') }
+    if (([string]$Run.CheckpointOut).IndexOf($Token) -lt 0) { [void]$problems.Add('the extra diagnostic run did not run the file') }
+    return @($problems.ToArray())
+}
+
+# One bootstrap of the folder. FileArg is a file of that folder handed over as its full path (what a drag gives), or as its bare
+# name with -Bare (what a person types), or empty.
 function Invoke-Run {
-    param([string]$Dir, [string]$FileArg, [string]$LogName, [string]$CheckpointAnswer, [string]$SkipPipreqs = '')
+    param([string]$Dir, [string]$FileArg, [string]$LogName, [string]$CheckpointAnswer, [string]$SkipPipreqs = '', [switch]$Bare)
     $res = [ordered]@{ Finished = $false; Exit = -1; State = ''; Console = ''; Setup = ''; Out = ''; CheckpointOut = ''; Summary = ''; Error = '' }
     try {
         foreach ($old in @('~run.out.txt', '~checkpoint_run.out.txt', '~bootstrap.status.json')) {
@@ -169,8 +186,8 @@ function Invoke-Run {
         }
         $target = ''
         if ($FileArg) {
-            if ($FileArg -notmatch '^[A-Za-z0-9_ ().-]+$') { throw "unsafe file name $FileArg" }
-            $target = ' "%~dp0' + $FileArg + '"'
+            if ($FileArg -notmatch '^[A-Za-z0-9_ ().;-]+$') { throw "unsafe file name $FileArg" }
+            if ($Bare) { $target = ' "' + $FileArg + '"' } else { $target = ' "%~dp0' + $FileArg + '"' }
         }
         [void]$lines.Add("call run_setup.bat$target > $LogName 2>&1 < nul")
         [void]$lines.Add('exit /b %ERRORLEVEL%')
@@ -338,6 +355,25 @@ Write-NdjsonRow ([ordered]@{
         problems = @($ampProblems.ToArray()); folder = $ampName; exe = [bool]$ampExe; controlPathCount = $controlPathCount
         firstState = $amp1.State; firstExit = $amp1.Exit; secondState = $amp2.State; secondExit = $amp2.Exit
         excerpt = $(if ($ampPass) { @() } else { @(Get-Excerpt $amp1.Console 30) })
+    }
+})
+
+# --- a file whose name starts with ";", given by its bare name, with the extra diagnostic run accepted ---
+$semiName = ';name.py'
+$semiDir = New-ProgramFolder -Name 'semicolon' -Programs ([ordered]@{ 'app.py' = 'PATHCHARS_OTHER_RAN'; ';name.py' = 'PATHCHARS_SEMI_RAN' })
+$semi = Invoke-Run -Dir $semiDir -FileArg $semiName -Bare -LogName '~pc_console1.log' -CheckpointAnswer 'Y'
+[void]$runs.Add([pscustomobject]@{ Name = 'semicolon'; Run = $semi })
+$semiProblems = @(Get-SemicolonProblems -Run $semi -Name $semiName -Token 'PATHCHARS_SEMI_RAN' -OtherToken 'PATHCHARS_OTHER_RAN')
+$semiPass = ($semiProblems.Count -eq 0)
+if (-not $semiPass) { $anyRed = $true }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.pathchars.semicolon'
+    req     = 'REQ-002.3'
+    pass    = $semiPass
+    desc    = 'A file named ";name.py", given by its bare name, is the one that runs'
+    details = [ordered]@{
+        problems = @($semiProblems); file = $semiName; state = $semi.State; exit = $semi.Exit
+        excerpt = $(if ($semiPass) { @() } else { @(Get-Excerpt $semi.Console 40) })
     }
 })
 
