@@ -26,6 +26,10 @@
 #   E  requirements.txt = termcolor, the only package
 #        E2 delete_last  moved into deps.txt, requirements.txt = -r deps.txt -> removed from the header too (nothing is left to add there)
 #        E3 (same row)   the run after it                                  -> does not report the removal again
+#   F  requirements.txt = six
+#        F2 second_line  six==1.16.0 appended below the first line          -> installed at 1.16.0, the pin stays (Item 138)
+#   G  requirements.txt = six>=1.16.0 and six<1.17.0 on two lines
+#        G2 two_bounds   nothing changed (dist removed so the flow runs)   -> both bounds are still there (Item 138)
 #
 # A row passes only on its named sub-checks (the files, the log line and the installed set), and each later row also
 # requires its own baseline run to have agreed, so a broken first run cannot hide behind a later pass.
@@ -34,8 +38,9 @@
 # matches a literal -Id argument the same way as an id = '...' key).
 #
 # Lane: real only (the header write-back is uv-only), gating from its first run (AGENTS.md "New tests gate
-# immediately"). Fourteen bootstraps with the build; every package comes from PyPI, which the lane already depends on.
-# Emits: self.depmerge.later.baseline, .delete, .add, .stable, .pyproject_keeps, .pin_edit, .header_add, .delete_last
+# immediately"). Eighteen bootstraps with the build; every package comes from PyPI, which the lane already depends on.
+# Emits: self.depmerge.later.baseline, .delete, .add, .stable, .pyproject_keeps, .pin_edit, .header_add, .delete_last,
+# .second_line, .two_bounds
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -69,7 +74,8 @@ function Write-DmRow {
 
 $allIds = @(
     'self.depmerge.later.baseline', 'self.depmerge.later.delete', 'self.depmerge.later.add', 'self.depmerge.later.stable',
-    'self.depmerge.later.pyproject_keeps', 'self.depmerge.later.pin_edit', 'self.depmerge.later.header_add', 'self.depmerge.later.delete_last'
+    'self.depmerge.later.pyproject_keeps', 'self.depmerge.later.pin_edit', 'self.depmerge.later.header_add', 'self.depmerge.later.delete_last',
+    'self.depmerge.later.second_line', 'self.depmerge.later.two_bounds'
 )
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     foreach ($rowId in $allIds) {
@@ -369,6 +375,42 @@ Write-DmRow -Id 'self.depmerge.later.delete_last' -Tag @{ req = 'REQ-005.1.8, RE
     baselineOk = [bool]$baselineE; exitCode = $e2.Exit; state = $e2.State; requirementsNames = @($e2.Req.Keys); headerNames = @($e2.Hdr.Keys)
     removedLine = [bool]$removedLineE2; headerRemovedLogged = [bool]$headerRemovedE2; headerEmpty = [bool]$hdrEmptyE2; requirementsEmpty = [bool]$reqEmptyE2
     nextRunExit = $e3.Exit; nextRunState = $e3.State; nextRunQuiet = [bool]$quietE3; nextRunHeaderNames = @($e3.Hdr.Keys)
+})
+
+# ---- F: requirements.txt = six; the user appends a pin for the same package below that line (Item 138). The first run writes a
+# lower bound into the header, so before the fix the older entries outranked the new line, which was erased from the file.
+$dirF = New-Folder -Name 'f' -Files @{ 'app.py' = $stub; 'requirements.txt' = "six`n" }
+$f1 = Invoke-Run -Dir $dirF -Label 'f1'
+$baselineF = ($f1.Exit -eq 0) -and ($f1.State -ceq 'ok') -and (Test-Keys $f1.Req @('six')) -and (Test-Keys $f1.Hdr @('six'))
+$appendedF = ($f1.ReqText.TrimEnd("`r", "`n")) + "`n" + "six==1.16.0`n"
+[System.IO.File]::WriteAllText((Join-Path $dirF 'requirements.txt'), $appendedF, $utf8)
+$f2 = Invoke-Run -Dir $dirF -Label 'f2'
+$sixVersionF = Get-InstalledVersion -Dir $dirF -Name 'six'
+$pinKeptF = $f2.ReqText -match '(?m)^six==1\.16\.0\s*$'
+$hdrPinF = ($f2.Hdr['six'] -ceq 'six==1.16.0')
+$pass = $baselineF -and ($f2.Exit -eq 0) -and ($f2.State -ceq 'ok') -and ($sixVersionF -eq '1.16.0') -and $pinKeptF -and $hdrPinF
+if (-not $pass) { $anyRed = $true }
+Write-DmRow -Id 'self.depmerge.later.second_line' -Tag @{ req = 'REQ-005.1.20' } -Pass ([bool]$pass) -Desc 'REQ-005.1: an exact pin the user adds on a second line below the line a package already has is installed and stays in requirements.txt and in the header' -Details ([ordered]@{
+    baselineOk = [bool]$baselineF; exitCode = $f2.Exit; state = $f2.State; installedSixVersion = $sixVersionF
+    pinKept = [bool]$pinKeptF; headerSpec = [string]$f2.Hdr['six']; requirementsText = ($f2.ReqText -replace "`r?`n", '|')
+})
+
+# ---- G: requirements.txt holds two bounds for one package on two lines. uv add --script keeps only the last of them in the
+# header, and the header outranks requirements.txt, so the run after the first one dropped the lower bound (Item 138).
+$dirG = New-Folder -Name 'g' -Files @{ 'app.py' = $stub; 'requirements.txt' = "six>=1.16.0`nsix<1.17.0`n" }
+$g1 = Invoke-Run -Dir $dirG -Label 'g1'
+$firstOkG = ($g1.Exit -eq 0) -and ($g1.State -ceq 'ok') -and ((Get-InstalledVersion -Dir $dirG -Name 'six') -eq '1.16.0')
+$g2 = Invoke-Run -Dir $dirG -Label 'g2' -ForceFlow
+$sixLinesG = @(($g2.ReqText -split "`r?`n") | Where-Object { $_ -match '^six\b' }) -join ' '
+$lowerKeptG = $sixLinesG -match '>=1\.16\.0'
+$upperKeptG = $sixLinesG -match '<1\.17\.0'
+$hdrBothG = ([string]$g2.Hdr['six'] -match '>=1\.16\.0') -and ([string]$g2.Hdr['six'] -match '<1\.17\.0')
+$sixVersionG = Get-InstalledVersion -Dir $dirG -Name 'six'
+$pass = $firstOkG -and ($g2.Exit -eq 0) -and ($g2.State -ceq 'ok') -and $lowerKeptG -and $upperKeptG -and $hdrBothG -and ($sixVersionG -eq '1.16.0')
+if (-not $pass) { $anyRed = $true }
+Write-DmRow -Id 'self.depmerge.later.two_bounds' -Tag @{ req = 'REQ-005.1.19' } -Pass ([bool]$pass) -Desc 'REQ-005.1: two version bounds written on two lines for one package are both still in requirements.txt and in the header after the next run' -Details ([ordered]@{
+    firstRunOk = [bool]$firstOkG; exitCode = $g2.Exit; state = $g2.State; installedSixVersion = $sixVersionG
+    lowerKept = [bool]$lowerKeptG; upperKept = [bool]$upperKeptG; headerSpec = [string]$g2.Hdr['six']; requirementsText = ($g2.ReqText -replace "`r?`n", '|')
 })
 
 if ($anyRed) { exit 1 }

@@ -70,6 +70,7 @@ self.entry.testmodule.only
 self.entry.testmodule.script
 self.env.smoke.conda
 self.env.smoke.minicondafolder
+self.env.smoke.progress
 self.env.smoke.run
 self.env.smoke.uv
 self.envname.allsep

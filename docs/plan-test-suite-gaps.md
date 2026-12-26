@@ -579,8 +579,8 @@ run in CI. The long-path guard row is skipped in every lane (see T7).
   entry. `tests/README_TESTS.txt` calls it a template for consumer repos, so default: leave it,
   state that in `docs/agent-ndjson.md`, and rely on the pytest equivalents (`test_detect_python.py`,
   `test_heuristics.py`). Alternative: run it against the stub folder.
-- `tests/selfapps_conda_update.ps1` (`self.conda.base.update`) is not run in CI by design
-  (`docs/demo-bootstrapper-output.md:1974`). Wire it into `conda-full` or delete the registry entry.
+- `tests/selfapps_conda_update.ps1` (`self.conda.base.update*`): done 2026-12-23. It now cuts the real block out of
+  `run_setup.bat` and runs it against a stub `conda.bat` on the `contract-uv` lane, so no real conda is updated.
 - `test_entry_selection.py` and `test_entry_single.py` are excluded from the CI pytest step
   (`batch-check.yml:1353`) because they drive `selfapps_entry.ps1` and the single-file scenario, which
   the lanes already run directly. `test_poll_public_diag_logging.py` is excluded too; I did not find the

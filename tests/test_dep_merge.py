@@ -21,6 +21,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "tools" / "dep_merge.py"
+JOIN = REPO / "tools" / "dep_join.py"
 BAT = REPO / "run_setup.bat"
 
 FILES = {"req": "requirements.txt", "pyproject": "~requirements.pyproject.txt", "pep723": "~requirements.pep723.txt"}
@@ -48,6 +49,12 @@ class Case:
     def run(self):
         self.proc = subprocess.run([sys.executable, str(SOURCE)], cwd=self.dir, capture_output=True, text=True)
         return self.proc.returncode
+
+    def run_joined(self):
+        """The order the batch file uses: dep_join.py first, then this helper (Item 138)."""
+        done = subprocess.run([sys.executable, str(JOIN)], cwd=self.dir, capture_output=True, text=True, check=True)
+        self.join_said = done.stdout
+        return self.run()
 
     def read(self, name):
         path = self.dir / name
@@ -393,6 +400,83 @@ class ChangedFlag(unittest.TestCase):
         (c.dir / "~dep_merge.changed.txt").unlink()
         self.assertEqual(c.run(), 0)
         self.assertFalse(c.changed)
+
+
+class TwoLinesOfOnePackage(unittest.TestCase):
+    """Item 138, README REQ-005.1.19 and .20: a second line for a package in one input used to be ignored, and was
+    erased when the file was rewritten. `uv add --script` keeps only the last of two lines, so the helper writes the
+    constraints of one package as one line."""
+
+    def tearDown(self):
+        for c in getattr(self, "cases", []):
+            c.close()
+
+    def case(self, **kw):
+        c = Case(**kw)
+        self.cases = getattr(self, "cases", []) + [c]
+        return c
+
+    def test_two_bounds_become_one_line(self):
+        c = self.case(req=lines("six>=1.16.0", "six<1.17.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["six>=1.16.0,<1.17.0", "iniconfig"])
+
+    def test_a_pin_added_below_the_bare_name_wins_over_the_recorded_header_bound(self):
+        c = self.case(req=lines("six", "six==1.16.0"), pep723=lines("six>=1.17.0"), base_req=lines("six"),
+                      base_pep723=lines("six>=1.17.0"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0"])
+        self.assertTrue(c.changed)
+        self.assertEqual(c.join_said, "[INFO] six has more than one line in requirements.txt; the file now holds one line: six==1.16.0\n")
+
+    def test_a_pin_added_to_requirements_alone_is_a_change_and_the_lines_are_one_line(self):
+        c = self.case(req=lines("six", "six==1.16.0"), base_req=lines("six"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertTrue(c.changed)
+        self.assertEqual(c.merged, ["six==1.16.0"])
+
+    def test_a_pin_added_below_a_recorded_pin_replaces_it(self):
+        c = self.case(req=lines("six==1.17.0", "six==1.16.0"), base_req=lines("six==1.17.0"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0"])
+        self.assertIn("[WARN] six has more than one line in requirements.txt; the file now holds one line: six==1.16.0 (==1.17.0 is not used", c.join_said)
+
+    def test_a_bound_added_below_a_recorded_bound_keeps_both(self):
+        c = self.case(req=lines("numpy>=1.20", "numpy<2"), base_req=lines("numpy>=1.20"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertTrue(c.changed)
+        self.assertEqual(c.merged, ["numpy>=1.20,<2"])
+
+    def test_extras_on_an_older_line_are_kept_with_the_pin(self):
+        c = self.case(req=lines("pandas[excel]", "pandas==2.2.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["pandas[excel]==2.2.0", "iniconfig"])
+
+    def test_two_lines_equal_to_the_recorded_header_line_are_not_a_conflict(self):
+        both = "six>=1.16.0,<1.17.0"  # what the run before recorded, after the lines were joined
+        c = self.case(req=lines("six>=1.16.0", "six<1.17.0"), pep723=lines(both), base_req=lines(both), base_pep723=lines(both))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertFalse(c.changed)
+        self.assertEqual(c.merged, [both])
+        self.assertFalse(c.report_has("Conflict"), c.report)
+
+    def test_a_bare_name_next_to_a_pin_leaves_the_pin(self):
+        c = self.case(req=lines("six", "six==1.16.0"), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["six==1.16.0", "iniconfig"])
+
+    def test_lines_with_markers_all_stay(self):
+        old = 'numpy<2; python_version<"3.9"'
+        new = 'numpy>=2; python_version>="3.9"'
+        c = self.case(req=lines(old, new), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, [old, new, "iniconfig"])
+
+    def test_a_bare_name_next_to_a_marker_line_stays(self):
+        marked = 'six==1.16.0; sys_platform == "win32"'
+        c = self.case(req=lines("six", marked), pyproject=lines("iniconfig"))
+        self.assertEqual(c.run_joined(), 0)
+        self.assertEqual(c.merged, ["six", marked, "iniconfig"])
 
 
 class InternalError(unittest.TestCase):
