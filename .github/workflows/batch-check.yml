@@ -1553,6 +1553,16 @@ jobs:
         run: |
           & tests\selfapps_workdir.ps1
 
+      # Item 142 (README REQ-002.11, REQ-002.12 and REQ-004.1): the entry helper runs under the environment's own interpreter,
+      # which a runtime.txt of python-3.7 makes a 3.7 (uv offers none for Windows, so conda provides it). Two real bootstraps of
+      # small programs: a guarded script that must be chosen over a helper file, and a script that does not parse, which must
+      # not stop the run. conda-full only (conda is forced and installed there). Gating from its first run.
+      - name: "Self-test: the entry file is found under Python 3.7 (conda-full only)"
+        if: ${{ !cancelled() && matrix.mode == 'conda-full' && steps.conda_avail.outputs.available == 'true' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_py37_entry.ps1
+
       # Item 99 (README REQ-018.14, REQ-018.16, REQ-018.20, REQ-018.21 and REQ-018.22): the edges of the consented install of
       # a package a program asked for at run time. Five rows run the real :runtime_install_offer block cut out of run_setup.bat
       # under cmd.exe with closed standard input (asked once and before any change, with a console read of at most 30 seconds
@@ -1906,6 +1916,16 @@ jobs:
         run: |
           & tests\selfapps_conda_update.ps1
 
+      # derived requirement: Item 141 -- README REQ-009 (an environment that cannot be created moves on to the next
+      # provider) for the uv tier: a runtime.txt that asks for Python 3.7, which uv cannot provide on Windows, must end
+      # in a Miniconda install and a program run under 3.7. One real bootstrap with its own empty PUBLIC folder; it
+      # downloads Miniconda (about 100 MB), so it runs on one lane only. Gating on purpose (aggregate check).
+      - name: "Self-test: a failed uv venv reaches Miniconda (contract-uv only)"
+        if: ${{ matrix.mode == 'contract-uv' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_uv_venv_fail.ps1
+
       # derived requirement: Item 112 -- README REQ-013 (network resilience) shown with real downloads: the retry of a failed
       # download, the PowerShell second method, the order of the reachability check and the secondary URL, the offline skip
       # lines, the second download after a checksum or extraction failure and the folder replacement tried again. The real
@@ -2250,6 +2270,14 @@ jobs:
         shell: pwsh
         run: |
           & tests\selfapps_embed_version.ps1
+
+      # Item 146: README REQ-009, a package with no wheel on the embedded Python (get-pip installs pip only from 3.12 on). Gating
+      # on purpose (aggregate check); one lane is enough because nothing here depends on a provider.
+      - name: "Self-test: a package with no wheel builds on the embedded Python (real only)"
+        if: ${{ matrix.mode == 'real' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_embed_sdist.ps1
 
       - name: Upload CI summary (on failure)
         if: ${{ failure() }}
@@ -2902,6 +2930,8 @@ jobs:
             tests\~selftest_entryarg\~bootstrap.status.json
             tests/~selftest_conda5xx/**
             tests/~selftest_netres/**
+            tests/~selftest_uv_venv_fail/~*.*
+            tests/~selftest_embed_sdist/~*.*
             tests/~selftest_venvprobe/**
             tests/~selftest_pep723_uverr/~uverr_bootstrap.log
             tests\~selftest_pep723_uverr\~uverr_bootstrap.log
@@ -3207,6 +3237,8 @@ jobs:
             tests/~selftest_workdir_*/~run.out.txt
             tests/~selftest_workdir_*/~run.err.txt
             tests/~selftest_workdir_*/~bootstrap.status.json
+            tests/~selftest_py37_guard/~*.*
+            tests/~selftest_py37_unparseable/~*.*
             tests/~runtime_install_edges_evidence.txt
             tests/~selftest_rtiedge_gate/*/~driver.log
             tests/~selftest_rtiedge_gate/*/~driver_console.txt

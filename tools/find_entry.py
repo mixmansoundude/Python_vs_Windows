@@ -38,6 +38,8 @@ def _is_main_guard(test):
             names.add(side.id)
         elif isinstance(side, ast.Constant):
             consts.add(side.value)
+        elif type(side).__name__ == "Str":  # 3.7
+            consts.add(side.s)
     return "__name__" in names and "__main__" in consts
 
 
@@ -45,7 +47,7 @@ def _is_substantive(stmt):
     """A statement that does real work (not pass / docstring / bare ...)."""
     if isinstance(stmt, ast.Pass):
         return False
-    if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+    if isinstance(stmt, ast.Expr) and type(stmt.value).__name__ in ("Constant", "Str", "Ellipsis"):
         return False
     return True
 
@@ -67,7 +69,7 @@ def _parse(path):
 def _roots(path):
     """Top-level names the file imports, anywhere in it."""
     roots = set()
-    for node in ast.walk(_parse(path) or ast.Module([], [])):
+    for node in ast.walk(_parse(path) or ast.Pass()):
         if isinstance(node, ast.Import):
             roots.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom) and not node.level:
