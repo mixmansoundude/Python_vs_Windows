@@ -51,8 +51,9 @@ PLAIN_VARS = ("HP_FAST_EXE_PATH",)
 # The name of a variable is not a word the user reads: `%NUITKA_RC%` prints a number, not Nuitka (CodeRabbit, PR #537). Only the
 # variables in PLAIN_VARS are known to print a text that names the EXE.
 _VARREF = re.compile(r"%[^%\s]+%")
-# Phrases that hold a trigger word without being about the build.
-STRIP = re.compile(r"Visual Studio Build Tools", re.IGNORECASE)
+# Phrases that hold a trigger word without being about the build. The dependency scan prints its command line, whose
+# quoted --ignore list names folders to skip ("build", "dist"); the rest of that line is still judged.
+STRIP = re.compile(r"Visual Studio Build Tools|--ignore '[^']*'", re.IGNORECASE)
 # Not shown to a user on the default path: tagged diagnostics and the text of test and super-user hooks. The tag is dropped by the log
 # routine only (`call :log`); the same text in a direct echo or a prompt is printed.
 HIDDEN_TAG = re.compile(r"^\[(?:DEBUG|TRACE|INSTALL|TEST)\]")

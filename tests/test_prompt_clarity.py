@@ -968,7 +968,7 @@ def lastchance_rerun_problems(body):
     if not rerun:
         return [":lc_rerun (the R answer) is missing"]
     for need in ('set "HP_LC_STATE=rerun"', "call :lc_row", 'set "HP_PROBE_EXE=%HP_PY%"',
-                 'set "HP_PROBE_ARGS="%HP_ENTRY%"%HP_APP_ARGS%"', "call :run_failfast_probe lastchance",
+                 'for /f "eol=| delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"', "call :run_failfast_probe lastchance",
                  'set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"', 'set "HP_PROBE_EXCEEDED=%HP_LC_SAVED_PROBE_EXCEEDED%"',
                  "goto :lc_ask"):
         if need not in rerun:

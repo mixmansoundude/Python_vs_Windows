@@ -1713,6 +1713,16 @@ jobs:
         run: |
           & tests\selfapps_stop_pause.ps1
 
+      # Items 139 and 140: a program folder or a dragged file name with ")" or "&". cmd.exe expands a variable before it parses the
+      # line, so a ")" closes a parenthesized block early and an "&" splits an unquoted line. Real bootstraps of a folder named
+      # "New folder (2)", of a dragged file "app (1).py" and of a folder "Sales & Marketing", plus a plain folder for the pipreqs
+      # summary file. contract-uv only, gating from its first run (AGENTS.md, "New tests gate immediately").
+      - name: "Self-test: folder and file names with parentheses or an ampersand (contract-uv only)"
+        if: ${{ matrix.mode == 'contract-uv' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_path_chars.ps1
+
       # Item 122 (README REQ-020.5 and REQ-020.9): a damaged conda installation is deleted and a fresh Miniconda is installed in its
       # place after the user answers Y, and a fresh install that leaves no conda stops the run with exit code 4. Until now the rows
       # reached the answer Y only through the test flag that skips the deletion and the download, so the deletion followed by the
@@ -3240,6 +3250,9 @@ jobs:
             tests/~selftest_visasignals/*/~driver*
             tests/~selftest_visasignals/*/~choice_args.txt
             tests/~stop_pause_evidence.txt
+            tests/~path_chars_evidence.txt
+            tests/~selftest_pathchars/*/~setup.log
+            tests/~selftest_pathchars/*/~*.log
             tests/~typed_keys_evidence.txt
             tests/~typed_keys/*/~*
             tests/~typed_keys/*/*.cmd

@@ -2051,6 +2051,22 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
   it keeps nothing out), and the discovery steps that could add packages of their own (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY`,
   `HP_SKIP_NIVISA`) are switched off so that only `requirements.txt` decides.
 
+## A path or a note printed inside a block ends the block, and cmd refuses a redirect written in front of `for` (Items 139, 140)
+
+`%VAR%` inside a `( )` block is put into the text when the block is read, so a `)` in it (`New folder (2)`, `app (1).py`, the note
+`(pipreqs skipped for uv mode)`) closes the block early: the run stops with "was unexpected at this time" or a line is cut and both
+branches of an if/else run. An unquoted `&` splits any line into two commands. Print such a value through
+`for /f "eol=| delims=" %%L in ("%VAR%") do ... %%L`. A line kept out of a block (`if defined X >> "file" echo ...`) is safe from the
+`)` only; a value that can hold `&` still needs the `for /f` form. `:log` and `:die` escape `&` in their own message. They must
+not escape `^` too: they are reached only through `call`, which doubles every caret, quoted ones included, and the echo halves it
+(`self.pathchars.caret`). **A redirect may not stand in front of `for` or `if`**: `> "file" for /f ...` stops the whole batch
+with "for %L in was unexpected at this time." (exit 255). Write `(for /f ...) > "file"` or put the redirect after `do`.
+`eol=|` is needed because FOR /F skips a string that begins with its default `;` and runs the body not at all, so a file named `;x.py`
+vanishes from the line; `|` cannot be in a Windows file name.
+`tests/test_block_paren_paths.py` holds both rules; `tests/selfapps_path_chars.ps1` (`self.pathchars.*`) runs such folders.
+
+---
+
 ## Two optional `\s*` next to each other make a failing match take minutes (PR #587, CodeQL)
 
 `dep_join.py`'s first line pattern read `\s*` in front of an operator and `\s*,?` behind the version, and `\s*\)?\s*` at the end.
