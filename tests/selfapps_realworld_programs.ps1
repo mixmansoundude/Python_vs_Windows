@@ -21,6 +21,9 @@
 #   entry         when the program names one, the log chose that file ("Chosen entry: <file>")
 #   output        when the program prints something fixed, that pattern is in ~run.out.txt (stdout of the verification run)
 #   file          when the program writes a file instead of printing, the file appears (next to the program or in dist)
+#   batKept       run_setup.bat is still in the folder after the run (a program may move or delete files around it)
+#   console       when a row names one (-ExpectConsole), that pattern is in the console log of the bootstrapper
+#   drop          for -DropFile, the EXE started with that file exits 0 and writes -DropExpectFile next to it
 #   quiet GUI     for a program with a window and no console output (-QuietGui), the verification run is force-stopped
 #                 after about 30 seconds (README REQ-018.6): the log says "Run Status: TIMED OUT (hit the ~30s
 #                 verification cap" and the program wrote nothing to stderr; this replaces "exe built"'s
@@ -53,8 +56,16 @@
 # Excel engine is never imported, a pandas CSV merger with an old pin, a PyPDF2 merger, an image-to-PDF converter that
 # wants its file as an argument, an xlrd script reading an .xlsx, an xlwt + openpyxl writer).
 #
+# Fourth batch (2026-12-26): ten more, picked for how common they are: three copied programs (a JSON-to-Excel converter
+# that wants its file dropped on it and then asks a menu question, a PDF-to-text script that asks for its file names, a
+# file sorter that moves every file of its folder), five in the style chat assistants write (HEIC photos to JPG and PDF
+# tables to Excel by drag and drop, Word letters from an Excel list, an expense tracker that saves next to its script, code
+# pasted from a chat with its ``` lines) and two instrument scripts run against PyVISA-sim (a DAQ970A scan with
+# requirements.txt, a 34980A relay test without). -DropFile adds the second half of a drag-and-drop program: the finished
+# EXE is started once more with the full path of a data file, the way Explorer starts it when a file is dropped on it.
+#
 # Lane: contract-uv (the lane with the most wall-clock headroom; the default path is the same on every uv lane). Gating
-# from its first run (AGENTS.md "New tests gate immediately"). Twenty-four full builds.
+# from its first run (AGENTS.md "New tests gate immediately"). Thirty-five programs.
 # Emits: self.realworld.pyjokes_repo, self.realworld.xml_to_json, self.realworld.ascii_art_opencv,
 #        self.realworld.cli_todo_click, self.realworld.guessing_game_input, self.realworld.random_digit_spaces,
 #        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi, self.realworld.web_scraper_bs4,
@@ -64,7 +75,11 @@
 #        self.realworld.local_module_names, self.realworld.excel_reviews_openpyxl,
 #        self.realworld.pandas_excel_tutorial, self.realworld.csv_to_excel_snippet, self.realworld.merge_csv_pandas,
 #        self.realworld.merge_pdfs_pypdf2, self.realworld.image_to_pdf_argv, self.realworld.excel_read_xlrd,
-#        self.realworld.excel_write_xlwt
+#        self.realworld.excel_write_xlwt, self.realworld.json_to_csv_drop, self.realworld.pdf_to_text_prompt,
+#        self.realworld.sort_files_alphabetically, self.realworld.heic_to_jpg_drop,
+#        self.realworld.pdf_tables_to_excel_drop, self.realworld.mail_merge_letters,
+#        self.realworld.expense_tracker_json, self.realworld.chat_paste_fences, self.realworld.daq970a_scan_sim,
+#        self.realworld.relay_34980a_sim
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -110,6 +125,34 @@ function Get-Tail {
     return ($t -replace '[^\x20-\x7E]', '?')
 }
 
+# Starts the finished EXE the way Explorer does when a file is dropped on it: the file's full path is the only argument.
+# The file sits in a folder of its own ("my files", a name with a space), which is also the working folder of the start;
+# the answers are what the person types into the window that opens. Fills the drop* details; the run's own clean-up stops
+# whatever is still running from the scratch folder afterwards.
+function Invoke-DropStart {
+    param([string]$Work, [string]$Source, [string]$Answers, [string]$ExpectFile, [System.Collections.Specialized.OrderedDictionary]$Details)
+    $exe = @(Get-ChildItem -LiteralPath (Join-Path $Work 'dist') -Filter '*.exe' -File -ErrorAction SilentlyContinue) | Select-Object -First 1
+    if (-not $exe) { return }
+    $dropDir = Join-Path $Work 'my files'
+    New-Item -ItemType Directory -Force -Path $dropDir | Out-Null
+    Copy-Item -LiteralPath $Source -Destination $dropDir -Force
+    $dropped = Join-Path $dropDir (Split-Path -Path $Source -Leaf)
+    $in = Join-Path $Work '~drop_in.txt'; $out = Join-Path $Work '~drop_out.txt'; $err = Join-Path $Work '~drop_err.txt'
+    [System.IO.File]::WriteAllText($in, $Answers, [System.Text.Encoding]::ASCII)
+    $dp = Start-Process -FilePath $exe.FullName -ArgumentList ('"' + $dropped + '"') -WorkingDirectory $dropDir -NoNewWindow -PassThru -RedirectStandardInput $in -RedirectStandardOutput $out -RedirectStandardError $err
+    $null = $dp.Handle   # keeps ExitCode readable after WaitForExit(ms)
+    $Details.dropStarted = $true
+    if ($dp.WaitForExit(120000)) { $Details.dropExitCode = $dp.ExitCode } else {
+        $Details.dropTimedOut = $true
+        & taskkill.exe /F /T /PID $dp.Id 2>&1 | Out-Null
+        $null = $dp.WaitForExit(30000)
+    }
+    $Details.dropOutTail = Get-Tail (Read-Text $out) 4
+    $Details.dropErrTail = Get-Tail (Read-Text $err) 4
+    $Details.dropFileOk = Test-Path -LiteralPath (Join-Path $dropDir $ExpectFile) -PathType Leaf
+    $Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) -and $Details.dropFileOk
+}
+
 # Runs one program folder through the bootstrapper. Returns @{ pass; details }; never throws.
 #   Entry       expected chosen entry (bare file name or a path ending in it); '' = not asserted
 #   Expect      regex that must match ~run.out.txt; '' = not asserted
@@ -120,19 +163,32 @@ function Get-Tail {
 #   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; match = regex of the recorded
 #               failure }; empty = the row asserts full success (see "Known issues" above)
 #   TimeoutSec  how long the whole run may take before it is stopped (timedOut); 900 = the 15 minutes above
+#   ExpectConsole  regex that must match the bootstrapper's console log; '' = not asserted
+#   DropFile    data file dropped on the finished EXE after the bootstrap: a copy of it in the folder "my files" is the
+#               EXE's only argument, as a full path; '' = no such start
+#   DropAnswers text the person types into that start; DropExpectFile = the file it must write next to the dropped one
+#   NeedsFile   started with no file the program prints how to use it and stops with an error code, so the check run
+#               cannot exit 0 and the drop start alone shows that the EXE works
 #   QuietGui    the program opens a window and prints nothing: its verification run ends at the 30 second cap, so the
 #               row asks for the TIMED OUT line and an empty stderr in place of the EXE's exit 0 line
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
         [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{},
-        [switch]$QuietGui, [int]$TimeoutSec = 900
+        [switch]$QuietGui, [int]$TimeoutSec = 900,
+        [string]$ExpectConsole = '', [string]$DropFile = '', [string]$DropAnswers = '', [string]$DropExpectFile = '',
+        [switch]$NeedsFile
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
         exeFiles = @(); entrySmokeExit0 = $false; chosenEntry = ''; entryOk = $true; pythonFileCountLine = ''
         outputOk = $true; fileOk = $true; fileWhere = ''; runOutExists = $false; runOutTail = ''; runErrTail = ''
         bootTail = ''; uvUsed = $false; answersFed = ($Answers -ne ''); errorLines = @(); error = $null
+        batKept = $false; consoleOk = $true
+    }
+    if ($DropFile -ne '') {
+        $d.dropFile = $DropFile; $d.dropStarted = $false; $d.dropTimedOut = $false; $d.dropExitCode = -1
+        $d.dropFileOk = $false; $d.dropOutTail = ''; $d.dropErrTail = ''; $d.dropOk = $false
     }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
@@ -192,6 +248,7 @@ function Invoke-RealworldRun {
                 $null = $p.WaitForExit(30000)
             } else {
                 $d.exitCode = $p.ExitCode
+                if ($DropFile -ne '') { Invoke-DropStart -Work $work -Source (Join-Path $src $DropFile) -Answers $DropAnswers -ExpectFile $DropExpectFile -Details $d }
             }
         } finally {
             $sw.Stop()
@@ -215,6 +272,8 @@ function Invoke-RealworldRun {
         }
 
         $boot = Read-Text (Join-Path $work '~realworld_boot.log')
+        $d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')
+        if ($ExpectConsole -ne '') { $d.consoleOk = [bool]($boot -match $ExpectConsole) }
         $setup = Read-Text (Join-Path $work '~setup.log')
         $combined = $boot + "`n" + $setup
         # run_setup.bat deletes this marker once ~exe_smokerun.ps1 returns; left over, the silent stop fired and the
@@ -257,7 +316,8 @@ function Invoke-RealworldRun {
         $d.error = $_.Exception.Message
     }
     $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
-    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and (-not $d.error)
+    if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
+    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and (-not $d.error)
     $pass = $fullPass
     if ($isKnown) {
         $d.knownIssueFixed = $fullPass
@@ -296,7 +356,17 @@ function Write-Skip {
         [ordered]@{ id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.image_to_pdf_argv'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.excel_read_xlrd'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
-        [ordered]@{ id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
+        [ordered]@{ id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.json_to_csv_drop'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pdf_to_text_prompt'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.sort_files_alphabetically'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.heic_to_jpg_drop'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pdf_tables_to_excel_drop'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.mail_merge_letters'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.expense_tracker_json'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.chat_paste_fences'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.daq970a_scan_sim'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.relay_34980a_sim'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
     )
     foreach ($r in $rows) { Write-NdjsonRow $r }
 }
@@ -586,6 +656,103 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a beginner script using xlwt and openpyxl builds an EXE that writes openpyxl example.xlsx'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a downloaded JSON-to-Excel converter: it wants its file as an argument, prints Usage: to standard output and stops when
+# there is none, then asks a menu question; the person drops orders.json on the EXE and types 1
+$r = Invoke-RealworldRun -Name 'json_to_csv_drop' -Entry 'convert.py' -NeedsFile -DropFile 'orders.json' -DropAnswers "1`n" -DropExpectFile 'orders.xlsx' -ExpectConsole 'NOTE: your program printed a usage message'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.json_to_csv_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a copied JSON converter that needs a file builds an EXE that writes orders.xlsx when orders.json is dropped on it, and the console says why the check run with no file stopped'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- asks for its file names with input(); PyPDF2 is imported with no version named anywhere, and the program uses the names
+# that PyPDF2 3.0 removed
+$r = Invoke-RealworldRun -Name 'pdf_to_text_prompt' -Entry 'converter1.py' -ExpectFile 'temp\samplePdf1.txt' -Answers "samplePdf1.pdf`n`n"
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pdf_to_text_prompt'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a copied PDF-to-text script that asks for its file names builds an EXE that writes temp\samplePdf1.txt'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a beginner file sorter: it moves every file of the folder it runs in, except main.py, into a folder per letter; the
+# folder it runs in is the one that holds run_setup.bat
+$r = Invoke-RealworldRun -Name 'sort_files_alphabetically' -Entry 'main.py' -ExpectFile 'a\apple.txt'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.sort_files_alphabetically'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a copied file sorter builds an EXE that moves apple.txt into the folder a, and run_setup.bat is still there afterwards'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- iPhone photos to JPG by drag and drop (pillow-heif, a package with its own DLLs); with no file it says how to use it
+# and waits for Enter
+$r = Invoke-RealworldRun -Name 'heic_to_jpg_drop' -Entry 'heic_to_jpg.py' -Expect 'drag one or more HEIC photos' -Answers "`n" -DropFile 'IMG_0412.HEIC' -DropAnswers "`n" -DropExpectFile 'IMG_0412.jpg'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.heic_to_jpg_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a chat-style HEIC converter builds an EXE that writes IMG_0412.jpg when a photo is dropped on it'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- PDF tables to an Excel workbook (pdfplumber, pandas); takes a dropped file, or asks for a name
+$r = Invoke-RealworldRun -Name 'pdf_tables_to_excel_drop' -Entry 'pdf_tables_to_excel.py' -ExpectFile 'price_list_tables.xlsx' -Answers "price_list.pdf`n`n" -DropFile 'price_list.pdf' -DropAnswers "`n" -DropExpectFile 'price_list_tables.xlsx'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pdf_tables_to_excel_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a chat-style PDF table extractor builds an EXE that writes price_list_tables.xlsx, from a typed name and from a dropped file'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- Word letters from an Excel list (python-docx is imported as docx and needs its own template file inside the EXE)
+$r = Invoke-RealworldRun -Name 'mail_merge_letters' -Entry 'mail_merge.py' -Expect 'Done! 3 letters created' -ExpectFile 'letters\letter_Ana_Lopez.docx'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.mail_merge_letters'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a chat-style mail merge builds an EXE that writes one Word letter per row of customers.xlsx'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a menu program that saves its data next to its script (Path(__file__).parent), the way chat assistants write it
+$r = Invoke-RealworldRun -Name 'expense_tracker_json' -Entry 'expense_tracker.py' -Expect 'Coffee' -ExpectFile 'expenses.json' -Answers "1`nCoffee`n3.50`n2`n3`n"
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.expense_tracker_json'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a chat-style expense tracker builds an EXE that keeps expenses.json for the next run'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- code pasted from a chat together with its ```python and ``` lines; kept in the repository as bill_splitter.py.pasted so
+# tools that compile every .py skip it
+$r = Invoke-RealworldRun -Name 'chat_paste_fences' -Entry 'bill_splitter.py' -Expect 'Each person pays' -Rename @{ 'bill_splitter.py.pasted' = 'bill_splitter.py' }
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.chat_paste_fences'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a script pasted from a chat with its code-fence lines'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Keysight DAQ970A scan logged to CSV, run against PyVISA-sim (requirements.txt names pyvisa and pyvisa-sim; pyvisa
+# loads the simulator by name at run time)
+$r = Invoke-RealworldRun -Name 'daq970a_scan_sim' -Entry 'daq970a_scan.py' -Expect 'Saved 3 scans' -ExpectFile 'scan_log.csv'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.daq970a_scan_sim'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a DAQ970A logging script with a simulated instrument builds an EXE that writes scan_log.csv'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Keysight 34980A relay test against PyVISA-sim, with no requirements.txt: only the text "@sim" and the docstring name
+# the second package
+$r = Invoke-RealworldRun -Name 'relay_34980a_sim' -Entry 'relay_test.py' -Expect 'All 4 relays passed'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.relay_34980a_sim'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a 34980A relay script with a simulated instrument and no requirements.txt builds an EXE that cycles four relays'
     details = $r.details
 })
 

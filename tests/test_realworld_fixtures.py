@@ -59,6 +59,23 @@ PROGRAMS = {
     "image_to_pdf_argv": {"convert_image_to_pdf.py", "requirements.txt", "photo.jpg"},
     "excel_read_xlrd": {"read_excel_file.py", "sample.xlsx"},
     "excel_write_xlwt": {"write_excel_file.py"},
+    # fourth batch (Item 136 follow-up, 2026-12-26): drag-and-drop converters, chat-style scripts, simulated instruments
+    "json_to_csv_drop": {"convert.py", "requirements.txt", "orders.json"},
+    "pdf_to_text_prompt": {"converter1.py", "samplePdf1.pdf"},
+    "sort_files_alphabetically": {"main.py", "apple.txt", "zoo.txt"},
+    "heic_to_jpg_drop": {"heic_to_jpg.py", "IMG_0412.HEIC"},
+    "pdf_tables_to_excel_drop": {"pdf_tables_to_excel.py", "price_list.pdf"},
+    "mail_merge_letters": {"mail_merge.py", "customers.xlsx"},
+    "expense_tracker_json": {"expense_tracker.py"},
+    "chat_paste_fences": {"bill_splitter.py.pasted"},
+    "daq970a_scan_sim": {"daq970a_scan.py", "daq970a_sim.yaml", "requirements.txt"},
+    "relay_34980a_sim": {"relay_test.py", "34980a_sim.yaml"},
+}
+# Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
+DROP_PROGRAMS = {
+    "json_to_csv_drop": ("orders.json", "orders.xlsx"),
+    "heic_to_jpg_drop": ("IMG_0412.HEIC", "IMG_0412.jpg"),
+    "pdf_tables_to_excel_drop": ("price_list.pdf", "price_list_tables.xlsx"),
 }
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
@@ -308,6 +325,43 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # a quiet GUI row swaps only the EXE marker; every other part of the verdict stays
         self.assertIn("$exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }", text)
         self.assertIn("($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk", text)
+
+    def test_drop_programs_get_their_file_and_must_write_their_output(self):
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-DropFile" in call, name in DROP_PROGRAMS, name)
+            if name in DROP_PROGRAMS:
+                dropped, written = DROP_PROGRAMS[name]
+                self.assertIn("-DropFile '%s'" % dropped, call)
+                self.assertIn("-DropExpectFile '%s'" % written, call)
+                self.assertIn(dropped, PROGRAMS[name])
+                # the output is not shipped: a file that is already there would prove nothing
+                self.assertFalse((FIXTURES / name / written).exists(), name)
+
+    def test_drop_start_runs_the_exe_like_explorer_and_counts_in_the_verdict(self):
+        text = self._script()
+        # the full path of the dropped file, quoted, is the only argument
+        self.assertIn("-FilePath $exe.FullName -ArgumentList ('\"' + $dropped + '\"')", text)
+        self.assertIn("$dropDir = Join-Path $Work 'my files'", text)
+        self.assertIn("$Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) "
+                      "-and $Details.dropFileOk", text)
+        # -NeedsFile excuses only the check run that had no file, never the start with one
+        self.assertIn("if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }", text)
+        for name in PROGRAMS:
+            if "-NeedsFile" in self._call(name):
+                self.assertIn(name, DROP_PROGRAMS)
+                # and the console has to say why the check run stopped
+                self.assertIn("-ExpectConsole ", self._call(name))
+
+    def test_the_bootstrapper_must_survive_every_program(self):
+        text = self._script()
+        self.assertIn("$d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.batKept -and \$d\.consoleOk -and")
+
+    def test_pasted_chat_code_keeps_its_fence_lines(self):
+        lines = (FIXTURES / "chat_paste_fences" / "bill_splitter.py.pasted").read_text(encoding="ascii").splitlines()
+        self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
+        self.assertIn("'bill_splitter.py.pasted' = 'bill_splitter.py'", self._call("chat_paste_fences"))
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()

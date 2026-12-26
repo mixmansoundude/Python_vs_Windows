@@ -1438,8 +1438,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds twenty-four programs nobody wrote for the bootstrapper:
-twenty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and four written in forum and classroom style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds thirty-five programs run as a beginner would run them:
+twenty-three copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and twelve written in forum, classroom and chat-assistant style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1482,6 +1482,13 @@ since README REQ-002.33 skips a file another candidate imports), `merge_pdfs_pyp
 (uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installed the newest PyPDF2, which removed
 `PdfFileMerger`; a must-pass row since README REQ-005.7.1 installs `requirements.txt` with pip after uv's `Invalid tar file`),
 `image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
+Fourth batch (2026-12-26): ten more, three copied (merkksgit/json-to-csv and Python-World, MIT) and seven written in the style
+chat assistants use, two of them instrument scripts run against PyVISA-sim. A drag-and-drop program (`-DropFile`) is started a
+second time after the bootstrap, the finished EXE with the full path of a data file as its only argument, the way Explorer
+starts it: `dropOk` needs `dropExitCode` 0 and `dropFileOk` (the output next to the dropped file), and `dropStarted`,
+`dropTimedOut` (two minutes), `dropOutTail` and `dropErrTail` are information. With `-NeedsFile` (the program stops with an error
+code when it gets no file) the check run need not exit 0, but `-ExpectConsole` (`consoleOk`) then asks for a console line that
+says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run.
 Skips on non-Windows.
 
 ```
@@ -1510,6 +1517,16 @@ self.realworld.merge_pdfs_pypdf2
 self.realworld.image_to_pdf_argv
 self.realworld.excel_read_xlrd
 self.realworld.excel_write_xlwt
+self.realworld.json_to_csv_drop
+self.realworld.pdf_to_text_prompt
+self.realworld.sort_files_alphabetically
+self.realworld.heic_to_jpg_drop
+self.realworld.pdf_tables_to_excel_drop
+self.realworld.mail_merge_letters
+self.realworld.expense_tracker_json
+self.realworld.chat_paste_fences
+self.realworld.daq970a_scan_sim
+self.realworld.relay_34980a_sim
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
