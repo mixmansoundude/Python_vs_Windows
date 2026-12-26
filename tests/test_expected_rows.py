@@ -433,6 +433,25 @@ class ToolChecksThePostHarnessFile(Tmp):
         self.assertNotIn("MISSING lane=uv", out)
         self.assertIn("expected-post-rows: FAILED", out)
 
+    def test_a_row_that_failed_in_the_post_file_fails_and_names_it(self):
+        # Item 35, CodeRabbit on PR #600: the lane verdict is taken before run_tests.bat, so a lane with
+        # continue-on-error could write a failed row here and leave the aggregate gate green.
+        write_baseline(self.baseline, {"real": ["batch.a"], "uv": ["batch.a"]})
+        write_lane(self.results, "real", ["batch.a"], stage="post")
+        failed = [json.dumps({"id": rid, "pass": False}) for rid in ("batch.a", "self.stub.unlisted")]
+        write_lane(self.results, "uv", ["batch.a"], stage="post", extra_lines=failed)
+        rc, out = self.check_post()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("expected-post-rows: FAILED ROW lane=uv id=batch.a", out)
+        self.assertIn("expected-post-rows: FAILED ROW lane=uv id=self.stub.unlisted", out)
+        self.assertNotIn("lane=real", out)
+        self.assertNotIn("every listed row was written", out)
+
+    def test_a_failed_pre_harness_row_is_left_to_the_lane_verdict(self):
+        write_baseline(self.baseline, {"real": ["a.one"]})
+        write_lane(self.results, "real", ["a.one"], extra_lines=[json.dumps({"id": "a.two", "pass": False})])
+        self.assertEqual(self.check()[0], 0)
+
     def test_a_lane_with_no_post_artifact_fails_and_names_it(self):
         write_baseline(self.baseline, {"real": ["batch.a"], "uv": ["batch.a"]})
         write_lane(self.results, "real", ["batch.a"], stage="post")

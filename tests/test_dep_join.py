@@ -80,6 +80,15 @@ class Join(unittest.TestCase):
         items = ["six==1.16.0 \\", "    --hash=sha256:0123", "six>=1.0"]
         self.assertEqual(joined(*items), (items, []))
 
+    def test_a_comment_line_after_a_backslash_stays_its_own_line(self):
+        # CodeRabbit on PR #600, README REQ-005.1.21: it was moved to the end of the joined line
+        self.assertEqual(joined("six>=1", "six<2 \\", "# reason")[0], ["six>=1,<2", "# reason"])
+
+    def test_that_comment_line_does_not_take_in_the_line_after_the_joined_one(self):
+        # moved there with its backslash, it made pip read the certifi line as part of the comment
+        self.assertEqual(joined("six>=1", "certifi", "six<2 \\", "# note \\")[0],
+                         ["six>=1,<2", "certifi", "# note \\"])
+
     def test_the_last_pin_counts_even_when_it_repeats_an_earlier_one(self):
         out, report = joined("six==1.16.0", "six==1.17.0", "six==1.16.0")
         self.assertEqual(out, ["six==1.16.0"])

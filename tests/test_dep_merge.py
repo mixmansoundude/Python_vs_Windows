@@ -241,6 +241,17 @@ class KeptComments(unittest.TestCase):
         # uv refuses a requirements file that is not UTF-8, so the rewritten file is UTF-8
         self.assertIn(b"# caf\xc3\xa9", (c.dir / "requirements.txt").read_bytes())
 
+    def test_a_file_that_holds_only_comments_keeps_them(self):
+        # CodeRabbit on PR #600: with one other list the helper gave up, and the batch copied that list over the file
+        for other in ("pep723", "pyproject"):
+            c = self.case(req="# lab notes\n\n", **{other: lines("six")})
+            self.assertEqual(c.run(), 0, other)
+            self.assertEqual(c.merged, ["# lab notes", "", "six"], other)
+
+    def test_an_empty_file_is_left_to_the_batch(self):
+        c = self.case(req="", pep723=lines("six"))
+        self.assertEqual(c.run(), 1)
+
     def test_the_next_run_over_a_commented_file_changes_nothing(self):
         c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))
         c.run()
