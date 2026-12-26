@@ -764,7 +764,7 @@ if ($runUv) {
     if (-not $haPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.cascade_again'
-        req     = 'REQ-009, REQ-018.26'
+        req     = 'REQ-009, REQ-018.26, REQ-018.49'
         pass    = $haPass
         desc    = 'when the program also fails on conda the offer is not shown a second time; the Miniconda question resolves to no in an automated run without waiting and records nothing'
         details = [ordered]@{
@@ -803,7 +803,7 @@ if ($runUv) {
     if (-not $cyPass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.conda_yes'
-        req     = 'REQ-009'
+        req     = 'REQ-009.9, REQ-018.49, REQ-018.50, REQ-018.51'
         pass    = $cyPass
         desc    = 'a program that stops with an error under Miniconda raises the question whether it worked anyway, and an explicit yes remembers Miniconda and ends with the plain summary and the exit-code note'
         details = [ordered]@{
@@ -837,7 +837,7 @@ if ($runUv) {
     if (-not $cePass) { $allPass = $false }
     Write-NdjsonRow ([ordered]@{
         id      = 'self.lastchance.conda_enter'
-        req     = 'REQ-009'
+        req     = 'REQ-018.49, REQ-018.50'
         pass    = $cePass
         desc    = 'a bare Enter at the Miniconda question means no: nothing is remembered and the warning stays'
         details = [ordered]@{

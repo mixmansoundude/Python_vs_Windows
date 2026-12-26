@@ -6863,7 +6863,8 @@ rem :run_entry_smoke returns, so the cascade code itself is untouched. N, an emp
 rem keep the build. Inputs: HP_LC_EXIT and HP_LC_SITE from the verification run, HP_LC_CKPT_RC from the checkpoint.
 rem Not offered for exit 0, for -1 except the window question at :lc_window, on the cached-EXE fast path, off
 rem uv, once the early prompt approved a cascade, after the runtime install offer already asked about this run,
-rem or when the accepted checkpoint ran the interpreter and it exited 0. The error line comes from an emitted
+rem or when the accepted checkpoint ran the interpreter and it exited 0. On the conda tier the cascade reached, a
+rem real non-zero exit asks the Miniconda question at :lc_conda instead (README REQ-018.49). The error line comes from an emitted
 rem helper and is shown with type, never through :log, because it can hold any shell operator. Goto-based, and no
 rem setlocal, so HP_CASCADE_APPROVED reaches the main line. Prompt gate: see :cascade_consent_gate.
 if not defined HP_LC_EXIT exit /b 0
@@ -6871,6 +6872,8 @@ if defined HP_FASTPATH_USED goto :lc_cleanup
 if "%HP_LC_EXIT%"=="0" call :provider_memory_note_pass
 if "%HP_LC_EXIT%"=="0" goto :lc_cleanup
 if "%HP_LC_EXIT%"=="-1" goto :lc_window
+rem CLAUDE.md Item 144 (README REQ-018.49): on the Miniconda tier the cascade reached, a real non-zero exit asks :lc_conda.
+if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda
 set "HP_LC_REASON="
 if /i not "%HP_ENV_MODE%"=="uv" set "HP_LC_REASON=provider"
 if defined HP_CASCADE_TRIED_UV set "HP_LC_REASON=provider"
@@ -6887,12 +6890,13 @@ if defined HP_LC_HAVE_LINE type "~last_error_line.txt"
 if defined HP_LC_HAVE_LINE call :log "[INFO] Last chance: the last line of the error output follows."
 if defined HP_LC_HAVE_LINE type "~last_error_line.txt" >> "%LOG%"
 echo *** It may still have worked, or it may need a different Python provider. ***
-echo ***   [W] It worked. Finish normally, without the warning. ***
+echo *** W and N only change the closing summary. Nothing is saved for later runs. ***
+echo ***   [W] It worked. ***
 echo ***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 echo ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
 echo ***       If it works there, later runs that set up the environment again start with Miniconda. ***
 echo ***       Do not choose it if running it twice could cause harm. ***
-echo ***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+echo ***   [N] It didn't work, or I'm not sure. This is the default. ***
 set "HP_LC_CHOICE="
 :lc_ask
 if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override
@@ -7016,6 +7020,51 @@ goto :lc_cleanup
 :lc_window_no
 set "HP_LC_STATE=window_declined"
 call :log "[INFO] Last chance: window not confirmed; keeping this build."
+call :lc_row
+goto :lc_cleanup
+:lc_conda
+rem Item 144 (README REQ-018.49 to .51, decided 2026-12-25): the program stopped with an error under Miniconda, and there is
+rem no later tier to offer, so ask once whether it did its job anyway. Only an explicit yes records user_confirmed, which
+rem :provider_memory_write turns into the remembered provider; the first run's exit code is shown with a yes, as with W.
+rem Same gate order and discard of pending keys as :lc_window.
+echo.
+echo *** Your program stopped with an error under Miniconda, exit code %HP_LC_EXIT%. ***
+echo *** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***
+set "HP_LC_CHOICE="
+if defined HP_TEST_CONDAOK_ANSWER goto :lc_conda_gate_override
+if defined HP_TEST_FORCE_INTERACTIVE_CONDAOK goto :lc_conda_gate_interactive
+if defined HP_CI_LANE goto :lc_conda_gate_auto
+if defined HP_NONINTERACTIVE goto :lc_conda_gate_auto
+goto :lc_conda_gate_interactive
+:lc_conda_gate_override
+set "HP_LC_RAW=%HP_TEST_CONDAOK_ANSWER%"
+set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
+goto :lc_conda_gate_resolve
+:lc_conda_gate_auto
+set "HP_LC_STATE=conda_automated"
+call :log "[INFO] Last chance: automated run, no Miniconda question asked."
+call :lc_row
+goto :lc_cleanup
+:lc_conda_gate_interactive
+rem README REQ-018.52: discard keys pressed while the program ran; reads nothing when the input is redirected
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
+set "HP_LC_RAW="
+set /p "HP_LC_RAW=  Your answer, Y or N [N]: "
+set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
+:lc_conda_gate_resolve
+if /I "%HP_LC_CHOICE%"=="Y" goto :lc_conda_yes
+set "HP_LC_STATE=conda_declined"
+call :log "[INFO] Last chance: not confirmed under Miniconda; nothing is changed."
+call :lc_row
+goto :lc_cleanup
+:lc_conda_yes
+set "HP_LC_STATE=conda_confirmed"
+set "HP_LC_PASS=user_confirmed"
+set "HP_PM_PASS=user_confirmed"
+set "HP_EXE_VERIFY_FAILED="
+set "HP_NOEXE_VERIFY_FAILED="
+set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"
+call :log "[INFO] Last chance: you said it worked under Miniconda. Pass type: user_confirmed."
 call :lc_row
 goto :lc_cleanup
 :lc_not_offered

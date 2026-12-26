@@ -56,7 +56,7 @@ BLOCK = [
     ":lc_conda_gate_resolve",
     'if /I "%HP_LC_CHOICE%"=="Y" goto :lc_conda_yes',
     'set "HP_LC_STATE=conda_declined"',
-    'call :log "[INFO] Last chance: not confirmed under Miniconda; keeping this build."',
+    'call :log "[INFO] Last chance: not confirmed under Miniconda; nothing is changed."',
     "call :lc_row",
     "goto :lc_cleanup",
     ":lc_conda_yes",
@@ -66,13 +66,13 @@ BLOCK = [
     'set "HP_EXE_VERIFY_FAILED="',
     'set "HP_NOEXE_VERIFY_FAILED="',
     'set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"',
-    'call :log "[INFO] Last chance: you said it worked under Miniconda; keeping this build. Pass type: user_confirmed."',
+    'call :log "[INFO] Last chance: you said it worked under Miniconda. Pass type: user_confirmed."',
     "call :lc_row",
     "goto :lc_cleanup",
 ]
 JUDGES = ["Get-CondaQuestionProblems"]
-ROW_TAG = "REQ-009"
-ROWS = ("conda_yes", "conda_enter")
+ROW_TAGS = {"conda_yes": "REQ-009.9, REQ-018.49, REQ-018.50, REQ-018.51", "conda_enter": "REQ-018.49, REQ-018.50"}
+ROWS = tuple(ROW_TAGS)
 
 
 def offer_lines(bat_text):
@@ -142,8 +142,8 @@ def script_problems(script_text):
         m = re.search(r"id\s*=\s*'self\.lastchance\.%s'\s*\n\s*req\s*=\s*'([^']*)'" % name, t)
         if not m:
             found.append("the row self.lastchance.%s with a literal req tag is missing" % name)
-        elif m.group(1) != ROW_TAG:
-            found.append("self.lastchance.%s must carry the literal req tag %r, found %r" % (name, ROW_TAG, m.group(1)))
+        elif m.group(1) != ROW_TAGS[name]:
+            found.append("self.lastchance.%s must carry the literal req tag %r, found %r" % (name, ROW_TAGS[name], m.group(1)))
     needed = [
         "$cy = Invoke-LastChance -Name 'conda_yes' -AppCode $condaApp -EnvVars ($condaEnv + @{ HP_TEST_CONDAOK_ANSWER = 'Y' })",
         "$cyQuestion = @(Get-CondaQuestionProblems -ConsoleText $cy.Console -ExitCode '4')",

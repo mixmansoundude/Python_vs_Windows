@@ -94,7 +94,9 @@ On 2026-12-05 three prompts were reworded after a field report that their purpos
 second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
 choice of the last-chance offer says what it does and what it leaves unchanged (Scenario 45), and the closing
 `[HINT][RUNTIME_MISMATCH]` note after a failed EXE run is two plain lines that say an EXE and the interpreter often behave
-differently (Scenario 31). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
+differently (Scenario 31). On 2026-12-26 the lines of the last-chance offer about `[W]` and `[N]` were reworded so that
+neither speaks of a warning the reader has not seen, and a program that still stops with an error after `[C]` under
+Miniconda is now asked one question, `Did it work anyway?` (both Scenario 45, source excerpts). Scenario 5, the extrapolated walkthroughs (Scenarios 32, 33 and 35) and the checkpoint panel of
 Scenario 34 carry the new checkpoint line, Scenario 31 shows the new note after its two captures, and the captured blocks of
 the other scenarios were taken before the change and show the older checkpoint line. The `[INFO] Elevated: yes|no` line (README
 REQ-008.17) that every run prints right after the host lines is shown in Scenario 2 from a current capture; the older captured
@@ -4384,10 +4386,11 @@ read or understand.
 is stopped, and what each answer changes. `tests/selfapps_lastchance.ps1` holds the rows. On the `real` lane:
 `self.lastchance.worked` (answer W keeps the build and starts nothing), `.errline` (an error line that holds
 `< > & | % ^` is shown intact), `.enter` (a bare Enter at the real prompt means neither), `.risk` (README
-REQ-018.25: the Miniconda choice says the program runs once more), `.choices` (README REQ-018.23: the six
+REQ-018.25: the Miniconda choice says the program runs once more), `.choices` (README REQ-018.23: the eight
 lines of the offer below appear exactly once, in order, directly one after the other), `.checkpoint_ok` and
 `.exit0` (no offer when there is nothing left to ask). On the `uv` lane: `.timeout`, `.cascade`,
-`.cascade_again` and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
+`.cascade_again`, `.conda_yes` and `.conda_enter` (the question after `[C]`, answered yes and with a bare
+Enter) and the four `.window_*` rows (yes, a bare Enter, an automated run, a program that ends by
 itself). The memory that a pass under Miniconda leaves behind is `self.provider.remember`
 (`tests/selfapps_provider_memory.ps1`, `uv` lane, README REQ-009.9 and REQ-009.10), and the same pass after
 both builds failed under uv is `self.provider.remember_after_error` (README REQ-009.26).
@@ -4434,12 +4437,13 @@ of the program's error output in the middle of it:
   RuntimeError: the instrument is not connected
 [INFO] Last chance: the last line of the error output follows.
 *** It may still have worked, or it may need a different Python provider. ***
-***   [W] It worked. Finish normally, without the warning. ***
+*** W and N only change the closing summary. Nothing is saved for later runs. ***
+***   [W] It worked. ***
 ***   [R] Run your program once more with Python, then choose again. Skip it if running it twice could cause harm. ***
 ***   [C] Try again with Miniconda. This downloads it if needed and runs your program once more. ***
 ***       If it works there, later runs that set up the environment again start with Miniconda. ***
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+***   [N] It didn't work, or I'm not sure. This is the default. ***
   Your choice, W or R or C or N [N]: _
 ```
 
@@ -4463,7 +4467,7 @@ are discarded just before the question is read, so a stray Enter cannot answer i
   installed yet, builds again under it, verifies the new build and asks the usual questions for it. If the
   new build passes there, a later run in this folder that sets up the environment
   again starts with Miniconda (the memory is described below); if it fails there too, the offer is not shown
-  a second time.
+  a second time, and the run asks the one question described at the end of this scenario.
 - `N`, a bare Enter or any other answer keeps this build, ends with the `SETUP COMPLETE -- WITH A CAVEAT`
   panel and is the default.
 
@@ -4542,7 +4546,7 @@ offer, and then resolves the offer to neither without waiting:
 
 ```
 ***       Do not choose it if running it twice could cause harm. ***
-***   [N] It didn't work, or I'm not sure. Keep the build and show the warning. This is the default. ***
+***   [N] It didn't work, or I'm not sure. This is the default. ***
 [INFO] Last chance: automated run, no question asked; keeping this build.
 ```
 
@@ -4552,8 +4556,8 @@ is the `[INFO] Last chance: neither; keeping this build.` line shown above.
 
 **When the offer is not shown.** A run that exits 0 asks nothing and leaves no line. A failed run that the
 offer cannot help prints one line and asks nothing. The reason is one of `provider` (the run is not on the uv
-provider, or Miniconda was already tried, which is also why a program that fails under Miniconda too is not
-asked a second time), `cascade_approved` (the early provider question already approved the cascade),
+provider, or Miniconda was already tried; a program that fails under Miniconda too is not shown the offer a
+second time and gets the Miniconda question at the end of this scenario instead), `cascade_approved` (the early provider question already approved the cascade),
 `runtime_install` (the missing-package question was already asked for this run) and `checkpoint_ok` (the
 interpreter run you agreed to at the checkpoint passed, which points at the packaging and not at the
 environment); README REQ-018.26.
@@ -4660,10 +4664,51 @@ An automated run prints the three question lines, asks nothing and says so:
 [INFO] Last chance: automated run, no window question asked.
 ```
 
+**The question after `[C]`.** The new build under Miniconda can still end with an error. The offer is not
+shown a second time, so the run asks one question instead (README REQ-018.49 to REQ-018.52): only when the
+cascade from uv reached this build, it ended with an exit code other than 0 or -1, and no step of the Miniconda
+attempt itself failed. A program that was stopped for printing nothing gets the window question above instead.
+The rows are `self.lastchance.conda_yes` and `.conda_enter` (`uv` lane).
+
+**The Miniconda question** (source excerpt, the prompt line at the end is `[Extrapolated Branch]`):
+
+```
+*** Your program stopped with an error under Miniconda, exit code 1. ***
+*** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***
+  Your answer, Y or N [N]: _
+```
+
+There is no time limit, the default is no, and keys pressed while the program ran are discarded just before the
+answer is read. Only an explicit yes counts: it keeps the build, counts as a pass for the memory above (so the
+memory line above is printed near the end of the run), and the run ends with the plain panel and the note of the
+exit code, like `W`.
+
+**Answer Y** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your answer, Y or N [N]: y
+[INFO] Last chance: you said it worked under Miniconda. Pass type: user_confirmed.
+```
+
+**Answer N** (source excerpt, the typed answer is `[Extrapolated Branch]`):
+
+```
+  Your answer, Y or N [N]: n
+[INFO] Last chance: not confirmed under Miniconda; nothing is changed.
+```
+
+An automated run prints the two question lines, asks nothing and says so:
+
+**The Miniconda question in an automated run** (source excerpt):
+
+```
+[INFO] Last chance: automated run, no Miniconda question asked.
+```
+
 **Why the offer spells all this out**: the answers do not all change a later run. `W` ends this run with the
 summary of a verified build and remembers nothing (README REQ-018.40), `R` runs the program once more and
 asks again (REQ-018.41), `N` changes nothing, and only `C` changes what a later run starts with, and only
-when the program then works under Miniconda. The offer says which, so that a reader who is unsure does not
+when the program then works under Miniconda, by the check or by your yes to the question after `[C]`. The offer says which, so that a reader who is unsure does not
 have to guess that `W` stores something.
 
 ---
