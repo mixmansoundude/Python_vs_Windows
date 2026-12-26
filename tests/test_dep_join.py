@@ -90,8 +90,9 @@ class Join(unittest.TestCase):
                          ["six>=1,<2", "certifi", "# note \\"])
 
     def test_a_moved_comment_that_ends_in_a_backslash_does_not_take_in_the_next_line(self):
-        # harmless on the last line of the file, but not once it stands above another requirement
-        out = joined("six>=1", "certifi", "six<2  # in C:\\")[0]
+        # two backslashes on the last line: one is read as a continuation, one is left in the comment, which is
+        # harmless there but not once the comment stands above another requirement
+        out = joined("six>=1", "certifi", "six<2  # in C:\\\\")[0]
         self.assertEqual(out, ["six>=1,<2  # in C:\\ ", "certifi"])
 
     def test_the_last_pin_counts_even_when_it_repeats_an_earlier_one(self):
