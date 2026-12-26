@@ -1608,6 +1608,8 @@ minor and no WARN, because a chain with neither uv nor Miniconda reaches the emb
 the tier saw no request; it now runs that helper under its own fresh interpreter. Skips on non-Windows and under
 `HP_FORCE_CONDA_ONLY=1`.
 
+`floor` also requires (Item 152) that the swap line says `swapped to Python`, never `swapped to requested Python`.
+
 `isolated` (Item 120, a `python-3.99` request like `ceiling`, run with a decoy Miniconda): every run of the script gets its own
 `PUBLIC` (`<work>_public`, set inside `Invoke-Bootstrap`, so the product never sees the runner's real
 `C:\Users\Public\Documents\Miniconda3`). The decoy scenario puts a Miniconda in the PROCESS `PUBLIC` the launched shell
