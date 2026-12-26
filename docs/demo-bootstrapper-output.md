@@ -87,8 +87,8 @@ build, rebuild, bundle, package or verify without saying what they were about, b
 declined.` now continues `No optimized EXE was built and your current EXE is unchanged.`, `[REPAIR] rebuild complete after warnfix.` continues
 `The standalone EXE was rebuilt.`, `warnfix: some modules could not be automatically bundled` continues `into the EXE`, and the optimized-build
 offer has a third line (`*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***`).
-The source excerpts (Scenario 5, the no-interpreter message of Scenario 29, Scenario 35 and the disk-space message of Scenario 18)
-carry the new wording; the captured blocks of the
+Scenario 5 (a capture taken after the change), Scenario 40d and the source excerpts (the no-interpreter message of Scenario 29, Scenario 35
+and the disk-space message of Scenario 18) carry the new wording; the captured blocks of the
 other scenarios were taken before the change and show the shorter text, and so do the extrapolated walkthroughs that splice them.
 On 2026-12-05 three prompts were reworded after a field report that their purpose was not clear, all source excerpts: the
 second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
@@ -132,7 +132,7 @@ conflate:
   - [Scenario 6: The EXE fast path (nothing changed at all)](#scenario-6-the-exe-fast-path-nothing-changed-at-all)
   - [Scenario 7: Source touched just enough to force a rebuild, but the environment is reused](#scenario-7-source-touched-just-enough-to-force-a-rebuild-but-the-environment-is-reused)
 - [Part III: User configuration and CLI overrides](#part-iii-user-configuration-and-cli-overrides)
-  - [Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE`](#scenario-8-pvw_python_exe--pvw_uv_exe--pvw_target_py--pvw_workspace)
+  - [Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE` / `PVW_BUILDER`](#scenario-8-pvw_python_exe--pvw_uv_exe--pvw_target_py--pvw_workspace--pvw_builder)
   - [Scenario 9: `PVW_CONDA_EXE` and its interaction with the conda self-heal flow](#scenario-9-pvw_conda_exe-and-its-interaction-with-the-conda-self-heal-flow)
   - [Scenario 10: Drag-and-drop / CLI entry-file override (REQ-011 same-directory rule + REQ-002 priority)](#scenario-10-drag-and-drop--cli-entry-file-override-req-011-same-directory-rule--req-002-priority)
 - [Part IV: Adversarial and recovery branches](#part-iv-adversarial-and-recovery-branches)
@@ -711,41 +711,22 @@ Finding).
 
 ### Scenario 5: The two elective prompts a real user faces after every successful run
 
-**What's tested:** the framing text of both prompts is confirmed via real CI capture (they're
-unconditionally echoed even when CI auto-declines); the actual `[Y/N]` question lines themselves
-are never visible in ANY CI log, by construction -- they live inside the branch of an `if/elif`
-chain that CI's `HP_CI_LANE` auto-decline always short-circuits past, even in tests that force an
-accept via an `HP_TEST_*_ANSWER` override (the override branch assigns the answer variable
-directly, bypassing the real `set /p` prompt entirely). Both are therefore genuinely
-**`[Extrapolated Branch]`** for the exact prompt-line wording specifically, cited from source, even
-though the surrounding framing text is a real capture.
+**What's tested:** the two prompts in a real console, from the run of
+`tests/selfapps_offers_noninteractive.ps1` that sets no non-interactive signal (row `self.offers.control`). CI answers both
+questions itself in every other run, so only that run shows the question lines.
 
-**Source:** framing lines are REAL CI CAPTURE (run `30328748330`, job `90179708091`, "real" lane,
-same log as Scenario 4 above); the two `set /p` prompt lines themselves are
-`[Extrapolated Branch]`, cited from `:run_postexec_checkpoint` and `:offer_optimized_build`
-respectively. The one sentence in each prompt that names the risk of running the program twice is
-newer than that capture (Item 94a) and is a source excerpt, not part of it, and so is the line that says the optimized build is a second
-standalone EXE (Item 123). The checkpoint's second line, which now opens with its reason, is newer than the capture too and is
-a source excerpt as well (Scenario 4's capture shows the older line, which put the reason last).
+**Source:** REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_offers_control_rti/~offers_console.log`. The test closes standard input, so nothing is typed after a
+question and the next message follows it on the same line.
 
-**Relationship to README.md's `[REQ-018]` spec, since the two don't map 1:1 in an obvious way:**
+**Relationship to README.md's `[REQ-018]` spec:**
 `:run_postexec_checkpoint`'s own log line is explicitly tagged `REQ-018` in source (`[INFO]
 REQ-018: post-execution checkpoint (...): accepted/declined...`), so it -- not a separate,
-undocumented prompt -- is the shipped implementation of README's "After a build, the real run is
-offered, not forced" / "Consent before any extra run" bullets. Two nuances worth flagging
-explicitly rather than leaving implicit: (1) the offered rerun uses the INTERPRETER, not a second
-launch of the packaged EXE -- README's "offers to launch the app untimed for real" phrasing reads
-as if it means the EXE specifically, but the actual accepted-path log line says "running a second
-time via the interpreter", and a companion note the same subroutine prints for the EXE call site
-spells this out too ("this diagnostic run uses the interpreter, not the packaged EXE, so behavior
-can differ"); (2) README's separate REQ-018 bullet about the FIRST (mandatory) verification run
-being "force-stopped after a short interval even if running fine" is stale relative to the
-activity-aware-kill behavior actually shipped later (see Scenario 41's fuller writeup and CLAUDE.md's
-Closed Backlog "Activity-aware EXE-smoke kill" entry) -- the real WARN text quoted in Scenario 4
-above says the opposite: any output at all, not just a clean exit, keeps the run alive indefinitely,
-only a genuinely SILENT process gets force-stopped. Neither nuance changes what actually ships;
-both are flagged here because a reader cross-checking this scenario against README's prose could
-otherwise reasonably conclude something was missed.
+undocumented prompt -- is the shipped implementation of README REQ-018.8. One nuance worth flagging
+explicitly: the offered rerun uses the INTERPRETER, not a second launch of the packaged EXE. README's "offer to launch the
+application untimed for real" phrasing reads as if it means the EXE specifically, but the accepted-path log line says
+"running a second time via the interpreter", and a companion note the same subroutine prints for the EXE call site spells
+this out too ("this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ").
 
 Right after a normal successful verification run (Scenario 4's tail), a real double-click user
 sees:
@@ -754,11 +735,11 @@ sees:
 *** Verification finished -- see the Run Status above. ***
 *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
-  Run again via the interpreter now? [Y/N] _
+Run again via the interpreter now? [Y/N] Fri 12/25/2026 19:47:12.27 [INFO] REQ-018: post-execution checkpoint (exe): declined (run footprint stays at one execution).
 ```
 
-(cursor sits after `[Y/N] `, waiting indefinitely -- `:run_postexec_checkpoint`, an UNBOUNDED
-`set /p`, no timeout of any kind). Keys pressed while the program ran are discarded just before the
+The cursor waits after `[Y/N] ` with no timeout (`:run_postexec_checkpoint`, an UNBOUNDED
+`set /p`). Keys pressed while the program ran are discarded just before the
 question is read, so a stray `y` cannot start a second run (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
 pressing Enter -- resolves to decline. If accepted, the entry program runs a second time via the
 interpreter (not the packaged EXE) as a diagnostic; if declined, the bootstrap immediately
@@ -770,7 +751,7 @@ continues to the second prompt:
 *** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
 *** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***
 *** Building it starts your program once more for up to 30 seconds to check it works, so say no if running it twice could cause harm. ***
-  Build the optimized version now? [Y/N] _
+Build the optimized version now? [Y/N] Fri 12/25/2026 19:47:12.49 [INFO] Optimized build: declined. No optimized EXE was built and your current EXE is unchanged.
 ```
 
 (same shape -- `:offer_optimized_build`, also an unbounded `set /p`, also defaults to decline on
@@ -781,18 +762,6 @@ build offer only skips if the AV-Safe-Build-Path Tier A Nuitka fallback already 
 verification itself failed) -- **this is not an edge case, it's what most real users see twice in
 a row at the very end of an otherwise fully successful first run.**
 
-**CI cannot show either question line, ever, structurally -- not just "doesn't currently show
-them."** Both prompts follow this repo's own established CI-safe-gate pattern (see
-`docs/agent-interconnect.md`'s "CI-safe interactive gates" section): echo the framing
-unconditionally, THEN branch on `HP_TEST_*_ANSWER` override / `HP_CI_LANE` auto-decline / real
-`set /p`. Because the actual question text lives inside the `set /p` call itself (not a separate
-unconditional `echo`), and CI always takes one of the first two branches, no CI log -- auto-decline
-or forced-accept -- can ever contain the literal `"  Run again via the
-interpreter now? [Y/N] "` or `"  Build the optimized version now? [Y/N] "` text. This is a genuine
-blind spot in what CI evidence alone can show about this bootstrapper's real user-facing behavior,
-worth keeping in mind when reading any other scenario in this file that involves a `set /p`-based
-consent gate.
-
 **For contrast, briefly (full treatment is Pass 4/adversarial-recovery territory, not this
 Part):** not every consent gate in this file shares the "blocks forever" shape. The REQ-009
 provider-cascade gate (`:cascade_consent_gate`, only reached if a build succeeds but a dependency
@@ -801,11 +770,11 @@ repair genuinely fails) is the one gate that's genuinely TIMED for a real user -
 forever even for a truly unattended user. The REQ-014 system-Python consent gate
 (`:system_python_consent_gate`, only reached as the absolute last-resort Tier 4) is unbounded like
 the two documented above, but its full question text (unusually, including the actual `[y/n]`
-wording) IS an unconditional `echo` rather than living inside `set /p` -- so, unlike this
-scenario's two prompts, CI logs genuinely do show the complete question for that one, e.g.
+wording) IS an unconditional `echo` rather than living inside `set /p`, so CI logs show the complete question for that one in
+every run that reaches it, e.g.
 `Proceed with System Python? (Global pollution risk) [y/n]: y to accept, n to decline.` (REAL CI
-CAPTURE, same run, job `90179708091`) -- only its own terse follow-up `"Your choice [y/n]: "` line
-is hidden the same way. Neither of these two gates fires on this Part's happy path; both are
+CAPTURE, run `30328748330`, job `90179708091`) -- only its own terse follow-up `"Your choice [y/n]: "` line
+is hidden. Neither of these two gates fires on this Part's happy path; both are
 documented fully in Pass 4.
 
 ---
@@ -997,13 +966,16 @@ producing a genuinely fresh PyInstaller build and a real verification run of the
 
 **Scope note:** argv passthrough (extra launch arguments forwarded to the user's program, REQ-026)
 is already fully covered as Scenario 42 -- cross-reference it rather than re-documenting it here.
-This Part covers the remaining configuration surface: the five `PVW_*` super-user override
+This Part covers the remaining configuration surface: the `PVW_*` super-user override
 environment variables (distinct from `HP_TEST_*`, which are CI-only and out of scope for this
-doc), and the CLI-argument/drag-and-drop entry-file override.
+doc), and the CLI-argument/drag-and-drop entry-file override. `PVW_PYTHON_EXE`, `PVW_UV_EXE`,
+`PVW_TARGET_PY`, `PVW_WORKSPACE` and `PVW_BUILDER` are Scenario 8, `PVW_CONDA_EXE` is Scenario 9 and
+`PVW_PROVIDER` is Scenario 54.
 
-**All five `PVW_*` variables share one generic acknowledgment line**, printed the instant the
-variable is defined, before any real detection/acquisition work runs and regardless of whether the
-value ever turns out to be usable:
+**Five of them (`PVW_PYTHON_EXE`, `PVW_UV_EXE`, `PVW_CONDA_EXE`, `PVW_TARGET_PY`, `PVW_WORKSPACE`) share
+one generic acknowledgment line**, written the instant the variable is defined, before any real
+detection/acquisition work runs and regardless of whether the value ever turns out to be usable. It is a
+`[DEBUG]` line, so it goes to `~setup.log` and not to the screen:
 
 ```
 [DEBUG] Using super-user override for PVW_<NAME>: <value>
@@ -1018,9 +990,11 @@ the override simply overwrites the *result* variable afterward. `PVW_CONDA_EXE` 
 its own case again, discussed separately since it has a unique interaction with the conda
 self-heal flow.
 
-### Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE`
+### Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE` / `PVW_BUILDER`
 
-**What's tested:** all four now have real, valid-value end-to-end CI coverage; `PVW_PYTHON_EXE` and
+**What's tested:** `PVW_BUILDER` has its own rows (`self.builder.override` in `tests/selfapps_pvw_builder.ps1`, and the
+system-Python question under `nuitka` in `tests/selfapps_sysbuild.ps1`). The other four now have real, valid-value
+end-to-end CI coverage; `PVW_PYTHON_EXE` and
 `PVW_WORKSPACE` also each have a real, invalid-value CI scenario (`tests/selfapps_pvw_overrides.ps1`,
 `uv` lane -- confirmed passing in the same fully-green CI run this whole document's
 release cycle was verified against: run `30709255610`, job `91393894838`). Neither `PVW_UV_EXE`
@@ -1104,7 +1078,7 @@ override -- the default is assigned and instantly replaced before any use, unlik
 variable only takes effect in uv mode.** Conda's own environment path has no corresponding check
 at all -- a conda-mode run ignores `PVW_WORKSPACE` entirely.
 
-Uniquely among the four, **there is no dedicated confirmation log line at its actual point of
+Uniquely among 8a to 8d, **there is no dedicated confirmation log line at its actual point of
 use** -- only the generic top-of-file `[DEBUG]` line, which fires purely because the variable is
 defined, before it's even known whether uv mode (where this variable matters at all) will be
 selected. Real, confirmed via `tests/selfapps_pvw_overrides.ps1`'s own `self.pvw.workspace.valid`
@@ -1120,6 +1094,105 @@ with `Scripts\python.exe` genuinely present at the custom path afterward (and th
 create a venv "inside" it): no path validation up front, but the failure lands on exactly the
 already-established `:uv_venv_fail` fallback chain 8b/8c also use, reaching the log line `falling
 back to conda create` -- no crash, no silent success.
+
+**8e. `PVW_BUILDER`** picks what builds the standalone EXE. `auto`, the default, is PyInstaller, with the Nuitka fallback of
+Part VIII and the elective optimized-build offer of Scenario 40. `pyinstaller` switches that fallback and that offer off,
+`nuitka` builds with Nuitka only, and `both` builds the PyInstaller EXE first and then the Nuitka one without asking. The
+case of the value does not matter. The captures below are from the push run `51834370226` (commit `af8053b`, now part of
+`main`); where a test forced a build to fail, its own line is left out of the block and named in the text.
+
+**A value it does not know** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_invalid/~pvw_builder_invalid_bootstrap.log`). The value itself is not repeated, and the
+run goes on as `auto`. The test made PyInstaller fail, so the run also shows what `auto` does next:
+
+```
+Fri 12/25/2026 19:35:02.48 [WARN] PVW_BUILDER is not one of auto, pyinstaller, nuitka or both; using auto.
+Fri 12/25/2026 19:35:12.07 [INFO] The standard EXE build did not complete; attempting a fallback build with Nuitka. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+```
+
+**`pyinstaller`** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_pyinstaller_nofallback/~pvw_builder_pyinstaller_nofallback_bootstrap.log`). The test
+made PyInstaller fail. No fallback runs, so the program is checked through Python and no EXE is left:
+
+```
+Fri 12/25/2026 19:35:15.13 [INFO] Using super-user override for PVW_BUILDER: pyinstaller
+Fri 12/25/2026 19:35:26.33 [INFO] PVW_BUILDER=pyinstaller: the fallback build system is switched off, so the failed standard build stands.
+Fri 12/25/2026 19:35:26.74 [WARN] EXE smokerun: dist\_selftest_pvw_builder_pyinstaller_nofallback.exe not found; skipping
+Fri 12/25/2026 19:35:26.76 [INFO] Running entry script smoke test via uv interpreter.
+Fri 12/25/2026 19:35:26.83 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+```
+
+The line between the second and third ones names the test that forced the failure, so it is not shown. A real failed build
+prints this there (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] PyInstaller execution failed; will verify your code directly via Python instead. reason=build_error
+```
+
+**`nuitka`, when it works** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_pvw_builder_nuitka/~pvw_builder_nuitka_bootstrap.log`). PyInstaller is not installed at all:
+
+```
+Fri 12/25/2026 19:52:36.40 [INFO] Using super-user override for PVW_BUILDER: nuitka
+Fri 12/25/2026 19:52:45.87 [INFO] PVW_BUILDER=nuitka: PyInstaller is not installed for this run.
+Fri 12/25/2026 19:52:45.88 [INFO] PVW_BUILDER=nuitka: skipping the standard PyInstaller build.
+Fri 12/25/2026 19:52:45.92 [INFO] Building the standalone EXE with the fallback build system only. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+Fri 12/25/2026 19:53:07.06 [INFO] Fallback build succeeded: dist\_selftest_pvw_builder_nuitka.exe was produced using the fallback build system.
+```
+
+**`nuitka`, when the build fails** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_nuitka_failother/~pvw_builder_nuitka_failother_bootstrap.log`; a test stand-in for Nuitka
+failed). There is no PyInstaller to fall back to:
+
+```
+Fri 12/25/2026 19:37:26.44 [WARN] Fallback build did not complete successfully. No fallback EXE was built.
+Fri 12/25/2026 19:37:26.50 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this fallback should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help this fallback succeed.
+Fri 12/25/2026 19:37:26.53 [WARN] The fallback build failed and PVW_BUILDER=nuitka skipped PyInstaller; will verify your code directly via Python instead. reason=builder_nuitka
+```
+
+**No repair rebuild under `nuitka`** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_nuitka_warnfile/~pvw_builder_nuitka_warnfile_bootstrap.log`). The repair for missing
+modules ends in a PyInstaller rebuild, so it is skipped:
+
+```
+Fri 12/25/2026 19:36:27.45 [INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild.
+```
+
+**`both`** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_pvw_builder_both/~pvw_builder_both_bootstrap.log`). The question of Scenario 40 is not asked:
+
+```
+Fri 12/25/2026 19:53:11.90 [INFO] Using super-user override for PVW_BUILDER: both
+Fri 12/25/2026 19:53:28.24 [INFO] PyInstaller produced dist\_selftest_pvw_builder_both.exe
+Fri 12/25/2026 19:53:30.55 [INFO] PVW_BUILDER=both: building the optimized version now without asking. It starts your program once more for up to 30 seconds to check it works. The result is a second standalone EXE built with Nuitka, and your current EXE is only replaced if it builds and runs. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+Fri 12/25/2026 19:53:51.72 [INFO] Optimized build succeeded and verified: dist\_selftest_pvw_builder_both.exe now uses the fallback build system.
+```
+
+Scenario 40b shows the failure of that optimized build. When the first EXE did not pass its check, `both` builds nothing
+more, and a cached EXE that is still fresh is used whatever the value says, with a line that says so for every value but
+`auto` (source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] PVW_BUILDER=both: the optimized build is skipped because the standard EXE build did not run cleanly.
+[INFO] PVW_BUILDER=<choice>: the cached EXE is still fresh, so no build runs this time. Delete dist\<env>.exe to build again.
+```
+
+**With the system Python** the question that asks for consent to build names Nuitka when the value is `nuitka` (REAL CI
+CAPTURE, run `51834370226`, job `160250298420` (`real` lane), `real/tests/~selftest_sysbuild_nuitka/~sysbuild_test.log`;
+the answer was no):
+
+```
+*** PVW_BUILDER=nuitka is set, so the standalone EXE build installs Nuitka into your system Python. ***
+*** PyInstaller is not used. Nuitka compiles your program, which can take a long time, and it may ***
+*** download a C compiler on the first build. ***
+Fri 12/25/2026 20:32:53.00 [INFO] REQ-007: system-Python EXE build consent: declined.
+```
+
+The question line itself reads (source excerpt, `[Extrapolated Branch]`):
+
+```
+Build the standalone EXE now? [Y/N]
+```
 
 ---
 
@@ -3870,64 +3943,41 @@ passing:
 
 #### 40a. `accept` -- a real optimized build succeeds and is swapped in
 
-Real CI capture (`~selftest_optbuild_accept\~optbuild_accept_bootstrap.log`) with one line updated
-in place to reflect current source: the "Verifying the built standalone EXE" line now shows
-requirement 3's activity-aware kill plus the quit-prompt hint, both of which shipped after this
-capture -- every other line below is exactly as captured:
+The question is the one 40d shows. Answering yes prints this line (source excerpt, `[Extrapolated Branch]`):
 
 ```
-[INFO] Building standalone executable -- this may take a minute or two...
-The system cannot find the drive specified.
-The system cannot find the drive specified.
-[INFO] PyInstaller produced dist\<env>.exe
-[INFO] warnfix: Platform-specific modules in the list above are expected on Windows: posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, _frozen_importlib_external. These will be filtered out automatically.
-[INFO] PyInstaller build artifacts cleaned up.
-[INFO] EXE smokerun: testing dist\<env>.exe
-[INFO] Running entry script smoke test via packaged EXE.
-[WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt waiting on your input) keeps it running as long as needed. If your program is interactive, try answering its prompts through to its own quit/exit option now so we can confirm it exits cleanly. Either way, do not start real work in it yet or any unsaved work will be lost.
-[INFO] EXE smokerun: exited 0 (ok)
-[INFO] Entry smoke exit=0
-[STATUS] Run Status: SUCCESS (Exit Code: 0)
-
-*** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
-[INFO] REQ-018: post-execution checkpoint (exe): declined (run footprint stays at one execution).
-
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[INFO] Optimized build succeeded and verified: dist\<env>.exe now uses the fallback build system.
+[INFO] Optimized build: accepted; building the optimized EXE now. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
 ```
 
-The "warnfix: Platform-specific modules..." line above is this specific capture's own pre-existing
-wording (not updated, unlike the line noted above); current wording for that same line is shown in
-Scenario 34.
+When the new EXE builds and runs, it takes the old one's place. REAL CI CAPTURE of that ending, run `51834370226`,
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`, in a run
+with `PVW_BUILDER=both` (Scenario 8e), which skips the question and builds the same way:
 
-**The interactive `Build the optimized version now? [Y/N]` prompt line is echoed unconditionally
-by design** (same pattern as `:run_postexec_checkpoint`), but does not appear literally in any
-CI capture -- CI answers via the `HP_TEST_OPTBUILD_ANSWER` env-var override, not the interactive
-`set /p` path, so only the resolution lines (`accepted`/`declined`) show up in these logs. This is
-expected (CI is non-interactive by design), not a gap.
+```
+Fri 12/25/2026 19:47:37.31 [INFO] Optimized build succeeded and verified: dist\_selftest_workdir_optbuild.exe now uses the fallback build system.
+```
 
 #### 40b. `forcefail` -- accepted, but the build fails; original EXE is left untouched
 
-Triggered by a CI test hook (`HP_TEST_FORCE_OPTBUILD_FAIL`) forcing the build itself to fail, but
-unlike the silent build failures elsewhere in this Part, a REAL failure here is NOT silent -- every
-genuine failure branch in `:offer_optimized_build` (tool-install failure, build-did-not-complete,
-missing output, verification failure, swap failure) logs its own `[WARN] ...; your app is still
-ready to use as-is.` line before reaching the post-flight briefing. What a real user sees (the
-`[WARN]` line is `[Extrapolated Branch]`, from source -- the exact wording depends on which of the
-five failure branches fired; the rest of this capture is real,
-`~selftest_optbuild_forcefail\~optbuild_forcefail_bootstrap.log`):
+The test for this scenario forces the build to fail without running it, so its own log shows no failure line. A real
+failed build is never silent: every failure branch in `:offer_optimized_build` (the tool could not be installed, the build
+did not complete, it produced no output, the check run failed, the swap failed) prints its own `[WARN] ...; your app is
+still ready to use as-is.` line before the post-flight briefing. REAL CI CAPTURE of a build that did not complete, run
+`51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_both_unsupported/~pvw_builder_both_unsupported_bootstrap.log` (`PVW_BUILDER=both`; a test
+stand-in for Nuitka answered that it does not support the Python version):
 
 ```
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[WARN] Optimized build did not complete; your app is still ready to use as-is.
-[INFO] REQ-016: Post-flight briefing printed.
+Fri 12/25/2026 19:37:49.76 [WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
+Fri 12/25/2026 19:37:49.82 [WARN] The fallback build system says it does not support this Python version yet, so it cannot build the EXE here until a newer release of it does. Installing Visual Studio would not change that.
+```
+
+Three other ways it can fail (source excerpts, `[Extrapolated Branch]`):
+
+```
+[WARN] Optimized build: could not install the build tool; your app is still ready to use as-is. Your current EXE is unchanged.
+[WARN] Optimized build finished but did not produce output; your app is still ready to use as-is. Your current EXE is unchanged.
+[WARN] Optimized build verification did not pass (exit <n>); your app is still ready to use as-is. Your current EXE is unchanged.
 ```
 
 #### 40c. `swapfail` -- verified build, but the final swap step fails; original EXE is left untouched
@@ -3935,44 +3985,42 @@ five failure branches fired; the rest of this capture is real,
 Regression test for a real bug: the swap-verification check used to test the DESTINATION file
 (which already exists before the move, success or failure alike) instead of the SOURCE (which
 should be gone only on success) -- a genuinely failed swap would have been silently misreported
-as success. Fixed; console text (expected from source, not yet dumped in a CI console capture
-since this scenario has passed on every run so far):
+as success. Fixed; what the user sees (source excerpt, `[Extrapolated Branch]`, since no CI console capture of this
+scenario is at hand):
+
+```
+[WARN] Optimized build verified successfully but could not be swapped into place; your app is still ready to use as-is. Your current EXE is unchanged.
+```
+
+#### 40d. `decline` -- the question is asked and the answer is no
+
+REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_offers_control_rti/~offers_console.log`. The test closes standard input, so no answer is typed and
+the next message follows the question on the same line:
 
 ```
 *** Your app is ready. ***
 *** Want to build an optimized version too? It takes a bit longer to build right now, ***
 *** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
+*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***
 *** Building it starts your program once more for up to 30 seconds to check it works, so say no if running it twice could cause harm. ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[WARN] Optimized build verified successfully but could not be swapped into place; your app is still ready to use as-is.
-```
-
-#### 40d. `decline` -- default/CI path, prompt shown but nothing built
-
-Real, verbatim console dump (`~selftest_optbuild_decline\~optbuild_decline_bootstrap.log`):
-
-```
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: declined.
-[INFO] REQ-016: Post-flight briefing printed.
+Build the optimized version now? [Y/N] Fri 12/25/2026 19:47:12.49 [INFO] Optimized build: declined. No optimized EXE was built and your current EXE is unchanged.
 ```
 
 #### Reactive-only failure hint (both Tier A and requirement 9's real-build-failure paths)
 
 Fires on either of two genuine failure conditions -- a real Nuitka compiler failure, or Nuitka
 reporting success while never actually producing `dist\<env>.exe` -- and never on the
-`forcefail`/`HP_TEST_FORCE_NUITKA_FAIL` test hooks, which bypass it entirely. No CI run to date has
-exercised either genuine failure, so this is sourced from `run_setup.bat` rather than a console
-capture -- both call sites below are this exact deterministic literal text, not an approximation.
+`forcefail`/`HP_TEST_FORCE_NUITKA_FAIL` test hooks, which bypass it entirely. Scenario 8e's `nuitka` failure shows the
+first of them from a real run (a test stand-in for Nuitka failed there); the text below is from `run_setup.bat` -- both
+call sites are this exact deterministic literal text, not an approximation.
 
 **Tier A (`:try_nuitka_tier_a`)** -- the AV-Safe Build Path fallback that runs when the ORIGINAL
 PyInstaller build has already failed. A genuine Nuitka failure here means every build tool tried
 has now failed:
 
 ```
-[WARN] Fallback build did not complete successfully.
+[WARN] Fallback build did not complete successfully. No fallback EXE was built.
 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this fallback should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help this fallback succeed.
 ```
 
@@ -3983,12 +4031,18 @@ produces `dist\<env>.exe` -- gets the identical hint after a different first lin
 [WARN] Fallback build finished but did not produce dist\<env>.exe.
 ```
 
+The tool itself can also fail to install, which needs no hint:
+
+```
+[WARN] Fallback build: could not install the fallback build tool; fallback unavailable. No fallback EXE was built.
+```
+
 **Requirement 9 (`:offer_optimized_build`)** -- a much lower-stakes case: PyInstaller already
 succeeded and the user's app is already working; this only fires if the user explicitly opted into
 building an OPTIONAL, faster/more-reliable Nuitka version on top of an already-working build:
 
 ```
-[WARN] Optimized build did not complete; your app is still ready to use as-is.
+[WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help.
 ```
 

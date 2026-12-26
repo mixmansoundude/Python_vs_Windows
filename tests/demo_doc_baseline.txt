@@ -8,12 +8,8 @@
 "<V>" -m pip list
 (see the ERROR message above for why), but your code ran
 *** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
-*** PVW_BUILDER=nuitka is set, so the standalone EXE build installs Nuitka into your system Python. ***
-*** PyInstaller is not used. Nuitka compiles your program, which can take a long time, and it may ***
 *** The NI-VISA driver looks needed only by a file in a subfolder: <V> ***
 *** The Python pyvisa package is installed either way. ***
-*** download a C compiler on the first build. ***
-Build the standalone EXE now? [Y/N]
 Install the NI-VISA driver now? [Y/N, defaults to N after <V>s]
 NOTE: a missing native library (<V>) was detected while
 NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
@@ -41,7 +37,6 @@ Your environment and dependencies ARE installed correctly.
 [ERROR] find_entry helper syntax error
 [ERROR][DLL_BUNDLE] PyInstaller did not produce dist\<V>.exe while bundling native DLL dependency: <V>.
 [ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: <V>; the previous build may no longer be valid.
-[INFO] Building the standalone EXE with the fallback build system only. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
 [INFO] CI self-test: skipping environment bootstrap
 [INFO] CI skip: no entry script detected.
 [INFO] Conda base update: skipped (already ran this session).
@@ -56,14 +51,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] NI-VISA install for a subfolder-only import: accepted.
 [INFO] No entry script detected; skipping PyInstaller packaging.
 [INFO] No pyvisa/visa imports detected.
-[INFO] Optimized build: accepted; building the optimized EXE now. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
-[INFO] PVW_BUILDER=<V>: the cached EXE is still fresh, so no build runs this time. Delete dist\<V>.exe to build again.
-[INFO] PVW_BUILDER=both: building the optimized version now without asking. It starts your program once more for up to 30 seconds to check it works. The result is a second standalone EXE built with Nuitka, and your current EXE is only replaced if it builds and runs. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
-[INFO] PVW_BUILDER=both: the optimized build is skipped because the standard EXE build did not run cleanly.
-[INFO] PVW_BUILDER=nuitka: PyInstaller is not installed for this run.
-[INFO] PVW_BUILDER=nuitka: skipping the standard PyInstaller build.
-[INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild.
-[INFO] PVW_BUILDER=pyinstaller: the fallback build system is switched off, so the failed standard build stands.
 [INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: <V>
 [INFO] REQ-007: system-Python EXE build consent: accepted.
@@ -81,8 +68,6 @@ Your environment and dependencies ARE installed correctly.
 [INFO] REQ-026: extra launch argument(s) detected; they will be forwarded to your program at every launch.
 [INFO] Repair loop: HP_PVW_KNOWN_IDEMPOTENT is set, so no question is asked and your program may be started again.
 [INFO] Repair loop: using the answer given earlier in this run.
-[INFO] The standard EXE build did not complete; attempting a fallback build with Nuitka. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
-[INFO] Using super-user override for PVW_BUILDER: <V>
 [INFO] uv: skipped (HP_FORCE_CONDA_ONLY=1).
 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
 [INFO][DLL_BUNDLE] Detected native-DLL warning for '<V>' but could not locate a matching file under the conda env's Library\bin; skipping.
@@ -111,22 +96,13 @@ Your environment and dependencies ARE installed correctly.
 [WARN] Env state write failed (rc=<V>).
 [WARN] Env-state fast path: <V> not found; falling back to full env rebuild.
 [WARN] Fail-fast probe: could not emit ~failfast_probe.ps1; treating as a failed run.
-[WARN] Fallback build did not complete successfully. No fallback EXE was built.
-[WARN] Fallback build: could not install the fallback build tool; fallback unavailable. No fallback EXE was built.
 [WARN] Fast path standalone EXE (PyInstaller build) exited <V>; discarding cached EXE and rebuilding.
 [WARN] Fast path: could not emit ~fast_check.ps1; skipping fast path.
 [WARN] Fast-path hash write failed; the next run will rebuild the EXE.
 [WARN] Installer timeout helper could not be emitted; running <V> without a timeout ceiling.
 [WARN] Miniconda download probe failed; continuing to bootstrap.
 [WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
-[WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
-[WARN] Optimized build finished but did not produce output; your app is still ready to use as-is. Your current EXE is unchanged.
-[WARN] Optimized build verification did not pass (exit <V>); your app is still ready to use as-is. Your current EXE is unchanged.
-[WARN] Optimized build verified successfully but could not be swapped into place; your app is still ready to use as-is. Your current EXE is unchanged.
-[WARN] Optimized build: could not install the build tool; your app is still ready to use as-is. Your current EXE is unchanged.
 [WARN] PUBLIC env var not defined; Miniconda path may be invalid.
-[WARN] PVW_BUILDER is not one of auto, pyinstaller, nuitka or both; using auto.
-[WARN] PyInstaller execution failed; will verify your code directly via Python instead. reason=build_error
 [WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
 [WARN] REQ-009: cascade target embedded Python unavailable; keeping current build.
 [WARN] REQ-009: cascade target venv unavailable; keeping current build.
@@ -143,8 +119,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
 [WARN] The NI-VISA driver could not be downloaded, so it was not installed. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
 [WARN] The NI-VISA driver failed to install. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. The installer exit code is in ~setup.log. Setup continues.
-[WARN] The fallback build failed and PVW_BUILDER=nuitka skipped PyInstaller; will verify your code directly via Python instead. reason=builder_nuitka
-[WARN] The fallback build system says it does not support this Python version yet, so it cannot build the EXE here until a newer release of it does. Installing Visual Studio would not change that.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
 [WARN] dist\<V>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
