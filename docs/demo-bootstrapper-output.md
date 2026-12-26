@@ -2377,57 +2377,90 @@ Chosen entry: app.py
 ### Scenario 24: NI-VISA detection and install outcome (REQ-008)
 
 **What's tested:** `pyvisa.detect`/`.nivisa.branch`/`.nivisa.outcome`/`.nivisa.reason`/`.nivisa.disabled`
-(`tests/selfapps_pyvisa.ps1`, `real`/`conda-full` lanes, all real and passing).
+(`tests/selfapps_pyvisa.ps1`, `real`/`conda-full` lanes), the subfolder question (`self.nivisa.subfolder.*`,
+`tests/selfapps_pyvisa_subfolder.ps1`) and a driver that is already installed (`self.nivisa.present.*`,
+`tests/selfapps_visa_present.ps1`).
 
-**Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real`) and job `90179708094`
-(`conda-full`) -- both lanes captured a genuine NI-VISA install ATTEMPT in this run (not just the
-"not required" skip), which is a more complete illustration than what an earlier pass in this
-document assumed was CI's only available evidence.
+**Source:** REAL CI CAPTURE of the push run `51834370226` (commit `af8053b`, now part of `main`), job
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`.
 
-When `pyvisa`/`visa` is detected as an import, the bootstrapper attempts a real NI-VISA driver
-install (downloads the online bootstrapper installer via curl, PE-validates it, then launches it
-under a bounded timeout):
+When a `.py` file imports `pyvisa` or `visa`, the bootstrapper attempts a real NI-VISA driver install: it downloads NI's
+online bootstrapper installer (NI-VISA 26.5) with curl, checks that it is a Windows program, and launches it under a time
+limit (`real/tests/~pyvisa/~pyvisa_bootstrap.log`):
 
 ```
-[INFO] Detected pyvisa/visa import; NI-VISA install may be required.
-[VISA] download method: curl
-[VISA] installer file size: 6769400 bytes
-[VISA] installer PE check: PE_OK
-[INFO] Launching NI-VISA installer (timeout ceiling: 5400000 ms).
-[VISA] installer exit code: -125202
-[VISA] post-check waiting; retry 1/3 (installer_rc=-125202)
-[VISA] post-check waiting; retry 2/3 (installer_rc=-125202)
-[VISA] install_failed (post_check_timeout) installer_rc=-125202
+Fri 12/25/2026 20:23:47.89 [INFO] Detected pyvisa/visa import; NI-VISA install may be required.
+Fri 12/25/2026 20:23:48.30 [VISA] download method: curl
+Fri 12/25/2026 20:23:48.33 [VISA] installer file size: 9004840 bytes
+Fri 12/25/2026 20:23:48.54 [VISA] installer PE check: PE_OK
+Fri 12/25/2026 20:23:48.85 [INFO] Launching NI-VISA installer (timeout ceiling: 5400000 ms).
+Fri 12/25/2026 20:23:58.24 [VISA] installer exit code: -125202
+Fri 12/25/2026 20:23:58.28 [VISA] post-check waiting; retry 1/3 (installer_rc=-125202)
+Fri 12/25/2026 20:24:03.39 [VISA] post-check waiting; retry 2/3 (installer_rc=-125202)
+Fri 12/25/2026 20:24:08.47 [VISA] install_failed (post_check_timeout) installer_rc=-125202
+Fri 12/25/2026 20:24:08.48 [WARN] The NI-VISA driver failed to install. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. The installer exit code is in ~setup.log. Setup continues.
 ```
 
-This matches CLAUDE.md's already-documented Known Finding ("NI-VISA real install fails fast in CI")
-in shape and mechanism exactly -- a genuine, PE-valid installer download that exits fast and
-unattended-incompatible on a CI runner -- though the SPECIFIC installer exit code observed here
-(`-125202`) differs from that finding's originally-cited `-125083`. Consistent with the finding's
-own framing (an online bootstrapper installer failing an unattended install, not a fixed/stable
-error code), not a new discrepancy worth a separate backlog entry. The bootstrap proceeds
-gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
-logged and surfaced; the user's own program still builds and runs.
+An NI installer that cannot run unattended is a known result on a hosted runner. A failed NI-VISA install is never a
+bootstrap failure: it is logged and shown, and the user's program still builds and runs.
 
-Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
-(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
-(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
-NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
-exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
-`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
--126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
-restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
-shows the new installer's outcome.
-
-Console and setup log text of those two outcomes, as `run_setup.bat` writes it (the two `[WARN]` lines
-are one line each on the console):
+Two more outcomes can follow the exit code line. NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and -126300 logs
+`[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to restart Windows and run
+`run_setup.bat` again. Console and setup log text of those two outcomes, as `run_setup.bat` writes it (source excerpt,
+`[Extrapolated Branch]`; each `[WARN]` is one line on the console):
 
 ```
 [WARN] The NI-VISA installer asks for a Windows restart before the driver is ready. Restart Windows before you talk to real instruments. Setup continues.
 [WARN] The NI-VISA driver failed to install: only NI Package Manager was installed. Restart Windows, then run run_setup.bat again to finish the driver. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
 ```
 
-The first line follows an installer exit code of -125071, the second one -126300.
+The other ways the step can end (source excerpt, `[Extrapolated Branch]`): the driver is already installed, the install
+works, the installer cannot be downloaded, or the helper that looks for the imports cannot be written.
+
+```
+[VISA] present
+[VISA] install_success
+[VISA] install_failed (download)
+[WARN] The NI-VISA driver could not be downloaded, so it was not installed. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
+[WARN] Could not write ~detect_visa.py; the NI-VISA check is skipped, so a program that needs NI-VISA may not find it.
+[VISA] skipped (detector_unavailable)
+```
+
+**When only a file in a subfolder imports it** (for example an old tool nobody runs), the bootstrapper asks first and
+waits 30 seconds, then takes no for an answer. The answer was no in this capture
+(`real/tests/~selftest_pyvisa_sub_declined/~pyvisa_sub_declined.log`):
+
+```
+Fri 12/25/2026 20:25:04.40 [INFO] Detected pyvisa/visa import only in a subfolder; the NI-VISA install needs your OK.
+*** The NI-VISA driver looks needed only by a file in a subfolder: archive\old_tool.py ***
+*** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
+*** The Python pyvisa package is installed either way. ***
+Fri 12/25/2026 20:25:04.45 [VISA] skipped (subfolder_only)
+```
+
+The question line itself (source excerpt, `[Extrapolated Branch]`, since a test answers it for the run):
+
+```
+Install the NI-VISA driver now? [Y/N, defaults to N after 30s]
+```
+
+A yes prints this line and goes on with the install above (REAL CI CAPTURE, `real` lane,
+`real/tests/~selftest_pyvisa_sub_accepted/~pyvisa_sub_accepted.log`):
+
+```
+Fri 12/25/2026 20:27:08.58 [INFO] NI-VISA install for a subfolder-only import: accepted.
+```
+
+**When the install step is switched off** by a test setting, or no file imports `pyvisa` (REAL CI CAPTURE, job
+`160250298420` (`real` lane), `real/tests/~selftest_pyvisa_sub_topfolder/~pyvisa_sub_topfolder.log`, and job
+`160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`):
+
+```
+Fri 12/25/2026 20:25:29.40 [VISA] skipped (disabled)
+Fri 12/25/2026 19:47:11.84 [INFO] No pyvisa/visa imports detected.
+Fri 12/25/2026 19:47:11.85 [VISA] skipped (not_required)
+```
 
 When the EXE check run of a program fails with `Could not locate a VISA implementation` (pyvisa is installed
 but no VISA driver is), the repair step treats it as a missing NI-VISA driver and runs the driver step once,
@@ -2439,11 +2472,6 @@ unless it already ran in this run. The three outcomes, and the closing note, whi
 [VISA] repair: the program could not locate a VISA implementation; the answer to the subfolder question stands
 [INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
 ```
-
-Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
-the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
-noInstallAttempt:true` -- the flag suppresses the install attempt outright even when pyvisa IS
-detected, per REQ-019's suppression-only convention.
 
 ---
 

@@ -7,10 +7,6 @@
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
 "<V>" -m pip list
 (see the ERROR message above for why), but your code ran
-*** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
-*** The NI-VISA driver looks needed only by a file in a subfolder: <V> ***
-*** The Python pyvisa package is installed either way. ***
-Install the NI-VISA driver now? [Y/N, defaults to N after <V>s]
 NOTE: a missing native library (<V>) was detected while
 NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
@@ -41,16 +37,13 @@ Your environment and dependencies ARE installed correctly.
 [INFO] CI skip: no entry script detected.
 [INFO] Conda base update: skipped (already ran this session).
 [INFO] Conda-only flag active: fallbacks disabled.
-[INFO] Detected pyvisa/visa import only in a subfolder; the NI-VISA install needs your OK.
 [INFO] Entry smoke breadcrumb exists: <V>
 [INFO] Env state written: ~env.state.json
 [INFO] Fail-fast probe: still running after <V> <V>; this is your program's real run, not a reason to rebuild the EXE. If it has a GUI it may have opened minimized or on another window; if it is a background/console app with no window, that is expected. The bootstrapper is waiting for it to finish so it can report the final result -- it will not force-stop it.
 [INFO] Launching your program now via the <V> interpreter: <V> <V>
 [INFO] Log: <V>
 [INFO] Miniconda probe downloaded <V> bytes.
-[INFO] NI-VISA install for a subfolder-only import: accepted.
 [INFO] No entry script detected; skipping PyInstaller packaging.
-[INFO] No pyvisa/visa imports detected.
 [INFO] Pre-build collect-submodules:<V> -- PyInstaller options for the standalone EXE
 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: <V>
 [INFO] REQ-007: system-Python EXE build consent: accepted.
@@ -77,18 +70,11 @@ Your environment and dependencies ARE installed correctly.
 [REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
 [REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
 [STATUS] Run Status: TIMED OUT (hit the ~30s verification cap; the EXE was force-stopped, not necessarily broken)
-[VISA] install_failed (download)
-[VISA] install_success
-[VISA] present
-[VISA] skipped (detector_unavailable)
-[VISA] skipped (disabled)
-[VISA] skipped (subfolder_only)
 [WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
 [WARN] CI skip: system Python non-zero
 [WARN] Conda env name resolved to empty; defaulting to 'env'.
 [WARN] Could not fully remove <V>.
 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
-[WARN] Could not write ~detect_visa.py; the NI-VISA check is skipped, so a program that needs NI-VISA may not find it.
 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
 [WARN] EXE smokerun: could not emit ~exe_smokerun.ps1; treating as a failed run.
 [WARN] EXE smokerun: dist\<V>.exe could not be started, so it is removed and your program is checked through Python instead.
@@ -117,8 +103,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] REQ-021: the find_entry syntax check could not run, exit code <V>; continuing without it.
 [WARN] REQ-024: could not acquire lock after evicting stale lock; continuing without it.
 [WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
-[WARN] The NI-VISA driver could not be downloaded, so it was not installed. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
-[WARN] The NI-VISA driver failed to install. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. The installer exit code is in ~setup.log. Setup continues.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
 [WARN] dist\<V>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
