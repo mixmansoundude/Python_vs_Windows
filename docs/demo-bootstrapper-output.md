@@ -512,6 +512,13 @@ bare `pipreqs` command shown on screen. Since Item 63 (`docs/agent-closed-backlo
 invocation also carry `--encoding utf-8` right after `--savepath <target>`; the captured line above
 predates that change and is kept verbatim.
 
+The line has changed again since that capture: the path and the folder list now stand in single quotes, so that a program folder
+with `&` or `)` in its name prints the whole line (Items 139 and 140). Source excerpt (`run_setup.bat`), not a capture:
+
+```
+[INFO] pipreqs (direct) command: pipreqs . --force --mode compat --savepath '<program folder>\requirements.auto.txt' --encoding utf-8 --ignore '.git,.github,.venv,venv,env,.uv_env,build,dist,__pycache__,tests'
+```
+
 **Not shown above because it doesn't apply to this run, not omitted:** since this app had no
 pre-existing `requirements.txt` (`docs/agent-closed-backlog.md`'s Item 21), `requirements.txt`
 was freshly copied from `requirements.auto.txt` a few lines earlier in `:after_pipreqs_run`, so the
