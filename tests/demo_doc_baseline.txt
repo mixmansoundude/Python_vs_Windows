@@ -7,18 +7,14 @@
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
 (see the ERROR message above for why), but your code ran
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
-Some files may be locked. Close any Python/conda windows and try again.
 Tip: to avoid the alphabetical fallback next time, do any one of these:
 Your environment and dependencies ARE installed correctly.
 [ERROR] 'python -V' failed after bootstrap.
 [ERROR] 'python' not found on PATH after bootstrap.
 [ERROR] CI skip: entry helper staging failed
 [ERROR] Conda not found at: <V>
-[ERROR] Corrupt conda binary detected at: <V>
 [ERROR] Corrupt conda binary in CI; cache must be cleared.
-[ERROR] Could not delete corrupt conda dir; files may be locked.
 [ERROR] Could not determine entry point
-[ERROR] Fresh Miniconda install failed after self-healing eviction.
 [ERROR] REQ-021: entry failed the syntax check: <V>
 [ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <V>
 [ERROR] find_entry helper syntax error
@@ -52,7 +48,6 @@ Your environment and dependencies ARE installed correctly.
 [WARN] <V> installer exceeded its <V> ms timeout ceiling; terminated.
 [WARN] CI skip: system Python non-zero
 [WARN] Conda env name resolved to empty; defaulting to 'env'.
-[WARN] Could not fully remove <V>.
 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
 [WARN] Entry smoke missing breadcrumb: <V>

@@ -1569,6 +1569,27 @@ to be skipped for CI-safety reasons, so the "Downloading fresh copy..." line bel
 A real user's accept path re-downloads and reinstalls Miniconda from scratch (the full
 acquisition sequence from Scenario 3), then proceeds exactly as a fresh first run would.
 
+**What the current detection looks like** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_heal_decline/~heal_decline_bootstrap.log`; a test
+faked the damage and answered no):
+
+```
+Fri 12/25/2026 20:39:07.25 [ERROR] Corrupt conda binary detected at: C:\Users\Public\Documents\Miniconda3\condabin\conda.bat
+  Exiting without changes. Delete the folder above manually,
+  then run this setup again.
+Fri 12/25/2026 20:39:07.26 [ERROR] Corrupt conda env; user declined rebuild.
+```
+
+When the folder cannot be deleted, or the fresh install does not work, the run says so and stops (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+  [WARN] Could not fully remove <Miniconda folder>.
+  Some files may be locked. Close any Python/conda windows and try again.
+[ERROR] Could not delete corrupt conda dir; files may be locked.
+[ERROR] Fresh Miniconda install failed after self-healing eviction.
+```
+
 ---
 
 ### Scenario 13: Miniconda install chain (AllUsers -> JustMe -> both-failed)
