@@ -2471,8 +2471,8 @@ if not defined HP_CRUMB (
 )
 
 rem --- write breadcrumb EXACTLY (no trailing punctuation) ---
-for /f "delims=" %%L in ("%HP_CRUMB%") do echo Chosen entry: %%L
-for /f "delims=" %%L in ("%HP_CRUMB%") do >> "%LOG%" echo Chosen entry: %%L
+for /f "eol=| delims=" %%L in ("%HP_CRUMB%") do echo Chosen entry: %%L
+for /f "eol=| delims=" %%L in ("%HP_CRUMB%") do >> "%LOG%" echo Chosen entry: %%L
 
 rem optional: set HP_ENTRY if helper emitted an abs path file
 if exist "~entry.abs" set /p HP_ENTRY=<"~entry.abs"
@@ -3994,7 +3994,7 @@ if not "%~1"=="" (
     rem %~1 is the call parameter and expands to the argument value, so both are correct.
     set "HP_ENTRY=%~1"
     if not defined HP_DRAG_MSG_EMITTED (
-      for /f "delims=" %%L in ("%~1") do echo *** Using drag-and-drop file: %%L
+      for /f "eol=| delims=" %%L in ("%~1") do echo *** Using drag-and-drop file: %%L
       set "HP_DRAG_MSG_EMITTED=1"
     )
     exit /b 0
@@ -4143,9 +4143,9 @@ set "HP_CRUMB_PREFIX2="
 set "HP_CRUMB_SHOW="
 
 rem Echo to console (no punctuation at end)
-for /f "delims=" %%L in ("%HP_CRUMB%") do echo Chosen entry: %%L
+for /f "eol=| delims=" %%L in ("%HP_CRUMB%") do echo Chosen entry: %%L
 rem Append same line to setup log
-for /f "delims=" %%L in ("%HP_CRUMB%") do >> "%LOG%" echo Chosen entry: %%L
+for /f "eol=| delims=" %%L in ("%HP_CRUMB%") do >> "%LOG%" echo Chosen entry: %%L
 call :log "[BOOT] REQ-002: Entry selected: %HP_CRUMB%"
 
 rem If we also need an absolute path for execution, set HP_ENTRY elsewhere
@@ -4341,7 +4341,7 @@ rem [REQ-026]: HP_PROBE_ARGS is a full, pre-quoted Windows Arguments string (ent
 rem any forwarded extra args), not a single bare path -- see :run_failfast_probe's own header
 rem comment for the contract change this checkpoint's second run also relies on.
 set "HP_PROBE_EXE=%HP_PY%"
-for /f "delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
+for /f "eol=| delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
 set "HP_PROBE_CWD=%CD%"
 rem Distinct output files from the primary run's ~run.out.txt/~run.err.txt: this is a genuinely
 rem SECOND, separate execution, and reusing those paths would silently overwrite the FIRST run's
@@ -5367,7 +5367,7 @@ rem [REQ-026]: entry path re-quoted here (not passed bare) plus any forwarded ex
 rem HP_PROBE_ARGS is now a full, pre-quoted Windows Arguments string, not a single bare path
 rem (see :run_failfast_probe's own header comment for the contract change).
 set "HP_PROBE_EXE=%HP_PY%"
-for /f "delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
+for /f "eol=| delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
 set "HP_PROBE_CWD=%CD%"
 call :run_failfast_probe interpreter
 rem [REQ-027] P2 honest messaging: same flag as the legacy branch above. No -1/timeout
@@ -6952,7 +6952,7 @@ call :lc_row
 set "HP_LC_SAVED_SMOKE_RC=%HP_SMOKE_RC%"
 set "HP_LC_SAVED_PROBE_EXCEEDED=%HP_PROBE_EXCEEDED%"
 set "HP_PROBE_EXE=%HP_PY%"
-for /f "delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
+for /f "eol=| delims=" %%E in ("%HP_ENTRY%") do set "HP_PROBE_ARGS="%%E"%HP_APP_ARGS%"
 set "HP_PROBE_CWD=%CD%"
 set "HP_PROBE_OUT=~lastchance_run.out.txt"
 set "HP_PROBE_ERR=~lastchance_run.err.txt"

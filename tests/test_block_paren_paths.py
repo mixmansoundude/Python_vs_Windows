@@ -63,7 +63,7 @@ PATH_NAMES = {
 # Lines that print a bare file or module name, not a path. A file named "a&b.py" would still break the two picker
 # lines; that is not part of Items 139 and 140, which are about the program folder and a dragged file.
 NAME_ONLY_LINES = {
-    "echo   If you do nothing, the alphabetically-first file is used: %HP_ENTRY%",
+    "echo   If you do nothing, the default file is used: %HP_ENTRY%",
     "echo   [%HP_PICK_I%] %~1",
     "echo ***   %~1",
     'if /I "%HP_RTM_HP%"=="%~1" echo ***   %~1',
