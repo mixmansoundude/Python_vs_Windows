@@ -296,6 +296,11 @@ self.empty_repo.subfolder_hint_pct,
 self.empty_repo.deep_main_hint, self.empty_repo.deep_main_hint_neg (selftest.ps1; REQ-002, change 6: with no .py at
 the top level, a __main__.py up to five folders down is named, skipping dist, build, venv, env, node_modules, __pycache__,
 ~ and dot folders and any folder holding pyvenv.cfg or conda-meta; the _neg row pins the depth limit and the skips),
+self.empty_repo.deep_main_hint_pkg, self.empty_repo.deep_main_hint_pkg_nested, self.empty_repo.deep_main_hint_pkg_scripts,
+self.empty_repo.deep_main_hint_pkg_here (selftest.ps1; REQ-002.35 and .36, Item 150: a __main__.py in a package -- the
+hint names the folder above the top package and never a folder inside a package, and says when setup cannot start the
+package by itself; `details` holds the hint lines the console showed, `consoleBlock` and `setupLogBlock` count the
+expected lines),
 self.harness.started,
 self.stub.fastpath, self.stub.rebuild, self.stub.state_skip,
 self.stub.conda_retry, self.stub.conda_create_retry, self.stub.conda_perpkg, self.stub.pip_warn,

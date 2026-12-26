@@ -207,6 +207,12 @@ choice should never come out empty. A person who names a file should get that fi
 - **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
   file that another candidate file of the folder imports, unless skipping would leave no candidate.
 - **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
+- **REQ-002.35** [major] The bootstrapper **shall**, when it tells the user about a `__main__.py` file whose folder
+  holds an `__init__.py`, give the folder above the top package as the folder to run setup from, and give no folder
+  inside a package as one.
+- **REQ-002.36** [major] The bootstrapper **shall**, when it tells the user about such a file and would not make the
+  REQ-002.31 launcher file in that folder, say that it cannot start the package by itself and that a `.py` file that
+  starts it can be run with setup there.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
