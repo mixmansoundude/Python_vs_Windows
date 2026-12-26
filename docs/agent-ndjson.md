@@ -1328,6 +1328,14 @@ self.entry.py37.guard
 self.entry.py37.unparseable
 ```
 
+## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
+
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+
+```
+self.embed.sdist.build
+```
+
 ## selfapps-dep-source-matrix NDJSON rows (selfapps_dep_source_matrix.ps1, real lane only, gating)
 
 Gap T2 of `docs/plan-test-suite-gaps.md` (README REQ-005.1, "Source Resolution (authoritative order)"; Item 89: the

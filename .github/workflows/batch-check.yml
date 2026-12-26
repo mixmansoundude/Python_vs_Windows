@@ -2261,6 +2261,14 @@ jobs:
         run: |
           & tests\selfapps_embed_version.ps1
 
+      # Item 146: README REQ-009, a package with no wheel on the embedded Python (get-pip installs pip only from 3.12 on). Gating
+      # on purpose (aggregate check); one lane is enough because nothing here depends on a provider.
+      - name: "Self-test: a package with no wheel builds on the embedded Python (real only)"
+        if: ${{ matrix.mode == 'real' && !cancelled() }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_embed_sdist.ps1
+
       - name: Upload CI summary (on failure)
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
@@ -2913,6 +2921,7 @@ jobs:
             tests/~selftest_conda5xx/**
             tests/~selftest_netres/**
             tests/~selftest_uv_venv_fail/~*.*
+            tests/~selftest_embed_sdist/~*.*
             tests/~selftest_venvprobe/**
             tests/~selftest_pep723_uverr/~uverr_bootstrap.log
             tests\~selftest_pep723_uverr\~uverr_bootstrap.log
