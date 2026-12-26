@@ -5141,9 +5141,10 @@ goes at the end. The rewritten file is saved as UTF-8, which uv requires.
 
 A removal is a change too (README REQ-005.1.8). In this run the person has deleted `termcolor` from
 `requirements.txt` and added a pin for a version that does not exist. The header that the bootstrapper wrote
-still lists `termcolor`, and it goes from every list:
+still lists `termcolor`, so the merge drops it from `requirements.txt` and the console says it is removed
+everywhere. The header itself is rewritten only after an install that succeeds, so on this run it still names it:
 
-**Removed from every list** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_f/~dme_f2.log`):
+**Removed from the merged list** (REAL CI CAPTURE, run `50544885182`, job `155960747954` (`contract-uv` lane), `contract-uv/tests/~selftest_dmedge_f/~dme_f2.log`):
 
 ```
 *** PEP 723 metadata detected
