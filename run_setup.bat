@@ -4301,7 +4301,9 @@ rem documented, supported way to run this bootstrapper headlessly), or a contrib
 rem full-bootstrap selfapps test locally (most do not pin HP_CI_LANE, see docs/agent-lessons-
 rem learned.md "Accepted gap"), would hang on set /p with no console input available.
 set "HP_CHECKPOINT_SITE=%~1"
-rem README REQ-018.44: the set /p below first discards keys pressed while the program ran, as REQ-018.42 does
+rem README REQ-018.44: keys pressed while the program ran are discarded before the question shows, so a quick answer is kept.
+rem Skipped on automated runs; it reads nothing when the input is redirected, so piped answers stay. Same line at every question.
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** Verification finished -- see the Run Status above. ***
 echo *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
@@ -4314,7 +4316,6 @@ if defined HP_TEST_CHECKPOINT_ANSWER (
 ) else if defined HP_NONINTERACTIVE (
   set "HP_CHECKPOINT_RAW=n"
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
   set /p "HP_CHECKPOINT_RAW=  Run again via the interpreter now? [Y/N] "
 )
 set "HP_CHECKPOINT_CHOICE=%HP_CHECKPOINT_RAW:~0,1%"
@@ -4386,6 +4387,8 @@ if defined HP_NUITKA_FALLBACK_USED exit /b 0
 if /I "%HP_BUILDER%"=="both" if not "%HP_EXE_EXIT%"=="0" call :log "[INFO] PVW_BUILDER=both: the optimized build is skipped because the standard EXE build did not run cleanly."
 if not "%HP_EXE_EXIT%"=="0" exit /b 0
 if /I "%HP_BUILDER%"=="both" goto :optbuild_both
+rem README REQ-018.46: keys pressed while the program ran are discarded before the question shows
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** Your app is ready. ***
 echo *** Want to build an optimized version too? It takes a bit longer to build right now, ***
@@ -4400,7 +4403,6 @@ if defined HP_TEST_OPTBUILD_ANSWER (
 ) else if defined HP_NONINTERACTIVE (
   set "HP_OPTBUILD_RAW=n"
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
   set /p "HP_OPTBUILD_RAW=  Build the optimized version now? [Y/N] "
 )
 set "HP_OPTBUILD_CHOICE=%HP_OPTBUILD_RAW:~0,1%"
@@ -6886,6 +6888,8 @@ if not defined HP_LC_REASON if "%HP_LC_CKPT_RC%"=="0" set "HP_LC_REASON=checkpoi
 if defined HP_LC_REASON goto :lc_not_offered
 set "HP_LC_ASK=0"
 call :lc_last_line
+rem README REQ-018.42: keys pressed while the program ran are discarded before the question shows
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***
 if defined HP_LC_HAVE_LINE echo *** The last line of its error output was: ***
@@ -6918,8 +6922,6 @@ call :log "[INFO] Last chance: automated run, no question asked; keeping this bu
 call :lc_row
 goto :lc_cleanup
 :lc_gate_interactive
-rem README REQ-018.42: discard keys pressed while the program ran; reads nothing when the input is redirected
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
 set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
@@ -6968,6 +6970,8 @@ set "HP_SMOKE_RC=%HP_LC_SAVED_SMOKE_RC%"
 set "HP_PROBE_EXCEEDED=%HP_LC_SAVED_PROBE_EXCEEDED%"
 set "HP_LC_SAVED_SMOKE_RC="
 set "HP_LC_SAVED_PROBE_EXCEEDED="
+rem README REQ-018.42: the run just now may have been typed at; discard those keys before the question shows again
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."
 echo.
 echo *** Your program ran with Python and exited with code %HP_LC_RERUN_RC%. Choose from the list above. ***
@@ -6985,6 +6989,8 @@ if /i not "%HP_ENV_MODE%"=="conda" goto :lc_cleanup
 if not defined HP_CASCADE_TRIED_UV goto :lc_cleanup
 if not defined HP_EXE_KILLED_SILENT goto :lc_cleanup
 if defined HP_CASCADE_APPROVED goto :lc_cleanup
+rem README REQ-018.45: keys pressed while the program ran are discarded before the question shows
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** Your program printed nothing, so the check stopped it after about 30 seconds. ***
 echo *** A program with a window prints nothing in this console, so that alone does not mean it failed. ***
@@ -7005,8 +7011,6 @@ call :log "[INFO] Last chance: automated run, no window question asked."
 call :lc_row
 goto :lc_cleanup
 :lc_window_gate_interactive
-rem README REQ-018.45: discard keys pressed while the program ran; reads nothing when the input is redirected
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
 set /p "HP_LC_RAW=  Your answer, Y or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"
@@ -7030,6 +7034,8 @@ rem Item 144 (README REQ-018.49 to .51, decided 2026-12-25): the program stopped
 rem no later tier to offer, so ask once whether it did its job anyway. Only an explicit yes records user_confirmed, which
 rem :provider_memory_write turns into the remembered provider; the first run's exit code is shown with a yes, as with W.
 rem Same gate order and discard of pending keys as :lc_window.
+rem README REQ-018.52: keys pressed while the program ran are discarded before the question shows
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** Your program stopped with an error under Miniconda, exit code %HP_LC_EXIT%. ***
 echo *** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***
@@ -7049,8 +7055,6 @@ call :log "[INFO] Last chance: automated run, no Miniconda question asked."
 call :lc_row
 goto :lc_cleanup
 :lc_conda_gate_interactive
-rem README REQ-018.52: discard keys pressed while the program ran; reads nothing when the input is redirected
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set "HP_LC_RAW="
 set /p "HP_LC_RAW=  Your answer, Y or N [N]: "
 set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"

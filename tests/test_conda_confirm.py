@@ -26,10 +26,12 @@ STOPPED = "*** Your program stopped with an error under Miniconda, exit code %HP
 QUESTION = "*** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***"
 ROUTE = ('if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED '
          'if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda')
-FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
+FLUSH = ('if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE '
+         'powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
          '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
 BLOCK = [
     ":lc_conda",
+    FLUSH,
     "echo.",
     "echo " + STOPPED,
     "echo " + QUESTION,
@@ -49,7 +51,6 @@ BLOCK = [
     "call :lc_row",
     "goto :lc_cleanup",
     ":lc_conda_gate_interactive",
-    FLUSH,
     'set "HP_LC_RAW="',
     'set /p "HP_LC_RAW=  Your answer, Y or N [N]: "',
     'set "HP_LC_CHOICE=%HP_LC_RAW:~0,1%"',
@@ -281,7 +282,7 @@ class EachRuleCanFail(unittest.TestCase):
         block[i], block[i + 2] = block[i + 2], block[i]
         self.assertTrue(block_problems(synthetic_bat(block=block)))
 
-    def test_a_read_without_the_key_discard_is_reported(self):
+    def test_a_question_without_the_key_discard_is_reported(self):
         self.assertTrue(block_problems(synthetic_bat(block=[ln for ln in BLOCK if ln != FLUSH])))
 
     def test_a_pass_given_to_an_automated_run_is_reported(self):

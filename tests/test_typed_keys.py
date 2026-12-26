@@ -17,7 +17,8 @@ SCRIPT = REPO / "tests" / "selfapps_typed_keys.ps1"
 WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 REGISTRY = REPO / "docs" / "agent-ndjson.md"
 
-FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
+FLUSH = ('if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE '
+         'powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
          '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
 
 # question -> (first label of the block, label after it, the read, what the block must call and no more)

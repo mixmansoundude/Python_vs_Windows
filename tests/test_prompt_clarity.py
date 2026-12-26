@@ -786,11 +786,14 @@ LC_DISPATCH = ('if /I "%HP_LC_CHOICE%"=="W" goto :lc_worked', 'if /I "%HP_LC_CHO
 # flags and keep the exit code for the note that the plain panel prints instead (HP_LC_EXIT itself is cleared at :lc_cleanup)
 LC_W_ENDING = ('set "HP_EXE_VERIFY_FAILED="', 'set "HP_NOEXE_VERIFY_FAILED="', 'set "HP_LC_WORKED_EXIT=%HP_LC_EXIT%"')
 LC_W_NOTE = "Note: the verification run exited with code %HP_LC_WORKED_EXIT%, and you said it worked."
-# clears keys pressed while the program ran, so a stray key cannot pick a choice; it reads nothing when the input is redirected
-LC_FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
+# clears keys pressed while the program ran, so a stray key cannot pick a choice; it reads nothing when the input is redirected,
+# runs only on an interactive run, and runs before the question shows, so that an answer typed at once is kept (Item 147)
+LC_FLUSH = ('if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE '
+            'powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
             '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
-# the read of the last-chance choice as it stands; the same key-clearing line stands before two other reads (tests/test_typed_keys.py)
-LC_READ = LC_FLUSH + '\nset "HP_LC_RAW="\n' + LC_QUESTION + "\n"
+# the discard in front of the offer and the one in front of the question asked again, with the line each stands before
+LC_FIRST_SHOWN = [LC_FLUSH, "echo.", "echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***"]
+LC_ASKED_AGAIN = [LC_FLUSH, 'call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."']
 PM_GIVES = re.compile(r'set "HP_PM_PASS=[^"]')
 
 
@@ -1005,12 +1008,18 @@ def lastchance_rerun_problems(body):
         found.append("the labels :lc_ask and :lc_gate_override must each stand once, in that order")
     elif "if defined HP_TEST_LASTCHANCE_ANSWER goto :lc_gate_override" not in ask:
         found.append(":lc_ask must lead to the same gates as the first question")
+    offer = span(body, ":last_chance_offer", ":lc_ask")
+    if len(runs_of(offer, LC_FIRST_SHOWN)) != 1:
+        found.append("the offer must clear pending keys directly before its first line shows: " + " / ".join(LC_FIRST_SHOWN))
+    if len(runs_of(rerun, LC_ASKED_AGAIN)) != 1:
+        found.append(":lc_rerun must clear pending keys directly before the question shows again: " + " / ".join(LC_ASKED_AGAIN))
     interactive = span(body, ":lc_gate_interactive", ":lc_gate_resolve")
-    want = [LC_FLUSH, 'set "HP_LC_RAW="', LC_QUESTION]
-    if not runs_of(interactive, want):
-        found.append("the interactive read must clear pending keys directly before it asks: " + " / ".join(want))
-    if interactive.count(LC_FLUSH) != 1:
-        found.append("the key-clearing line must stand once in the interactive read of the last-chance offer")
+    if not runs_of(interactive, ['set "HP_LC_RAW="', LC_QUESTION]):
+        found.append("the interactive read must start from an empty answer and ask: " + LC_QUESTION)
+    if LC_FLUSH in interactive:
+        found.append("the interactive read must not clear pending keys: the question is already on screen")
+    if offer.count(LC_FLUSH) != 1 or rerun.count(LC_FLUSH) != 1:
+        found.append("the key-clearing line must stand once in front of the offer and once in :lc_rerun")
     return found
 
 
@@ -1206,13 +1215,21 @@ class BatchSideWording(unittest.TestCase):
         bad = mutate(self.text, 'set "HP_LC_STATE=rerun"\n', 'set "HP_LC_STATE=rerun"\nset "HP_CASCADE_APPROVED=1"\n')
         self.assertTrue(any("must not touch HP_CASCADE_APPROVED" in f for f in lastchance_claim_problems(bad)))
 
-    def test_a_read_that_no_longer_clears_pending_keys_is_reported(self):
-        found = lastchance_claim_problems(mutate(self.text, LC_READ, LC_READ.replace(LC_FLUSH + "\n", "")))
-        self.assertTrue(any("clear pending keys directly before it asks" in f for f in found), found)
-        self.assertTrue(any("must stand once" in f for f in found), found)
+    def test_a_question_that_no_longer_clears_pending_keys_is_reported(self):
+        for lines in (LC_FIRST_SHOWN, LC_ASKED_AGAIN):
+            block = "\n".join(lines) + "\n"
+            found = lastchance_claim_problems(mutate(self.text, block, block.replace(LC_FLUSH + "\n", "")))
+            self.assertTrue(any("clear pending keys directly before" in f for f in found), (lines, found))
+            self.assertTrue(any("must stand once" in f for f in found), found)
+
+    def test_a_flush_that_moved_to_the_read_is_reported(self):
+        read = 'set "HP_LC_RAW="\n' + LC_QUESTION + "\n"
+        bad = mutate(self.text, read, LC_FLUSH + "\n" + read)
+        self.assertTrue(any("already on screen" in f for f in lastchance_claim_problems(bad)))
 
     def test_a_flush_that_also_reads_redirected_input_is_reported(self):
-        bad = mutate(self.text, LC_READ, LC_READ.replace("if(-not [Console]::IsInputRedirected)", "if($true)"))
+        block = "\n".join(LC_FIRST_SHOWN) + "\n"
+        bad = mutate(self.text, block, block.replace("if(-not [Console]::IsInputRedirected)", "if($true)"))
         self.assertTrue(any("clear pending keys" in f for f in lastchance_claim_problems(bad)))
 
     # --- what a remembered conda decides: the run must not acquire uv ---
