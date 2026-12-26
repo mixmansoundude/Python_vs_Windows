@@ -1553,6 +1553,16 @@ jobs:
         run: |
           & tests\selfapps_workdir.ps1
 
+      # Item 142 (README REQ-002.11, REQ-002.12 and REQ-004.1): the entry helper runs under the environment's own interpreter,
+      # which a runtime.txt of python-3.7 makes a 3.7 (uv offers none for Windows, so conda provides it). Two real bootstraps of
+      # small programs: a guarded script that must be chosen over a helper file, and a script that does not parse, which must
+      # not stop the run. conda-full only (conda is forced and installed there). Gating from its first run.
+      - name: "Self-test: the entry file is found under Python 3.7 (conda-full only)"
+        if: ${{ !cancelled() && matrix.mode == 'conda-full' && steps.conda_avail.outputs.available == 'true' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_py37_entry.ps1
+
       # Item 99 (README REQ-018.14, REQ-018.16, REQ-018.20, REQ-018.21 and REQ-018.22): the edges of the consented install of
       # a package a program asked for at run time. Five rows run the real :runtime_install_offer block cut out of run_setup.bat
       # under cmd.exe with closed standard input (asked once and before any change, with a console read of at most 30 seconds
@@ -3208,6 +3218,8 @@ jobs:
             tests/~selftest_workdir_*/~run.out.txt
             tests/~selftest_workdir_*/~run.err.txt
             tests/~selftest_workdir_*/~bootstrap.status.json
+            tests/~selftest_py37_guard/~*.*
+            tests/~selftest_py37_unparseable/~*.*
             tests/~runtime_install_edges_evidence.txt
             tests/~selftest_rtiedge_gate/*/~driver.log
             tests/~selftest_rtiedge_gate/*/~driver_console.txt

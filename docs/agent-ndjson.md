@@ -1310,6 +1310,24 @@ self.workdir.repair
 self.workdir.optbuild
 ```
 
+## selfapps-py37-entry NDJSON rows (selfapps_py37_entry.ps1, conda-full lane only, gating, Item 142)
+
+README REQ-002.11 (a single substantive `__main__` guard decides), REQ-002.12 (the alphabetical fallback) and REQ-004.1
+(`runtime.txt` picks the interpreter). `~find_entry.py` runs under the environment's own interpreter, so a `runtime.txt`
+of `python-3.7` makes it run under 3.7, which uv has no Windows build of and conda provides. Two real bootstraps with
+conda forced, each in its own folder: `.guard` holds a helper file that sorts before the program and a program whose
+work sits under `if __name__ == "__main__":`, and the program must be chosen and run; `.unparseable` holds a plain script
+and a file that does not parse (a Python 2 `print` statement), and the run must reach the alphabetical fallback log line
+and run the script instead of stopping at "No entry script detected". Each row requires the console's `Interpreter:` line,
+the `Chosen entry:` line, the program's marker in `~run.out.txt`, `python 3.7` from the program itself, state `ok` with
+exit code 0 and `runtime.txt` unchanged. Details carry finished, seconds, exit code, state and, only when something is
+wrong, `problems` and a console excerpt. Each bootstrap has a 30 minute limit. Skips on non-Windows.
+
+```
+self.entry.py37.guard
+self.entry.py37.unparseable
+```
+
 ## selfapps-dep-source-matrix NDJSON rows (selfapps_dep_source_matrix.ps1, real lane only, gating)
 
 Gap T2 of `docs/plan-test-suite-gaps.md` (README REQ-005.1, "Source Resolution (authoritative order)"; Item 89: the
