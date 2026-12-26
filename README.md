@@ -442,7 +442,7 @@ name.
 
   - **REQ-009.9** [major] The bootstrapper **shall**, after a fresh build is verified on the Miniconda provider
     reached through a provider cascade from uv, or after the user confirmed that the program opened and worked
-    (REQ-018.29), record that provider in `~provider.state.json` in the program folder when the Miniconda tier
+    (REQ-018.29) or that it worked anyway (REQ-018.50), record that provider in `~provider.state.json` in the program folder when the Miniconda tier
     itself ended in state `ok`, whatever state an earlier uv step left; an error on the Miniconda tier records nothing.
   - **REQ-009.26** [major] The bootstrapper **shall**, when an earlier uv step left the run in state `error` and a
     cascade from uv then reaches a pass under REQ-009.9 on the Miniconda provider, end the run with state `ok` and
@@ -1182,8 +1182,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.28** [major] The bootstrapper **shall**, when the verification run of a fresh build under the
   Miniconda provider, reached through a provider cascade, was force-stopped after the program produced no
   output, ask the user once whether the program opened and worked, with "no" as the default.
-- **REQ-018.29** [major] The bootstrapper **shall** record the build as confirmed by the user only when the
-  user answers yes to the question of REQ-018.28 explicitly.
+- **REQ-018.29** [major] The bootstrapper **shall**, after the question of REQ-018.28, record the build as
+  confirmed by the user only when the user answers yes explicitly.
 - **REQ-018.30** [major] The bootstrapper **shall** state in the question of REQ-018.28 that the check stops the
   program 30 seconds after it started.
 - **REQ-018.31** [major] The bootstrapper **shall not** ask the question of REQ-018.28 when the program ended by
@@ -1211,11 +1211,11 @@ bootstrapper should therefore run the program once per invocation and should ask
   and in the log that `requirements.txt` receives each installed package.
 - **REQ-018.38** [major] The bootstrapper **shall**, in the offer of REQ-018.8, state in its first words, before
   the warning about side effects, that the second run is an optional extra diagnostic check.
-- **REQ-018.39** [major] The bootstrapper **shall**, in the question of REQ-018.23, state beside each choice what
-  it changes: "it worked" finishes the run without the warning, "run it again with Python" runs the program once
-  more and asks again, "it didn't work, or I'm not sure" keeps the build and shows the warning, and "try again with
-  Miniconda" makes later runs that set up the environment again start with Miniconda when the program works there
-  (REQ-009.9).
+- **REQ-018.39** [major] The bootstrapper **shall**, in the question of REQ-018.23, state what each choice
+  changes: before the choices, that "it worked" and "it didn't work, or I'm not sure" change only the closing
+  summary and save nothing for a later run; beside "run it again with Python", that it runs the program once more
+  and asks again; and beside "try again with Miniconda", that later runs that set up the environment again start
+  with Miniconda when the program works there (REQ-009.9).
 - **REQ-018.40** [major] The bootstrapper **shall**, when the user chooses "it worked" in the question of
   REQ-018.23, end the run with the summary of a verified build instead of the warning that the build could not be
   verified, with a note that the verification run exited with its exit code and that the user said it worked, and
@@ -1244,6 +1244,18 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.48** [minor] The bootstrapper **shall**, before it reads the answer to the question that asks to start
   the program again for a repair of the EXE (REQ-018.2) from the console, discard the keys pressed before the question
   was asked, and **shall not** discard anything when its input is redirected.
+- **REQ-018.49** [major] The bootstrapper **shall**, when the verification run of a fresh build under the
+  Miniconda provider, reached through a provider cascade from uv, ends with an exit code that is neither 0 nor -1
+  and no step of the Miniconda tier has failed, ask the user once, with no time limit, whether the program worked
+  anyway, with "no" as the default, and say in that question that a yes makes later setups start with Miniconda.
+- **REQ-018.50** [major] The bootstrapper **shall** record the build as confirmed by the user, and the Miniconda
+  provider under REQ-009.9, only when the user answers yes to the question of REQ-018.49 explicitly.
+- **REQ-018.51** [major] The bootstrapper **shall**, on a yes to the question of REQ-018.49, end the run with the
+  summary of a verified build instead of the warning that the build could not be verified, with a note that the
+  verification run exited with its exit code and that the user said it worked.
+- **REQ-018.52** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.49 from
+  the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
+  input is redirected.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1255,10 +1267,19 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   of REQ-018.7 exists only to confirm that one specific repair worked.
 > - REQ-018.38 and REQ-018.39: a reader of a prompt reads the line directly above the question first, so the reason
 >   comes first and the risk sentence follows unchanged (`self.checkpoint.reason`, `tests/selfapps_postexec_checkpoint.ps1`,
->   `real` and `conda-full` lanes), and the offer's seven lines are judged line for line in a real run
+>   `real` and `conda-full` lanes), and the offer's eight lines are judged line for line in a real run
 >   (`self.lastchance.choices`, `tests/selfapps_lastchance.ps1`, `real` lane); `tests/test_prompt_clarity.py` pins the
 >   wording and holds each claim against the batch. "Later runs that set up the environment again"
 >   means a run that reaches provider selection: a run that reuses a still fresh cached EXE does not (REQ-009.10).
+> - REQ-018.39 (decided 2026-12-25): the old wording named "the warning" beside the choices before the user had seen
+>   one, so the sentence about the closing summary now stands once, above the choices.
+> - REQ-018.49 to REQ-018.52 (decided 2026-12-25): a program that ends with a non-zero exit code may still have done
+>   its job, and on the Miniconda tier there is no later provider to try, so the run ended without asking and the next
+>   full setup started with uv again. The question is asked once, by the same rules as the window question of
+>   REQ-018.28 (no time limit, a bare Enter is no, an automated run is not asked). Whether a yes should also end
+>   with the plain summary is open question 1 of the 2026-12-25 section of `docs/open-questions.md`. Rows:
+>   `self.lastchance.conda_yes`, `.conda_enter` and `.cascade_again` (`tests/selfapps_lastchance.ps1`, `uv` lane) and
+>   `self.typedkeys.conda` (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane).
 > - REQ-018.40 to REQ-018.42 (decided 2026-12-17, the answer to open question 1 of the field feedback of 2026-12-03):
 >   "it worked" is the user's word that the program did what it should, so the run ends like a verified one; nothing
 >   is remembered between runs, so the next fresh build asks again. "Run it again with Python" lets a user who

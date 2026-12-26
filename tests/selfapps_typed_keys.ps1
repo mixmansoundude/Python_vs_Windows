@@ -1,12 +1,12 @@
 # ASCII only
-# selfapps_typed_keys.ps1 - README REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran cannot answer
+# selfapps_typed_keys.ps1 - README REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.52: a key pressed while the program ran cannot answer
 # a question that follows the run.
 #
 # A person who presses keys while their program runs leaves them in the console's input buffer, and the next "set /p" reads them:
-# a stray "y" and Enter answers the question before it is seen. Six questions follow a run of the program: the last-chance
+# a stray "y" and Enter answers the question before it is seen. Seven questions follow a run of the program: the last-chance
 # offer (REQ-018.42), the "run again via the interpreter" checkpoint (REQ-018.44), "did the window open and work" (REQ-018.45),
-# the optimized build (REQ-018.46), the install of a missing package (REQ-018.47) and the repair of the EXE (REQ-018.48). The
-# last two are timed "choice" questions; their later answer is "y", so that a run that takes it also shows that typed keys
+# "did it work anyway" after an error under Miniconda (REQ-018.52), the optimized build (REQ-018.46), the install of a missing
+# package (REQ-018.47) and the repair of the EXE (REQ-018.48). The last two are timed "choice" questions; their later answer is "y", so that a run that takes it also shows that typed keys
 # reach choice. choice.exe discards the pending keys itself, so those two blocks have no flush line of their own; their rows
 # hold the behavior.
 # A redirected input (a pipe or a file) is not a person at a keyboard, so nothing may be discarded or read from it.
@@ -32,8 +32,9 @@
 # (tests/test_typed_keys.py runs it through a real pwsh on synthetic runs).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom). Gating from its first run (AGENTS.md, "New tests gate
-# immediately"). Thirteen short driver runs.
-# Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.lastchance,
+# immediately"). Fifteen short driver runs.
+# Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.conda,
+# self.typedkeys.lastchance,
 # self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair
 param()
 $ErrorActionPreference = 'Continue'
@@ -59,6 +60,7 @@ function Write-AllRows {
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.checkpoint'; req = 'REQ-018.44'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.window'; req = 'REQ-018.45'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.conda'; req = 'REQ-018.52'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.lastchance'; req = 'REQ-018.42'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.optbuild'; req = 'REQ-018.46'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = $Pass; desc = $Desc; details = $Details })
@@ -245,7 +247,8 @@ $lcStubs = @(':lc_last_line', 'set "HP_LC_HAVE_LINE="', 'exit /b 0', ':lc_row', 
              ':provider_memory_note_pass', 'exit /b 0') + $probeStub
 $lcClear = @('set "HP_FASTPATH_USED="', 'set "HP_CASCADE_APPROVED="', 'set "HP_RTI_OFFERED="', 'set "HP_LC_CKPT_RC="',
              'set "HP_TEST_LASTCHANCE_ANSWER="', 'set "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE="', 'set "HP_TEST_WINDOWOK_ANSWER="',
-             'set "HP_TEST_FORCE_INTERACTIVE_WINDOWOK="', 'set "HP_LC_CHOICE="', 'set "HP_LC_RAW="')
+             'set "HP_TEST_FORCE_INTERACTIVE_WINDOWOK="', 'set "HP_TEST_CONDAOK_ANSWER="',
+             'set "HP_TEST_FORCE_INTERACTIVE_CONDAOK="', 'set "HP_LC_CHOICE="', 'set "HP_LC_RAW="')
 $questions = @{
     control = [pscustomobject]@{
         Start = ''; End = ''; Prompt = 'Second control question:'; Stray = 'y'; Late = 'z'; Redirected = ''
@@ -265,6 +268,13 @@ $questions = @{
         Start = ':last_chance_offer'; End = ':lc_last_line'; Prompt = 'Your answer, Y or N [N]:'; Stray = 'y'; Late = 'n'; Redirected = 'y'
         Setup = $lcClear + @('set "HP_LC_EXIT=-1"', 'set "HP_LC_SITE=exe"', 'set "HP_ENV_MODE=conda"', 'set "HP_CASCADE_TRIED_UV=1"',
                              'set "HP_EXE_KILLED_SILENT=1"')
+        Call = @('call :last_chance_offer')
+        Stubs = $lcStubs
+    }
+    conda = [pscustomobject]@{
+        Start = ':last_chance_offer'; End = ':lc_last_line'; Prompt = 'Your answer, Y or N [N]:'; Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Setup = $lcClear + @('set "HP_LC_EXIT=1"', 'set "HP_LC_SITE=exe"', 'set "HP_ENV_MODE=conda"', 'set "HP_CASCADE_TRIED_UV=1"',
+                             'set "HP_BOOTSTRAP_STATE=ok"', 'set "HP_EXE_KILLED_SILENT="')
         Call = @('call :last_chance_offer')
         Stubs = $lcStubs
     }
@@ -427,6 +437,12 @@ $winProblems = @(Get-RunProblems -Label 'window question' -Mode 'console' -Run $
 $winProblems += @(Get-RunProblems -Label 'window question' -Mode 'redirected' -Run $winRedirected -Expect 'you said the window opened and worked' -Forbid 'window not confirmed')
 $winProblems += $controlNote
 
+$mcConsole = Invoke-Run -Key 'conda' -Mode 'console'
+$mcRedirected = Invoke-Run -Key 'conda' -Mode 'redirected'
+$mcProblems = @(Get-RunProblems -Label 'Miniconda question' -Mode 'console' -Run $mcConsole -Expect 'not confirmed under Miniconda; nothing is changed\.' -Forbid 'you said it worked under Miniconda')
+$mcProblems += @(Get-RunProblems -Label 'Miniconda question' -Mode 'redirected' -Run $mcRedirected -Expect 'you said it worked under Miniconda' -Forbid 'not confirmed under Miniconda')
+$mcProblems += $controlNote
+
 $lcConsole = Invoke-Run -Key 'lastchance' -Mode 'console'
 $lcRedirected = Invoke-Run -Key 'lastchance' -Mode 'redirected'
 $lcProblems = @(Get-RunProblems -Label 'last chance' -Mode 'console' -Run $lcConsole -Expect 'Last chance: neither; keeping this build\.' -Forbid 'you said it worked')
@@ -452,10 +468,10 @@ $hicProblems = @(Get-RunProblems -Label 'repair' -Mode 'console' -Run $hicConsol
 $hicProblems += @(Get-RunProblems -Label 'repair' -Mode 'redirected' -Run $hicRedirected -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
 $hicProblems += $controlNote
 
-foreach ($set in @($controlProblems, $cpProblems, $winProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems)) {
+foreach ($set in @($controlProblems, $cpProblems, $winProblems, $mcProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems)) {
     foreach ($s in $set) { Write-Host ('PROBLEM: ' + $s) }
 }
-Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems)) -join "`n")
+Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($mcProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems)) -join "`n")
 
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = ($controlProblems.Count -eq 0)
     desc = 'Control: keys typed into the console reach a question, both before it is asked and while it waits'
@@ -466,6 +482,9 @@ Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.checkpoint'; req = 'REQ-018.44
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.window'; req = 'REQ-018.45'; pass = ($winProblems.Count -eq 0)
     desc = 'REQ-018.45: a key pressed before the window question cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $winConsole); redirected = (Get-Summary $winRedirected); problems = @($winProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.conda'; req = 'REQ-018.52'; pass = ($mcProblems.Count -eq 0)
+    desc = 'REQ-018.52: a key pressed before the question after Miniconda cannot answer it, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $mcConsole); redirected = (Get-Summary $mcRedirected); problems = @($mcProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.lastchance'; req = 'REQ-018.42'; pass = ($lcProblems.Count -eq 0)
     desc = 'REQ-018.42: a key pressed before the last-chance choice cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $lcConsole); redirected = (Get-Summary $lcRedirected); problems = @($lcProblems) } })
@@ -479,5 +498,5 @@ Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; p
     desc = 'REQ-018.48: a key pressed before the repair question cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $hicConsole); redirected = (Get-Summary $hicRedirected); problems = @($hicProblems) } })
 
-if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count -gt 0) { exit 1 }
+if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $mcProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count -gt 0) { exit 1 }
 exit 0
