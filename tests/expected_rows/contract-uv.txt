@@ -189,6 +189,7 @@ self.tilde.deletable
 self.tilde.keepfiles
 self.tilde.workfolder
 self.typedkeys.checkpoint
+self.typedkeys.conda
 self.typedkeys.control
 self.typedkeys.lastchance
 self.typedkeys.optbuild
