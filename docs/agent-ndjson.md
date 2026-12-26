@@ -2221,7 +2221,7 @@ self.consent.cancel.repair
 
 ## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
 
-README REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran cannot answer a question that follows the
+README REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.52: a key pressed while the program ran cannot answer a question that follows the
 run. The script cuts `:run_postexec_checkpoint`, `:last_chance_offer`, `:offer_optimized_build`, `:runtime_install_offer` and
 `:hidden_import_consent` out of `run_setup.bat`, runs each under cmd.exe in a hidden
 console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
@@ -2236,6 +2236,7 @@ The rows skip with `skip=true` off Windows.
 self.typedkeys.control
 self.typedkeys.checkpoint
 self.typedkeys.window
+self.typedkeys.conda
 self.typedkeys.lastchance
 self.typedkeys.optbuild
 self.typedkeys.runtimeinstall
