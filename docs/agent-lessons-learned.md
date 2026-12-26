@@ -2056,8 +2056,10 @@ when the program could not have used X anyway. `self.collect.unused` (`tests/sel
 `%VAR%` inside a `( )` block is put into the text when the block is read, so a `)` in it (`New folder (2)`, `app (1).py`, the note
 `(pipreqs skipped for uv mode)`) closes the block early: the run stops with "was unexpected at this time" or a line is cut and both
 branches of an if/else run. An unquoted `&` splits any line into two commands. Print such a value through
-`for /f "eol=| delims=" %%L in ("%VAR%") do ... %%L`, or keep the line out of a block (`if defined X >> "file" echo ...`). `:log` and `:die`
-escape `&` in their own message. **A redirect may not stand in front of `for` or `if`**: `> "file" for /f ...` stops the whole batch
+`for /f "eol=| delims=" %%L in ("%VAR%") do ... %%L`. A line kept out of a block (`if defined X >> "file" echo ...`) is safe from the
+`)` only; a value that can hold `&` still needs the `for /f` form. `:log` and `:die` escape `&` in their own message. They must
+not escape `^` too: they are reached only through `call`, which doubles every caret, quoted ones included, and the echo halves it
+(`self.pathchars.caret`). **A redirect may not stand in front of `for` or `if`**: `> "file" for /f ...` stops the whole batch
 with "for %L in was unexpected at this time." (exit 255). Write `(for /f ...) > "file"` or put the redirect after `do`.
 `eol=|` is needed because FOR /F skips a string that begins with its default `;` and runs the body not at all, so a file named `;x.py`
 vanishes from the line; `|` cannot be in a Windows file name.

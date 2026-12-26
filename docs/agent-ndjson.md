@@ -2506,7 +2506,9 @@ dragged file is printed whole, and no stray "is not recognized" or extra "cannot
 `self.pathchars.semicolon` (a file named `;name.py` is given by its bare name: it is the program that runs, both lines that name
 it are printed, and the accepted extra diagnostic run runs it) and
 `self.pathchars.summary` (in a plain folder, with the dependency scan switched off so that the line carries a note in parentheses, `~pipreqs.summary.txt` holds exactly one whole `Phase:` line). The unit test
-`tests/test_block_paren_paths.py` holds the same shapes in the batch file. The rows skip with `skip=true` off Windows. Evidence
+`tests/test_block_paren_paths.py` holds the same shapes in the batch file.
+`self.pathchars.caret` cuts `:log` and `:die` out of `run_setup.bat` and calls them under cmd.exe with values that hold `^` and
+`&`: each must be printed as it is, once, on the console and in the log file. The rows skip with `skip=true` off Windows. Evidence
 (`tests/~path_chars_evidence.txt`) is in the `test-logs` artifact.
 
 ```
@@ -2515,6 +2517,7 @@ self.pathchars.drag
 self.pathchars.ampersand
 self.pathchars.semicolon
 self.pathchars.summary
+self.pathchars.caret
 ```
 
 ## selfapps-uv-recipe NDJSON rows (selfapps_uv_recipe.ps1, contract-uv lane only, GATING)

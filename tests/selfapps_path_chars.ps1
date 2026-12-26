@@ -19,6 +19,9 @@
 #                                        folder has an ordinary name; the dependency scan is switched off (HP_SKIP_PIPREQS) because an
 #                                        ordinary scan writes a Phase line with no note. The control the "&" row compares with is a
 #                                        separate ordinary run
+#   self.pathchars.caret      REQ-001.1  the real :log and :die blocks, cut out of run_setup.bat, print a message that holds "^" and
+#                                        "&" as it is, on the console and in the log file. No bootstrap: CALL doubles every caret on the
+#                                        way in and the echo halves it, so these routines must not escape a caret a second time
 #
 # A run passes only if it ended with exit code 0 and state ok and the program's own output is there, so a bootstrap that stopped early
 # cannot pass. The judging lives in functions that take plain values and return a list of problems.
@@ -27,7 +30,8 @@
 # requirement-trace tests scan text, not PowerShell).
 #
 # Lane: contract-uv only, gating from its first run (AGENTS.md "New tests gate immediately").
-# Emits: self.pathchars.folder, self.pathchars.drag, self.pathchars.ampersand, self.pathchars.semicolon, self.pathchars.summary
+# Emits: self.pathchars.folder, self.pathchars.drag, self.pathchars.ampersand, self.pathchars.semicolon, self.pathchars.summary,
+#        self.pathchars.caret
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -54,6 +58,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.ampersand'; req = 'REQ-001.1'; pass = $true; desc = 'A program in "Sales & Marketing" is set up and run with whole console lines (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.semicolon'; req = 'REQ-002.3'; pass = $true; desc = 'A ";name.py" given by its bare name runs (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.summary'; req = 'REQ-005'; pass = $true; desc = 'The dependency scan summary holds one whole Phase line (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.caret'; req = 'REQ-001.1'; pass = $true; desc = 'A message with a caret and an ampersand is printed as it is (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
@@ -63,6 +68,7 @@ if (-not (Test-Path $batchPath)) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.ampersand'; req = 'REQ-001.1'; pass = $false; desc = 'A program in "Sales & Marketing" is set up and run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.semicolon'; req = 'REQ-002.3'; pass = $false; desc = 'A ";name.py" given by its bare name runs: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.summary'; req = 'REQ-005'; pass = $false; desc = 'The dependency scan summary holds one whole Phase line: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pathchars.caret'; req = 'REQ-001.1'; pass = $false; desc = 'A message with a caret and an ampersand is printed as it is: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found' } })
     exit 1
 }
 
@@ -374,6 +380,73 @@ Write-NdjsonRow ([ordered]@{
     details = [ordered]@{
         problems = @($semiProblems); file = $semiName; state = $semi.State; exit = $semi.Exit
         excerpt = $(if ($semiPass) { @() } else { @(Get-Excerpt $semi.Console 40) })
+    }
+})
+
+# --- the two routines that print messages, alone, with values that hold "^" and "&" ---
+# The lines from the label Start up to and including the first line after it that begins with Stop.
+function Get-BatchBlock {
+    param([string[]]$Lines, [string]$Start, [string]$Stop)
+    $first = [array]::IndexOf($Lines, $Start)
+    if ($first -lt 0) { return @() }
+    for ($i = $first + 1; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i].StartsWith($Stop, [System.StringComparison]::Ordinal)) { return @($Lines[$first..$i]) }
+    }
+    return @()
+}
+
+$caretDir = Join-Path $root 'caret'
+New-Item -ItemType Directory -Force -Path $caretDir | Out-Null
+$caretProblems = New-Object System.Collections.ArrayList
+$caretConsole = ''
+$caretLog = ''
+$batchLines = [string[]](Get-Lines (Read-Text $batchPath))
+$logBlock = @(Get-BatchBlock -Lines $batchLines -Start ':log' -Stop 'exit /b 0')
+$dieBlock = @(Get-BatchBlock -Lines $batchLines -Start ':die' -Stop '>> "%LOG%" echo')
+if ($logBlock.Count -eq 0) { [void]$caretProblems.Add('the :log block was not found in run_setup.bat') }
+if ($dieBlock.Count -eq 0) { [void]$caretProblems.Add('the :die block was not found in run_setup.bat') }
+$values = [ordered]@{ both = 'C:\w\Sales ^& Marketing'; caret = 'C:\w\a ^ b'; amp = 'C:\w\R&D' }
+if ($caretProblems.Count -eq 0) {
+    $driver = New-Object System.Collections.ArrayList
+    foreach ($l in @('@echo off', 'set "LOG=%~dp0~caret_setup.log"', 'set "HP_VERBOSE_CONSOLE="')) { [void]$driver.Add($l) }
+    foreach ($k in @($values.Keys)) {
+        [void]$driver.Add(('set "VALUE={0}"' -f $values[$k]))
+        [void]$driver.Add(('call :log "[INFO] log {0}: %VALUE%"' -f $k))
+        [void]$driver.Add(('call :die "[ERROR] die {0}: %VALUE%"' -f $k))
+    }
+    [void]$driver.Add('exit /b 0')
+    foreach ($l in $logBlock) { [void]$driver.Add($l) }
+    foreach ($l in $dieBlock) { [void]$driver.Add($l) }
+    [void]$driver.Add('exit /b 0')
+    Set-Content -LiteralPath (Join-Path $caretDir '~caret_driver.cmd') -Value $driver.ToArray() -Encoding ASCII
+    $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~caret_driver.cmd > ~caret_console.log 2>&1 < nul') -WorkingDirectory $caretDir -NoNewWindow -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(60000)) {
+        & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
+        [void]$caretProblems.Add('the driver did not finish in time')
+    }
+    $caretConsole = Read-Text (Join-Path $caretDir '~caret_console.log')
+    $caretLog = Read-Text (Join-Path $caretDir '~caret_setup.log')
+    foreach ($place in @(@{ Name = 'console'; Text = $caretConsole }, @{ Name = 'log file'; Text = $caretLog })) {
+        foreach ($k in @($values.Keys)) {
+            foreach ($want in @(('[INFO] log {0}: {1}' -f $k, $values[$k]), ('[ERROR] die {0}: {1}' -f $k, $values[$k]))) {
+                $hit = @(Get-Lines $place.Text | Where-Object { $_.TrimEnd().EndsWith($want, [System.StringComparison]::Ordinal) })
+                if ($hit.Count -ne 1) { [void]$caretProblems.Add("the $($place.Name) has $($hit.Count) line(s) ending in: $want") }
+            }
+        }
+    }
+    if ((Get-MatchCount $caretConsole 'is not recognized as an internal or external command') -gt 0) { [void]$caretProblems.Add('a part of a message was run as a command') }
+}
+$caretPass = ($caretProblems.Count -eq 0)
+if (-not $caretPass) { $anyRed = $true }
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.pathchars.caret'
+    req     = 'REQ-001.1'
+    pass    = $caretPass
+    desc    = 'A message with a caret and an ampersand is printed as it is by :log and :die'
+    details = [ordered]@{
+        problems = @($caretProblems.ToArray())
+        excerpt = $(if ($caretPass) { @() } else { @(Get-Excerpt $caretConsole 20) })
     }
 })
 
