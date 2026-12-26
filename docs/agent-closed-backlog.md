@@ -8725,3 +8725,12 @@ The DLL-bundling row first fired in real CI with PR #452. Its promotion needed n
 `tests/expected_rows/cache.txt` (Item 98) and the aggregate gate fails any `pass:false` row in any lane (Item 35), so a
 missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
 run 51343022834.
+
+### Item 150 (filed 2026-12-26, PR #603; the `__main__.py` hint sent a user to run setup from inside a package)
+
+`:check_deep_main_hint` named the `__main__.py` file's own folder as the place to copy `run_setup.bat`. For a
+package (a folder with `__init__.py`) that cannot work: its own imports need the folder above the top package.
+Fix (README REQ-002.35 and REQ-002.36): the hint climbs past every folder that holds `__init__.py`, names the
+first folder above, and says to copy `run_setup.bat` there only where REQ-002.31 would write a launcher;
+otherwise it says setup cannot start the package by itself. The one-folder hint leaves out a runnable package.
+Rows `self.empty_repo.deep_main_hint_pkg`, `_pkg_nested`, `_pkg_scripts`, `_pkg_here` (`tests/selftest.ps1`).

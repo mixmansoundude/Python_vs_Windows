@@ -3071,6 +3071,9 @@ if /i "%HP_SFC%"=="dist" exit /b 1
 if /i "%HP_SFC%"=="build" exit /b 1
 if "%HP_SFC:~0,1%"=="~" exit /b 1
 if "%HP_SFC:~0,1%"=="." exit /b 1
+rem Item 150: a runnable package is never a folder to move run_setup.bat into; the __main__.py hint names the folder
+rem above it (REQ-002.35, REQ-002.36).
+if exist "%HP_SFC%\__init__.py" if exist "%HP_SFC%\__main__.py" exit /b 1
 dir /b /a-d "%HP_SFC%\*.py" >nul 2>&1
 exit /b %errorlevel%
 :subfolder_hint_found
@@ -3105,15 +3108,113 @@ set /a HP_DMH_TARGET+=1
 if %HP_DMH_TARGET% LEQ 5 goto :dmh_next_depth
 goto :dmh_clear
 :dmh_report
+set "HP_DMH_DIR=%HP_DMH_FOUND:~0,-12%"
+if exist "%HP_DMH_DIR%\__init__.py" goto :dmh_report_package
+:dmh_report_plain
 for %%P in ("%HP_DMH_FOUND%") do (
   echo Hint: found a file named __main__.py further down, at: %%~P
   >> "%LOG%" echo Hint: found a file named __main__.py further down, at: %%~P
 )
 echo A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
 >> "%LOG%" echo A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+goto :dmh_logged
+:dmh_report_package
+rem REQ-002.35 and REQ-002.36 (Item 150): Python can only start a package from the folder above it, so climb past every
+rem folder that holds __init__.py. Setup can start it from there only where REQ-002.31 would make the launcher: no .py
+rem file in that folder, and this package the one folder in it that holds __init__.py and __main__.py. HP_DMH_UP ends as
+rem the depth of the folder above the top package, 0 when that is this folder.
+set "HP_DMH_UP=%HP_DMH_TARGET%"
+set "HP_DMH_TOP="
+pushd "%HP_DMH_DIR%" 2>nul || goto :dmh_report_plain
+:dmh_climb
+if not exist "__init__.py" goto :dmh_climbed
+for %%I in (.) do set "HP_DMH_TOP=%%~nxI"
+set /a HP_DMH_UP-=1
+cd ..
+if %HP_DMH_UP% GTR 0 goto :dmh_climb
+:dmh_climbed
+popd
+echo Hint: found a Python package that can be run, at:
+>> "%LOG%" echo Hint: found a Python package that can be run, at:
+for /f "eol=| delims=" %%P in ("%HP_DMH_FOUND%") do (
+  echo   %%P
+  >> "%LOG%" echo   %%P
+)
+if %HP_DMH_UP% LSS 1 goto :dmh_say_manual
+for /f "eol=| tokens=1-4 delims=\" %%a in ("%HP_DMH_DIR%") do (
+  set "HP_DMH_A=%%a"
+  set "HP_DMH_B=%%b"
+  set "HP_DMH_C=%%c"
+  set "HP_DMH_D=%%d"
+)
+set "HP_DMH_ABOVE=%HP_DMH_A%"
+if %HP_DMH_UP% GEQ 2 set "HP_DMH_ABOVE=%HP_DMH_ABOVE%\%HP_DMH_B%"
+if %HP_DMH_UP% GEQ 3 set "HP_DMH_ABOVE=%HP_DMH_ABOVE%\%HP_DMH_C%"
+if %HP_DMH_UP% GEQ 4 set "HP_DMH_ABOVE=%HP_DMH_ABOVE%\%HP_DMH_D%"
+set /a HP_DMH_LEVELS=HP_DMH_TARGET-HP_DMH_UP
+if not "%HP_DMH_LEVELS%"=="1" goto :dmh_say_manual
+set "HP_DMH_PY="
+set "HP_PML_PKG="
+set "HP_PML_MANY="
+set "HP_PML_UNKNOWN="
+pushd "%HP_DMH_ABOVE%" 2>nul || goto :dmh_say_manual
+dir /b /a-d *.py 2>nul | findstr /v /b /c:"~" >nul 2>&1 && set "HP_DMH_PY=1"
+for /f "delims=" %%D in ('dir /b /a:d 2^>nul') do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
+  set "HP_PML_NAME=%%D"
+  call :pml_candidate
+)
+popd
+if defined HP_DMH_PY goto :dmh_say_manual
+if defined HP_PML_MANY goto :dmh_say_manual
+if defined HP_PML_UNKNOWN goto :dmh_say_manual
+if /i not "%HP_PML_PKG%"=="%HP_DMH_TOP%" goto :dmh_say_manual
+echo Copy run_setup.bat into this folder, then run it there:
+>> "%LOG%" echo Copy run_setup.bat into this folder, then run it there:
+for /f "eol=| delims=" %%P in ("%HP_DMH_ABOVE%") do (
+  echo   %%P
+  >> "%LOG%" echo   %%P
+)
+for /f "eol=| delims=" %%P in ("%HP_DMH_TOP%") do (
+  echo That is the folder ABOVE %%P, not inside it.
+  >> "%LOG%" echo That is the folder ABOVE %%P, not inside it.
+)
+goto :dmh_logged
+:dmh_say_manual
+echo Setup can't start this package by itself. Its README or website says how to start it.
+>> "%LOG%" echo Setup can't start this package by itself. Its README or website says how to start it.
+if %HP_DMH_UP% LSS 1 goto :dmh_say_here
+echo To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:
+>> "%LOG%" echo To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:
+for /f "eol=| delims=" %%P in ("%HP_DMH_ABOVE%") do (
+  echo   %%P
+  >> "%LOG%" echo   %%P
+)
+echo Then run there: run_setup.bat followed by that file's name.
+>> "%LOG%" echo Then run there: run_setup.bat followed by that file's name.
+goto :dmh_logged
+:dmh_say_here
+echo To run it with setup, save a .py file that starts it in this folder, then run:
+>> "%LOG%" echo To run it with setup, save a .py file that starts it in this folder, then run:
+echo   run_setup.bat followed by that file's name
+>> "%LOG%" echo   run_setup.bat followed by that file's name
+:dmh_logged
 call :log "[INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint."
 :dmh_clear
 set "HP_DMH_FOUND="
+set "HP_DMH_DIR="
+set "HP_DMH_UP="
+set "HP_DMH_TOP="
+set "HP_DMH_ABOVE="
+set "HP_DMH_A="
+set "HP_DMH_B="
+set "HP_DMH_C="
+set "HP_DMH_D="
+set "HP_DMH_LEVELS="
+set "HP_DMH_PY="
+set "HP_PML_PKG="
+set "HP_PML_MANY="
+set "HP_PML_UNKNOWN="
+set "HP_PML_NAME="
 set "HP_DMH_TARGET="
 set "HP_DMH_REL="
 set "HP_DMH_DEPTH="

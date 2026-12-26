@@ -291,6 +291,15 @@ choice should never come out empty. A person who names a file should get that fi
 >   `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.` A folder whose EXE was built
 >   under the old default keeps running that EXE through the cached-EXE fast path until its sources change; to build
 >   the new default, delete the EXE in `dist` and run the bootstrapper again.
+> - REQ-002.35 and REQ-002.36 (backlog Item 150): the hint that names a `__main__.py` further down used to say to copy
+>   `run_setup.bat` into that file's folder. For a package that cannot work, because the package's own imports need
+>   the folder above it. The hint climbs past every folder that holds `__init__.py` and names the first one that
+>   does not. It says to copy `run_setup.bat` there only where REQ-002.31 would write a launcher in that folder: no
+>   `.py` file of its own, and this package the one folder in it that holds `__init__.py` and `__main__.py`, directly
+>   below it. Otherwise it says that setup cannot start the package by itself. The one-folder hint that offers to
+>   move `run_setup.bat` next to the scripts leaves out a runnable package for the same reason. Rows
+>   `self.empty_repo.deep_main_hint_pkg`, `_pkg_nested`, `_pkg_scripts` and `_pkg_here` show the four outcomes, and
+>   `self.empty_repo.deep_main_hint` keeps the plain hint for a `__main__.py` in a folder that is not a package.
 
 ---
 

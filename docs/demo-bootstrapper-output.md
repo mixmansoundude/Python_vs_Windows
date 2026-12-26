@@ -4679,7 +4679,8 @@ have to guess that `W` stores something.
 
 ### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
 
-**What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
+**What's tested:** `self.empty_repo.deep_main_hint`, `.deep_main_hint_neg`, `.deep_main_hint_pkg`,
+`.deep_main_hint_pkg_nested`, `.deep_main_hint_pkg_scripts` and `.deep_main_hint_pkg_here`
 (`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
 (`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
 
@@ -4692,18 +4693,57 @@ at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the
 top-level `.py` files, so the run still ends gracefully with `no_python_files` and exit code 0, and now
 names the shallowest `__main__.py` up to five folders down. It skips `.git`, `dist`, `build`, folders that
 start with `~` or `.`, `venv`, `env`, `node_modules`, `__pycache__` and any folder holding `pyvenv.cfg` or
-`conda-meta`:
+`conda-meta`.
+
+That folder holds `__init__.py`, so it is a Python package, and Python can only start a package from the folder
+above it (its own imports fail from inside). The hint names that folder (REQ-002.35):
 
 ```
 No Python files detected; skipping environment bootstrap.
 [INFO] No Python files detected; skipping environment bootstrap.
-Hint: found a file named __main__.py further down, at: packages\markitdown\src\markitdown\__main__.py
-A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+Hint: found a Python package that can be run, at:
+  packages\markitdown\src\markitdown\__main__.py
+Copy run_setup.bat into this folder, then run it there:
+  packages\markitdown\src
+That is the folder ABOVE markitdown, not inside it.
 [INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint.
 ```
 
+A run there makes `run_markitdown.py` and starts it (the third case below). That answer is given only where it
+works: no `.py` file of its own in that folder, and this package the one folder in it that holds `__init__.py` and
+`__main__.py`, directly below it. Otherwise the hint says setup cannot start the package by itself
+(REQ-002.36), for example a `proj` folder that has its own `setup.py` next to the package `pkg`:
+
+```
+Hint: found a Python package that can be run, at:
+  proj\pkg\__main__.py
+Setup can't start this package by itself. Its README or website says how to start it.
+To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:
+  proj
+Then run there: run_setup.bat followed by that file's name.
+```
+
+and a package directly below this folder whose name cannot be imported (`my-tool`):
+
+```
+Hint: found a Python package that can be run, at:
+  my-tool\__main__.py
+Setup can't start this package by itself. Its README or website says how to start it.
+To run it with setup, save a .py file that starts it in this folder, then run:
+  run_setup.bat followed by that file's name
+```
+
+A `__main__.py` in a folder with no `__init__.py` is not a package and keeps the plain hint:
+
+```
+Hint: found a file named __main__.py further down, at: src\tool\__main__.py
+A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+```
+
 When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
-subfolder, ...`) prints first and this one follows it.
+subfolder, ...`) prints first and this one follows it. A subfolder that is itself a runnable package (it holds
+both `__init__.py` and `__main__.py`) is not named by that first hint: moving `run_setup.bat` next to those
+scripts could not start them.
 
 **46a, second case: the command is named only in `pyproject.toml` (REQ-002.29).** A pyjokes checkout has no
 `.py` file at the top and no `__main__.py` anywhere: its code is the `pyjokes` package, with dot imports, and
