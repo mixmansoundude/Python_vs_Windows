@@ -35,7 +35,7 @@ BATCH_ONCE = (
     'call :log "[INFO] uv-first: Miniconda download skipped."',
     'call :log "[WARN] UV_FALLBACK reason=venv_create_failed"',
     'call :log "[BOOT] REQ-009: Selected Python provider: Conda (Portable)."',
-    "echo Interpreter: %HP_PY%",
+    'for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L',
     'set "MC=%PUBLIC%\\Documents\\Miniconda3"',
 )
 # Printed where the main flow installs Miniconda and where the cascade does.

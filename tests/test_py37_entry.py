@@ -54,7 +54,7 @@ NO_ENTRY = "[INFO] No entry script detected; skipping PyInstaller packaging."
 # The batch lines the judging function reads, or relies on. Each is a live line of the batch file.
 BATCH_ONCE = (
     'call :log "%s"' % NO_ENTRY,
-    "echo Interpreter: %HP_PY%",
+    'for /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L',
 )
 
 
@@ -91,7 +91,7 @@ def batch_problems(text):
         n = sum(1 for ln in stripped if ln == wanted)
         if n != 1:
             found.append("the line %s occurs %d times, the rows assume exactly 1" % (wanted, n))
-    if not any(ln == "echo Chosen entry: %HP_CRUMB%" for ln in stripped):
+    if not any(ln == 'for /f "eol=| delims=" %%L in ("%HP_CRUMB%") do echo Chosen entry: %%L' for ln in stripped):
         found.append("no line prints the chosen entry")
     if stripped.count('set "HP_FIND_ENTRY_NAME=~find_entry.py"') != 1:
         found.append("the helper is no longer named ~find_entry.py, the name the traceback check looks for")
@@ -256,7 +256,8 @@ class SyntheticRulesCanFail(unittest.TestCase):
         text = BATCH.read_text(encoding="utf-8", errors="replace")
         for old, new, needle in (
             ('call :log "%s"' % NO_ENTRY, "rem moved", "No entry script detected"),
-            ('\necho Interpreter: %HP_PY%\n>> "%LOG%"', '\necho Python: %HP_PY%\n>> "%LOG%"', "Interpreter"),
+            ('\nfor /f "delims=" %%L in ("%HP_PY%") do echo Interpreter: %%L\n',
+             '\nfor /f "delims=" %%L in ("%HP_PY%") do echo Python: %%L\n', "Interpreter"),
             ('set "HP_FIND_ENTRY_NAME=~find_entry.py"', 'set "HP_FIND_ENTRY_NAME=~entry.py"', "~find_entry.py"),
             ('"%HP_ENTRY_CMD%" "%HP_FIND_ENTRY_ABS%" > "%HP_ENTRY_CRUMB%" 2>> "%LOG%"',
              '"%HP_ENTRY_CMD%" "%HP_FIND_ENTRY_ABS%" > "%HP_ENTRY_CRUMB%"', "setup log"),
