@@ -353,6 +353,15 @@ class ScenarioReadsTheFolder(unittest.TestCase):
                 # and the console has to say why the check run stopped
                 self.assertIn("-ExpectConsole ", self._call(name))
 
+    def test_drop_start_output_joins_the_uploaded_console_log_after_it_was_read(self):
+        # CodeRabbit on PR 604: the ~drop_*.txt files are not uploaded, so their text goes into the log that is,
+        # and only after $boot was read, or a drop start could satisfy a check of the bootstrapper's own console
+        text = self._script()
+        added = text.index("Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log')")
+        self.assertGreater(added, text.index("$boot = Read-Text (Join-Path $work '~realworld_boot.log')"))
+        for name in ("~drop_out.txt", "~drop_err.txt"):
+            self.assertIn("(Read-Text (Join-Path $work '%s'))" % name, text[added:])
+
     def test_the_bootstrapper_must_survive_every_program(self):
         text = self._script()
         self.assertIn("$d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')", text)

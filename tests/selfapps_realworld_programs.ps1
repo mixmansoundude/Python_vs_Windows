@@ -274,6 +274,13 @@ function Invoke-RealworldRun {
         $boot = Read-Text (Join-Path $work '~realworld_boot.log')
         $d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')
         if ($ExpectConsole -ne '') { $d.consoleOk = [bool]($boot -match $ExpectConsole) }
+        if ($DropFile -ne '' -and $d.dropStarted) {
+            # the drop start's whole output joins the console log, which the workflow uploads and prints; added after $boot
+            # was read, so it can never satisfy a check of what the bootstrapper itself said
+            Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log') -Encoding Ascii -Value @(
+                '', ('=== EXE started with a dropped file, exit code ' + $d.dropExitCode + ' ==='),
+                (Read-Text (Join-Path $work '~drop_out.txt')), '--- its error output ---', (Read-Text (Join-Path $work '~drop_err.txt')))
+        }
         $setup = Read-Text (Join-Path $work '~setup.log')
         $combined = $boot + "`n" + $setup
         # run_setup.bat deletes this marker once ~exe_smokerun.ps1 returns; left over, the silent stop fired and the
