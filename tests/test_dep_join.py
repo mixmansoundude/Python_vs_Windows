@@ -103,6 +103,19 @@ class Files(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(after, {"requirements.txt": b"\xef\xbb\xbfsix==1.16.0\r\n# caf\xe9 \xc3\x85\r\ncertifi\r\n"})
 
+    def test_a_comment_keeps_its_last_byte_when_lines_are_joined(self):
+        # CodeRabbit on PR #600: str.strip() also removes U+00A0, the second byte of a UTF-8 "a" with a grave accent
+        before = "six>=1.16.0  # voil\u00e0\nsix<1.17.0\n".encode("utf-8")
+        done, after = self.run_in({"requirements.txt": before})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(after["requirements.txt"], "six>=1.16.0,<1.17.0  # voil\u00e0\n".encode("utf-8"))
+
+    def test_a_backslash_in_a_comment_does_not_take_in_the_next_line(self):
+        # without the space after it, pip would read the joined line and the certifi line as one
+        done, after = self.run_in({"requirements.txt": b"six>=1.16.0  # in C:\\ \nsix<1.17.0\ncertifi\n"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(after["requirements.txt"], b"six>=1.16.0,<1.17.0  # in C:\\ \ncertifi\n")
+
     def test_a_list_with_nothing_to_join_is_not_written(self):
         before = b"six\ncertifi\n"
         done, after = self.run_in({"requirements.txt": before})

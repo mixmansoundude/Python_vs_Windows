@@ -223,6 +223,17 @@ class KeptComments(unittest.TestCase):
         c.run()
         self.assertEqual(c.merged, ["six  # keep me", "# the end", "toolz"])
 
+    def test_every_comment_of_a_package_stays_when_fewer_lines_are_left(self):
+        # CodeRabbit on PR #600: README REQ-005.1.22
+        same = 'six; sys_platform == "win32"'
+        c = self.case(req=lines(same + "  # first", same + "  # second"), pep723=lines("toolz"))
+        c.run()
+        self.assertEqual(c.merged, [same + "  # first  # second", "toolz"])
+        c = self.case(req=lines('numpy<2; python_version<"3.9"  # old PC', 'numpy>=2; python_version>="3.9"  # new PC'),
+                      pep723=lines("numpy>=2.1"))
+        c.run()
+        self.assertEqual(c.merged, ["numpy>=2.1  # old PC  # new PC"])
+
     def test_a_comment_in_another_encoding_keeps_its_text_as_utf8(self):
         c = self.case(pep723=lines("toolz"))
         (c.dir / "requirements.txt").write_bytes(b"# caf\xe9\nsix\n")  # cp1252, as Notepad may save it
