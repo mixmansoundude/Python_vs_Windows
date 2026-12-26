@@ -2811,6 +2811,9 @@ exact pin the bootstrapper itself wrote earlier: Miniconda acquired, uv venv not
 nothing written); `self.provider.remember` (run 1 reaches conda through the cascade and writes the file, run 2 after
 editing `requirements.txt` and the program starts at conda, says so and how to reset, skips uv, keeps the file);
 `self.provider.forced_stop` (a Python version conda cannot give: stops at conda with a hint, no other provider);
+`self.provider.writefail` (Item 148: the block that writes the file, cut out of `run_setup.bat`: a folder that can be
+written, with and without an earlier errorlevel of 1, a read-only file and a folder of that name; no success line for a
+failed write and no warning for a good one);
 `self.provider.remember_after_error` (README REQ-009.9 and REQ-009.26: both builds fail under uv through the hooks
 `HP_TEST_FORCE_PYINSTALLER_FAIL=uv` and `HP_TEST_FORCE_NUITKA_FAIL=uv`, which end at the cascade, the run is in state
 error, the last-chance answer C reaches conda and the build passes there: the file is written, the console says the run
@@ -2822,6 +2825,7 @@ commit that adds them (no memory and no switch exist) and green once they do.
 
 ```
 self.provider.unset
+self.provider.writefail
 self.provider.invalid
 self.provider.miniconda_gone
 self.provider.unreadable

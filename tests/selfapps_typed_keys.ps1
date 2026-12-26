@@ -20,9 +20,15 @@
 # Each question row also runs the same block with standard input redirected from a file: the answer in the file must be taken,
 # which shows that the flush reads nothing from a redirected input.
 #
+# The five "set /p" questions also run once "early": a helper that watches the console log types the non-default answer the moment
+# the question's last heading line is shown, as a person who reads fast does. The answer must be taken: the keys pressed before the
+# question was asked are discarded, the ones pressed after it is shown are not. The last-chance row also runs "rerun": R is
+# typed early, the program that runs again presses a stray C, and W typed the moment the question is asked again must be taken.
+# A lost answer leaves the question waiting; the script then presses Enter so that the run ends with the default and is judged.
+#
 # The control row types into two bare "set /p" lines with no flush: the first must take the stray keys and the second the later
-# answer. It shows that typed keys reach a question at all, so a question row cannot pass because nothing was ever typed. A red
-# control turns every question row red.
+# answer; a third run types early into one bare "set /p". It shows that typed keys reach a question at all, so a question row
+# cannot pass because nothing was ever typed. A red control turns every question row red.
 #
 # Each block is cut out of run_setup.bat from its label up to the next label this script names (the technique of
 # selfapps_choice_cancel.ps1), so the real lines run; the subroutines they call are replaced by stubs that only record.
@@ -32,7 +38,7 @@
 # (tests/test_typed_keys.py runs it through a real pwsh on synthetic runs).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom). Gating from its first run (AGENTS.md, "New tests gate
-# immediately"). Fifteen short driver runs.
+# immediately"). Twenty-two short driver runs.
 # Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.conda,
 # self.typedkeys.lastchance,
 # self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair
@@ -94,6 +100,19 @@ function Get-TypedKeysProblems {
             [void]$out.Add("${tag}: the answer typed after the question was not typed into the console")
         }
     }
+    if ($Mode -eq 'early' -or $Mode -eq 'rerun') {
+        $typed = [regex]::Matches($LateResult, '(?m)^TYPED written=[1-9]').Count
+        $want = 1
+        if ($Mode -eq 'rerun') { $want = 2 }
+        if (-not $PromptSeen) {
+            [void]$out.Add("${tag}: the question was never shown")
+        } elseif ($typed -ne $want) {
+            [void]$out.Add("${tag}: ${typed} of ${want} answer(s) were typed the moment the question was shown")
+        }
+        if ($Mode -eq 'rerun' -and $StrayResult -notmatch '^TYPED written=[1-9]') {
+            [void]$out.Add("${tag}: the keys pressed while the program ran again were not typed into the console")
+        }
+    }
     if (-not $Finished) { [void]$out.Add("${tag}: the run did not finish") }
     $seen = [regex]::Matches($Evidence, $Expect).Count
     if ($seen -ne 1) { [void]$out.Add("${tag}: the expected line was seen ${seen} time(s), expected 1: ${Expect}") }
@@ -144,7 +163,7 @@ function Read-Shared {
 # CONIN$ names the console's input buffer whatever the process's standard handles are.
 $typist = Join-Path $work 'typekeys.ps1'
 Write-CrLf $typist (@'
-param([int]$TargetPid = 0, [string]$Text = '', [string]$ResultPath = '')
+param([int]$TargetPid = 0, [string]$Text = '', [string]$ResultPath = '', [string]$WatchPath = '', [string]$TriggerPath = '', [string]$ReadyPath = '')
 $line = 'TYPED failed'
 try {
     Add-Type -TypeDefinition @"
@@ -196,6 +215,23 @@ public static class HpKeys {
         [void][HpKeys]::FreeConsole()
         if (-not [HpKeys]::AttachConsole([uint32]$TargetPid)) { throw ('AttachConsole failed ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error()) }
     }
+    if ($ReadyPath) { [System.IO.File]::WriteAllText($ReadyPath, 'ready') }
+    if ($WatchPath) {
+        # type the moment the question's last heading line is shown, before a "set /p" that follows it can read
+        $trigger = [System.IO.File]::ReadAllText($TriggerPath).Trim()
+        $stop = Join-Path (Split-Path -Parent $WatchPath) '~stop.txt'
+        $deadline = (Get-Date).AddSeconds(90)
+        $seen = $false
+        while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $stop)) {
+            try {
+                $fs = [System.IO.File]::Open($WatchPath, 'Open', 'Read', 'ReadWrite')
+                try { $seen = (New-Object System.IO.StreamReader($fs)).ReadToEnd().Contains($trigger) } finally { $fs.Dispose() }
+            } catch { $seen = $false }
+            if ($seen) { break }
+            Start-Sleep -Milliseconds 5
+        }
+        if (-not $seen) { throw 'the question was never shown' }
+    }
     $n = [HpKeys]::Type($Text + "`r")
     $line = 'TYPED written=' + $n
 } catch {
@@ -240,11 +276,17 @@ $scanHelper = Join-Path $repo 'tools\runtime_module_scan.py'
 # Start and End are the labels the block is cut between; Setup sets every variable the block reads (a variable inherited from
 # the runner could answer for it); Call runs the block; Stubs replace the subroutines the block calls. Stray is what is typed
 # before the question and Late what is typed once it has been on screen for six seconds; Redirected is the line the
-# redirected-input run reads from its file. tests/test_typed_keys.py pins every text to run_setup.bat.
+# redirected-input run reads from its file. Early is the non-default answer typed the moment the line Trigger is shown.
+# tests/test_typed_keys.py pins every text to run_setup.bat.
 $logStub = @(':log', 'setlocal', 'set "MSG=%~1"', '>>"%LOG%" echo %MSG%', 'endlocal', 'exit /b 0')
 $probeStub = @(':run_failfast_probe', '>>"%LEDGER%" echo PROBE %~1', 'exit /b 0')
-$lcStubs = @(':lc_last_line', 'set "HP_LC_HAVE_LINE="', 'exit /b 0', ':lc_row', '>>"%LEDGER%" echo LCROW %HP_LC_STATE%', 'exit /b 0',
-             ':provider_memory_note_pass', 'exit /b 0') + $probeStub
+$lcOwn = @(':lc_last_line', 'set "HP_LC_HAVE_LINE="', 'exit /b 0', ':lc_row', '>>"%LEDGER%" echo LCROW %HP_LC_STATE%', 'exit /b 0',
+           ':provider_memory_note_pass', 'exit /b 0')
+$lcStubs = $lcOwn + $probeStub
+# the program run again after R: it presses a stray C while it runs, typed by the typist from inside the stub
+$rerunStubs = $lcOwn + @(':run_failfast_probe',
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%HP_TK_DIR%..\typekeys.ps1" -Text c -ResultPath "%HP_TK_DIR%~stray.txt" <nul >nul 2>&1',
+    '>>"%LEDGER%" echo PROBE %~1', 'set "HP_SMOKE_RC=7"', 'exit /b 0')
 $lcClear = @('set "HP_FASTPATH_USED="', 'set "HP_CASCADE_APPROVED="', 'set "HP_RTI_OFFERED="', 'set "HP_LC_CKPT_RC="',
              'set "HP_TEST_LASTCHANCE_ANSWER="', 'set "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE="', 'set "HP_TEST_WINDOWOK_ANSWER="',
              'set "HP_TEST_FORCE_INTERACTIVE_WINDOWOK="', 'set "HP_TEST_CONDAOK_ANSWER="',
@@ -252,6 +294,9 @@ $lcClear = @('set "HP_FASTPATH_USED="', 'set "HP_CASCADE_APPROVED="', 'set "HP_R
 $questions = @{
     control = [pscustomobject]@{
         Start = ''; End = ''; Prompt = 'Second control question:'; Stray = 'y'; Late = 'z'; Redirected = ''
+        Early = 'y'; Trigger = 'Control heading of the early run'
+        EarlyCall = @('echo *** Control heading of the early run ***', 'ping -n 3 127.0.0.1 <nul >nul',
+                      'set /p "HP_TK_X=  Control question: "', '>>"%LEDGER%" echo CONTROL=[%HP_TK_X%]')
         Setup = @('set "HP_TK_X="', 'set "HP_TK_Z="')
         Call = @('set /p "HP_TK_X=  Control question: "', '>>"%LEDGER%" echo CONTROL=[%HP_TK_X%]',
                  'set /p "HP_TK_Z=  Second control question: "', '>>"%LEDGER%" echo CONTROL2=[%HP_TK_Z%]')
@@ -260,12 +305,14 @@ $questions = @{
     checkpoint = [pscustomobject]@{
         Start = ':run_postexec_checkpoint'; End = ':offer_optimized_build'; Prompt = 'Run again via the interpreter now? [Y/N]'
         Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Early = 'y'; Trigger = 'A second run repeats whatever your program does'
         Setup = @('set "HP_TEST_CHECKPOINT_ANSWER="', 'set "HP_CHECKPOINT_RAW="')
         Call = @('call :run_postexec_checkpoint interpreter')
         Stubs = $probeStub
     }
     window = [pscustomobject]@{
         Start = ':last_chance_offer'; End = ':lc_last_line'; Prompt = 'Your answer, Y or N [N]:'; Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Early = 'y'; Trigger = 'Did it open and work? [y/N]'
         Setup = $lcClear + @('set "HP_LC_EXIT=-1"', 'set "HP_LC_SITE=exe"', 'set "HP_ENV_MODE=conda"', 'set "HP_CASCADE_TRIED_UV=1"',
                              'set "HP_EXE_KILLED_SILENT=1"')
         Call = @('call :last_chance_offer')
@@ -273,6 +320,7 @@ $questions = @{
     }
     conda = [pscustomobject]@{
         Start = ':last_chance_offer'; End = ':lc_last_line'; Prompt = 'Your answer, Y or N [N]:'; Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Early = 'y'; Trigger = 'Did it work anyway? If yes, later setups start with Miniconda.'
         Setup = $lcClear + @('set "HP_LC_EXIT=1"', 'set "HP_LC_SITE=exe"', 'set "HP_ENV_MODE=conda"', 'set "HP_CASCADE_TRIED_UV=1"',
                              'set "HP_BOOTSTRAP_STATE=ok"', 'set "HP_EXE_KILLED_SILENT="')
         Call = @('call :last_chance_offer')
@@ -280,6 +328,7 @@ $questions = @{
     }
     lastchance = [pscustomobject]@{
         Start = ':last_chance_offer'; End = ':lc_last_line'; Prompt = 'Your choice, W or R or C or N [N]:'; Stray = 'w'; Late = 'n'; Redirected = 'w'
+        Early = 'w'; Trigger = "[N] It didn't work, or I'm not sure. This is the default."
         Setup = $lcClear + @('set "HP_LC_EXIT=1"', 'set "HP_LC_SITE=exe"', 'set "HP_ENV_MODE=uv"', 'set "HP_CASCADE_TRIED_UV="',
                              'set "HP_EXE_KILLED_SILENT="')
         Call = @('call :last_chance_offer')
@@ -288,6 +337,7 @@ $questions = @{
     optbuild = [pscustomobject]@{
         Start = ':offer_optimized_build'; End = ':optbuild_build'; Prompt = 'Build the optimized version now? [Y/N]'
         Stray = 'y'; Late = 'n'; Redirected = 'y'
+        Early = 'y'; Trigger = 'Building it starts your program once more for up to 30 seconds'
         Setup = @('set "HP_TEST_OPTBUILD_ANSWER="', 'set "HP_OPTBUILD_RAW="', 'set "HP_BUILDER=auto"',
                   'set "HP_NUITKA_FALLBACK_USED="', 'set "HP_EXE_EXIT=0"')
         Call = @('call :offer_optimized_build')
@@ -313,6 +363,24 @@ $questions = @{
     }
 }
 
+# The watchers that type an answer the moment a question is shown; the block starts only once each is ready (at most a minute).
+function Get-WatcherLines {
+    param([string]$Dir, [object[]]$Answers)
+    $lines = @()
+    $i = 0
+    foreach ($a in $Answers) {
+        $i++
+        Write-CrLf (Join-Path $Dir ('trigger' + $i + '.txt')) @($a.Trigger)
+        $lines += ('start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%HP_TK_DIR%..\typekeys.ps1" -Text ' + $a.Text +
+                   ' -ResultPath "%HP_TK_DIR%' + $a.File + '" -WatchPath "%HP_TK_DIR%~console.log" -TriggerPath "%HP_TK_DIR%trigger' + $i +
+                   '.txt" -ReadyPath "%HP_TK_DIR%ready' + $i + '.txt" <nul >nul 2>&1')
+    }
+    $lines += @('set "HP_TK_WAIT=0"', ':hp_tk_wait', 'set /a HP_TK_WAIT+=1', 'if %HP_TK_WAIT% GEQ 60 goto :hp_tk_go')
+    for ($k = 1; $k -le $i; $k++) { $lines += ('if not exist "%HP_TK_DIR%ready' + $k + '.txt" goto :hp_tk_sleep') }
+    $lines += @('goto :hp_tk_go', ':hp_tk_sleep', 'ping -n 2 127.0.0.1 <nul >nul', 'goto :hp_tk_wait', ':hp_tk_go')
+    return $lines
+}
+
 # Writes the driver of one run and returns its folder; an empty string when the block is missing.
 function New-RunFolder {
     param([string]$Key, [string]$Mode)
@@ -324,19 +392,26 @@ function New-RunFolder {
     }
     $dir = Join-Path $work ($Key + '_' + $Mode)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    $lines = @('@echo off', 'cd /d "%~dp0"', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
+    $lines = @('@echo off', 'cd /d "%~dp0"', 'set "HP_TK_DIR=%~dp0"', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
                'set "LOG=%~dp0~driver.log"', 'set "LEDGER=%~dp0~ledger.txt"', '>>"%LEDGER%" echo STARTED')
     if ($Mode -eq 'console') {
         $lines += ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\typekeys.ps1" -Text ' + $q.Stray + ' -ResultPath "%~dp0~stray.txt" <nul >nul 2>&1')
     }
+    if ($Mode -eq 'early') {
+        $lines += Get-WatcherLines -Dir $dir -Answers @([pscustomobject]@{ Trigger = $q.Trigger; Text = $q.Early; File = '~late.txt' })
+    }
+    if ($Mode -eq 'rerun') {
+        $lines += Get-WatcherLines -Dir $dir -Answers @([pscustomobject]@{ Trigger = $q.Trigger; Text = 'r'; File = '~late.txt' },
+                                                        [pscustomobject]@{ Trigger = 'Choose from the list above.'; Text = 'w'; File = '~late2.txt' })
+    }
     $lines += $q.Setup
-    $lines += $q.Call
+    if ($Mode -eq 'early' -and $q.EarlyCall) { $lines += $q.EarlyCall } else { $lines += $q.Call }
     $lines += @('>>"%LEDGER%" echo DONE', 'exit /b 0')
     $lines += $logStub
-    $lines += $q.Stubs
+    if ($Mode -eq 'rerun') { $lines += $rerunStubs } else { $lines += $q.Stubs }
     $lines += $block
     Write-CrLf (Join-Path $dir 'driver.cmd') $lines
-    if ($Mode -eq 'console') {
+    if ($Mode -ne 'redirected') {
         Write-CrLf (Join-Path $dir 'launch.cmd') @('@echo off', 'call driver.cmd > "~console.log" 2>&1')
     } else {
         Write-CrLf (Join-Path $dir 'answer.txt') @($q.Redirected)
@@ -360,7 +435,7 @@ function Wait-Until {
 function Invoke-Run {
     param([string]$Key, [string]$Mode)
     $q = $questions[$Key]
-    $run = [ordered]@{ stray = ''; promptSeen = $false; answeredEarly = $false; late = ''; finished = $false; seconds = 0; error = ''; evidence = '' }
+    $run = [ordered]@{ stray = ''; promptSeen = $false; answeredEarly = $false; late = ''; finished = $false; enterNeeded = $false; seconds = 0; error = ''; evidence = '' }
     $started = Get-Date
     try {
         $dir = New-RunFolder -Key $Key -Mode $Mode
@@ -386,11 +461,30 @@ function Invoke-Run {
                 }
             }
         }
+        if ($Mode -eq 'early' -or $Mode -eq 'rerun') {
+            $firstAnswer = Join-Path $dir '~late.txt'
+            $null = Wait-Until { $p.HasExited -or (Test-Path -LiteralPath $firstAnswer) } 150
+            $run.promptSeen = (Read-Shared $consoleLog).Contains($q.Trigger)
+            $null = Wait-Until { $p.HasExited -or (Read-Shared $ledger) -match '(?m)^DONE' } 30
+            if (-not $p.HasExited -and -not ((Read-Shared $ledger) -match '(?m)^DONE')) {
+                # the answer did not reach the question; Enter lets the run end with the default, which is then judged
+                $run.enterNeeded = $true
+                $enterArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $typist + '"'), '-TargetPid', [string]$p.Id,
+                               '-ResultPath', ('"' + (Join-Path $dir '~enter.txt') + '"'))
+                $t = Start-Process -FilePath 'powershell.exe' -ArgumentList $enterArgs -WindowStyle Hidden -PassThru
+                $null = $t.Handle
+                if (-not $t.WaitForExit(60000)) { & taskkill.exe /F /T /PID $t.Id 2>&1 | Out-Null }
+            }
+        }
         if (-not $p.WaitForExit(60000)) {
             & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
             $null = $p.WaitForExit(30000)
         }
+        Set-Content -LiteralPath (Join-Path $dir '~stop.txt') -Value 'stop' -Encoding Ascii
         $run.stray = Read-Shared (Join-Path $dir '~stray.txt')
+        if ($Mode -eq 'early' -or $Mode -eq 'rerun') {
+            $run.late = (Read-Shared (Join-Path $dir '~late.txt')) + "`n" + (Read-Shared (Join-Path $dir '~late2.txt'))
+        }
         $ledgerText = Read-Shared $ledger
         $run.finished = $ledgerText -match '(?m)^DONE'
         $run.evidence = $ledgerText + "`n" + (Read-Shared (Join-Path $dir '~driver.log'))
@@ -400,7 +494,7 @@ function Invoke-Run {
         $run.error = [string]$_.Exception.Message
     }
     $run.seconds = [int]((Get-Date) - $started).TotalSeconds
-    Add-Evidence ($Key + ' ' + $Mode + ': values') ('stray=' + $run.stray + ' promptSeen=' + $run.promptSeen + ' answeredEarly=' + $run.answeredEarly + ' late=' + $run.late + ' finished=' + $run.finished + ' seconds=' + $run.seconds + ' error=' + $run.error)
+    Add-Evidence ($Key + ' ' + $Mode + ': values') ('stray=' + $run.stray + ' promptSeen=' + $run.promptSeen + ' answeredEarly=' + $run.answeredEarly + ' late=' + $run.late + ' finished=' + $run.finished + ' enterNeeded=' + $run.enterNeeded + ' seconds=' + $run.seconds + ' error=' + $run.error)
     return $run
 }
 
@@ -415,13 +509,15 @@ function Get-RunProblems {
 function Get-Summary {
     param([object]$Run)
     return [ordered]@{ stray = $Run.stray; promptSeen = $Run.promptSeen; answeredEarly = $Run.answeredEarly; late = $Run.late
-                       finished = $Run.finished; seconds = $Run.seconds }
+                       finished = $Run.finished; enterNeeded = $Run.enterNeeded; seconds = $Run.seconds }
 }
 
 # The control runs first; its verdict is a part of every other row.
 $controlRun = Invoke-Run -Key 'control' -Mode 'console'
 $controlProblems = @(Get-RunProblems -Label 'control first question' -Mode 'console' -Run $controlRun -Expect '(?m)^CONTROL=\[y\]\s*$' -Forbid '')
 $controlProblems += @(Get-RunProblems -Label 'control second question' -Mode 'console' -Run $controlRun -Expect '(?m)^CONTROL2=\[z\]\s*$' -Forbid '')
+$controlEarly = Invoke-Run -Key 'control' -Mode 'early'
+$controlProblems += @(Get-RunProblems -Label 'control early answer' -Mode 'early' -Run $controlEarly -Expect '(?m)^CONTROL=\[y\]\s*$' -Forbid '')
 $controlNote = @()
 if ($controlProblems.Count -gt 0) { $controlNote = @('the control run did not show that typed keys reach a question, so this verdict proves nothing') }
 
@@ -429,30 +525,42 @@ $cpConsole = Invoke-Run -Key 'checkpoint' -Mode 'console'
 $cpRedirected = Invoke-Run -Key 'checkpoint' -Mode 'redirected'
 $cpProblems = @(Get-RunProblems -Label 'checkpoint' -Mode 'console' -Run $cpConsole -Expect 'post-execution checkpoint \(interpreter\): declined' -Forbid 'accepted; running a second time')
 $cpProblems += @(Get-RunProblems -Label 'checkpoint' -Mode 'redirected' -Run $cpRedirected -Expect 'accepted; running a second time' -Forbid 'declined \(run footprint')
+$cpEarly = Invoke-Run -Key 'checkpoint' -Mode 'early'
+$cpProblems += @(Get-RunProblems -Label 'checkpoint' -Mode 'early' -Run $cpEarly -Expect 'accepted; running a second time' -Forbid 'declined \(run footprint')
 $cpProblems += $controlNote
 
 $winConsole = Invoke-Run -Key 'window' -Mode 'console'
 $winRedirected = Invoke-Run -Key 'window' -Mode 'redirected'
 $winProblems = @(Get-RunProblems -Label 'window question' -Mode 'console' -Run $winConsole -Expect 'window not confirmed; keeping this build\.' -Forbid 'you said the window opened and worked')
 $winProblems += @(Get-RunProblems -Label 'window question' -Mode 'redirected' -Run $winRedirected -Expect 'you said the window opened and worked' -Forbid 'window not confirmed')
+$winEarly = Invoke-Run -Key 'window' -Mode 'early'
+$winProblems += @(Get-RunProblems -Label 'window question' -Mode 'early' -Run $winEarly -Expect 'you said the window opened and worked' -Forbid 'window not confirmed')
 $winProblems += $controlNote
 
 $mcConsole = Invoke-Run -Key 'conda' -Mode 'console'
 $mcRedirected = Invoke-Run -Key 'conda' -Mode 'redirected'
 $mcProblems = @(Get-RunProblems -Label 'Miniconda question' -Mode 'console' -Run $mcConsole -Expect 'not confirmed under Miniconda; nothing is changed\.' -Forbid 'you said it worked under Miniconda')
 $mcProblems += @(Get-RunProblems -Label 'Miniconda question' -Mode 'redirected' -Run $mcRedirected -Expect 'you said it worked under Miniconda' -Forbid 'not confirmed under Miniconda')
+$mcEarly = Invoke-Run -Key 'conda' -Mode 'early'
+$mcProblems += @(Get-RunProblems -Label 'Miniconda question' -Mode 'early' -Run $mcEarly -Expect 'you said it worked under Miniconda' -Forbid 'not confirmed under Miniconda')
 $mcProblems += $controlNote
 
 $lcConsole = Invoke-Run -Key 'lastchance' -Mode 'console'
 $lcRedirected = Invoke-Run -Key 'lastchance' -Mode 'redirected'
 $lcProblems = @(Get-RunProblems -Label 'last chance' -Mode 'console' -Run $lcConsole -Expect 'Last chance: neither; keeping this build\.' -Forbid 'you said it worked')
 $lcProblems += @(Get-RunProblems -Label 'last chance' -Mode 'redirected' -Run $lcRedirected -Expect 'you said it worked; keeping this build' -Forbid 'neither; keeping this build')
+$lcEarly = Invoke-Run -Key 'lastchance' -Mode 'early'
+$lcProblems += @(Get-RunProblems -Label 'last chance' -Mode 'early' -Run $lcEarly -Expect 'you said it worked; keeping this build' -Forbid 'neither; keeping this build')
+$lcRerun = Invoke-Run -Key 'lastchance' -Mode 'rerun'
+$lcProblems += @(Get-RunProblems -Label 'last chance after R' -Mode 'rerun' -Run $lcRerun -Expect 'you said it worked; keeping this build' -Forbid 'neither; keeping this build|cascade approved')
 $lcProblems += $controlNote
 
 $obConsole = Invoke-Run -Key 'optbuild' -Mode 'console'
 $obRedirected = Invoke-Run -Key 'optbuild' -Mode 'redirected'
 $obProblems = @(Get-RunProblems -Label 'optimized build' -Mode 'console' -Run $obConsole -Expect 'Optimized build: declined\.' -Forbid 'Optimized build: accepted')
 $obProblems += @(Get-RunProblems -Label 'optimized build' -Mode 'redirected' -Run $obRedirected -Expect 'Optimized build: accepted' -Forbid 'Optimized build: declined')
+$obEarly = Invoke-Run -Key 'optbuild' -Mode 'early'
+$obProblems += @(Get-RunProblems -Label 'optimized build' -Mode 'early' -Run $obEarly -Expect 'Optimized build: accepted' -Forbid 'Optimized build: declined')
 $obProblems += $controlNote
 
 $rtiConsole = Invoke-Run -Key 'runtimeinstall' -Mode 'console'
@@ -475,22 +583,22 @@ Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems)
 
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = ($controlProblems.Count -eq 0)
     desc = 'Control: keys typed into the console reach a question, both before it is asked and while it waits'
-    details = [ordered]@{ console = (Get-Summary $controlRun); problems = @($controlProblems) } })
+    details = [ordered]@{ console = (Get-Summary $controlRun); early = (Get-Summary $controlEarly); problems = @($controlProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.checkpoint'; req = 'REQ-018.44'; pass = ($cpProblems.Count -eq 0)
-    desc = 'REQ-018.44: a key pressed before the run-again question cannot answer it, and a redirected answer is taken'
-    details = [ordered]@{ console = (Get-Summary $cpConsole); redirected = (Get-Summary $cpRedirected); problems = @($cpProblems) } })
+    desc = 'REQ-018.44: a key pressed before the run-again question cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $cpConsole); early = (Get-Summary $cpEarly); redirected = (Get-Summary $cpRedirected); problems = @($cpProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.window'; req = 'REQ-018.45'; pass = ($winProblems.Count -eq 0)
-    desc = 'REQ-018.45: a key pressed before the window question cannot answer it, and a redirected answer is taken'
-    details = [ordered]@{ console = (Get-Summary $winConsole); redirected = (Get-Summary $winRedirected); problems = @($winProblems) } })
+    desc = 'REQ-018.45: a key pressed before the window question cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $winConsole); early = (Get-Summary $winEarly); redirected = (Get-Summary $winRedirected); problems = @($winProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.conda'; req = 'REQ-018.52'; pass = ($mcProblems.Count -eq 0)
-    desc = 'REQ-018.52: a key pressed before the question after Miniconda cannot answer it, and a redirected answer is taken'
-    details = [ordered]@{ console = (Get-Summary $mcConsole); redirected = (Get-Summary $mcRedirected); problems = @($mcProblems) } })
+    desc = 'REQ-018.52: a key pressed before the question after Miniconda cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $mcConsole); early = (Get-Summary $mcEarly); redirected = (Get-Summary $mcRedirected); problems = @($mcProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.lastchance'; req = 'REQ-018.42'; pass = ($lcProblems.Count -eq 0)
-    desc = 'REQ-018.42: a key pressed before the last-chance choice cannot answer it, and a redirected answer is taken'
-    details = [ordered]@{ console = (Get-Summary $lcConsole); redirected = (Get-Summary $lcRedirected); problems = @($lcProblems) } })
+    desc = 'REQ-018.42: a key pressed before the last-chance choice cannot answer it, one pressed as it is shown does, after R too, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $lcConsole); early = (Get-Summary $lcEarly); rerun = (Get-Summary $lcRerun); redirected = (Get-Summary $lcRedirected); problems = @($lcProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.optbuild'; req = 'REQ-018.46'; pass = ($obProblems.Count -eq 0)
-    desc = 'REQ-018.46: a key pressed before the optimized-build question cannot answer it, and a redirected answer is taken'
-    details = [ordered]@{ console = (Get-Summary $obConsole); redirected = (Get-Summary $obRedirected); problems = @($obProblems) } })
+    desc = 'REQ-018.46: a key pressed before the optimized-build question cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $obConsole); early = (Get-Summary $obEarly); redirected = (Get-Summary $obRedirected); problems = @($obProblems) } })
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = ($rtiProblems.Count -eq 0)
     desc = 'REQ-018.47: a key pressed before the install question cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $rtiConsole); redirected = (Get-Summary $rtiRedirected); problems = @($rtiProblems) } })

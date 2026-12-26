@@ -11,8 +11,11 @@ what the fast path does, and a write placed anywhere but after a verified conda 
 that never worked. The behavior itself is proven by tests/selfapps_provider_memory.ps1 on Windows.
 """
 import re
+import tempfile
 import unittest
 from pathlib import Path
+
+from judge_support import PWSH, case, cut_block, live_bat, norm, run_cases, variables_in
 
 REPO = Path(__file__).resolve().parent.parent
 BAT = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
@@ -210,6 +213,73 @@ def _cascade_from_uv():
     m = re.search(r"(?m)^:cascade_from_uv\n", BAT)
     assert m, ":cascade_from_uv is missing from run_setup.bat"
     return BAT[m.start():BAT.index("goto :try_conda_create", m.start())]
+
+
+WRITE_BLOCK = (":provider_memory_write", ":runtime_txt_writeback_release")
+# what the scenario's driver sets or clears before it calls the block
+DRIVER_SETS = {"HP_PM_PASS", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_BOOTSTRAP_STATE", "HP_PVW_PROVIDER_CONDA",
+               "HP_FORCE_CONDA_ONLY"}
+SAID = "Provider memory: conda worked for this program after uv did not"
+WARNED = "[WARN] Provider memory: could not write ~provider.state.json"
+WRITTEN = '{"version":1,"provider":"conda","passType":"exe_ok","cascadedFrom":"uv"}'
+
+
+class WriteFailScenario(unittest.TestCase):
+    """Item 148: self.provider.writefail runs the real block under cmd.exe; these keep it honest off Windows."""
+
+    def block(self):
+        block = cut_block(norm(BAT), *WRITE_BLOCK)
+        self.assertIsNotNone(block, "the block the scenario cuts was not found")
+        return block
+
+    def test_the_block_needs_only_what_the_driver_defines(self):
+        live = live_bat(self.block())
+        self.assertEqual(variables_in(live) - DRIVER_SETS, set())
+        labels = {ln for ln in live if re.match(r":[A-Za-z_]", ln)}
+        calls = set(re.findall(r"(?i)\b(?:call|goto)\s+(:[A-Za-z_]+)", "\n".join(live)))
+        self.assertEqual(calls - labels - {":log", ":eof"}, set())
+
+    def test_the_lines_the_rows_look_for_are_live_log_calls(self):
+        for text in (SAID, WARNED):
+            with self.subTest(text=text):
+                live = [ln for ln in live_bat(self.block()) if "call :log" in ln and text in ln]
+                self.assertEqual(len(live), 1, live)
+
+    def test_the_script_keeps_the_row_and_its_four_cases(self):
+        self.assertIn("id      = 'self.provider.writefail'", PS1)
+        self.assertIn("req     = 'REQ-009.9'", PS1)
+        self.assertIn("foreach ($case in @('control', 'stale', 'readonly', 'folder'))", PS1)
+        for start in WRITE_BLOCK:
+            self.assertIn("'%s'" % start, PS1)
+
+    @unittest.skipIf(PWSH is None, "pwsh not available")
+    def test_the_judge_reports_each_wrong_outcome(self):
+        def one(name, writable, log, file_text):
+            return case(name, "Get-WriteProblems", Name=name, Writable=writable, Log=log, FileText=file_text)
+
+        cases = [
+            one("good_written", True, SAID, WRITTEN),
+            one("good_refused", False, WARNED, "old"),
+            one("good_folder", False, WARNED, ""),
+            one("not_written", True, SAID, ""),
+            one("not_reported", True, "", WRITTEN),
+            one("false_alarm", True, SAID + "\n" + WARNED, WRITTEN),
+            one("went_through", False, WARNED, WRITTEN),
+            one("claimed", False, SAID + "\n" + WARNED, "old"),
+            one("silent", False, "", "old"),
+        ]
+        want = {"not_written": "the file was not written", "not_reported": "was not reported",
+                "false_alarm": "reported as not written", "went_through": "proves nothing",
+                "claimed": "success line was printed", "silent": "no warning"}
+        with tempfile.TemporaryDirectory() as tmp:
+            got = run_cases(REPO / "tests" / "selfapps_provider_memory.ps1", ["Get-WriteProblems"], cases, tmp)
+        for name, found in got.items():
+            with self.subTest(case=name):
+                if name in want:
+                    self.assertEqual(len(found or []), 1, found)
+                    self.assertIn(want[name], str(found))
+                else:
+                    self.assertFalse(found, found)
 
 
 class PassAfterEarlierError(unittest.TestCase):
