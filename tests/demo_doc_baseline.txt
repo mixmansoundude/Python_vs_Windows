@@ -5,18 +5,14 @@
 # nor this list has, and when a line of this list is quoted by the doc now or is not printed any more.
 # Quote a message in the demo doc, then delete its line here and lower BASELINE_ENTRIES in that test.
 # This list only shrinks. A new or reworded message is quoted in the demo doc, not added here.
-(see the ERROR message above for why), but your code ran
 Note: EXE verification was skipped by request (HP_SKIP_EXE_SMOKERUN).
 Tip: to avoid the alphabetical fallback next time, do any one of these:
-Your environment and dependencies ARE installed correctly.
 [ERROR] 'python -V' failed after bootstrap.
 [ERROR] 'python' not found on PATH after bootstrap.
 [ERROR] CI skip: entry helper staging failed
 [ERROR] Conda not found at: <V>
 [ERROR] Corrupt conda binary in CI; cache must be cleared.
 [ERROR] Could not determine entry point
-[ERROR] REQ-021: entry failed the syntax check: <V>
-[ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <V>
 [ERROR] find_entry helper syntax error
 [INFO] CI self-test: skipping environment bootstrap
 [INFO] CI skip: no entry script detected.
@@ -58,16 +54,9 @@ Your environment and dependencies ARE installed correctly.
 [WARN] PUBLIC env var not defined; Miniconda path may be invalid.
 [WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
 [WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
-[WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
-[WARN] REQ-016: Post-flight briefing printed; no EXE produced, interpreter run also unverified.
-[WARN] REQ-016: Post-flight note printed; cached EXE kept despite a non-zero exit after the fail-fast probe.
-[WARN] REQ-021: syntax pre-check could not decide, exit code <V>; continuing without it.
-[WARN] REQ-021: syntax pre-check helper could not be written; continuing without it.
-[WARN] REQ-021: the find_entry syntax check could not run, exit code <V>; continuing without it.
 [WARN] UV_FALLBACK reason=test_forced_fail
 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: <V>. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
 [WARN] pushd skipped, chooser root missing: <V>
 [WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
 [WARN] system fallback: interpreter not available.
 [WARN] system fallback: resolved interpreter path missing.
-successfully just now using the prepared Python environment.

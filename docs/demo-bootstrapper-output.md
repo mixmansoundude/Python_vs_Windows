@@ -2978,6 +2978,17 @@ Branch]`, from source (the earlier errors on the way there are logged once each,
 Press any key to continue . . .
 ```
 
+The check itself can also fail to run or to decide; then the run goes on and says so. Its error line for a failing file
+and the line for a run with no interpreter are (source excerpt, `[Extrapolated Branch]`):
+
+```
+[ERROR] REQ-021: entry failed the syntax check: <entry file>
+[ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <entry file>
+[WARN] REQ-021: syntax pre-check helper could not be written; continuing without it.
+[WARN] REQ-021: syntax pre-check could not decide, exit code <code>; continuing without it.
+[WARN] REQ-021: the find_entry syntax check could not run, exit code <code>; continuing without it.
+```
+
 ---
 
 ### Scenario 30: REQ-007 system-Python build consent, and the resulting no-EXE interpreter path
@@ -4412,6 +4423,29 @@ shows), this panel's header and opening paragraph read differently -- plain "YOU
 NO STANDALONE .EXE WAS PRODUCED", with no claim of an unconfirmed run -- but the rest of the panel
 (launch commands, KEEP/SAFE TO DELETE lists) is identical either way.
 
+REAL CI CAPTURE of the plain variant, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420`
+(`real` lane), `real/tests/~selftest_pvw_builder_pyinstaller_nofallback/~pvw_builder_pyinstaller_nofallback_bootstrap.log` (a
+test made PyInstaller fail and the fallback was switched off):
+
+```
+ YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED
+============================================================
+ We could not package your app into a double-clickable .exe
+ (see the ERROR message above for why), but your code ran
+ successfully just now using the prepared Python environment.
+ Your environment and dependencies ARE installed correctly.
+```
+
+```
+Fri 12/25/2026 19:35:27.40 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
+```
+
+The caveat variant logs its own line instead (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-016: Post-flight briefing printed; no EXE produced, interpreter run also unverified.
+```
+
 #### 43b. Cached-EXE fast path, kept despite a non-zero exit
 
 Fires when the fail-fast probe classifies a REUSED `dist\<env>.exe` (the top-of-file fast path,
@@ -4441,6 +4475,12 @@ postflight signal at all beyond one `[WARN]` log line buried among other console
  WANT A FRESH BUILD instead (re-checks all dependencies from scratch)?
    Delete dist\<env>.exe and run this bootstrapper again.
 ============================================================
+```
+
+Its log line is (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-016: Post-flight note printed; cached EXE kept despite a non-zero exit after the fail-fast probe.
 ```
 
 This panel is a PLAIN INFORMATIONAL PRINT, never a consent gate -- the cached-EXE fast path is
