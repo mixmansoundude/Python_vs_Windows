@@ -733,7 +733,8 @@ sees:
 
 (cursor sits after `[Y/N] `, waiting indefinitely -- `:run_postexec_checkpoint`, an UNBOUNDED
 `set /p`, no timeout of any kind). Keys pressed while the program ran are discarded just before the
-question is read, so a stray `y` cannot start a second run (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
+question is shown, so a stray `y` cannot start a second run; a key pressed while the question is on screen is
+the answer (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
 pressing Enter -- resolves to decline. If accepted, the entry program runs a second time via the
 interpreter (not the packaged EXE) as a diagnostic; if declined, the bootstrap immediately
 continues to the second prompt:
@@ -748,7 +749,7 @@ continues to the second prompt:
 ```
 
 (same shape -- `:offer_optimized_build`, also an unbounded `set /p`, also defaults to decline on
-anything but a leading Y). Keys pressed while the program ran are discarded just before this question is read too
+anything but a leading Y). Keys pressed while the program ran are discarded just before this question is shown too
 (README REQ-018.46). Both prompts genuinely fire on essentially every
 successful default run (the checkpoint is called after every clean verification; the optimized-
 build offer only skips if the AV-Safe-Build-Path Tier A Nuitka fallback already ran, or the
@@ -4459,7 +4460,8 @@ announces. The error line is the last non-blank line of the program's own error 
 characters, with every character that is not printable ASCII shown as `?` (README REQ-018.24); when the
 program printed no error text, the offer is shown without the lines about it. The offer has no time limit:
 it waits for an answer, and only the first letter of the answer is read. Keys pressed while the program ran
-are discarded just before the question is read, so a stray Enter cannot answer it (README REQ-018.42).
+are discarded just before the question is shown (and before it is shown again after `R`), so a stray Enter cannot
+answer it, while an answer typed at once, with the question on screen, counts (README REQ-018.42).
 
 **What each answer does** (README REQ-018.23, REQ-018.25, REQ-018.27, REQ-018.40 and REQ-018.41):
 
@@ -4642,7 +4644,7 @@ one question (README REQ-018.28, REQ-018.30 and REQ-018.31); a program that ende
   Your answer, Y or N [N]: _
 ```
 
-Keys pressed while the program ran are discarded just before the question is read, so a stray Enter cannot
+Keys pressed while the program ran are discarded just before the question is shown, so a stray Enter cannot
 answer it (README REQ-018.45).
 
 Only an explicit yes counts (README REQ-018.29). A yes keeps the build and counts as a pass for the memory
@@ -4686,7 +4688,7 @@ The rows are `self.lastchance.conda_yes` and `.conda_enter` (`uv` lane).
 ```
 
 There is no time limit, the default is no, and keys pressed while the program ran are discarded just before the
-answer is read. Only an explicit yes counts: it keeps the build, counts as a pass for the memory above (so the
+question is shown. Only an explicit yes counts: it keeps the build, counts as a pass for the memory above (so the
 memory line above is printed near the end of the run), and the run ends with the plain panel and the note of the
 exit code, like `W`.
 

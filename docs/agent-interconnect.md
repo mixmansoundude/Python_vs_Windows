@@ -2059,10 +2059,12 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
-**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44 to .48 and .52).** The checkpoint,
+**Every question that follows a run of the program first discards pending keys (README REQ-018.42, .44 to .48 and .52).** The checkpoint,
 the optimized-build offer, the window question, the Miniconda question and the last-chance offer read with `set /p`, which takes what
-is already typed, so each runs the same `[Console]::ReadKey($true)` line directly in front of the read (before `set "HP_LC_RAW="`
-for the three `:last_chance_offer` reads). It reads nothing when standard input is redirected. The runtime-install and repair questions are timed
+is already typed, so each runs the same `[Console]::ReadKey($true)` line. Item 147: the line stands directly in front of the
+question's first line on screen (and before the last-chance offer is asked again after `R`), not in front of the read, so an
+answer typed once the question shows is kept. It runs only when neither `HP_CI_LANE` nor `HP_NONINTERACTIVE` is set, so an
+automated run starts no extra process, and it reads nothing when standard input is redirected. The runtime-install and repair questions are timed
 `choice` questions, and `choice.exe` discards the pending keys itself (run `51463600580`: `self.typedkeys.runtimeinstall` and
 `.repair` passed on the unfixed batch file while `.optbuild` failed), so they carry no such line. A new question after a run gets the
 line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in

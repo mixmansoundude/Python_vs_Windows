@@ -1288,7 +1288,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   (`tests/selfapps_lastchance.ps1`, `real` lane).
 > - REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran, for example Enter or a `y` typed at
 >   a program that no longer listened, stays in the console and would answer the next question before the user had
->   read it. Each of the six questions that follow a run discards those keys first. A redirected input is not a
+>   read it. Each of the seven questions that follow a run discards those keys first, before the question is
+>   shown (CLAUDE.md Item 147), so a key pressed while the question is on screen is the answer. A run that asks no
+>   one (a non-interactive run or a CI marker) starts no discard. A redirected input is not a
 >   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
 >   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
 >   question.

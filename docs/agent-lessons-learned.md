@@ -1768,7 +1768,9 @@ call `FreeConsole`, `AttachConsole(<driver pid>)`, open `CONIN$` and write `INPU
 seconds, and require that the question was still waiting. A control run with two bare `set /p` lines shows that typed keys reach a
 question at all; without it, a test whose keys never arrive passes for the wrong reason. It runs on a hosted `windows-latest`
 runner. The fix is one `[Console]::ReadKey($true)` loop guarded by `-not [Console]::IsInputRedirected`, so a piped answer is
-never consumed.
+never consumed. **Put the loop before the question's first line, not before the read** (Item 147): a drain that runs after
+the question shows throws away the answer of a person who types at once, and a bare Enter then means no. Only a
+test that types at the moment the question appears shows that (the `early` runs of the same script).
 
 ---
 
