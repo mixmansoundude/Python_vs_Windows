@@ -252,6 +252,12 @@ class KeptComments(unittest.TestCase):
         c = self.case(req="", pep723=lines("six"))
         self.assertEqual(c.run(), 1)
 
+    def test_a_changed_line_keeps_the_space_after_a_backslash_in_its_comment(self):
+        # CodeRabbit on PR #600: without that space pip reads the certifi line as part of the comment
+        c = self.case(req="six  # in C:\\ \ncertifi\n", pep723=lines("six>=1.16.0"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six>=1.16.0  # in C:\\ ", "certifi"])
+
     def test_the_next_run_over_a_commented_file_changes_nothing(self):
         c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))
         c.run()

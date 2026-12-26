@@ -89,6 +89,11 @@ class Join(unittest.TestCase):
         self.assertEqual(joined("six>=1", "certifi", "six<2 \\", "# note \\")[0],
                          ["six>=1,<2", "certifi", "# note \\"])
 
+    def test_a_moved_comment_that_ends_in_a_backslash_does_not_take_in_the_next_line(self):
+        # harmless on the last line of the file, but not once it stands above another requirement
+        out = joined("six>=1", "certifi", "six<2  # in C:\\")[0]
+        self.assertEqual(out, ["six>=1,<2  # in C:\\ ", "certifi"])
+
     def test_the_last_pin_counts_even_when_it_repeats_an_earlier_one(self):
         out, report = joined("six==1.16.0", "six==1.17.0", "six==1.16.0")
         self.assertEqual(out, ["six==1.16.0"])
