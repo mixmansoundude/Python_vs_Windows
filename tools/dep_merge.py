@@ -52,13 +52,13 @@ def merge(cur, base):
                 if k not in cur[s]:
                     gone.setdefault(k, []).append(s)
 
-    def fresh(s, k):  # new or edited since the last run
+    def fresh(s, k):  # new or edited
         return base[s] is None or k not in base[s] or base[s][k][1] != cur[s][k][1]
 
     def said(srcs):
         return " and ".join(LABEL[s] for s in srcs)
 
-    for k in dict.fromkeys(k for s in ("req", "pyproject", "pep723") for k in cur[s] or {}):
+    for k in dict.fromkeys(k for s in RANK[::-1] for k in cur[s] or {}):
         have = [s for s in RANK if cur[s] and k in cur[s]]
         new = [s for s in have if fresh(s, k)]
         live = [s for s in have if s == "pyproject" or s in new]  # we never rewrite it
@@ -71,7 +71,7 @@ def merge(cur, base):
             report.append("[WARN] %s was removed from %s but %s still lists it, so it stays. Remove it there too."
                           % (k, said(gone[k]), said(live)))
         pool = new or have
-        pool = [s for s in pool if cur[s][k][1] != k] or pool  # a bare name never beats a constrained entry
+        pool = [s for s in pool if cur[s][k][1] != k] or pool  # a bare name never beats a constraint
         win = pool[0]
         if len({cur[s][k][1] for s in pool}) > 1:
             report.append("[WARN] Conflict for %s: %s; using %s from %s, which ranks highest. Edit it there to change it."
@@ -82,8 +82,8 @@ def merge(cur, base):
 
 
 def layout(old, out, extras):
-    # old lines and comments stay in place, new lines go last
-    want, rest, res = {k: t.split("\n") for k, t in out.items()}, list(extras), []
+    # comments stay, new lines go last
+    want, rest, res, at = {k: t.split("\n") for k, t in out.items()}, list(extras), [], {}
     for raw in old or []:
         body = re.sub(r"\s+#.*$", "", raw.strip())
         if not body or body[0] == "#":
@@ -92,11 +92,15 @@ def layout(old, out, extras):
             rest.remove(body)
             res.append(raw)
         else:
-            left = want.get(re.sub(r"[-_.]+", "-", NAME.match(body).group()).lower())
-            if left:  # none left: removed
+            k = re.sub(r"[-_.]+", "-", NAME.match(body).group()).lower()
+            tail, left = raw.strip()[len(body):], want.get(k)
+            if left:
                 line = body if body in left else left[0]
                 left.remove(line)
-                res.append(raw if line == body else line + raw.strip()[len(body):])
+                at[k] = len(res)
+                res.append(raw if line == body else line + tail)
+            elif k in at:  # no line left, not removed
+                res[at[k]] += tail
     return res + [t for left in want.values() for t in left] + rest
 
 
@@ -112,7 +116,7 @@ def main():
     if not here or (len(here) < 2 and not later):
         return 1
     out, dropped, report = merge(cur, base)
-    # changed: a list or option line differs from its snapshot, so the install is not skipped
+    # changed: do not skip the install
     changed = extras != old_extras or any(
         base[s] is None or {k: v[1] for k, v in cur[s].items()} != {k: v[1] for k, v in base[s].items()} for s in here)
     parts = ["%s %d" % (LABEL[s], len(cur[s])) for s in here]

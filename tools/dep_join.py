@@ -41,7 +41,7 @@ def join(lines, label):
     """lines keep their line endings. Return (lines, report lines)."""
     groups = {}
     for indices, text in logical(lines):
-        found = SPEC.match(text.strip())
+        found = SPEC.match(text.lstrip())  # keep the end of a comment
         if found:
             groups.setdefault(re.sub(r"[-_.]+", "-", found.group(1)).lower(), []).append((indices, found))
     out, report = list(lines), []

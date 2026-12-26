@@ -700,7 +700,9 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
   - **REQ-005.1.20** [major] The bootstrapper **shall**, when it merges the inputs and one input holds two or more lines for
     a package of which one pins an exact version, use the last such pin for that input.
   - **REQ-005.1.21** [major] The bootstrapper **shall**, when it rewrites `requirements.txt`, keep every comment line of the
-    file and keep the comment at the end of a package line on the line that replaces it.
+    file.
+  - **REQ-005.1.22** [major] The bootstrapper **shall**, when it rewrites `requirements.txt` and keeps the package of a
+    line that ends with a comment, keep that comment on a line of the same package.
   - Notes (not requirements): a folder that was last run before the merge existed has no record, so its first run
     after the change is a cold run (the union). The run that deletes a package from one input while `pyproject.toml`, which
     the bootstrapper does not rewrite, or an input changed since its record still lists it brings the package back, with

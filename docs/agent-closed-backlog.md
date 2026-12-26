@@ -5215,8 +5215,9 @@ The rule that the Pages publish is never blocked stays in `docs/agent-interconne
 
 ### Item 110 (closed 2026-12-24; slice (b) was fixed by PR #577, merged 2026-12-23)
 
-`tools/exe_smokerun.ps1` now stops the whole process tree with `taskkill /T /F` and stops waiting on the pipes 5 seconds
-later (see `docs/agent-interconnect.md`, "The stop is a tree stop"). The entry below was not updated by that PR:
+`tools/exe_smokerun.ps1` now tries to stop the whole process tree with `taskkill /T /F` and stops waiting on the pipes
+5 seconds later. If `taskkill` is missing or fails, `Kill()` stops the started process only, a program below it can stay
+alive, and the runner warns about it (see `docs/agent-interconnect.md`, "The stop is a tree stop"). The entry below was not updated by that PR:
 
 - **Item 110, slice (b) only: `tools/exe_smokerun.ps1` stops only the process it started, not the program below it (found by
   Item 106's `self.repair.cap`; slice (a), the optimized build's verification line, was fixed by `self.optbuild.cap`, see

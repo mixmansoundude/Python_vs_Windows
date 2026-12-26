@@ -421,7 +421,7 @@ $ceilingKeptG = $g2.ReqText -match '(?m)^six\b.*# ceiling\b'
 $mergedG = $g2.Log -match [regex]::Escape('Dependency lists merged')
 $pass = $firstOkG -and ($g2.Exit -eq 0) -and ($g2.State -ceq 'ok') -and $mergedG -and $lineKeptG -and $floorKeptG -and $ceilingKeptG
 if (-not $pass) { $anyRed = $true }
-Write-DmRow -Id 'self.depmerge.later.comments' -Tag @{ req = 'REQ-005.1.21' } -Pass ([bool]$pass) -Desc 'REQ-005.1: the comments a user wrote in requirements.txt are still there after the lines are joined and the lists are merged' -Details ([ordered]@{
+Write-DmRow -Id 'self.depmerge.later.comments' -Tag @{ req = 'REQ-005.1.21, REQ-005.1.22' } -Pass ([bool]$pass) -Desc 'REQ-005.1: the comments a user wrote in requirements.txt are still there after the lines are joined and the lists are merged' -Details ([ordered]@{
     firstRunOk = [bool]$firstOkG; exitCode = $g2.Exit; state = $g2.State; merged = [bool]$mergedG
     commentLineKept = [bool]$lineKeptG; floorCommentKept = [bool]$floorKeptG; ceilingCommentKept = [bool]$ceilingKeptG; requirementsText = ($g2.ReqText -replace "`r?`n", '|')
 })
