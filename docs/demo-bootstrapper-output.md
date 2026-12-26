@@ -1287,20 +1287,51 @@ then, if ICMP is blocked, tries an HTTPS reachability check against `conda.anaco
 attempts) before concluding the user is actually offline -- this doubled-attempt design exists
 because a single dropped ICMP echo or a momentarily-contended connect on a busy machine is enough
 to misclassify a genuinely-online host as offline (this was root-caused from a REAL CI flake, not
-a hypothetical). If both checks fail, a real user sees an unbounded prompt:
+a hypothetical). If both checks fail, a real user sees an unbounded prompt. Here a test forces the check,
+simulates a machine with no network and answers N (REAL CI CAPTURE, run `51834370226`, the push run of the batch
+branch at commit `af8053b`, now part of `main`, job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_connectivity/~conn_test.log`):
 
 ```
-[WARN] REQ-013: Connectivity check: no internet detected (ICMP and HTTPS check failed).
-WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N): 
+Fri 12/25/2026 20:24:11.35 [WARN] REQ-013: Connectivity check: no internet detected (ICMP and HTTPS check failed).
+WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N):
+Your choice [y/n]: Fri 12/25/2026 20:24:11.37 [INFO] REQ-013: Connectivity prompt: user chose offline (N).
 ```
 
-Pressing Enter with no answer defaults to offline; `Y` re-tries (2 more ping attempts, then 2 more
-HTTPS attempts) before re-prompting on continued failure; `N` proceeds offline (`HP_OFFLINE_MODE=1`
-for the rest of the run).
+The test sends the answer through a pipe, so the next log line follows the `Your choice [y/n]: ` prompt on the same
+line. `Y` checks again (two pings, then two web requests); `N` proceeds offline (`HP_OFFLINE_MODE=1` for the rest of
+the run).
+
+**Ping fails but the network works.** The test runner blocks ping (REAL CI CAPTURE, same run and job,
+`conda-full/tests/~selftest_connectivity_online/~conn_online_test.log`):
+
+```
+Fri 12/25/2026 20:25:59.89 [INFO] REQ-013: Connectivity check: internet reachable via HTTPS (ICMP blocked). Cascading to fallback.
+```
+
+**The other endings** (source excerpt of `:check_net_after_dl_fail`). Ping works:
+
+```
+[INFO] REQ-013: Connectivity check: internet reachable. Cascading to fallback.
+```
+
+Pressing Enter with no answer stays offline:
+
+```
+[INFO] REQ-013: Connectivity prompt: empty input; defaulting offline.
+```
+
+After `Y`, the run goes on when a ping or a web request works, and asks again when none does:
+
+```
+[INFO] REQ-013: Connectivity restored after retry.
+[INFO] REQ-013: Connectivity restored after retry (HTTPS, ICMP blocked).
+[INFO] REQ-013: Still offline after Y; re-prompting.
+```
 
 **Transient-retry for `conda create` and conda's bulk package install (REQ-022)** -- both use the
 identical detect-and-retry-once pattern: scan the failure output for `CondaHTTPError`/`Failed to
-fetch`/`timed out`/`ConnectionError`, wait 15 seconds, retry exactly once. If the retry ALSO fails,
+fetch`/`timed out`/`ConnectionError`/`Server Error`, wait 15 seconds, retry exactly once. If the retry ALSO fails,
 it falls straight through to the normal (non-transient) failure/fallback chain -- this is not an
 infinite-retry loop.
 
@@ -2472,6 +2503,13 @@ and unisolated:
 [INFO] REQ-014: System Python consent: user accepted.
 [INFO] System fallback using C:\hostedtoolcache\windows\Python\3.12.10\x64\python.exe
 [BOOT] REQ-009: Selected Python provider: System Python (degraded).
+```
+
+Pressing Enter with no answer declines (source excerpt of `:system_python_consent_gate`, row
+`self.ux.system.gate.empty`):
+
+```
+[INFO] REQ-014: System Python consent: empty input; declining.
 ```
 
 `~bootstrap.status.json` still reports `state` as the degraded-but-successful `degraded_env` value
@@ -5554,7 +5592,8 @@ to the embedded Python from python.org, then to a local virtual environment, and
 **What's tested:** README REQ-009 and REQ-013. `tests/selftest.ps1`: `self.corrupt.uv.*`. `tests/selfapps_net_resilience.ps1`
 (`real` lane): `self.netres.uv.*`. `tests/selfapps_uv_venv_fail.ps1` (`contract-uv` lane): `self.uv.venvfail.conda`.
 
-**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, job `160250298579` (`uv-dl-fallback` lane), and
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), job `160250298579` (`uv-dl-fallback` lane), and
 source excerpts of the uv step, marked `[Extrapolated Branch]`. The captured runs are forced by the tests.
 
 **The first download address fails and the pinned second one works** (REAL CI CAPTURE, run `51834370226`, job
@@ -5613,7 +5652,8 @@ When the second try works, the run stays with uv and says so: `[INFO] uv: venv c
 `self.embed.fallback.real` and `.decline`, `self.embed.dl.retry`. `tests/selfapps_embed_version.ps1` (`real` lane):
 `self.embed.version.*`. `tests/selfapps_net_resilience.ps1` (`real` lane): `self.netres.*`.
 
-**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, jobs `160250298579` (`uv-dl-fallback` lane) and
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), jobs `160250298579` (`uv-dl-fallback` lane) and
 `160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs force the two
 providers before this one to fail. After pip, the tier installs setuptools and wheel, which get-pip no longer brings
 from Python 3.12 on, so that a package with no wheel can still be built.
@@ -5665,7 +5705,8 @@ local virtual environment:
 **What's tested:** README REQ-023. `tests/selfapps_ux_hardening.ps1`: `self.venv.*`. `tests/selfapps_venv_probe.ps1`
 (`real` lane): `self.venvprobe.*`.
 
-**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, job `160250298579` (`uv-dl-fallback` lane), and
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), job `160250298579` (`uv-dl-fallback` lane), and
 source excerpts marked `[Extrapolated Branch]`. The captured runs force the tiers before this one, and the second
 one also forces the first `python -m venv` to fail.
 
@@ -5708,7 +5749,8 @@ interpreter does not start, for example because a DLL is missing, is refused too
 **What's tested:** README REQ-009, REQ-013, REQ-020 and REQ-022. `tests/selfapps_provider_memory.ps1`:
 `self.provider.*`. `tests/selfapps_conda_evict.ps1` (`contract-uv` lane): `self.corrupt.conda.evict.*`.
 
-**Source:** REAL CI CAPTURE of the push run `51834370226` of `main`, jobs `160250298536` (`uv` lane) and
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), jobs `160250298536` (`uv` lane) and
 `160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs use temporary
 folders in place of `%PUBLIC%`, and the failed environment is forced by the test.
 

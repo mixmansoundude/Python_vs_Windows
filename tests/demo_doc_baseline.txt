@@ -79,16 +79,8 @@ Your environment and dependencies ARE installed correctly.
 [INFO] REQ-012: HP_SKIP_ENTRY_SMOKE set; skipping entry-script smoke test (no user code executed).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; reusing cached EXE without running it (skipped by request).
 [INFO] REQ-012: HP_SKIP_EXE_SMOKERUN set; skipping EXE verification (skipped by request).
-[INFO] REQ-013: Connectivity check: internet reachable via HTTPS (ICMP blocked). Cascading to fallback.
-[INFO] REQ-013: Connectivity check: internet reachable. Cascading to fallback.
-[INFO] REQ-013: Connectivity prompt: empty input; defaulting offline.
-[INFO] REQ-013: Connectivity prompt: user chose offline (N).
-[INFO] REQ-013: Connectivity restored after retry (HTTPS, ICMP blocked).
-[INFO] REQ-013: Connectivity restored after retry.
-[INFO] REQ-013: Still offline after Y; re-prompting.
 [INFO] REQ-014: Consent gate test: user accepted.
 [INFO] REQ-014: Consent gate test: user declined.
-[INFO] REQ-014: System Python consent: empty input; declining.
 [INFO] REQ-015: Migrated stale *.bat/*.cmd eol=crlf rule to -text in .gitattributes.
 [INFO] REQ-018: note -- this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ (e.g. bundled resources).
 [INFO] REQ-018: post-execution checkpoint (<V>): accepted; running a second time via the interpreter.
