@@ -13,6 +13,7 @@ via subprocess, like tests/test_pep723_extract.py.
 """
 import ast
 import base64
+import json
 import os
 import re
 import subprocess
@@ -309,11 +310,12 @@ class CouldNotDecide(Fixture):
         self.assertEqual(run_check(str(self.dir)).returncode, 3)
 
 
-class PackageHint(Fixture):
-    """Change 6 (maintainer, 2026-12-17): an entry file with a module-level dot import (markitdown's
+class PackageFacts(Fixture):
+    """README REQ-021.8: an entry file with a module-level dot import (markitdown's
     `from .__about__ import __version__`) belongs to a package. Run as a loose script, Python stops it with
-    "attempted relative import with no known parent package". `--package <entry>` exits 2 and prints a plain
-    note with a two-line launcher; any other file exits 0 and prints nothing; 3 means it could not decide."""
+    "attempted relative import with no known parent package". `--package <entry>` exits 2 and prints the facts the
+    screen of tools/package_gate.py is made from, as JSON; any other file exits 0 and prints nothing; 3 means it
+    could not decide. The screen itself is tested in tests/test_package_gate.py."""
 
     def package(self, folder, files):
         pkg = self.dir / folder
@@ -322,7 +324,23 @@ class PackageHint(Fixture):
             (pkg / name).write_text(text, encoding="utf-8")
         return pkg
 
-    def test_markitdown_shape_exits_2_with_the_two_line_launcher(self):
+    def facts(self, entry):
+        r = run_check("--package", str(entry))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        return json.loads(r.stdout)
+
+    def run_starter(self, facts, env=None):
+        starter = self.dir / facts["name"]
+        starter.write_text("\n".join(facts["lines"]) + "\n", encoding="ascii")
+        ran = subprocess.run([sys.executable, str(starter)], capture_output=True, text=True, cwd=str(self.dir), env=env)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout
+
+    def assert_runpy(self, facts, target):
+        self.assertEqual(facts["lines"], ["import runpy", "def _pvw_bundle(): import %s as _pvw_main" % target,
+                                          'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target])
+
+    def test_markitdown_shape_gives_the_two_line_starter(self):
         pkg = self.package("markitdown", {
             "__init__.py": "",
             "__about__.py": "__version__ = '0.1.0'\n",
@@ -330,91 +348,55 @@ class PackageHint(Fixture):
                            "def main():\n    print(__version__)\n\n"
                            "if __name__ == '__main__':\n    main()\n",
         })
-        r = run_check("--package", str(pkg / "__main__.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        out = r.stdout
-        self.assertIn("belongs to a Python package", out)
-        self.assertIn("from .__about__ import __version__", out)
-        self.assertIn("attempted relative import with no known parent package", out)
-        self.assertIn("run_markitdown.py", out)
-        self.assertIn('"markitdown" folder', out)
-        lines = [ln.strip() for ln in out.splitlines()]
-        launcher = lines.index("from markitdown.__main__ import main")
-        self.assertEqual(lines[launcher + 1], "main()")
-        self.assertIn("run_setup.bat run_markitdown.py", out)
+        self.assertEqual(self.facts(pkg / "__main__.py"), {
+            "file": "__main__.py", "folder": "markitdown", "line": 2, "text": "from .__about__ import __version__",
+            "lines": ["from markitdown.__main__ import main", "main()"], "name": "run_markitdown.py",
+            "top": "markitdown", "above": str(self.dir), "levels": 1, "fix": [], "module": "markitdown"})
 
-    def test_launcher_works_when_written_as_shown(self):
-        # The advice itself is checked: the two lines, saved one folder up, run the package.
+    def test_starter_works_when_written_as_shown(self):
+        # The advice itself is checked: the lines, saved one folder up, run the package.
         pkg = self.package("mypkg", {
             "__init__.py": "",
             "__about__.py": "__version__ = '9.8.7'\n",
             "__main__.py": "from .__about__ import __version__\n\n"
                            "def main():\n    print('PKG_OK', __version__)\n",
         })
-        r = run_check("--package", str(pkg / "__main__.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        lines = [ln.strip() for ln in r.stdout.splitlines()]
-        start = lines.index("from mypkg.__main__ import main")
-        launcher = self.dir / "run_mypkg.py"
-        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
-        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("PKG_OK 9.8.7", ran.stdout)
-        # Control: the same file run as a loose script fails with the error the note names.
+        self.assertIn("PKG_OK 9.8.7", self.run_starter(self.facts(pkg / "__main__.py")))
+        # Control: the same file run as a loose script fails, as the screen says.
         loose = subprocess.run([sys.executable, str(pkg / "__main__.py")], capture_output=True, text=True,
                                cwd=str(pkg))
         self.assertNotEqual(loose.returncode, 0)
         self.assertIn("attempted relative import with no known parent package", loose.stderr)
 
-    def test_module_without_main_gets_a_runpy_launcher_that_works(self):
+    def test_module_without_main_gets_a_runpy_starter_that_works(self):
         pkg = self.package("tool", {
             "__init__.py": "",
             "helpers.py": "VALUE = 5\n",
             "cli.py": "from . import helpers\nprint('CLI_OK', helpers.VALUE)\n",
         })
-        r = run_check("--package", str(pkg / "cli.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        lines = [ln.strip() for ln in r.stdout.splitlines()]
-        start = lines.index("import runpy")
-        self.assertEqual(lines[start + 1], 'runpy.run_module("tool.cli", run_name="__main__")')
-        launcher = self.dir / "run_tool.py"
-        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
-        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("CLI_OK 5", ran.stdout)
+        facts = self.facts(pkg / "cli.py")
+        self.assert_runpy(facts, "tool.cli")
+        self.assertEqual(facts["module"], "tool.cli")
+        self.assertIn("CLI_OK 5", self.run_starter(facts))
 
     def test_folder_name_that_is_not_a_package_name_is_named_for_renaming(self):
         pkg = self.package("my-app", {"__init__.py": "", "util.py": "", "main.py": "from .util import x\n"})
-        r = run_check("--package", str(pkg / "main.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn('Rename the folder "my-app"', r.stdout)
-        self.assertNotIn("from my-app", r.stdout)
+        facts = self.facts(pkg / "main.py")
+        self.assertEqual(facts["fix"], [["folder", "my-app", "my_app"]])
+        self.assertNotIn("my-app", " ".join(facts["lines"]))
 
-    def test_note_never_quotes_the_traceback_prefix(self):
-        # selfapps_preflight.ps1 counts the program as run only when "ImportError: attempted relative import" shows,
-        # so the note itself must not carry that prefix (CodeRabbit, PR #562).
-        pkg = self.package("np", {"__init__.py": "", "a.py": "", "m.py": "from . import a\n"})
-        self.assertNotIn("ImportError:", run_check("--package", str(pkg / "m.py")).stdout)
-
-    def test_nested_package_launcher_names_the_top_package(self):
+    def test_nested_package_starter_names_the_top_package(self):
         # CodeRabbit, PR #562: outer/inner/cli.py with `from ..shared import` needs outer.inner.cli, run from above outer.
         outer = self.package("outer", {"__init__.py": "", "shared.py": "VALUE = 7\n"})
         (outer / "inner").mkdir()
         (outer / "inner" / "__init__.py").write_text("", encoding="utf-8")
         (outer / "inner" / "cli.py").write_text("from ..shared import VALUE\nprint('NESTED_OK', VALUE)\n",
                                                 encoding="utf-8")
-        r = run_check("--package", str(outer / "inner" / "cli.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("run_outer.py", r.stdout)
-        self.assertIn('"outer" folder', r.stdout)
-        lines = [ln.strip() for ln in r.stdout.splitlines()]
-        start = lines.index("import runpy")
-        self.assertEqual(lines[start + 1], 'runpy.run_module("outer.inner.cli", run_name="__main__")')
-        launcher = self.dir / "run_outer.py"
-        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
-        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("NESTED_OK 7", ran.stdout)
+        facts = self.facts(outer / "inner" / "cli.py")
+        self.assert_runpy(facts, "outer.inner.cli")
+        self.assertEqual((facts["name"], facts["top"], facts["folder"], facts["levels"], facts["above"]),
+                         ("run_outer.py", "outer", "inner", 2, str(self.dir)))
+        self.assertIn("NESTED_OK 7", self.run_starter(facts))
 
     def test_file_name_that_is_not_a_module_name_is_named_for_renaming(self):
         # CodeRabbit, PR #562: my-app.py or a.b.py cannot appear in an import statement.
@@ -422,27 +404,18 @@ class PackageHint(Fixture):
             with self.subTest(name=name):
                 pkg = self.package("t" + fixed, {"__init__.py": "", "u.py": "",
                                                   name: "from . import u\ndef main():\n    pass\n"})
-                r = run_check("--package", str(pkg / name))
-                self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn('Rename the file "%s" to "%s.py"' % (name, fixed), r.stdout)
-                self.assertIn("t%s.%s" % (fixed, fixed), r.stdout)
-                self.assertNotIn(name[:-3] + " import", r.stdout)
+                facts = self.facts(pkg / name)
+                self.assertEqual(facts["fix"], [["file", name, fixed + ".py"]])
+                self.assertEqual(facts["lines"][0], "from t%s.%s import main" % (fixed, fixed))
 
     def test_guard_that_passes_arguments_keeps_the_guard(self):
         # CodeRabbit, PR #562: `if __name__ == "__main__": main([])` must still run its own guard, so runpy is used.
         pkg = self.package("gpkg", {"__init__.py": "", "v.py": "X = 3\n",
                                     "app.py": "from .v import X\ndef main(argv):\n    print('GUARD_OK', X, argv)\n"
                                               "if __name__ == '__main__':\n    main([])\n"})
-        r = run_check("--package", str(pkg / "app.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        lines = [ln.strip() for ln in r.stdout.splitlines()]
-        start = lines.index("import runpy")
-        self.assertEqual(lines[start + 1], 'runpy.run_module("gpkg.app", run_name="__main__")')
-        launcher = self.dir / "run_gpkg.py"
-        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
-        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir))
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("GUARD_OK 3 []", ran.stdout)
+        facts = self.facts(pkg / "app.py")
+        self.assert_runpy(facts, "gpkg.app")
+        self.assertIn("GUARD_OK 3 []", self.run_starter(facts))
 
     def test_guard_with_an_extra_condition_keeps_the_guard(self):
         # CodeRabbit, PR #562: `if __name__ == "__main__" and os.getenv(...)` must keep its extra check, so runpy is
@@ -451,71 +424,70 @@ class PackageHint(Fixture):
                                     "app.py": "import os\nfrom .v import X\ndef main():\n    print('COND_RAN', X)\n"
                                               "if __name__ == '__main__' and os.getenv('HP_TEST_UNSET_VAR'):\n"
                                               "    main()\nprint('COND_LOADED')\n"})
-        r = run_check("--package", str(pkg / "app.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        lines = [ln.strip() for ln in r.stdout.splitlines()]
-        start = lines.index("import runpy")
-        self.assertEqual(lines[start + 1], 'runpy.run_module("cpkg.app", run_name="__main__")')
-        launcher = self.dir / "run_cpkg.py"
-        launcher.write_text(lines[start] + "\n" + lines[start + 1] + "\n", encoding="ascii")
+        facts = self.facts(pkg / "app.py")
+        self.assert_runpy(facts, "cpkg.app")
         env = dict(os.environ)
         env.pop("HP_TEST_UNSET_VAR", None)
-        ran = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True, cwd=str(self.dir),
-                             env=env)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("COND_LOADED", ran.stdout)
-        self.assertNotIn("COND_RAN", ran.stdout)
+        out = self.run_starter(facts, env)
+        self.assertIn("COND_LOADED", out)
+        self.assertNotIn("COND_RAN", out)
 
     def test_reversed_exact_guard_still_gets_the_direct_launcher(self):
         # `if "__main__" == __name__:` is the same exact check, so the short launcher stays.
         pkg = self.package("rpkg", {"__init__.py": "", "v.py": "X = 5\n",
                                     "app.py": "from .v import X\ndef main():\n    print('REV_OK', X)\n"
                                               "if '__main__' == __name__:\n    main()\n"})
-        r = run_check("--package", str(pkg / "app.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("from rpkg.app import main", r.stdout)
+        self.assertEqual(self.facts(pkg / "app.py")["lines"], ["from rpkg.app import main", "main()"])
 
-    def assert_runpy_launcher(self, files, target):
+    def assert_runpy_starter(self, files, target):
         pkg = self.package(target.split(".")[0], files)
-        r = run_check("--package", str(pkg / (target.split(".")[-1] + ".py")))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertNotIn("import main", r.stdout)
-        self.assertIn('runpy.run_module("%s", run_name="__main__")' % target, r.stdout)
+        self.assert_runpy(self.facts(pkg / (target.split(".")[-1] + ".py")), target)
 
     def test_guard_that_calls_main_twice_gets_runpy(self):
         # CodeRabbit, PR #562: a bare main() launcher would call main() once, not twice.
-        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+        self.assert_runpy_starter({"__init__.py": "", "v.py": "X = 1\n",
                                     "app.py": "from .v import X\ndef main():\n    pass\n"
                                               "if __name__ == '__main__':\n    main()\n    main()\n"}, "tpkg.app")
 
     def test_statement_after_the_guard_gets_runpy(self):
         # CodeRabbit, PR #562: importing the module would run the trailing print before main(), not after.
-        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+        self.assert_runpy_starter({"__init__.py": "", "v.py": "X = 1\n",
                                     "app.py": "from .v import X\ndef main():\n    pass\n"
                                               "if __name__ == '__main__':\n    main()\nprint('after')\n"}, "apkg.app")
 
     def test_main_called_inside_an_assignment_gets_runpy(self):
         # CodeRabbit, PR #562: `result = main()` already runs main() on import, so a launcher call would repeat it.
-        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+        self.assert_runpy_starter({"__init__.py": "", "v.py": "X = 1\n",
                                     "app.py": "from .v import X\ndef main():\n    return 1\nresult = main()\n"},
                                    "spkg.app")
 
     def test_guard_on_a_named_constant_gets_runpy(self):
         # CodeRabbit, PR #562: a guard that compares __name__ with a constant is still a startup decision.
-        self.assert_runpy_launcher({"__init__.py": "", "v.py": "X = 1\n",
+        self.assert_runpy_starter({"__init__.py": "", "v.py": "X = 1\n",
                                     "app.py": "import os\nfrom .v import X\nMAIN = '__main__'\ndef main():\n"
                                               "    pass\nif __name__ == MAIN and os.getenv('RUN'):\n    main()\n"},
                                    "npkg.app")
 
-    def test_note_shows_the_import_not_the_rest_of_the_line(self):
-        # CodeRabbit, PR #562: the note goes to the setup log, so it must not copy a comment or another
+    def test_facts_hold_the_import_not_the_rest_of_the_line(self):
+        # CodeRabbit, PR #562: the text goes to the setup log, so it must not copy a comment or another
         # statement from the same source line.
         pkg = self.package("lpkg", {"__init__.py": "", "v.py": "X = 1\n",
                                     "app.py": "from .v import X; TOKEN = 'hide-me'  # note hide-me too\nprint(X)\n"})
+        facts = self.facts(pkg / "app.py")
+        self.assertEqual((facts["line"], facts["text"]), (1, "from .v import X"))
+        self.assertNotIn("hide-me", json.dumps(facts))
+
+    def test_file_that_sets_its_own_package_is_not_reported(self):
+        # PEP 366: such a file starts as a plain script, so stopping it would stop a valid program (REQ-021.4).
+        pkg = self.package("selfp", {"__init__.py": "", "v.py": "X = 6\n",
+                                     "app.py": "import os, sys\nif __name__ == '__main__' and not __package__:\n"
+                                               "    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n"
+                                               "    import selfp\n    __package__ = 'selfp'\n"
+                                               "from .v import X\nprint('PEP366_OK', X)\n"})
+        ran = subprocess.run([sys.executable, str(pkg / "app.py")], capture_output=True, text=True, cwd=str(pkg))
+        self.assertIn("PEP366_OK 6", ran.stdout, ran.stderr)
         r = run_check("--package", str(pkg / "app.py"))
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("Line 1: from .v import X", r.stdout)
-        self.assertNotIn("hide-me", r.stdout)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
 
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")
@@ -550,62 +522,6 @@ class PackageHint(Fixture):
         r = subprocess.run([sys.executable, str(SOURCE), "--package", str(pkg / "m.py")], capture_output=True)
         self.assertEqual(r.returncode, 2, r.stderr)
         r.stdout.decode("ascii")
-
-
-class PackageHintCallSite(unittest.TestCase):
-    """:preflight_compile runs the package check only after the syntax check passed, shows its text on the
-    console and in the setup log, and goes on with the run (REQ-021.4: a valid program is never stopped)."""
-
-    @classmethod
-    def setUpClass(cls):
-        bat = (REPO / "run_setup.bat").read_text(encoding="ascii", errors="replace")
-        start = bat.index("\n:preflight_package_hint\n")
-        end = bat.index("\n:preflight_package_done\n", start)
-        cls.body = bat[start:end]
-        pre = bat[bat.index("\n:preflight_compile\n"):bat.index("\n:preflight_no_helper\n")]
-        cls.valid_branch = pre[pre.index('if "%HP_PREFLIGHT_RC%"=="0" ('):pre.index('if not "%HP_PREFLIGHT_RC%"=="1"')]
-
-    def test_called_from_the_valid_syntax_branch(self):
-        self.assertIn("call :preflight_package_hint", self.valid_branch)
-
-    def test_runs_the_helper_in_package_mode(self):
-        # -I: the helper runs from the program's folder, so a user ast.py or keyword.py there must not be imported
-        # in place of the standard library (CodeRabbit, PR #562).
-        self.assertIn('"%HP_PY%" -I "~preflight_check.py" --package "%HP_ENTRY%" > "~package_hint.txt"', self.body)
-
-    def test_text_goes_to_console_and_log_and_never_stops_the_run(self):
-        self.assertIn('type "~package_hint.txt"', self.body)
-        self.assertIn('type "~package_hint.txt" >> "%LOG%"', self.body)
-        self.assertNotIn("HP_PREFLIGHT_FAILED=1", self.body)
-        self.assertNotIn("HP_BOOTSTRAP_STATE", self.body)
-
-    def test_shown_once_per_run(self):
-        self.assertIn("if defined HP_PKG_HINT_SHOWN", self.body)
-        self.assertIn('set "HP_PKG_HINT_SHOWN=1"', self.body)
-
-
-class PackageScenarioOrder(unittest.TestCase):
-    """selfapps_preflight.ps1 checks that the package note is in the setup log before the first start of the
-    program. The first start is whichever marker comes first; a default run builds an EXE, so the EXE path's
-    marker must be one of them, or the order check finds nothing and the row is red (run 50228346667)."""
-
-    EXE_MARKER = "Running entry script smoke test via packaged EXE"
-
-    @classmethod
-    def setUpClass(cls):
-        ps1 = (REPO / "tests" / "selfapps_preflight.ps1").read_text(encoding="ascii")
-        line = next(l for l in ps1.splitlines() if l.startswith("$pkgLogRunAt = "))
-        cls.markers = re.findall(r"'([^']+)'", line.split("ForEach-Object")[0])
-        cls.bat = (REPO / "run_setup.bat").read_text(encoding="ascii", errors="replace")
-
-    def test_the_exe_path_marker_is_listed(self):
-        self.assertIn(self.EXE_MARKER, self.markers)
-
-    def test_every_marker_is_written_by_a_live_log_line(self):
-        live = [l for l in self.bat.splitlines() if not l.lstrip().lower().startswith("rem ")]
-        for m in self.markers:
-            self.assertTrue(any(m in l and ("call :log" in l or '"%LOG%"' in l) for l in live),
-                            "%s is not written to the setup log by run_setup.bat" % m)
 
 
 class BatchCallSite(unittest.TestCase):
