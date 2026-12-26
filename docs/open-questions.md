@@ -37,17 +37,19 @@ this feedback is open.
 
 ## From the last-chance changes of 2026-12-17 (README REQ-018.40 to REQ-018.42)
 
-Each question names what it blocks and the default the pull request uses meanwhile; both are reversible.
+Both questions are decided (2026-12-24 and 2026-12-25), with no code change: `[R]` stays offered everywhere, and the
+run with no EXE keeps its current panel after `[W]`. No question from these changes is open.
 
-1. **Should `[R]` be offered when the failed run already went through Python?** When no EXE was built, the check run is
-   the interpreter run, and after an accepted checkpoint the program has also just run with Python. R then repeats the
-   same kind of run. Options: (A) always offer R, as built, because a second look can still help with a program that
-   fails now and then; (B) leave the R line out at the interpreter site and after the checkpoint ran, which changes the
-   seven pinned lines into two wordings. Default: A. Blocks nothing.
-2. **Is the no-EXE panel right after `[W]`?** With no EXE, W clears the interpreter's verify-failed flag too, so the
-   run ends with `YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED`, whose text says the code ran successfully,
-   followed by the note of the exit code and that you said it worked. Options: (A) keep it, as built, because the note
-   says what happened; (B) keep the caveat panel at the no-EXE site and add the note there. Default: A. Blocks nothing.
+## From the last-chance changes of 2026-12-25 (README REQ-018.49 to REQ-018.52)
+
+Each question names what it blocks and the default the pull request uses meanwhile; both answers are reversible.
+
+1. **Should a yes to "Did it work anyway?" end the run like a verified one?** Your program stops with exit code 4
+   under Miniconda, the run asks "Did it work anyway?" and you answer `y`. The run now remembers Miniconda, shows the
+   plain summary (`SETUP COMPLETE`) instead of the warning that the build could not be verified, and adds "Note: the
+   verification run exited with code 4, and you said it worked." That is the same ending `[W]` gives at the earlier
+   question. Options: (A) plain summary plus the exit code note, as built, so both ways of saying it worked end alike;
+   (B) remember Miniconda but keep the warning, because the program did stop with an error. Default: A. Blocks nothing.
 
 ## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
 

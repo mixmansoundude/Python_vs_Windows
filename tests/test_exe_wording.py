@@ -43,7 +43,8 @@ RULES = REPO / "tests" / "exe_wording_exempt.txt"
 # 33 -> 35 (2026-12-17, README REQ-018.40/.41): the last-chance offer's approved N wording says "Keep the build", which can be the
 # EXE or an interpreter-only run (provider), and the note of a W answer reports the exit code of the verification run, which is
 # the EXE's or, with no EXE, the interpreter's (exit_code); naming the EXE in either would be false for the no-EXE path.
-MAX_EXEMPT_ENTRIES = 35
+# 35 -> 34 (2026-12-26, CLAUDE.md Item 143): the N choice no longer says "Keep the build", so the offer needs no entry.
+MAX_EXEMPT_ENTRIES = 34
 
 GOOD = "\n".join([
     "@echo off",

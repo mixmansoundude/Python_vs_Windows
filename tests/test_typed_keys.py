@@ -1,6 +1,6 @@
-"""README REQ-018.42 and .44 to .48: keys pressed while the program ran cannot answer a question that follows the run.
+"""README REQ-018.42, .44 to .48 and .52: keys pressed while the program ran cannot answer a question that follows the run.
 
-What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (seven rows, self.typedkeys.*, contract-uv lane),
+What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (eight rows, self.typedkeys.*, contract-uv lane),
 which types into a real console. This file holds what that script assumes of run_setup.bat, runs its judging function on
 synthetic runs, and pins the CI step and the registry. ASCII only.
 """
@@ -28,6 +28,8 @@ QUESTIONS = {
                    {":log", ":run_failfast_probe"}),
     "window": (":last_chance_offer", ":lc_last_line", 'set /p "HP_LC_RAW=  Your answer, Y or N [N]: "', ['set "HP_LC_RAW="'],
                {":log", ":run_failfast_probe", ":lc_last_line", ":lc_row", ":provider_memory_note_pass"}),
+    "conda": (":last_chance_offer", ":lc_last_line", 'set /p "HP_LC_RAW=  Your answer, Y or N [N]: "', ['set "HP_LC_RAW="'],
+              {":log", ":run_failfast_probe", ":lc_last_line", ":lc_row", ":provider_memory_note_pass"}),
     "lastchance": (":last_chance_offer", ":lc_last_line", 'set /p "HP_LC_RAW=  Your choice, W or R or C or N [N]: "',
                    ['set "HP_LC_RAW="'],
                    {":log", ":run_failfast_probe", ":lc_last_line", ":lc_row", ":provider_memory_note_pass"}),
@@ -41,12 +43,22 @@ QUESTIONS = {
                [], {":log"}),
 }
 
+# Three questions stand in one block, and two of them read with the same line, so each read is looked for in its own part.
+SECTIONS = {
+    "lastchance": (":last_chance_offer", ":lc_window"),
+    "window": (":lc_window", ":lc_conda"),
+    "conda": (":lc_conda", ":lc_not_offered"),
+}
+
 # Variables that decide whether the console is read: an inherited one could answer for the run, so the script clears or sets each.
 DECIDERS = {
     "checkpoint": ["HP_TEST_CHECKPOINT_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE"],
     "window": ["HP_TEST_WINDOWOK_ANSWER", "HP_TEST_FORCE_INTERACTIVE_WINDOWOK", "HP_CI_LANE", "HP_NONINTERACTIVE",
                "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_EXE_KILLED_SILENT", "HP_CASCADE_APPROVED",
                "HP_FASTPATH_USED"],
+    "conda": ["HP_TEST_CONDAOK_ANSWER", "HP_TEST_FORCE_INTERACTIVE_CONDAOK", "HP_CI_LANE", "HP_NONINTERACTIVE",
+              "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_CASCADE_APPROVED", "HP_BOOTSTRAP_STATE",
+              "HP_FASTPATH_USED"],
     "lastchance": ["HP_TEST_LASTCHANCE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_LASTCHANCE", "HP_CI_LANE",
                    "HP_NONINTERACTIVE", "HP_LC_EXIT", "HP_ENV_MODE", "HP_CASCADE_TRIED_UV", "HP_CASCADE_APPROVED",
                    "HP_FASTPATH_USED", "HP_RTI_OFFERED", "HP_LC_CKPT_RC"],
@@ -64,6 +76,8 @@ EXPECTED_LOG_TEXTS = [
     "post-execution checkpoint (%HP_CHECKPOINT_SITE%): accepted; running a second time",
     "window not confirmed; keeping this build.",
     "you said the window opened and worked",
+    "Last chance: not confirmed under Miniconda; nothing is changed.",
+    "you said it worked under Miniconda",
     "Last chance: neither; keeping this build.",
     "you said it worked; keeping this build",
     "Optimized build: declined.",
@@ -77,6 +91,7 @@ ROWS = {
     "self.typedkeys.control": "N/A",
     "self.typedkeys.checkpoint": "REQ-018.44",
     "self.typedkeys.window": "REQ-018.45",
+    "self.typedkeys.conda": "REQ-018.52",
     "self.typedkeys.lastchance": "REQ-018.42",
     "self.typedkeys.optbuild": "REQ-018.46",
     "self.typedkeys.runtimeinstall": "REQ-018.47",
@@ -99,6 +114,7 @@ def flush_problems(batch):
     read needs none: choice.exe discards the pending keys itself (run 51463600580, the rows passed on the unfixed file)."""
     found = []
     for name, (start, end, read, between, _calls) in QUESTIONS.items():
+        start, end = SECTIONS.get(name, (start, end))
         block = cut_block(batch, start, end)
         if block is None:
             found.append("%s: the block from %s to %s was not found" % (name, start, end))
@@ -259,13 +275,14 @@ class TheRulesCanFail(unittest.TestCase):
     def setUp(self):
         self.batch = norm(read(BATCH))
 
-    def test_a_missing_flush_is_reported(self):
-        start, end, read_line, between, _ = QUESTIONS["window"]
-        block = "\n".join(cut_block(self.batch, start, end))
-        anchor = "".join(ln + "\n" for ln in between) + read_line
-        without = block.replace(FLUSH + "\n" + anchor, anchor)
-        bad = self.batch.replace(block, without)
-        self.assertTrue(any(f.startswith("window:") for f in flush_problems(bad)))
+    def test_a_missing_flush_is_reported_for_that_question_alone(self):
+        for name, part in SECTIONS.items():
+            _start, _end, read_line, between, _ = QUESTIONS[name]
+            section = "\n".join(cut_block(self.batch, *part))
+            anchor = "".join(ln + "\n" for ln in between) + read_line
+            without = mutate(section, FLUSH + "\n" + anchor, anchor)
+            found = flush_problems(mutate(self.batch, section, without))
+            self.assertEqual([f.split(":")[0] for f in found], [name], found)
 
     def test_a_choice_question_that_turns_into_set_p_is_reported(self):
         bad = mutate(self.batch, QUESTIONS["repair"][2], 'set /p "HP_HIC_RAW=  Start your program again? [Y/N] "')

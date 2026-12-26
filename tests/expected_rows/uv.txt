@@ -92,6 +92,8 @@ self.interactive.stdin.roundtrip
 self.isolation.req010.pythonpath
 self.lastchance.cascade
 self.lastchance.cascade_again
+self.lastchance.conda_enter
+self.lastchance.conda_yes
 self.lastchance.timeout
 self.lastchance.window_auto
 self.lastchance.window_enter
