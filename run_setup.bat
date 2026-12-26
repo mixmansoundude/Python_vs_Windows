@@ -3655,7 +3655,12 @@ rd /s /q "%HP_EMBED_DIR%" >nul 2>&1
 if exist "%HP_EMBED_DIR%" goto :embed_swap_rd_failed
 move /y "%HP_EMBED_SWAP_DIR%" "%HP_EMBED_DIR%" >nul 2>&1
 if exist "%HP_EMBED_DIR%\python.exe" (
-  call :log "[INFO] embed fallback: swapped to requested Python %HP_EMBED_SWAP_MINOR%."
+  rem Item 152: a fallback minor is not the requested version, so its line does not call it that.
+  if /i "%HP_EMBED_SWAP_TAG%"=="fellback" (
+    call :log "[INFO] embed fallback: swapped to Python %HP_EMBED_SWAP_MINOR%."
+  ) else (
+    call :log "[INFO] embed fallback: swapped to requested Python %HP_EMBED_SWAP_MINOR%."
+  )
   goto :embed_pyver_check_tagcheck
 )
 :embed_swap_rd_failed
@@ -4871,7 +4876,11 @@ rem block below, for the same parse-time-expansion reason documented in :try_fas
 set "HP_FASTPATH_RUN_FAILED="
 if defined HP_SMOKE_RC if not "%HP_SMOKE_RC%"=="0" set "HP_FASTPATH_RUN_FAILED=1"
 if not defined HP_BUILD_OK (
-  call :log "[INFO] REQ-007: system-Python EXE build not consented; skipping PyInstaller packaging. The environment and dependencies are installed; run the app directly via the prepared Python."
+  if /i "%HP_BUILDER%"=="nuitka" (
+    call :log "[INFO] REQ-007: system-Python EXE build not consented; skipping the Nuitka build of the standalone EXE. The environment and dependencies are installed; run the app directly via the prepared Python."
+  ) else (
+    call :log "[INFO] REQ-007: system-Python EXE build not consented; skipping PyInstaller packaging. The environment and dependencies are installed; run the app directly via the prepared Python."
+  )
 ) else (
   if defined HP_FASTPATH_USED (
     if defined HP_FASTPATH_RUN_FAILED (

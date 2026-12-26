@@ -8915,3 +8915,11 @@ ignores. So `docopt`, which pipreqs needs, could not build (`No module named 'se
 Python version. Red row `self.embed.sdist.build` (real lane), run 51901640616. Fix: `:try_embed_fallback` installs
 `setuptools` and `wheel` right after pip and warns if that fails; the pipreqs failure line names `~setup.log` instead of
 a cause.
+
+### Item 152 (filed 2026-12-26; two console lines named the wrong thing)
+
+Seen while reading the console messages for Item 132. When `runtime.txt` asked for a Python the embedded table lacks, the
+tier swapped to the floor minor and said `swapped to requested Python 3.10` before the warning that the request was not in
+the table. When `PVW_BUILDER=nuitka` and the system-Python build was declined, the next line said it was skipping
+PyInstaller packaging. Red rows `self.embed.version.floor` (real lane) and `self.sysbuild.nuitka_prompt`, run RUN152.
+Fix: the swap line says `swapped to Python` for a fallback minor, and the decline line names the Nuitka build.

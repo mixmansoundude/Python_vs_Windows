@@ -1249,6 +1249,12 @@ The question line itself reads (source excerpt, `[Extrapolated Branch]`):
 Build the standalone EXE now? [Y/N]
 ```
 
+After a no, the next line names the tool it skips (source excerpt, `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-007: system-Python EXE build not consented; skipping the Nuitka build of the standalone EXE. The environment and dependencies are installed; run the app directly via the prepared Python.
+```
+
 ---
 
 ### Scenario 9: `PVW_CONDA_EXE` and its interaction with the conda self-heal flow
@@ -6393,6 +6399,7 @@ local virtual environment:
 [WARN] embed fallback: checksum verification or extraction failed.
 [WARN] embed fallback: swap move failed; interpreter may be missing.
 [WARN] embed fallback: interpreter missing after version-check stage.
+[INFO] embed fallback: swapped to Python 3.10.
 [WARN] REQ-009: requested Python not in embed table; using 3.10 instead.
 [INFO] REQ-013: Offline mode: skipping get-pip.py download.
 [INFO] Trying fallback get-pip.py URL: https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py...
