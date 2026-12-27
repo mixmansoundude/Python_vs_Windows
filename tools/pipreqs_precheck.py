@@ -59,15 +59,13 @@ def is_env(path):
 def main(src, stage, ignore_csv, report):
     skip = SKIP | set(x for x in ignore_csv.split(",") if x)
     found, dirs_seen, other = [], [], 0
-    envs, env_code = set(), False
+    envs = []
     for root, dirs, files in os.walk(src, followlinks=True):
         dirs[:] = sorted(d for d in dirs if d not in skip)
-        # The caller's list keeps pipreqs out of site-packages. A .py elsewhere in an environment (Scripts, or the
-        # standard library of a conda one) would be read in place, so it makes the caller scan the copy.
-        if os.path.dirname(root) in envs or (root != src and is_env(root)):
-            envs.add(root)
-            env_code = env_code or any(f.endswith(".py") for f in files)
-            continue
+        # An environment makes the caller scan the copy, which leaves it out. In place pipreqs would still read the .py
+        # files outside site-packages and take each folder name for a module (pip makes Include/site/python3.x/pygame).
+        envs += [os.path.join(root, d) for d in dirs if is_env(os.path.join(root, d))]
+        dirs[:] = [d for d in dirs if os.path.join(root, d) not in envs]
         dirs_seen.append(os.path.relpath(root, src))
         for name in sorted(files):
             if os.path.splitext(name)[1] != ".py":
@@ -76,7 +74,7 @@ def main(src, stage, ignore_csv, report):
             rel = os.path.normpath(os.path.join(os.path.relpath(root, src), name))
             found.append((rel,) + check_file(os.path.join(root, name)))
     lines, left, listed, infos = [], 0, 0, 0
-    for path in sorted(e for e in envs if os.path.dirname(e) not in envs):
+    for path in envs:
         lines.append("[INFO] pipreqs pre-check: %s is a Python environment, not part of the program; not scanned." % safe(os.path.relpath(path, src)))
     for rel, state, text, enc, why in found:
         if state == "bad":
@@ -91,7 +89,7 @@ def main(src, stage, ignore_csv, report):
         lines.append("[WARN] pipreqs pre-check: %d more file(s) left out, not listed here." % (left - listed))
     staged = sum(1 for f in found if f[1] == "reenc")
     lines.append("[INFO] pipreqs pre-check: %d .py file(s), %d re-encoded as UTF-8, %d left out, %d other file(s) not scanned." % (len(found), staged, left, other))
-    code = 10 if staged or left or env_code else 0
+    code = 10 if staged or left or envs else 0
     if code:
         for rel_dir in dirs_seen:
             os.makedirs(os.path.join(stage, rel_dir), exist_ok=True)

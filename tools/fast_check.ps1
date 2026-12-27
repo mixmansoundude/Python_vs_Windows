@@ -39,7 +39,9 @@ if (-not $mode) { $mode = 'check' }
 
 $hashFile = '~fast_check.hash.txt'
 $infraPattern = '(?i)(^|[/\\])(\.git|\.github|dist|\.venv|\.uv_env|__pycache__|\.conda|site-packages)([/\\]|$)'
-$py = @(Get-ChildItem -Recurse -File -Filter '*.py' | Where-Object { $_.FullName -notmatch $infraPattern -and $_.Name -notlike '~*.py' })
+# Only the part below the program folder counts: a program that lies below a folder called site-packages is still the program.
+$rootLength = (Get-Item -LiteralPath '.' -Force).FullName.Length
+$py = @(Get-ChildItem -Recurse -File -Filter '*.py' | Where-Object { $_.FullName.Substring($rootLength) -notmatch $infraPattern -and $_.Name -notlike '~*.py' })
 $depNames = @('requirements.txt', 'pyproject.toml', 'runtime.txt')
 $deps = @($depNames | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { Get-Item -LiteralPath $_ })
 $sources = @($py) + @($deps)

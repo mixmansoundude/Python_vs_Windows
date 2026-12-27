@@ -1557,10 +1557,11 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   built-in ignore list and the `--ignore` list is passed in from `HP_PIPREQS_IGNORE`, so the helper and the
   direct invocation prune the same folders; change one list, change the other.
 - **A Python environment is known by what it holds, not by its name**: `site-packages` is on every scan's list
-  (pipreqs, its robocopy copy, `autopep_merge.py`, `detect_visa.py`, `fast_check.ps1`), which is enough for a plain venv.
-  `is_env()` in `pipreqs_precheck.py` (`pyvenv.cfg` or `conda-meta`, the two checks `:dmh_visit` makes in batch) finds
-  the rest: a `.py` file elsewhere in an environment (pywin32 in `Scripts`, the standard library of a conda one)
-  makes the helper return 10, so that pipreqs scans the copy without it. The folder that holds `run_setup.bat` is never
+  (pipreqs, its robocopy copy, `autopep_merge.py`, `detect_visa.py`, `fast_check.ps1`), and `is_env()` in
+  `pipreqs_precheck.py` (`pyvenv.cfg` or `conda-meta`, the two checks `:dmh_visit` makes in batch) makes the helper
+  return 10, so that pipreqs scans the copy without the environment. `site-packages` alone is not enough: pipreqs reads
+  the `.py` files elsewhere (pywin32 in `Scripts`, the standard library of a conda one) and takes every folder name for a
+  module (`Include\site\python3.15\pygame` dropped a real `import pygame`). The folder that holds `run_setup.bat` is never
   taken for an environment as a whole (`python -m venv .`). Row: `self.pipreqs.output.named_env`.
 - **The folders the bootstrapper makes inside the program folder are on that list** (`~embed_python` and
   `~embed_python_swap`; `~uv_bin` holds no `.py`). pipreqs counts every folder and `.py` name it walks as a

@@ -768,8 +768,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     `import` of it is never treated as a requirement.
   - Python environments in the folder are not part of the program, whatever they are called (the Python docs say
     `tutorial-env`, the conda docs `envs`): a folder that holds `pyvenv.cfg` or `conda-meta`, and every `site-packages`,
-    is left out. `~setup.log` names each such folder. When one holds `.py` files outside `site-packages`, pipreqs scans
-    the copy without it. Reading them wrote unrelated packages to `requirements.txt` and dropped the real one (PR 617).
+    is left out. `~setup.log` names each such folder, and pipreqs then scans a copy without it. Reading them wrote unrelated packages to `requirements.txt` and dropped the real one (PR 617).
   - A pipreqs crash is never reported as "no imports found": the console and `~setup.log` say pipreqs
     crashed and point at `~pipreqs_direct.log`, whose contents are copied into `~setup.log`.
   - The scan's own output file is never stale: before pipreqs runs, any old `requirements.auto.txt` in
