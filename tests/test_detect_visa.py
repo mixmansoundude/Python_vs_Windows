@@ -305,6 +305,18 @@ class SimulatorAdded(unittest.TestCase):
     def test_the_scan_for_the_driver_is_the_same(self):
         self.assertEqual(_run({"app.py": ASKS}), "1")
 
+    def test_a_program_file_named_like_a_standard_module_is_not_imported(self):
+        # The helper runs in the program's folder, where Python looks for modules first.
+        own = {"ast.py": "def broken(:\n", "importlib.py": "raise SystemExit(5)\n", "app.py": ASKS, "requirements.txt": "pyvisa\n"}
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in own.items():
+                (Path(d) / name).write_text(text, encoding="ascii")
+            helper = Path(d) / "~visa_sim.py"
+            helper.write_bytes(SOURCE.read_bytes())
+            for args, want in (([], "1"), (["--sim-add", "requirements.txt"], "pyvisa-sim")):
+                proc = subprocess.run([sys.executable, helper.name] + args, cwd=d, capture_output=True, text=True)
+                self.assertEqual((proc.returncode, proc.stdout.strip()), (0, want), proc.stderr)
+
 
 class SimulatorBundled(unittest.TestCase):
     """README REQ-008.25: `--sim-flags` prints the PyInstaller options, only when the package is there and the code asks for it."""
@@ -344,6 +356,12 @@ class SimulatorWiring(unittest.TestCase):
 
     def test_an_added_package_is_installed_into_an_environment_that_has_all_the_others(self):
         self.assertIn('set "HP_DEP_SKIP="', self._sub("visa_sim_add"))
+
+    def test_a_system_python_build_gets_the_options_too(self):
+        # REQ-008.25 has no exception for the system Python: nothing is installed there, but its pyvisa-sim is bundled.
+        self.assertIn('\nif "%HP_ENV_MODE%"=="system" goto :visa_sim_flags\n', self._sub("compute_collect_flags"))
+        scan = self._sub("visa_sim_scan")
+        self.assertIn('if "%NEED_VISA%"=="0" exit /b 0', scan, "that run may have no requirements.txt, so the import counts too")
 
     def test_the_options_join_the_ones_every_pyinstaller_build_gets(self):
         self.assertIn('set "HP_PYI_COLLECT=%HP_PYI_COLLECT% %HP_VISA_SIM%"', self._sub("visa_sim_flags"))

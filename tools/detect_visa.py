@@ -3,10 +3,8 @@ NI-VISA-instrument-control imports (pyvisa) to decide whether the REQ-008
 NI-VISA driver install branch should run.
 
 Run from the application directory; recursively walks the current directory
-(skipping "~"/"."-prefixed subdirectories and files, matching this repo's
-usual scratch-file convention) and prints one digit to stdout (no trailing
-newline): "0" no scanned .py file matches a pyvisa-style import, "1" at
-least one match sits in the folder next to run_setup.bat, "2" every match
+(skipping "~"/"."-prefixed subdirectories and files) and prints one digit to
+stdout (no newline): "0" no scanned .py file matches a pyvisa-style import, "1" at least one match sits in the folder next to run_setup.bat, "2" every match
 sits below a subfolder (an archived older program, say). The batch asks
 before installing the driver for "2" and installs without asking for "1"
 (Item 78 slice 2, README REQ-008).
@@ -23,7 +21,7 @@ submodule ("import pyvisa.constants") matches and an unrelated package that mere
 those letters ("import pyvista", "import vision") does not.
 
 The second pattern finds pyvisa or visa later in a plain import list
-("import sys, os, pyvisa, csv", a maintainer field run, 2026-12-16): a line
+("import sys, os, pyvisa, csv"): a line
 that starts with "import", then a comma, then the name. It stops at "#", so
 a name in a comment is not read, and it needs the comma right before the
 name, so "import os, my.pyvisa" is not a match. A "from x import a, visa"
@@ -37,7 +35,7 @@ text that ends in "@sim", which no import scan sees. They print nothing when it 
 Canonical source of the HP_DETECT_VISA payload of run_setup.bat; after editing, run
 tools/sync_payload.py (tests/test_detect_visa.py compares the two).
 """
-import ast, importlib.util, os, re, sys
+import os, re, sys
 
 ROOT = os.getcwd()
 PATTERNS = [
@@ -74,6 +72,7 @@ SIM = re.compile(r"(?:\A|\S)@sim\Z")
 SIM_SKIP = ('venv', 'env', 'build', 'dist', '__pycache__', 'tests', 'site-packages')
 
 def asks_for_sim():
+    import ast
     for current, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d[:1] not in '~.' and d.lower() not in SIM_SKIP]
         for name in files:
@@ -105,10 +104,13 @@ def add_sim(path):
     print('pyvisa-sim')
 
 def main():
-    if sys.argv[1:2] == ['--sim-add']:
-        return add_sim(sys.argv[2])
-    if sys.argv[1:2] == ['--sim-flags']:
-        if importlib.util.find_spec('pyvisa_sim') and asks_for_sim():
+    if sys.argv[1:]:
+        # Never import the program's own ast.py.
+        sys.path[:] = [p for p in sys.path if p not in ('', ROOT)]
+        if sys.argv[1] == '--sim-add':
+            return add_sim(sys.argv[2])
+        from importlib.util import find_spec
+        if find_spec('pyvisa_sim') and asks_for_sim():
             print('--hidden-import=pyvisa_sim --collect-data=pyvisa_sim')
         return
     where = os.path.join(ROOT, '~visa.where')

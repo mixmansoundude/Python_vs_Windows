@@ -1660,7 +1660,7 @@ A top-folder match (`1`) never prompts and installs exactly as before. Regressio
 **The same helper finds PyVISA's simulator (README REQ-008.24 to REQ-008.27).** `:visa_sim_add` (right after `:dep_check_done`) runs
 `~visa_sim.py --sim-add requirements.txt` (the same payload under another name) and clears `HP_DEP_SKIP` when a package was added, because the dependency check has already
 compared the list without it. `:visa_sim_flags` (the end of `:compute_collect_flags`) appends the `--sim-flags` output to `HP_PYI_COLLECT`,
-which every PyInstaller command line of the file carries, rebuilds too. Neither touches `NEED_VISA`. `HP_DETECT_VISA` has 110
+which every PyInstaller command line of the file carries, rebuilds too. A system Python build goes there directly. Neither touches `NEED_VISA`. `HP_DETECT_VISA` has 74
 characters left under the 8191 limit.
 
 **What the scan reads and what it does not take for an import is two rows (Item 124, README REQ-008.5 and REQ-008.6).**
