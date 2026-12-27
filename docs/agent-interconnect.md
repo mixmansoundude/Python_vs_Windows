@@ -1961,6 +1961,21 @@ state `ok` and exit code 0. Both read the console text with whitespace flattened
 several `echo` lines), so a reworded or re-wrapped sentence only needs the test string updated, but a changed
 heading or log line breaks the rows by design.
 
+## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76) is worked out twice and shown twice
+
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py` or `tools/streamlit_run.py`, must understand these.**
+- `:run_advice <error output>` sets `HP_ADVICE` and, for a Streamlit app, `HP_ADVICE_APP`, and leaves the lines in `~run_advice.txt`. It runs after
+  each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
+  before the questions, `:run_advice_show` always, after the briefing.
+- At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
+- `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
+- The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
+  header, and quotes the wrong line after it, so it is not used.
+- `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
+  them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
+
+---
+
 ## Four rows read the post-flight briefing's console text, and one cuts the NI-VISA gate out of the batch file (Item 111)
 
 **Touch `:print_postflight_briefing` (a heading, the keep or delete list, the two lines `Your standalone application is ready:` and
