@@ -1970,6 +1970,9 @@ heading or log line breaks the rows by design.
   then `run_advice.py`, because a web app that stops on a missing key needs the key. It runs after each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
+- After a failed run `:run_advice_last` keeps what is there: the repair loop and the second run have their own output files, not `~run.err.txt`.
+- The three helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
+  the log. The saved error output is ASCII with `?` for other letters, so `low()` in `run_advice.py` compares paths with `?` for those.
 - `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
   word there too (`tests/test_start_advice.py` holds the known errors against that line).
 - A check run that ends with 0 calls `:run_advice` too (`:smokerun_ok`), with a file name that does not exist. With `HP_ADVICE_APP` and exit code 0 the
@@ -1978,7 +1981,7 @@ heading or log line breaks the rows by design.
   has an interpreter deletes it first, so it cannot outlive a change of the program.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit, `HP_START_ADVICE` about 90. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` about 90. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---

@@ -2419,6 +2419,8 @@ output and no advice. `.streamlit` must end with the steps that start the app, t
 `.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.notebook` is a folder with
 only `R&D report.ipynb`: six lines, the name not printed, state `no_python_files`. `.quiet` misses a file it names without a path
 and keeps the older `[HINT]` lines. `details.problems` lists what is wrong, `details.advice` the lines shown. Evidence: `~adv_<case>_*`.
+The path in `.path` has an accent. `.streamlit.command` asks for the page over the connection a browser opens, because Streamlit runs
+`app.py` only then: the title that it sets must come back.
 `tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/start_advice.py` on many more shapes of program. All rows skip with
 `skip=true` off Windows.
 
