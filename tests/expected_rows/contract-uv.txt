@@ -15,6 +15,7 @@
 # Item 136's third batch, eight more self.realworld.* rows (PR #579, four known issues included): true in the contract-uv lane of 50943251211 (head e7165af), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Items 139 and 140's 4 rows (self.pathchars.ampersand/drag/folder/summary, PR #597): pass true in run 51797748542
 # REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
+# PR #608's self.scan.names.nohelper: true with details problems [] in 52110143339 (head 4beea80), a full green run; the first run of the head that lists it is the second observation
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -177,6 +178,7 @@ self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
 self.scan.names
+self.scan.names.nohelper
 self.size.tripwire
 self.stoppause.die
 self.stoppause.marker
