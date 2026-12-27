@@ -1,0 +1,290 @@
+"""README REQ-016.25 to .29: which programs get the note that the EXE does not keep what they save.
+
+tools/exe_saved_data.py is run on small programs the way the batch file runs it. LOST are ways a program saves a file in
+the folder of its own __file__, KEPT are programs that must not be told anything. tests/selfapps_exe_saved_data.ps1 shows
+on Windows that the file of the first one is really gone and that the advice keeps it.
+"""
+import base64
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+TOOL = REPO / 'tools' / 'exe_saved_data.py'
+BATCH = REPO / 'run_setup.bat'
+NOTE = "    Line %d of %s saves a file in the program's folder (from __file__, line %d of %s)."
+
+# name: (program, line of the write, line of __file__), as the note has to name them
+LOST = {
+    'expense tracker': ('''\
+        import json
+        from pathlib import Path
+        DATA_FILE = Path(__file__).parent / "expenses.json"
+        def save(expenses):
+            with open(DATA_FILE, "w", encoding="utf-8") as f:
+                json.dump(expenses, f)
+        ''', 5, 3),
+    'os.path': ('''\
+        import os
+        BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+        path = os.path.join(BASE_DIR, "data", "notes.txt")
+        f = open(path, mode="a")
+        ''', 4, 2),
+    'path method': ('''\
+        import pathlib
+        here = pathlib.Path(__file__).resolve().parent
+        (here / "score.txt").write_text("1")
+        ''', 3, 2),
+    'path open': ('''\
+        from pathlib import Path
+        p = Path(__file__).with_name("log.txt")
+        with p.open("a") as f:
+            f.write("x")
+        ''', 3, 2),
+    'chdir to the script': ('''\
+        import os
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+        FILENAME = "tasks.json"
+        def save(tasks):
+            with open(FILENAME, "w") as f:
+                f.write(str(tasks))
+        ''', 5, 2),
+    'sqlite': ('''\
+        import os, sqlite3
+        DB = os.path.join(os.path.dirname(__file__), "app.db")
+        def connect():
+            return sqlite3.connect(DB)
+        ''', 4, 2),
+    'class that is given the path': ('''\
+        from pathlib import Path
+        class Store:
+            def __init__(self, path):
+                self.path = Path(path)
+            def save(self, text):
+                with open(self.path, "w") as f:
+                    f.write(text)
+        store = Store(Path(__file__).parent / "todo.txt")
+        ''', 6, 8),
+    'default value': ('''\
+        from pathlib import Path
+        DEFAULT = Path(__file__).parent / "todo.txt"
+        def save(text, path=DEFAULT):
+            path.write_text(text)
+        ''', 4, 2),
+    'function that gives the path': ('''\
+        import os
+        def data_path(name):
+            return os.path.join(os.path.dirname(__file__), name)
+        def save(df):
+            df.to_excel(data_path("report.xlsx"), index=False)
+        ''', 5, 3),
+    'class attribute': ('''\
+        from pathlib import Path
+        class Config:
+            DATA = Path(__file__).parent / "settings.json"
+        def save():
+            Config.DATA.write_text("{}")
+        ''', 5, 3),
+    'f-string and Excel workbook': ('''\
+        import os
+        from openpyxl import Workbook
+        folder = os.path.dirname(os.path.realpath(__file__))
+        wb = Workbook()
+        wb.save(f"{folder}/out.xlsx")
+        ''', 5, 3),
+    'string addition': ('''\
+        import os
+        folder = os.path.dirname(__file__)
+        open(folder + "/out.txt", "w").write("x")
+        ''', 3, 2),
+    'path changed step by step': ('''\
+        from pathlib import Path
+        p = Path(__file__).parent
+        p = p / "data"
+        p = p / "x.csv"
+        p.write_text("x")
+        ''', 5, 2),
+    'log file': ('''\
+        import logging
+        from pathlib import Path
+        logging.basicConfig(filename=Path(__file__).parent / "app.log")
+        ''', 3, 3),
+    'only when nothing else is given': ('''\
+        import sys
+        from pathlib import Path
+        out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out.csv"
+        open(out, "w").write("x")
+        ''', 4, 3),
+    'copy': ('''\
+        import shutil
+        from pathlib import Path
+        shutil.copy("input.txt", Path(__file__).parent / "backup.txt")
+        ''', 3, 3),
+}
+
+KEPT = {
+    'only reads next to itself': '''\
+        import json
+        from pathlib import Path
+        HERE = Path(__file__).parent
+        config = json.loads((HERE / "config.json").read_text())
+        with open(HERE / "words.txt", "r") as f, open(HERE / "more.txt", encoding="utf-8") as g:
+            print(f.read(), g.read())
+        ''',
+    'reads there, writes to the working folder': '''\
+        import csv, os
+        base = os.path.dirname(__file__)
+        rows = list(csv.reader(open(os.path.join(base, "in.csv"))))
+        with open("out.csv", "w", newline="") as f:
+            csv.writer(f).writerows(rows)
+        ''',
+    'writes where the config says': '''\
+        import json
+        from pathlib import Path
+        config = json.load(open(Path(__file__).parent / "config.json"))
+        target = config["output"]
+        open(target, "w").write("x")
+        ''',
+    'no __file__': '''\
+        import json
+        with open("data.json", "w") as f:
+            json.dump([], f)
+        ''',
+    'uses only its own name': '''\
+        import os
+        from pathlib import Path
+        log = os.path.splitext(os.path.basename(__file__))[0] + ".log"
+        open(log, "w").write("x")
+        Path(Path(__file__).stem + ".txt").write_text("x")
+        ''',
+    'knows about the EXE': '''\
+        import os, sys
+        if getattr(sys, "frozen", False):
+            base = os.path.dirname(sys.executable)
+        else:
+            base = os.path.dirname(os.path.abspath(__file__))
+        open(os.path.join(base, "data.txt"), "w").write("x")
+        ''',
+    'the advice': '''\
+        import json, os, sys
+        from pathlib import Path
+        DATA_FILE = Path(os.path.abspath(sys.argv[0])).parent / "expenses.json"
+        with open(DATA_FILE, "w") as f:
+            json.dump([], f)
+        ''',
+    'saves outside its folder': '''\
+        import os
+        from pathlib import Path
+        a = Path(__file__).resolve().parent.parent / "out"
+        (a / "x.txt").write_text("x")
+        open(os.path.join(os.path.dirname(__file__), "..", "y.txt"), "w").write("x")
+        ''',
+    'chdir, then only reads': '''\
+        import os
+        import pandas as pd
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+        df = pd.read_csv("in.csv")
+        open("words.txt").read()
+        print("a b".replace("a", "b"), "r w".split("w"))
+        df.to_csv(r"C:\\\\Reports\\\\out.csv")
+        ''',
+    'chdir somewhere else': '''\
+        import os
+        os.chdir(os.path.expanduser("~"))
+        open("x.txt", "w").write("x")
+        ''',
+    'a picture is only shown': '''\
+        import os
+        from PIL import Image
+        img = Image.open(os.path.join(os.path.dirname(__file__), "logo.png"))
+        img.save("copy.png")
+        ''',
+}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def run_tool(self, files, entry='app.py'):
+        for name, text in files.items():
+            path = self.dir / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(textwrap.dedent(text), encoding='utf-8')
+        done = subprocess.run([sys.executable, '-I', str(TOOL), entry], cwd=str(self.dir), capture_output=True, timeout=60)
+        self.assertEqual(done.stderr, b'')
+        return done.returncode, done.stdout.decode('ascii').splitlines()
+
+
+class OneFile(Base):
+    def test_a_program_that_saves_next_to_itself_is_named(self):
+        for name, (text, line, origin) in LOST.items():
+            with self.subTest(name):
+                code, out = self.run_tool({'app.py': text})
+                self.assertEqual(code, 2)
+                self.assertEqual(out, [NOTE % (line, 'app.py', origin, 'app.py')])
+
+    def test_any_other_program_is_left_alone(self):
+        for name, text in KEPT.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_tool({'app.py': text}), (0, []))
+
+    def test_code_it_cannot_read_is_no_finding(self):
+        self.assertEqual(self.run_tool({'app.py': 'print "x"\n'}), (3, []))
+
+    def test_a_name_the_console_cannot_show(self):
+        code, out = self.run_tool({'a\u00f1o.py': LOST['path method'][0]}, 'a\u00f1o.py')
+        self.assertEqual(code, 2)
+        self.assertIn('Line 3 of a?o.py', out[0])
+
+    def test_a_large_program_is_read_in_linear_time(self):
+        # Twelve functions that hand a value on, each called six times: six to the twelfth paths without a visited set.
+        text = ''.join('def f%d(x):\n' % i + '    f%d(x)\n' % (i + 1) * 6 for i in range(12))
+        text += 'def f12(x):\n    open(x, "w")\nf0("a")\nf0(__file__)\n'
+        self.assertEqual(self.run_tool({'app.py': text})[0], 2)
+
+
+class MoreFiles(Base):
+    CONFIG = 'from pathlib import Path\nDATA = Path(__file__).parent / "data.json"\n'
+
+    def test_the_path_comes_from_another_file(self):
+        for load, use in (('from config import DATA', 'DATA'), ('import config', 'config.DATA')):
+            with self.subTest(load):
+                code, out = self.run_tool({'config.py': self.CONFIG, 'app.py': '%s\nopen(%s, "w").write("x")\n' % (load, use)})
+                self.assertEqual((code, out), (2, [NOTE % (2, 'app.py', 2, 'config.py')]))
+
+    def test_another_file_saves(self):
+        code, out = self.run_tool({'store.py': LOST['expense tracker'][0], 'app.py': 'import store\nstore.save([])\n'})
+        self.assertEqual((code, out), (2, [NOTE % (5, 'store.py', 3, 'store.py')]))
+
+    def test_a_package_folder_is_one_level_deeper(self):
+        # pkg/store.py: its folder's parent is the temporary folder itself, the parent of that is not.
+        up = 'from pathlib import Path\nROOT = Path(__file__).parent%s\ndef save():\n    (ROOT / "x.txt").write_text("x")\n'
+        files = {'pkg/__init__.py': '', 'app.py': 'from pkg.store import save\nsave()\n'}
+        self.assertEqual(self.run_tool({**files, 'pkg/store.py': up % '.parent'})[0], 2)
+        self.assertEqual(self.run_tool({**files, 'pkg/store.py': up % '.parent.parent'}), (0, []))
+
+    def test_a_file_nobody_imports_does_not_count(self):
+        self.assertEqual(self.run_tool({'old_tool.py': LOST['path method'][0], 'app.py': 'print("hi")\n'}), (0, []))
+
+
+class Batch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = BATCH.read_bytes().decode('ascii').replace('\r\n', '\n')
+
+    def test_payload_sync(self):
+        line = re.search(r'^set "HP_EXE_SAVED_DATA=([A-Za-z0-9+/=]+)"$', self.text, re.M)
+        self.assertIsNotNone(line, 'run_setup.bat has no HP_EXE_SAVED_DATA payload')
+        self.assertEqual(base64.b64decode(line.group(1)), TOOL.read_bytes().replace(b'\r\n', b'\n'))
+        self.assertLessEqual(len(line.group(0)), 8191)
+
+
+if __name__ == '__main__':
+    unittest.main()

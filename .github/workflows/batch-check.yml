@@ -1686,6 +1686,15 @@ jobs:
         run: |
           & tests\selfapps_args_hint.ps1
 
+      # README REQ-016.25 to .29: a program that saves next to __file__ reads as a full success, but in a one-file EXE that folder is
+      # temporary, so the saved file is gone at the next start. The briefing has to say so and how to keep the file. Three default
+      # bootstraps and one that reuses the EXE. contract-uv only.
+      - name: "Self-test: the note about saved files the EXE does not keep (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_exe_saved_data.ps1
+
       # Item 111 (README REQ-008.14): HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
       # subfolder (REQ-008.7) with no, without waiting. Every bootstrap of a CI run carries HP_CI_LANE, so only that signal was ever
       # shown to skip the wait. Two driver runs of the real block cut out of run_setup.bat under cmd.exe with closed standard input
@@ -3246,6 +3255,7 @@ jobs:
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
             tests/~selftest_argshint/~ah_*
+            tests/~selftest_saveddata/~sd_*
             tests/~visa_signals_evidence.txt
             tests/~selftest_visasignals/*/~driver*
             tests/~selftest_visasignals/*/~choice_args.txt
