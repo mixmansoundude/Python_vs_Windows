@@ -534,12 +534,30 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("$Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)", text)
         # the visit happens during the check run, before the wait for its end, and the answer has to come from the EXE
         self.assertLess(text.index("if ($PageUrl -ne '') { Invoke-PageVisit "),
-                        text.index("if (-not $p.WaitForExit($TimeoutSec * 1000))"))
+                        text.index("if (-not $p.WaitForExit($leftMs))"))
         self.assertIn("$dist = (Join-Path $Work 'dist') + '\\*'", text)
         self.assertIn("($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist)", text)
         # only the EXE marker is swapped; the page counts in the verdict and is a check of its own
-        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.pageFromExe }", text)
+        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.pageFromExe -and $d.pagePortFree }", text)
         self.assertRegex(text, r"\$fullPass = [^\n]*-and \(\$PageUrl -eq '' -or \$d\.pageOk\) -and")
+
+    def test_the_port_of_a_server_is_free_before_and_after_and_the_visit_counts_as_run_time(self):
+        # CodeRabbit on PR 617: another program on the port could answer in the place of the EXE, a server that was not
+        # stopped would hold the port for the next run, and the visit came on top of -TimeoutSec
+        text = self._script()
+        before = text.index("if (($PageUrl -ne '') -and (Test-PortBusy ([uri]$PageUrl).Port)) { throw ")
+        self.assertLess(before, text.index("$p = Start-Process -FilePath 'cmd.exe'"))
+        self.assertLess(text.index("foreach ($lp in $left) { Stop-Process"),
+                        text.index("$Details.pagePortFree = -not (Test-PortBusy $port)"))
+        self.assertIn("$leftMs = [Math]::Max(1000, $TimeoutSec * 1000 - [int]$sw.ElapsedMilliseconds)", text)
+        self.assertIn("if (-not $p.WaitForExit($leftMs))", text)
+
+    def test_no_program_gets_a_key_of_the_person_who_runs_the_tests(self):
+        # CodeRabbit on PR 617: .env does not replace a BOT_TOKEN that is already set, so the bot would go online
+        text = self._script()
+        cleared = text[text.index("$clearVars = @("):text.index("$clearVars += @(")]
+        for name in ("BOT_TOKEN", "OPENAI_API_KEY", "OPENAI_ADMIN_KEY"):
+            self.assertIn("'%s'" % name, cleared)
 
     def test_the_made_venv_is_real_and_its_packages_must_stay_out_of_the_list(self):
         text = self._script()
@@ -659,7 +677,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             if self._ps_string(call, "state") == "timeout":
                 m = re.search(r"-TimeoutSec (\d+)", call)
                 self.assertTrue(m and int(m.group(1)) <= 300, name)
-        self.assertIn("$p.WaitForExit($TimeoutSec * 1000)", self._script())
+        self.assertIn("$p.WaitForExit($leftMs)", self._script())
 
     def test_a_known_hang_needs_the_left_over_stop_marker(self):
         # CodeRabbit on PR 576: the warning printed before the EXE starts is in every run, so a timeout known issue
