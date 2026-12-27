@@ -4172,7 +4172,6 @@ in the file nothing extra is printed. An argparse program with one required argu
  NOTE: your program printed a usage message, so it may need launch arguments.
  To pass them, start this bootstrapper with them after your script:
    Usage: run_setup.bat "app.py" [arguments for your program]
- If all it needs is a file, the EXE may already work: drop the file onto dist\args.exe.
  Your program printed:
    usage: args.exe [-h] infile
    args.exe: error: the following arguments are required: infile
@@ -4216,12 +4215,19 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  The rest of its error output is in ~run.err.txt.
 ```
 
-The line about dropping a file (REQ-016.22) stands in the usage and the `sys.argv` notes when an EXE was built. Dropping a file
-onto an EXE in Explorer starts it with that file as its only argument. The first capture above is older than this line.
+When an EXE was built, the usage note and the `sys.argv` note have one more line between the `Usage:` line and `Your program
+printed:` (REQ-016.22, newer than the first capture above). Source excerpt, with `args` as the EXE's name:
+
+```
+ If all it needs is a file, the EXE may already work: drop the file onto dist\args.exe.
+```
+
+Dropping a file onto an EXE in Explorer starts it with that file as its only argument.
 
 A program can also check for its file itself and print its usage line with `print()`, so to standard output, as the
 `json_to_csv_drop` real-world program does (a downloaded `convert.py` that turns JSON into Excel). The hint then reads
-`~run.out.txt` (REQ-016.21), but only when no pattern above matched and the program did not stop on a traceback:
+`~run.out.txt` (REQ-016.21), but only when no pattern above matched and the program did not stop on a traceback. This block
+is the replay of `tests/test_args_hint.py` with that program's line and names, not a Windows capture:
 
 ```
  NOTE: your program printed a usage message, so it may need launch arguments.
