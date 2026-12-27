@@ -17,7 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 TOOL = REPO / 'tools' / 'exe_saved_data.py'
 BATCH = REPO / 'run_setup.bat'
-NOTE = "    Line %d of %s saves a file in the program's folder (from __file__, line %d of %s)."
+NOTE = "   Line %d of %s saves a file in the program's folder (from __file__, line %d of %s)."
 
 # name: (program, line of the write, line of __file__), as the note has to name them
 LOST = {
@@ -284,6 +284,26 @@ class Batch(unittest.TestCase):
         self.assertIsNotNone(line, 'run_setup.bat has no HP_EXE_SAVED_DATA payload')
         self.assertEqual(base64.b64decode(line.group(1)), TOOL.read_bytes().replace(b'\r\n', b'\n'))
         self.assertLessEqual(len(line.group(0)), 8191)
+
+    def block(self, start, end):
+        return self.text.split('\n%s\n' % start, 1)[1].split('\n%s\n' % end, 1)[0]
+
+    def test_the_note_comes_before_the_program_is_started(self):
+        briefing = self.block(':print_postflight_briefing', ':pfb_dll_hint')
+        self.assertLess(briefing.index('call :pfb_saved_data\n'), briefing.index('RUNNING YOUR APP'))
+        fast = self.block(':try_fast_exe', ':try_fast_exe_discard_check')
+        shown = fast.index('if exist "~exe_saved_data.txt" type "~exe_saved_data.txt"')
+        self.assertLess(shown, fast.index('"%HP_FAST_EXE%"%HP_APP_ARGS%'))
+        self.assertLess(shown, fast.index('call :run_failfast_probe fastpath'))
+
+    def test_the_demo_doc_shows_the_note(self):
+        # The note is written to a file, so tests/test_demo_doc_ratchet.py does not ask for it.
+        doc = (REPO / 'docs' / 'demo-bootstrapper-output.md').read_text(encoding='utf-8')
+        lines = re.findall(r'^>> "~exe_saved_data\.txt" echo (.*)$', self.block(':pfb_saved_data_note', ':check_net_after_dl_fail'), re.M)
+        self.assertGreater(len(lines), 6)
+        for line in lines:
+            if '%HP_PY%' not in line:
+                self.assertIn('\n%s\n' % line, doc)
 
 
 if __name__ == '__main__':
