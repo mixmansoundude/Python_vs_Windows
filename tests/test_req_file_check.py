@@ -58,6 +58,11 @@ class Utf16(unittest.TestCase):
         self.assertTrue(damaged.endswith(b"colorama\n") and damaged.startswith(b"\xff\xfe"), damaged)
         self.assertEqual(run_tool(damaged)[0].split(), [b"six==1.16.0", b"colorama"])
 
+    def test_letters_whose_bytes_look_like_ascii_survive_at_the_end_of_the_file(self):
+        """U+6570 is the two bytes "pe", and no line ending follows it."""
+        text = "six\r\n./\u6570"
+        self.assertEqual(run_tool(b"\xff\xfe" + text.encode("utf-16-le"))[0], text.encode("utf-8"))
+
     def test_a_file_that_is_not_utf16_after_its_mark_is_left_alone(self):
         for data in (b"\xff\xfes\0i\0x\0\xe9", b"\xff\xfe\0\0s\0\0\0", b"\xff\xfe\x00\xd8x\0"):
             with self.subTest(data):
@@ -80,9 +85,13 @@ class OwnModules(unittest.TestCase):
     def test_other_lines_are_left_byte_for_byte(self):
         for line in (b"six", b"os-sys", b"DateTime==5.5", b"importlib-metadata", b"# os", b"-r os.txt", b"--index-url https://x/os",
                      b'dataclasses==0.8; python_version < "3.7"', b"typing @ https://x/typing.whl", b"typing_extensions", b"tk",
-                     b"json=2.0.9=py_0", b"./os", b"os \\", b"\xe9t\xe9", b""):
+                     b"json=2.0.9=py_0", b"./os", b"os \\", b"os==1.0\\", b"typing==3.10.0.0 --hash=sha256:0a", b"\xe9t\xe9", b""):
             with self.subTest(line):
                 self.assertEqual(run_tool(line + b"\n"), (line + b"\n", "", 0))
+
+    def test_a_continued_line_is_left_alone_with_the_lines_it_takes_in(self):
+        after, _, _ = run_tool(b"--only-binary \\\n    typing\nsix==1.16.0 \\\n  --hash=sha256:0a\n# a note \\\nos\n")
+        self.assertEqual(after, b"--only-binary \\\n    typing\nsix==1.16.0 \\\n  --hash=sha256:0a\n# a note \\\n# os\n")
 
     def test_a_second_run_changes_nothing_and_says_nothing(self):
         after, _, _ = run_tool(b"\xef\xbb\xbfos\nsix\n")
@@ -108,6 +117,12 @@ class OwnModules(unittest.TestCase):
 class Failures(unittest.TestCase):
     def test_no_file_is_fine(self):
         self.assertEqual(run_tool(None), (None, "", 0))
+
+    def test_a_file_that_cannot_be_read_is_an_error_and_not_a_quiet_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "requirements.txt").mkdir()  # open() fails with an OSError other than "not found"
+            p = subprocess.run([sys.executable, "-I", str(TOOL)], cwd=d, capture_output=True, text=True, timeout=60)
+        self.assertEqual((p.stdout, p.returncode), ("", 3))
 
     def test_a_file_that_cannot_be_replaced_stays_as_it_was(self):
         after, said, code = run_tool(b"os\nsix\n", extra=lambda d: (d / "~req_file_check.tmp").mkdir())
