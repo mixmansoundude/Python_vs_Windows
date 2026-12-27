@@ -2,7 +2,7 @@
 # selfapps_std_names.ps1 - README REQ-007.22 to REQ-007.24 and REQ-016.30 to REQ-016.32: a file named like a module of Python.
 #
 # A practice folder often holds a file called random.py. python -m looks in the program's folder first, so pipreqs, PyInstaller and
-# Nuitka each imported that file in place of Python's own random, ran it and stopped, and no EXE was built. Four default bootstraps
+# Nuitka each imported that file in place of Python's own random, ran it and stopped, and no EXE was built. Five default bootstraps
 # of small standard library programs, each in its own folder, with the dependency scan on:
 #
 #   practice  app.py takes randint from random; random.py is an older exercise that prints PRACTICE_RAN. The EXE has to work,
@@ -13,6 +13,8 @@
 #             there is no note (row self.stdnames.own)
 #   blame     app.py calls roll of its own random.py. No EXE can be built, since the build tool needs Python's random. The
 #             briefing has to name random.py as the possible reason (row self.stdnames.blame)
+#   helpers   a practice file called re.py, which setup's own helpers imported: what it prints was taken for the Python version,
+#             and the run went on to other ways to get Python (row self.stdnames.helpers)
 #
 # tests/test_std_names.py runs the finder on many more shapes of program.
 #
@@ -20,7 +22,7 @@
 # requirement-trace tests scan text, not PowerShell).
 #
 # Lane: contract-uv only (the lane with the most wall-clock headroom).
-# Emits: self.stdnames.practice, self.stdnames.old, self.stdnames.own, self.stdnames.blame
+# Emits: self.stdnames.practice, self.stdnames.old, self.stdnames.own, self.stdnames.blame, self.stdnames.helpers
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -45,6 +47,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.stdnames.old'; req = 'REQ-007.22'; pass = $true; desc = 'The same with Python 3.10 (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.stdnames.own'; req = 'REQ-007.23, REQ-016.31'; pass = $true; desc = 'A calendar.py the program uses as its own (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.stdnames.blame'; req = 'REQ-016.32'; pass = $true; desc = 'A random.py of the program that stops the build (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.stdnames.helpers'; req = 'REQ-007.22'; pass = $true; desc = 'A practice file called re.py (skipped on non-Windows)'; details = $skip })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
@@ -70,6 +73,7 @@ $cases = [ordered]@{
     old      = @{ 'app.py' = $dice; 'random.py' = $practice; 'scoring.py' = "def total(points):`n    return sum(points)"; 'runtime.txt' = 'python-3.10' }
     own      = @{ 'app.py' = "import calendar`n`nprint(`"OWN`", calendar.next_day(3))"; 'calendar.py' = "def next_day(day):`n    return day + 1" }
     blame    = @{ 'app.py' = "import random`n`nprint(`"BLAME`", random.roll())"; 'random.py' = "def roll():`n    return 4" }
+    helpers  = @{ 'app.py' = "import re`n`nprint(`"PATTERN`", re.findall(`"a`", `"banana`"))"; 're.py' = "import re`n`nprint(`"PRACTICE_RAN`")`nprint(re.findall(`"n`", `"banana`"))" }
 }
 
 function Read-Text {
@@ -121,7 +125,7 @@ function Get-Note {
 
 $root = Join-Path $here '~selftest_stdnames'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-$all = @{ practice = @(); old = @(); own = @(); blame = @() }
+$all = @{ practice = @(); old = @(); own = @(); blame = @(); helpers = @() }
 $console = @{}; $exe = @{}; $note = @{}; $dirs = @{}
 foreach ($name in $cases.Keys) {
     $dir = Join-Path $root $name
@@ -167,7 +171,13 @@ if ($exe.blame -ne 'no EXE' -or (Read-Text (Join-Path $dirs.blame '~run.out.txt'
 $note.blame = @(Get-Note $console.blame 'NOTE: random.py may be the reason there is no .exe.')
 if ($note.blame.Count -eq 0) { $all.blame += 'the briefing does not name random.py as the possible reason' }
 
-foreach ($k in @('practice', 'old', 'own', 'blame')) {
+# --- helpers: uv makes the environment as in any other folder, and re.py never ran
+if ($exe.helpers -notmatch "^PATTERN \['a', 'a', 'a'\]$") { $all.helpers += 'the EXE does not work: ' + $exe.helpers }
+if ($console.helpers -notmatch 'SETUP COMPLETE *\r?\n') { $all.helpers += 'the run did not end as a full success' }
+if (($console.helpers + (Read-Text (Join-Path $dirs.helpers '~setup.log'))) -match 'PRACTICE_RAN') { $all.helpers += 'setup ran re.py' }
+if ($console.helpers -match 'UV_FALLBACK') { $all.helpers += 'uv could not make the environment' }
+
+foreach ($k in @('practice', 'old', 'own', 'blame', 'helpers')) {
     Write-Host ('=== names of modules, {0}: {1} problem(s), EXE: {2} ===' -f $k, $all[$k].Count, $exe[$k])
     foreach ($p in $all[$k]) { Write-Host ('problem: ' + $p) }
     foreach ($l in $note[$k]) { Write-Host $l }
@@ -193,5 +203,10 @@ Write-NdjsonRow ([ordered]@{
     desc = 'When a random.py that the program uses as its own stops the build, the briefing names it'
     details = [ordered]@{ problems = @($all.blame); exe = $exe.blame; note = @($note.blame) }
 })
-if (($all.practice.Count + $all.old.Count + $all.own.Count + $all.blame.Count) -gt 0) { exit 1 }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.stdnames.helpers'; req = 'REQ-007.22'; pass = ($all.helpers.Count -eq 0)
+    desc = 'A practice file called re.py is not run by the helpers of setup, so what it prints is not taken for a Python version'
+    details = [ordered]@{ problems = @($all.helpers); exe = $exe.helpers }
+})
+if (($all.practice.Count + $all.old.Count + $all.own.Count + $all.blame.Count + $all.helpers.Count) -gt 0) { exit 1 }
 exit 0

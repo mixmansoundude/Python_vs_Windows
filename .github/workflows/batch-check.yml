@@ -1676,6 +1676,15 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
+      # README REQ-007.22 to .24 and REQ-016.30 to .32: a file named like a module of Python (an old exercise called random.py) was
+      # imported and run by pipreqs, PyInstaller and Nuitka in place of Python's own, and no EXE was built. Five default bootstraps:
+      # such a file, the same with Python 3.10, a calendar.py the program means, a random.py it means, and an old exercise called re.py.
+      - name: "Self-test: a program file named like a module of Python (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_std_names.ps1
+
       # README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to ~run.err.txt, not
       # the window, so :pfb_args_hint reads that file and, in the caveat briefing, first shows how to pass launch arguments through the
       # bootstrapper, then quotes at most two of the program's own lines. Three default bootstraps: argparse with a required
@@ -1685,15 +1694,6 @@ jobs:
         shell: pwsh
         run: |
           & tests\selfapps_args_hint.ps1
-
-      # README REQ-007.22 to .24 and REQ-016.30 to .32: a file named like a module of Python (an old exercise called random.py) was
-      # imported and run by pipreqs, PyInstaller and Nuitka in place of Python's own, and no EXE was built. Four default bootstraps:
-      # such a file, the same with Python 3.10, a calendar.py the program means, and a random.py it means. contract-uv only.
-      - name: "Self-test: a program file named like a module of Python (contract-uv only)"
-        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
-        shell: pwsh
-        run: |
-          & tests\selfapps_std_names.ps1
 
       # Item 111 (README REQ-008.14): HP_NONINTERACTIVE alone answers the NI-VISA question for an import that sits only in a
       # subfolder (REQ-008.7) with no, without waiting. Every bootstrap of a CI run carries HP_CI_LANE, so only that signal was ever
@@ -3252,10 +3252,10 @@ jobs:
             tests/~selftest_tilde_root/~tilde_work/~setup.log
             tests/~selftest_tilde_root/~tilde_work/~bootstrap.status.json
             tests/~selftest_caveat/~cv_*
+            tests/~selftest_stdnames/~sn_*
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
             tests/~selftest_argshint/~ah_*
-            tests/~selftest_stdnames/~sn_*
             tests/~visa_signals_evidence.txt
             tests/~selftest_visasignals/*/~driver*
             tests/~selftest_visasignals/*/~choice_args.txt

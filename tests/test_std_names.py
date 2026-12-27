@@ -27,6 +27,8 @@ PYTHONS_OWN = {
     'from a submodule': ('from concurrent.futures import Future\n', 'concurrent.py', 'x = 1\n'),
     'the file does not import the module': ('import json\nprint(json.dumps({}))\n', 'json.py', 'text = "{}"\n'),
     'a plain variable has the name too': ('import random\nprint(random.choice("ab"))\n', 'random.py', 'choice = input("a or b? ")\n'),
+    'the exercise keeps what Python gave it': ('import random\nprint(random.choice("ab"))\n', 'random.py',
+                                               'import random\nchoice = random.choice(["a", "b"])\nsample: int = 3\n'),
     'a method has the name too': ('import random\nrandom.shuffle([1])\n', 'random.py',
                                   'class Deck:\n    def shuffle(self):\n        self.cards = []\n'),
     'the file has a syntax error': ('import json\njson.dumps(1)\n', 'json.py', 'print "x"\n'),
@@ -36,6 +38,9 @@ ITS_OWN = {
     'its own function': ('import calendar\nprint(calendar.next_day(3))\n', 'calendar.py', 'def next_day(n):\n    return n + 1\n'),
     'its own constant': ('from calendar import HOLIDAYS\n', 'calendar.py', 'HOLIDAYS = ["1 May"]\n'),
     'its own mean, which Python has too': ('import statistics\nstatistics.mean([1])\n', 'statistics.py', 'def mean(x):\n    return x[0]\n'),
+    'its own class under a name Python has too': ('import queue\nqueue.Queue()\n', 'queue.py', 'from store import Shelf as Queue\n'),
+    'a function under another name': ('import statistics\nstatistics.mean([1])\n', 'statistics.py', 'mean = lambda x: x[0]\n'),
+    'a class made by a call': ('import queue\nqueue.Empty()\n', 'queue.py', 'from errors import make\nEmpty = make("Empty")\n'),
     'some of both': ('import calendar\ncalendar.next_day(1)\ncalendar.isleap(4)\n', 'calendar.py', 'def next_day(n):\n    return n + 1\n'),
     'star import of its own names': ('from string import *\nprint(shout("a"))\n', 'string.py', 'def shout(s):\n    return s.upper()\n'),
     'only imported': ('import calendar\n', 'calendar.py', 'print("hello")\n'),
@@ -98,6 +103,11 @@ class Finder(Base):
         files = {name + '.py': 'raise SystemExit("ran")\n' for name in ('ast', 'random', 'tokenize', 'importlib', 're', 'enum')}
         self.assertEqual(self.run_tool({'app.py': 'import random\nrandom.random()\n', **files})['HIDE'], 'random')
 
+    def test_a_program_in_another_folder_does_not_look_here(self):
+        files = {'src/app.py': 'import random\nrandom.random()\n', 'random.py': PRACTICE}
+        self.assertEqual(self.run_tool(files, 'src/app.py'), {'ALL': 'random', 'SAFE': OPTION})
+        self.assertEqual(self.run_tool({'app.py': files['src/app.py']}, str(self.dir / 'app.py'))['HIDE'], 'random')
+
     def test_a_program_it_cannot_read(self):
         self.assertEqual(self.run_tool({'app.py': 'print "x"\n', 'random.py': PRACTICE}), {'ALL': 'random', 'SAFE': OPTION})
 
@@ -129,14 +139,42 @@ class Batch(unittest.TestCase):
         self.assertEqual(sorted(seen), sorted(want))
         self.assertGreaterEqual(min(seen.values()), 2)
 
+    def test_every_helper_leaves_the_folder_out(self):
+        # They lie in the program's folder. Four look for the program's own files there and get HP_STD_LOOK; two import only sys.
+        look = {'parse_warn', 'collect_submodules', 'hidden_import_scan', 'runtime_module_scan'}
+        call = re.compile(r'(?:PY%"|CMD%"|run --no-project python|-n base python)(?: %HP_HELPER_ARGS%)?( -I| %HP_STD_LOOK%)? "?~(\w+)\.py(" --(?:packages|append))?')
+        lines = [ln for ln in self.text.split('\n') if len(ln) < 1000 and not ln.startswith('rem ')]
+        found = [m.groups() for m in map(call.search, lines) if m]
+        self.assertGreater(len(found), 25)
+        for option, name, mode in found:
+            with self.subTest(name):
+                want = ' %HP_STD_LOOK%' if name in look and not mode else None if name in ('print_pyver', 'last_error_line') else ' -I'
+                self.assertEqual(option, want)
+
+    def test_the_helpers_that_look_here_load_their_modules_from_python(self):
+        code = re.search(r'^set "HP_STD_LOOK=%HP_STD_SAFE% -c "(.+)""$', self.text, re.M).group(1)
+        self.assertNotRegex(code, '[%"&|<>^]')
+        loads = set(re.match(r'import ([\w.,]+);', code).group(1).split(','))
+        for name in ('parse_warn', 'collect_submodules', 'hidden_import_scan', 'runtime_module_scan'):
+            source = (REPO / 'tools' / (name + '.py')).read_text(encoding='ascii')
+            self.assertLessEqual(set(re.findall(r'(?m)^(?:import|from) ([\w.]+)', source)) - {'__future__'}, loads, name)
+        with tempfile.TemporaryDirectory() as d:
+            for name in ('re', 'ast', 'random'):
+                Path(d, name + '.py').write_text('print("PRACTICE_RAN")\n')
+            Path(d, '~x.py').write_text('import re, sys, importlib.util\nprint(sys.argv, importlib.util.find_spec("random").origin, __name__)\n')
+            done = subprocess.run([sys.executable, OPTION, '-c', code, '~x.py', 'a b'], cwd=d, capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.stderr, '')
+            self.assertRegex(done.stdout, r"^\['~x\.py', 'a b'\] .*random\.py __main__\n$")
+            self.assertIn(Path(d).name, done.stdout)
+
     def test_the_program_itself_never_gets_the_option(self):
         # with -P a program does not find its own other files
         for line in self.text.split('\n'):
-            if 'HP_STD_SAFE%' in line or 'HP_STD_BUILD%' in line:
+            if 'HP_STD_SAFE%' in line or 'HP_STD_BUILD%' in line or 'HP_STD_LOOK%' in line:
                 if re.match(r'\s*"%HP_PY%"', line):
-                    self.assertRegex(line, r' -m (pip|pipreqs\.pipreqs|PyInstaller|nuitka) ')
+                    self.assertRegex(line, r' (-m (pip|pipreqs\.pipreqs|PyInstaller|nuitka) |%HP_STD_LOOK% "?~)')
                 else:
-                    self.assertRegex(line, r'^\s*(if|set|echo|call :log)\b')
+                    self.assertRegex(line, r'^\s*(if|set|echo|for %%[NF] in .* do (call :log|set))\b')
 
     def test_the_check_comes_before_the_first_tool_and_both_briefings_have_the_note(self):
         self.assertLess(self.text.index('\ncall :std_names_check\n'), self.text.index('-m pip install -q --disable-pip-version-check pipreqs'))

@@ -2595,3 +2595,21 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `fastpath` gate on `real`; `forced`, `remember`, `forced_stop`, `remember_after_error` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and
   `tests/test_provider_memory.py` (order and shape of the pieces).
+
+---
+
+## A file named like a module of Python: the option belongs to setup's tools, never to the program (`:std_names_check`, REQ-007.22)
+
+**Touch a `"%HP_PY%" ... -m pip|pipreqs|PyInstaller|nuitka` line, `:std_names_check`, `:pfb_std_names` or `tools/std_names.py`, must understand the others.**
+- A new `-m` line needs `%HP_STD_SAFE%`, or `%HP_STD_BUILD%` when the tool puts files into the EXE (`tests/test_std_names.py` holds every line to it).
+- `PYTHONSAFEPATH=1` for the whole run was tried first (PR 612) and is wrong twice: a program with its own `calendar.py` got an EXE with
+  Python's `calendar`, and every program started after it with the interpreter would lose its own other files. Python before 3.11 also
+  ignores it, where `-I` works.
+- PyInstaller looks in its own `sys.path` before the program's folder, so with the option a name of the standard library is always
+  Python's. That is why `HP_STD_BUILD` stays empty when the finder says `OWN`, and why the finder says `HIDE` only when the
+  program could not have worked with the user's file.
+- Setup's helpers (`~*.py`) lie in the program's folder and get a plain `-I`. Four of them count the program's own files as present
+  through `sys.path[0]` (`~runtime_module_scan.py`, `~parse_warn.py`, `~collect_submodules.py`, `~hidden_import_scan.py`) and get
+  `%HP_STD_LOOK%`: code that imports the modules they use, then adds the folder, then runs the helper. A helper that imports a further
+  module of Python at its top needs that name in `HP_STD_LOOK` too. What a user's `re.py` printed had become a PyInstaller option.
+- Nuitka takes the folder's file for an import of the program, option or not, so the briefing does not vouch for an EXE it built.

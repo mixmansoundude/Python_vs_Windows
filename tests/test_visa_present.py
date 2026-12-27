@@ -91,7 +91,7 @@ JUDGED_STRINGS = ("'LOG [VISA] present'", "'LOG [VISA] download method: curl'", 
                   "'LOG [VISA] install_success'", "'LOG [[]VISA] install_failed*'", "'" + SAID + "'")
 FREEZE_CAPTURED = 'if "%HP_DEP_INST_RC%"=="0" call :log "[INFO] DEP_INSTALLED_CAPTURED=1"'
 FREEZE_UV = '"%HP_UV_EXE%" pip freeze --python "%HP_PY%" > "~dependency_installed.txt" 2>nul'
-FREEZE_PIP = '"%HP_PY%" -m pip freeze > "~dependency_installed.txt" 2>nul'
+FREEZE_PIP = '"%HP_PY%" %HP_STD_SAFE% -m pip freeze > "~dependency_installed.txt" 2>nul'
 
 SCENARIOS = {
     "noinstall": {"Name": "noinstall", "Kind": "present", "NeedVisa": "1", "RegMode": "present"},

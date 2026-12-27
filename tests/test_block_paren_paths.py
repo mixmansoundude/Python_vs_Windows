@@ -34,6 +34,11 @@ SAFE_IN_BLOCK = {
     "HP_PYFILES",  # a count
     "HP_PYI_COLLECT",  # --collect-submodules=NAME for a curated list
     "HP_PYI_EXPAT",  # holds its own quotes around the path
+    "HP_STD_ALL",  # names of modules of Python
+    "HP_STD_BUILD",  # -P, -I or empty
+    "HP_STD_HIDE",  # names of modules of Python
+    "HP_STD_LOOK",  # empty, or an option and code in quotes
+    "HP_STD_SAFE",  # -P, -I or empty
     "HP_SYS_ARGS",  # the py launcher switch
     "HP_SYS_PY_ARGS",  # the py launcher switch
     "HP_UV_MIN_BYTES",  # a number
