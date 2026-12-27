@@ -13,6 +13,7 @@ import sys
 FILE = 'runtime.txt'
 WRITTEN = '~runtime_writeback.txt'
 USED = '~python_switch.txt'
+NEW = '~runtime_new.txt'
 TRIED = os.environ.get('HP_PYSW_TRIED', '').split()
 
 
@@ -23,12 +24,12 @@ def lines(path):
             text = f.read().decode('ascii', 'replace')
     except OSError:
         return []
-    return [re.sub('[^ -~]', '?', x).strip()[:70] for x in text.splitlines() if x.strip()]
+    return [re.sub('[^ -~]', '?', x).strip() for x in text.splitlines() if x.strip()]
 
 
 def check(hint):
     with open(hint, 'rb') as f:
-        m = re.search(r'Put (python-3\.\d+) in the file runtime\.txt', f.read().decode('ascii', 'replace'))
+        m = re.search(r'(?m)^\*\*\* Put (python-3\.\d+) in the file runtime\.txt', f.read().decode('ascii', 'replace'))
     if not m:
         return 5
     new = m.group(1)
@@ -43,18 +44,21 @@ def show(new, log):
     now = lines(FILE)
     if now and now == lines(WRITTEN):
         now[0] += '  (setup wrote this line itself)'
-    if len(now) > 4:
-        now[3:] = ['and %d more lines' % (len(now) - 3)]
+    # The console gets a short form, the log the whole old content, because the file is about to be replaced.
+    short = [x[:70] for x in now[:4]] if len(now) < 5 else [x[:70] for x in now[:3]] + ['and %d more lines' % (len(now) - 3)]
+    print(screen(new, short))
+    with open(log, 'a', encoding='ascii') as f:
+        f.write(screen(new, now) + '\n')
+
+
+def screen(new, now):
     out = ['', '*** Running it again without a change would give the same error. ***', '', 'What it needs:',
            '  1. Another Python version in %s:' % os.path.abspath(FILE),
            '       now:  ' + '\n             '.join(now or ['there is no such file']),
            '       new:  ' + new,
            '  2. Setup run again. It sets up Python %s for your program, installs the packages again' % new[7:],
            '     and builds the EXE again, so it needs the internet.']
-    text = '\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii')
-    print(text)
-    with open(log, 'a', encoding='ascii') as f:
-        f.write(text + '\n')
+    return '\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii')
 
 
 def write(new, again):
@@ -62,16 +66,25 @@ def write(new, again):
         if again:
             with open(USED, 'w', encoding='ascii') as f:
                 f.write(' '.join(TRIED + [x for x in ('python-3.%d' % sys.version_info[1], new) if x not in TRIED]) + '\n')
-        with open(FILE, 'wb') as f:
+        # Written next to it and swapped in, so a full disk or a locked file leaves the old runtime.txt whole.
+        with open(NEW, 'wb') as f:
             f.write((new + '\r\n').encode('ascii'))
-        # The line is the user's choice now, so a later run under conda must not drop it as one that setup wrote.
-        if os.path.exists(WRITTEN):
-            os.remove(WRITTEN)
+        os.replace(NEW, FILE)
     except OSError:
-        if os.path.exists(USED):
-            os.remove(USED)
+        drop(USED)
+        drop(NEW)
         return 1
+    # The line is the user's choice now, so a later run under conda must not drop it as one that setup wrote. That run compares the
+    # two files, so a record that cannot be deleted here does no harm.
+    drop(WRITTEN)
     return 0
+
+
+def drop(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 try:
