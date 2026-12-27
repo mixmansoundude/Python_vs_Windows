@@ -2420,7 +2420,7 @@ console or the setup log, and the briefing must ask for the rename; the command 
 passed before the change too and guards against leaving the folder out for everybody. `blame`: the program calls a function of its
 own `random.py`, the build tool cannot start, and the no-EXE briefing must name the file. `helpers`: a practice file called
 `re.py`, which setup's own helpers imported, so that its output was taken for a Python version and uv could not make the environment;
-now it must not run and uv must not fall back. `details.problems` lists what is wrong.
+now it must not run, uv must not fall back and the EXE must work (PyInstaller's second Python loaded the file too). `details.problems` lists what is wrong.
 Evidence: `~sn_<case>_*.log`. `tests/test_std_names.py` runs the finder, `tools/std_names.py`, on many more shapes of program. All
 five rows skip with `skip=true` off Windows.
 

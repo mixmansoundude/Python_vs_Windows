@@ -127,8 +127,8 @@ class Batch(unittest.TestCase):
         self.assertLessEqual(len(line.group(0)), 8191)
 
     def test_every_tool_that_setup_starts_with_m_gets_its_option(self):
-        # PyInstaller and Nuitka put files into the EXE, so they get HP_STD_BUILD, which is empty when the program means its file.
-        want = {'pip': 'HP_STD_SAFE', 'pipreqs.pipreqs': 'HP_STD_SAFE', 'PyInstaller': 'HP_STD_BUILD', 'nuitka': 'HP_STD_BUILD'}
+        # PyInstaller and Nuitka put files into the EXE, so they get HP_STD_BUILD or HP_STD_PYI, which are empty when the program means its file.
+        want = {'pip': 'HP_STD_SAFE', 'pipreqs.pipreqs': 'HP_STD_SAFE', 'PyInstaller': 'HP_STD_PYI', 'nuitka': 'HP_STD_BUILD'}
         seen = {}
         for line in self.text.split('\n'):
             m = re.match(r'\s*"%HP_PY%" (.*?)-m (\S+) ', line)
@@ -167,10 +167,24 @@ class Batch(unittest.TestCase):
             self.assertRegex(done.stdout, r"^\['~x\.py', 'a b'\] .*random\.py __main__\n$")
             self.assertIn(Path(d).name, done.stdout)
 
+    def test_the_second_python_of_pyinstaller_gets_an_empty_pythonpath(self):
+        code = re.search(r'^if defined HP_STD_BUILD set "HP_STD_PYI=%HP_STD_BUILD% -c "(.+)""$', self.text, re.M).group(1)
+        self.assertNotRegex(code, '[%"&|<>^]')
+        with tempfile.TemporaryDirectory() as d:  # a stand-in for the parts of PyInstaller the code touches
+            pkg = Path(d, 'site', 'PyInstaller')
+            (pkg / 'isolated').mkdir(parents=True)
+            (pkg / '__init__.py').write_text('')
+            (pkg / 'isolated' / '__init__.py').write_text('from . import _parent\n')
+            (pkg / 'isolated' / '_parent.py').write_text('def _subprocess_env():\n    return {"A": "1", "PYTHONPATH": "folder"}\n')
+            (pkg / '__main__.py').write_text('import sys\nfrom PyInstaller.isolated import _parent\nprint(sys.argv[1:], _parent._subprocess_env(), __name__)\n')
+            start = 'import sys; sys.path.insert(0, %r);' % str(pkg.parent)
+            done = subprocess.run([sys.executable, '-I', '-c', start + code, '-m', 'PyInstaller', '-y', 'a b.py'], capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.stdout, done.stderr), ("['-y', 'a b.py'] {'A': '1', 'PYTHONPATH': ''} __main__\n", ''))
+
     def test_the_program_itself_never_gets_the_option(self):
         # with -P a program does not find its own other files
         for line in self.text.split('\n'):
-            if 'HP_STD_SAFE%' in line or 'HP_STD_BUILD%' in line or 'HP_STD_LOOK%' in line:
+            if 'HP_STD_SAFE%' in line or 'HP_STD_BUILD%' in line or 'HP_STD_LOOK%' in line or 'HP_STD_PYI%' in line:
                 if re.match(r'\s*"%HP_PY%"', line):
                     self.assertRegex(line, r' (-m (pip|pipreqs\.pipreqs|PyInstaller|nuitka) |%HP_STD_LOOK% "?~)')
                 else:

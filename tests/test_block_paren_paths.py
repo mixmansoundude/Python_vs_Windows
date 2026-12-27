@@ -38,6 +38,7 @@ SAFE_IN_BLOCK = {
     "HP_STD_BUILD",  # -P, -I or empty
     "HP_STD_HIDE",  # names of modules of Python
     "HP_STD_LOOK",  # empty, or an option and code in quotes
+    "HP_STD_PYI",  # empty, or an option and code in quotes
     "HP_STD_SAFE",  # -P, -I or empty
     "HP_SYS_ARGS",  # the py launcher switch
     "HP_SYS_PY_ARGS",  # the py launcher switch

@@ -56,7 +56,7 @@ STEPS = (
      r'"%HP_PY%" %HP_STD_SAFE% -m pip install -r requirements\.txt|"%HP_UV_EXE%" pip install .*-r requirements\.txt|'
      r'call "%CONDA_BAT%" install .*%%P|call :conda_bulk_install'),
     ("EXE build", "Building standalone executable -- this may take a minute or two...",
-     r'"%HP_PY%" %HP_STD_BUILD% -m PyInstaller |"%HP_UV_EXE%" pip install .*\bpyinstaller\b|"%HP_PY%" %HP_STD_SAFE% -m pip install .*\bpyinstaller\b'),
+     r'"%HP_PY%" %HP_STD_PYI% -m PyInstaller |"%HP_UV_EXE%" pip install .*\bpyinstaller\b|"%HP_PY%" %HP_STD_SAFE% -m pip install .*\bpyinstaller\b'),
 )
 
 

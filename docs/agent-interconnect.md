@@ -2608,6 +2608,10 @@ features share one effect, "conda goes first and uv is not even acquired", and a
 - PyInstaller looks in its own `sys.path` before the program's folder, so with the option a name of the standard library is always
   Python's. That is why `HP_STD_BUILD` stays empty when the finder says `OWN`, and why the finder says `HIDE` only when the
   program could not have worked with the user's file.
+- PyInstaller runs its hooks in a second Python and hands it the program's folder in `PYTHONPATH` (`PyInstaller/isolated/_parent.py`),
+  which no option of the first one stops. Of 48 module names tried on Linux with a file that ends Python, 31 stopped the build before,
+  12 still did with `-P` alone (`re`, `enum`, `collections`, `types` and the like), none does with `HP_STD_PYI`, which replaces
+  `_subprocess_env`. That is a private name of PyInstaller: when it goes, the code changes nothing and those 12 stop the build again.
 - Setup's helpers (`~*.py`) lie in the program's folder and get a plain `-I`. Four of them count the program's own files as present
   through `sys.path[0]` (`~runtime_module_scan.py`, `~parse_warn.py`, `~collect_submodules.py`, `~hidden_import_scan.py`) and get
   `%HP_STD_LOOK%`: code that imports the modules they use, then adds the folder, then runs the helper. A helper that imports a further

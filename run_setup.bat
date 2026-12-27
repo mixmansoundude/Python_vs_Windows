@@ -4936,7 +4936,7 @@ if not defined HP_BUILD_OK (
         set "HP_FRESH_BUILD_OK=1"
       )
     ) else (
-      "%HP_PY%" %HP_STD_BUILD% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+      "%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
       if errorlevel 1 (
         call :try_nuitka_tier_a
         if errorlevel 1 (
@@ -5084,7 +5084,7 @@ if not defined HP_BUILD_OK (
       )
       if exist "~warnfix_repair_failed.flag" call :log "[WARN] One or more repair attempts failed"
       call :log "[INFO] Rebuilding standalone executable after warnfix -- this may take a minute or two..."
-      "%HP_PY%" %HP_STD_BUILD% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+      "%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
       rem derived requirement, bug-hunt pass: unlike the ORIGINAL build a few dozen lines
       rem above, which routes every failure through :try_nuitka_tier_a / :warn_build_incomplete /
       rem HP_BOOTSTRAP_STATE=error, this warnfix-triggered rebuild previously had NO failure
@@ -5268,7 +5268,7 @@ rem that put files into the EXE, and stays empty when the program uses such a fi
 rem Python's module instead. Both are empty in every other folder. They stand in the command lines and not in PYTHONSAFEPATH,
 rem so that the program never gets them: it would not find its own other files. The names are plain ASCII module names.
 rem No setlocal: the variables persist. A provider cascade comes here again, and its Python can be another one.
-for %%V in (SAFE BUILD LOOK ALL HIDE OWN) do set "HP_STD_%%V="
+for %%V in (SAFE BUILD PYI LOOK ALL HIDE OWN) do set "HP_STD_%%V="
 if not defined HP_ENTRY exit /b 0
 call :emit_from_base64 "~std_names.py" HP_STD_NAMES
 if errorlevel 1 exit /b 0
@@ -5283,6 +5283,10 @@ if not defined HP_STD_SAFE exit /b 0
 rem Four helpers look for the program's own files here: ~parse_warn, ~collect_submodules, ~hidden_import_scan and
 rem ~runtime_module_scan. HP_STD_LOOK loads the modules they use from Python first and only then adds this folder.
 set "HP_STD_LOOK=%HP_STD_SAFE% -c "import ast,importlib.util,os,re,runpy,sys;del sys.argv[0];sys.path.insert(0,'');runpy.run_path(sys.argv[0],run_name='__main__')""
+rem PyInstaller starts a second Python for its hooks and hands it the program's folder in PYTHONPATH, so a file called re.py or
+rem enum.py stopped that one with the option too. HP_STD_PYI starts PyInstaller through a line of code that empties PYTHONPATH
+rem there; the -m PyInstaller that follows it in the command lines is then an argument, which the code takes off.
+if defined HP_STD_BUILD set "HP_STD_PYI=%HP_STD_BUILD% -c "import runpy,sys,PyInstaller.isolated as i;p=sys.modules.get('PyInstaller.isolated._parent',i);e=getattr(p,'_subprocess_env',dict);p._subprocess_env=lambda:dict(e(),PYTHONPATH='');del sys.argv[:2];runpy.run_module('PyInstaller',run_name='__main__',alter_sys=True)""
 for %%N in (%HP_STD_ALL%) do call :log "[INFO] REQ-007: %%N.py has the same name as a module that comes with Python. Setup starts its own tools with the option %HP_STD_SAFE%, so that they do not load your file."
 exit /b 0
 :compute_collect_flags
@@ -5922,7 +5926,7 @@ rem too -- when this is the SECOND call (after :hidden_import_recover), omitting
 rem silently drop every hidden-import fix already applied, the mirror-image of the bug
 rem already fixed for HP_PYI_DLLBIND reaching :hidden_import_recover's own rebuild (see
 rem docs/agent-interconnect.md). Empty/undefined on a first call, so no behavior change there.
-"%HP_PY%" %HP_STD_BUILD% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: %HP_NEXT_DLL_SAFE%; the previous build may no longer be valid."
   set "HP_BOOTSTRAP_STATE=error"
@@ -6170,7 +6174,7 @@ rem though the wider window was not observed to cause a false re-detection in pr
 rem already-bundled DLL's own warning does not reappear in a later rebuild that still includes
 rem its --add-binary flag).
 for %%Z in ("%LOG%") do set "HP_LOG_SIZE_BEFORE=%%~zZ"
-"%HP_PY%" %HP_STD_BUILD% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery."
   set "HP_EXE_EXIT=1"
@@ -6861,7 +6865,7 @@ rem build does and the rebuild_failed branch can be tested. Absent, the command 
 set "HP_RTI_TEST_BAD="
 if defined HP_TEST_FORCE_RTI_REBUILD_FAIL set "HP_RTI_TEST_BAD=--pvw-test-invalid-option"
 if defined HP_TEST_FORCE_RTI_REBUILD_FAIL call :log "[TEST] HP_TEST_FORCE_RTI_REBUILD_FAIL: the rebuild command gets an option PyInstaller rejects."
-"%HP_PY%" %HP_STD_BUILD% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% %HP_RTI_TEST_BAD% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% %HP_RTI_TEST_BAD% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 set "HP_RTI_REBUILD_FAILED=1"
 set "HP_RTI_TEST_BAD="
 if not exist "dist\%ENVNAME%.exe" set "HP_RTI_REBUILD_FAILED=1"
