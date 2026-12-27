@@ -65,19 +65,27 @@ class Helper(unittest.TestCase):
                 self.assertEqual(self.check(PUT % 9, text), (5, "same"))
         self.assertEqual(self.check(PUT % 9, "python-3.90\n"), (0, "python-3.9"))
 
-    def show(self):
+    def test_the_version_is_the_one_detect_python_reads_also_after_a_long_line(self):
+        self.assertEqual(self.check(PUT % 10, "# " + "x" * 80 + " python-3.9\npython-3.10\n"), (0, "python-3.10"))
+
+    def test_only_the_hint_line_itself_names_the_version(self):
+        text = "*** Your program Put python-3.1 in the file runtime.txt.py stops here ***\n"
+        self.assertEqual(self.check(text + PUT % 9), (0, "python-3.9"))
+
+    def show(self, short=False):
         if (self.dir / "log.txt").exists():
             (self.dir / "log.txt").unlink()
         r = self.run_helper("show", "python-3.9", "log.txt")
         self.assertEqual(r.returncode, 0)
-        self.assertEqual((self.dir / "log.txt").read_text(encoding="ascii"), r.stdout)
+        if not short:
+            self.assertEqual((self.dir / "log.txt").read_text(encoding="ascii"), r.stdout)
         return r.stdout
 
     def test_the_old_and_the_new_file_are_shown(self):
         (self.dir / "runtime.txt").write_text("python-3.15.3\n", encoding="ascii")
         self.assertIn("\n".join([
             "What it needs:",
-            "  1. Another Python version in %s:" % (self.dir / "runtime.txt"),
+            "  1. Another Python version in %s:" % str(self.dir / "runtime.txt").encode("ascii", "backslashreplace").decode("ascii"),
             "       now:  python-3.15.3",
             "       new:  python-3.9",
             "  2. Setup run again. It sets up Python 3.9 for your program, installs the packages again",
@@ -88,9 +96,12 @@ class Helper(unittest.TestCase):
     def test_no_file_and_a_file_with_more_lines(self):
         self.assertIn("       now:  there is no such file\n", self.show())
         (self.dir / "runtime.txt").write_bytes(b"# keep & 100% \xe9\r\n\r\npython-3.12\r\n" + b"x" * 500 + b"\r\n4\r\n5\r\n6\r\n")
-        out = self.show()
+        out = self.show(short=True)
         self.assertIn("       now:  # keep & 100% ?\n             python-3.12\n             " + "x" * 70 + "\n", out)
         self.assertIn("             and 3 more lines\n       new:  python-3.9\n", out)
+        # README REQ-018.59: the log keeps the whole old content, since the file is about to be replaced.
+        self.assertIn("             " + "x" * 500 + "\n             4\n             5\n             6\n       new:  python-3.9\n",
+                      (self.dir / "log.txt").read_text(encoding="ascii"))
 
     def test_s_writes_the_one_line_and_nothing_else(self):
         (self.dir / "runtime.txt").write_text("python-3.15.3\n", encoding="ascii")
@@ -112,6 +123,21 @@ class Helper(unittest.TestCase):
         for mode in "AS":
             self.assertEqual(self.run_helper(mode, "python-3.9", "log.txt").returncode, 1)
             self.assertFalse((self.dir / "~python_switch.txt").exists())
+
+    def test_a_write_that_fails_leaves_the_old_file_whole(self):
+        (self.dir / "runtime.txt").write_text("python-3.15.3\n", encoding="ascii")
+        (self.dir / "~runtime_new.txt").mkdir()
+        for mode in "AS":
+            self.assertEqual(self.run_helper(mode, "python-3.9", "log.txt").returncode, 1)
+            self.assertEqual(self.runtime(), b"python-3.15.3\n")
+            self.assertFalse((self.dir / "~python_switch.txt").exists())
+
+    def test_a_record_that_cannot_be_deleted_does_not_hide_the_change(self):
+        # run_setup.bat compares it with runtime.txt, so one that is left over is harmless.
+        (self.dir / "~runtime_writeback.txt").mkdir()
+        self.assertEqual(self.run_helper("A", "python-3.9", "log.txt").returncode, 0)
+        self.assertEqual(self.runtime(), b"python-3.9\r\n")
+        self.assertTrue((self.dir / "~python_switch.txt").exists())
 
 
 BAT = (REPO / "run_setup.bat").read_bytes().decode("ascii").replace("\r\n", "\n")
