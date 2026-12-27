@@ -1164,7 +1164,7 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.59** [major] The bootstrapper **shall**, before it asks the question of REQ-018.60, show the current content and
   the new content of `runtime.txt`.
 - **REQ-018.60** [major] The bootstrapper **shall**, at the end of an interactive run whose message under REQ-018.53,
-  REQ-018.55 or REQ-021.15 names a Python version for `runtime.txt`, ask the user to choose "do both steps for me", "change
+  REQ-018.55, REQ-018.80 or REQ-021.15 names a Python version for `runtime.txt`, ask the user to choose "do both steps for me", "change
   the file only" or "do nothing", with "do nothing" as the default.
 - **REQ-018.61** [major] The bootstrapper **shall**, when the user chooses "do both steps for me", write the named Python
   version to `runtime.txt` and run the setup again in the same window with the same entry file and program arguments.
@@ -1176,6 +1176,13 @@ bootstrapper should therefore run the program once per invocation and should ask
   already used since the user started it.
 - **REQ-018.65** [minor] The bootstrapper **shall not** ask the question of REQ-018.60 when `PVW_TARGET_PY`,
   `PVW_PYTHON_EXE` or `PVW_WORKSPACE` is set, or when `runtime.txt` already names the version.
+- **REQ-018.80** [major] The bootstrapper **shall**, when uv could not install the packages of `requirements.txt` because one of them has
+  no ready-made build for the Python in use, and the program then stops because a module is missing, name that package and the
+  newest older Python version for `runtime.txt` that has a build of it.
+- **REQ-018.81** [minor] The bootstrapper **shall not**, next to the message of REQ-018.80, advise the user to add the missing
+  module to `requirements.txt` or ask the question of REQ-018.14.
+- **REQ-018.82** [major] The bootstrapper **shall not** give the message of REQ-018.80 for a Python version that is too old for the
+  syntax or the standard library modules the program uses.
 - **REQ-018.14** [major] The bootstrapper **shall**, when REQ-018.10 finds a missing module, ask the user once
   per invocation whether to install the packages it lists, before it installs anything, edits a dependency
   file or rebuilds, and **shall** wait at most 30 seconds for the answer.
@@ -1334,6 +1341,11 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   versions already used, which it reads and deletes. A program that needs another change after the first can therefore be asked
 >   about once per version, and each time only after a yes. REQ-018.65: in each of these cases a new `runtime.txt` would not
 >   change the Python of the next run. Rows `self.oldpy.switch`, `.file`, `.declined`, `.once` and `.conda`.
+>   REQ-018.80 to REQ-018.82 (`:no_build_hint`, `tools/no_build.py`; found by the tutorial program `pygame_ball`, PR #617): pygame 2.6.1
+>   has ready-made builds up to Python 3.13, so on a newer one uv tries to build it from source and stops. The package is read
+>   from uv's own message, and uv is then asked (`uv pip compile --only-binary <package>`, which installs nothing) for this Python
+>   and for each older one, so the pins of `requirements.txt` count and no list of packages has to be kept. Nothing is said when the
+>   repair after the build installed another version. Not covered: conda, venv and the embedded Python. Row `self.oldpy.no_build`.
 > - REQ-018.57: `imp` is in `zombie-imp`, `audioop` in `audioop-lts`, `cgi` in `legacy-cgi`, `distutils` in `setuptools`,
 >   and `aifc`, `asynchat`, `asyncore`, `chunk`, `imghdr`, `mailcap`, `nntplib`, `pipes`, `smtpd`, `sndhdr`, `sunau`, `telnetlib`, `uu` and
 >   `xdrlib` in `standard-<name>`; each was installed and imported on Python 3.14. The table stands in
