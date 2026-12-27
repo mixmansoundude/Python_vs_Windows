@@ -73,7 +73,8 @@ class Rename(unittest.TestCase):
         text, said = self.run_tool("docx\ngit\n", local=("docx.py",))
         self.assertEqual((text, said), ("docx\ngitpython\n", ["git gitpython"]))
         # a deeper one too, as autopep_merge.py reads it, but not one in a folder that is not the program's (CodeRabbit, PR 608)
-        text, said = self.run_tool("docx\ngit\n", local=("src/lib/docx.py", "venv/git.py", ".uv_env/git.py", "~x/git.py"))
+        text, said = self.run_tool("docx\ngit\n", local=(
+            "src/lib/docx.py", "venv/git.py", ".uv_env/git.py", "~x/git.py", "my-env/Lib/site-packages/git/__init__.py"))
         self.assertEqual((text, said), ("docx\ngitpython\n", ["git gitpython"]))
         if sys.version_info < (3, 13):  # 3.13 dropped cgi
             self.assertEqual(self.run_tool("cgi\n"), ("cgi\n", []))
