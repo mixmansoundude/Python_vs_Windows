@@ -41,7 +41,9 @@ def main(entry):
     for line in lines:
         out += ['*** Put this line at the very %s: ***' % ('top' if line[0] == 'i' else 'end'), '      ' + line]
     out.append('*** Save the file and run this batch again. ***')
-    print('\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii'))
+    # The command type shows UTF-16 with its mark right in every console, so a name with an accent stays as it is.
+    sys.stdout.reconfigure(encoding='utf-16-le', errors='backslashreplace')
+    print('\ufeff' + '\n'.join(out))
     return 2
 
 
