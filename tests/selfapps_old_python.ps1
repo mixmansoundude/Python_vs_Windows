@@ -17,6 +17,15 @@
 #                             standard-imghdr and standard-chunk, and telnetlib, loaded by a name joined at run time so that no
 #                             scan sees it, is named with its package.
 #   self.oldpy.followed.conda REQ-004.13 under Miniconda.
+#   self.oldpy.switch         REQ-018.59 to .61: the mapping program again, answer A. One start of the batch file changes runtime.txt,
+#                             sets the environment up again and runs the program on 3.9 with the same file and arguments.
+#   self.oldpy.switch.file    REQ-018.62 and REQ-021.17: the match program, answer S. Nothing was installed before the report,
+#                             runtime.txt is changed and nothing is started.
+#   self.oldpy.switch.declined REQ-018.63: answer N, then a run with HP_NONINTERACTIVE. runtime.txt stays as it is.
+#   self.oldpy.switch.once    REQ-018.64 and .65: a version this start already used, and a PVW_TARGET_PY that decides the
+#                             Python, answer A both times. No question, nothing changed.
+#   self.oldpy.switch.conda   REQ-018.61 under Miniconda.
+# HP_TEST_PYSWITCH_ANSWER stands in for the typed letter, because a CI run has no keyboard.
 #
 # Lane: OLDPY_SCENARIO=uv in the real lane, OLDPY_SCENARIO=conda in the justme-test lane, the shortest lane with Miniconda.
 # Gating from the first run (AGENTS.md "New tests gate immediately"). Each bootstrap is limited to 15 minutes.
@@ -60,15 +69,19 @@ function New-AppFolder {
 # One bootstrap. Skip hooks and overrides a leaked environment could carry are cleared in the launched shell;
 # HP_CI_LANE stays, it answers the optional questions without a keyboard.
 function Invoke-Bootstrap {
-    param([string]$Dir, [string]$Console, [bool]$CondaOnly = $false)
+    param([string]$Dir, [string]$Console, [bool]$CondaOnly = $false, [string]$Answer = '', [string]$Arguments = '',
+          [string[]]$Set = @(), [int]$Minutes = 15)
     $lines = @('@echo off')
     foreach ($k in @('HP_SKIP_ENTRY_SMOKE', 'HP_SKIP_EXE_SMOKERUN', 'HP_SKIP_PIPREQS', 'HP_SKIP_AUTOPEP_DISCOVERY',
-                     'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'PVW_TARGET_PY', 'HP_CI_SKIP_ENV', 'HP_NDJSON')) {
+                     'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'PVW_TARGET_PY', 'HP_CI_SKIP_ENV', 'HP_NDJSON', 'HP_TEST_PYSWITCH_ANSWER')) {
         $lines += ('set "' + $k + '="')
     }
     if ($CondaOnly) { $lines += 'set "HP_FORCE_CONDA_ONLY=1"' }
     $lines += 'if not defined HP_CI_LANE set "HP_CI_LANE=test"'
-    $lines += "call run_setup.bat > $Console 2>&1 < nul"
+    if ($Answer) { $lines += ('set "HP_TEST_PYSWITCH_ANSWER=' + $Answer + '"') }
+    foreach ($v in $Set) { $lines += ('set "' + $v + '"') }
+    $lines += "call run_setup.bat $Arguments > $Console 2>&1 < nul"
+    $lines += 'exit /b %ERRORLEVEL%'
     Set-Content -LiteralPath (Join-Path $Dir '~oldpy_launch.cmd') -Value $lines -Encoding Ascii
     foreach ($f in @('~run.out.txt', '~run.err.txt')) {
         $old = Join-Path $Dir $f
@@ -76,12 +89,17 @@ function Invoke-Bootstrap {
     }
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~oldpy_launch.cmd') -WorkingDirectory $Dir -NoNewWindow -PassThru
     $null = $p.Handle
-    $timedOut = -not $p.WaitForExit(15 * 60 * 1000)
+    $timedOut = -not $p.WaitForExit($Minutes * 60 * 1000)
     if ($timedOut) {
         & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
         $null = $p.WaitForExit(30000)
     }
+    $state = ''
+    if ((Read-Text (Join-Path $Dir '~bootstrap.status.json')) -match '"state"\s*:\s*"(\w+)"') { $state = $Matches[1] }
     return @{
+        exitCode = $(if ($timedOut) { -1 } else { $p.ExitCode })
+        state    = $state
+        minutes  = $Minutes
         console  = Read-Text (Join-Path $Dir $Console)
         out      = Read-Text (Join-Path $Dir '~run.out.txt')
         err      = Read-Text (Join-Path $Dir '~run.err.txt')
@@ -101,7 +119,7 @@ function Get-TextCount {
 function Get-ConsoleProblems {
     param([hashtable]$Run, [string[]]$Has = @(), [string[]]$HasNot = @())
     $out = @()
-    if ($Run.timedOut) { $out += 'the bootstrap did not finish within 15 minutes' }
+    if ($Run.timedOut) { $out += "the bootstrap did not finish within $($Run.minutes) minutes" }
     foreach ($t in $Has) { if (-not $Run.console.Contains($t)) { $out += "not on the console: $t" } }
     foreach ($t in $HasNot) { if ($Run.console.Contains($t)) { $out += "on the console: $t" } }
     return $out
@@ -109,8 +127,8 @@ function Get-ConsoleProblems {
 
 function Get-Details {
     param([string[]]$Problems, [hashtable]$Run)
-    $tail = @($Run.console -split "`r?`n" | Where-Object { $_ -match 'HINT|REQ-021|runtime\.txt|\.uv_env|smoke|Run Status|requirements' } | Select-Object -Last 40)
-    return [ordered]@{ problems = @($Problems); runOut = $Run.out; runtimeTxt = $Run.runtime; requirements = $Run.reqs; consoleLines = $tail }
+    $tail = @($Run.console -split "`r?`n" | Where-Object { $_ -match 'HINT|REQ-021|runtime\.txt|\.uv_env|smoke|Run Status|requirements|Another Python|now:|new:|\[[ASN]\]' } | Select-Object -Last 40)
+    return [ordered]@{ problems = @($Problems); exitCode = $Run.exitCode; state = $Run.state; runOut = $Run.out; runtimeTxt = $Run.runtime; requirements = $Run.reqs; consoleLines = $tail }
 }
 
 $mappingApp = @'
@@ -132,6 +150,28 @@ function Invoke-Followed {
     return @{ run = $run; problems = $problems }
 }
 
+# One start, answer A: the same file and arguments run on the Python the hint names.
+$switchArgs = 'app.py one "two words"'
+$switchApp = $mappingApp + "`nprint('ARGS', '|'.join(sys.argv[1:]))"
+function Invoke-Switched {
+    param([string]$Name, [bool]$CondaOnly)
+    $dir = New-AppFolder -Name $Name -Code $switchApp
+    Set-Content -LiteralPath (Join-Path $dir 'another.py') -Value 'print("the wrong file")' -Encoding Ascii
+    $run = Invoke-Bootstrap -Dir $dir -Console '~oldpy.log' -CondaOnly $CondaOnly -Answer 'A' -Arguments $switchArgs -Minutes 30
+    $problems = @(Get-ConsoleProblems -Run $run -Has @(
+        'It uses collections.Mapping, which works only up to Python 3.9', 'new:  python-3.9', '[A] Do both steps for me, now.',
+        '[S] Do step 1 only.', '[N] Do nothing. This is the default.', 'and setup starts again now.'))
+    if ($run.console -notmatch 'now:  python-3\.\d+') { $problems += 'the old content of runtime.txt is not on the console' }
+    $asked = Get-TextCount -Text $run.console -Part '[A] Do both steps for me, now.'
+    if ($asked -ne 1) { $problems += "the question is on the console $asked times, expected once" }
+    if ($run.out -notmatch 'OLDPY_RAN 3\.9 True') { $problems += 'the program did not run on Python 3.9' }
+    if ($run.out -notmatch 'ARGS one\|two words') { $problems += 'the arguments did not reach the second run' }
+    if ($run.runtime.Trim() -ne 'python-3.9') { $problems += 'runtime.txt does not hold python-3.9' }
+    if (Test-Path -LiteralPath (Join-Path $dir '~python_switch.txt')) { $problems += '~python_switch.txt was left behind' }
+    if ($run.state -ne 'ok' -or $run.exitCode -ne 0) { $problems += 'the run did not end in success' }
+    return @{ run = $run; problems = $problems }
+}
+
 if (-not $isWin) {
     $skip = [ordered]@{ skip = $true; reason = 'non-windows-host' }
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.python2'; req = 'REQ-021.16'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
@@ -141,6 +181,11 @@ if (-not $isWin) {
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.newer'; req = 'REQ-018.55'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.removed.module'; req = 'REQ-018.57'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.followed.conda'; req = 'REQ-004.13'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch'; req = 'REQ-018.59, REQ-018.60, REQ-018.61, REQ-018.26'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.file'; req = 'REQ-018.62, REQ-021.17'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.declined'; req = 'REQ-018.63'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.once'; req = 'REQ-018.64, REQ-018.65'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.conda'; req = 'REQ-018.61'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     exit 0
 }
 
@@ -156,7 +201,13 @@ if ($scenario -eq 'conda') {
         desc = 'runtime.txt changed as the hint says: the conda environment is set up again with that Python and the program runs'
         details = (Get-Details -Problems $bad -Run $f.run)
     })
-    if ($bad.Count) { exit 1 }
+    $s = Invoke-Switched -Name '~selftest_oldpy_switch_conda' -CondaOnly $true
+    Write-NdjsonRow ([ordered]@{
+        id = 'self.oldpy.switch.conda'; req = 'REQ-018.61'; pass = ($s.problems.Count -eq 0)
+        desc = 'answer A under Miniconda: one start changes runtime.txt, sets the environment up again and runs the program'
+        details = (Get-Details -Problems $s.problems -Run $s.run)
+    })
+    if ($bad.Count -or $s.problems.Count) { exit 1 }
     exit 0
 }
 
@@ -211,6 +262,61 @@ Write-NdjsonRow ([ordered]@{
     id = 'self.oldpy.followed'; req = 'REQ-004.13'; pass = ($f.problems.Count -eq 0)
     desc = 'runtime.txt changed as the hint says: .uv_env is set up again with that Python and the program runs'
     details = (Get-Details -Problems $f.problems -Run $f.run)
+})
+
+# ---- the same program, and the bootstrapper follows its own advice ----
+$s = Invoke-Switched -Name '~selftest_oldpy_switch' -CondaOnly $false
+$bad = @($s.problems)
+if (-not $s.run.console.Contains('Last chance: not offered (other_python).')) { $bad += 'the question about Miniconda was not left out' }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.switch'; req = 'REQ-018.59, REQ-018.60, REQ-018.61, REQ-018.26'; pass = ($bad.Count -eq 0)
+    desc = 'answer A: one start changes runtime.txt, sets the environment up again and runs the program with the same arguments'
+    details = (Get-Details -Problems $bad -Run $s.run)
+})
+
+# ---- the answers that start nothing. The syntax is checked before any package is installed, so each run here is short. ----
+$asks = '[A] Do both steps for me, now.'
+$dir = New-AppFolder -Name '~selftest_oldpy_switch_no' -Runtime 'python-3.9' -Code @('x = 1', 'match x:', '    case 1:', '        print("one")')
+$r = Invoke-Bootstrap -Dir $dir -Console '~oldpy_n.log' -Answer 'N'
+$bad = @(Get-ConsoleProblems -Run $r -Has @('Your program needs Python 3.10 or newer', $asks, 'Another Python: nothing was changed.') -HasNot @('starts again now'))
+if ($r.runtime.Trim() -ne 'python-3.9') { $bad += 'answer N changed runtime.txt' }
+$q = Invoke-Bootstrap -Dir $dir -Console '~oldpy_quiet.log' -Set @('HP_CI_LANE=', 'HP_NONINTERACTIVE=1')
+$bad += @(Get-ConsoleProblems -Run $q -Has @('new:  python-3.10', 'Another Python: automated run, no question asked; nothing was changed.') -HasNot @('starts again now'))
+if ($q.runtime.Trim() -ne 'python-3.9') { $bad += 'the run with HP_NONINTERACTIVE changed runtime.txt' }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.switch.declined'; req = 'REQ-018.63'; pass = ($bad.Count -eq 0)
+    desc = 'answer N and a run that takes no answers leave runtime.txt as it is'
+    details = (Get-Details -Problems $bad -Run $q)
+})
+
+$bad = @()
+Set-Content -LiteralPath (Join-Path $dir '~python_switch.txt') -Value 'python-3.10 python-3.9' -Encoding Ascii
+$r = Invoke-Bootstrap -Dir $dir -Console '~oldpy_once.log' -Answer 'A'
+$bad += @(Get-ConsoleProblems -Run $r -Has @('Your program needs Python 3.10 or newer', 'Another Python: setup already used that version') -HasNot @($asks, 'starts again now'))
+if ($r.runtime.Trim() -ne 'python-3.9') { $bad += 'a version that was already used was written to runtime.txt' }
+if (Test-Path -LiteralPath (Join-Path $dir '~python_switch.txt')) { $bad += '~python_switch.txt was not removed' }
+$t = Invoke-Bootstrap -Dir $dir -Console '~oldpy_target.log' -Answer 'A' -Set @('PVW_TARGET_PY=python=3.9')
+$bad += @(Get-ConsoleProblems -Run $t -Has @('Your program needs Python 3.10 or newer') -HasNot @($asks, 'starts again now'))
+if ($t.runtime.Trim() -ne 'python-3.9') { $bad += 'runtime.txt was changed although PVW_TARGET_PY decides the Python' }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.switch.once'; req = 'REQ-018.64, REQ-018.65'; pass = ($bad.Count -eq 0)
+    desc = 'no question about a version this start already used, or when PVW_TARGET_PY decides the Python'
+    details = (Get-Details -Problems $bad -Run $r)
+})
+
+$r = Invoke-Bootstrap -Dir $dir -Console '~oldpy_s.log' -Answer 'S'
+$bad = @(Get-ConsoleProblems -Run $r -Has @('Your program needs Python 3.10 or newer', $asks, 'runtime.txt now says python-3.10.') -HasNot @('starts again now', 'pipreqs (direct) command'))
+if ($r.runtime.Trim() -ne 'python-3.10') { $bad += 'runtime.txt does not hold python-3.10' }
+if ($r.exe -or (Test-Path -LiteralPath (Join-Path $dir 'requirements.txt'))) { $bad += 'packages or an EXE were set up before the report' }
+if ($r.state -ne 'error' -or $r.exitCode -ne 1) { $bad += 'the run did not end with state error and exit code 1' }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.switch.file'; req = 'REQ-018.62, REQ-021.17'; pass = ($bad.Count -eq 0)
+    desc = 'answer S changes runtime.txt and starts nothing, and nothing was installed before the report'
+    details = (Get-Details -Problems $bad -Run $r)
 })
 
 # ---- the pinned Python is too old for the library ----

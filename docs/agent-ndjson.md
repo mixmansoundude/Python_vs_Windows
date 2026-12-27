@@ -2048,7 +2048,9 @@ README REQ-004.13, REQ-018.53 to REQ-018.58, REQ-021.15 and REQ-021.16. Small pr
 gives them, one or two real bootstraps each. `details.problems` lists what was missing on the console or in `~run.out.txt`.
 `self.oldpy.followed` and `self.oldpy.followed.conda` bootstrap the folder a second time after `runtime.txt` was changed as the hint
 says, so they fail when the advice does not work. `self.removed.module` needs `imghdr` and `chunk` from `standard-imghdr` and
-`standard-chunk` (the PyPI package `chunk` is something else). Skips with `skip=true, reason=non-windows-host` off Windows.
+`standard-chunk` (the PyPI package `chunk` is something else). The `self.oldpy.switch*` rows (README REQ-018.59 to REQ-018.65,
+REQ-021.17) answer the question that follows the hint through `HP_TEST_PYSWITCH_ANSWER`: A (`self.oldpy.switch`, `.conda`) is one start
+that ends with the program on the other Python, S (`.file`), N and a run without answers (`.declined`), and no question (`.once`). Skips with `skip=true, reason=non-windows-host` off Windows.
 
 ```
 self.oldpy.python2
@@ -2058,6 +2060,11 @@ self.oldpy.followed
 self.oldpy.newer
 self.removed.module
 self.oldpy.followed.conda
+self.oldpy.switch
+self.oldpy.switch.file
+self.oldpy.switch.declined
+self.oldpy.switch.once
+self.oldpy.switch.conda
 ```
 
 ## selfapps-runtime-modnotfound NDJSON rows (selfapps_runtime_modnotfound.ps1, real lane only, GATING)
