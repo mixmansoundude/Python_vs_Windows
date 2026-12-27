@@ -1,10 +1,10 @@
-"""HP_STD_NAMES <entry>: the .py files of this folder that have the name of a module of Python (README REQ-007.22, REQ-016.30).
+"""HP_STD_NAMES <entry>: the .py files here that have the name of a module of Python (README REQ-007.22, REQ-016.30).
 
-Run with -I, so that it loads no file of the folder. Reads code, runs none. Prints NAME=value lines:
+Runs with -I, so it loads no file of the folder. Reads code, runs none. Prints:
+  SAFE  the option that leaves the folder out
   ALL   every such file
-  SAFE  the interpreter option that leaves the folder out
-  HIDE  files the program hides from itself: it takes names of Python's module, and the file has none of them
-  OWN   the other ones it imports
+  HIDE  files that hide what the program needs: it takes names of Python's module, and the file has none
+  OWN   the others it imports
 """
 import sys
 
@@ -45,7 +45,7 @@ def is_data(value, name):
 
 
 def defines(tree, name):
-    """(functions and the like, data) at the top level; what the file imports from its own name is Python's."""
+    """(functions and the like, data) at the top level; what it imports from its own name is Python's."""
     made, data, todo = set(), set(), [tree]
     while todo:
         n = todo.pop()
@@ -65,8 +65,11 @@ def defines(tree, name):
 
 
 def uses(tree):
-    """{module: names taken from it} for every import of the file; "." stands for a submodule."""
+    """{module: names taken from it} for every import of the file; "." stands for a submodule, "x()" for a call."""
     out, alias = {}, {}
+    calls = {n.func for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    calls |= {getattr(f, "value", f) for f in calls}  # x.y() counts for x too
+    called = {getattr(f, "id", "") for f in calls}
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for a in n.names:
@@ -79,10 +82,10 @@ def uses(tree):
             got = ["."] if sub else [a.name for a in n.names]
             if "*" in got:  # any name of the file can come from there
                 got = [x.id for x in ast.walk(tree) if isinstance(x, ast.Name)]
-            out.setdefault(top, set()).update(got)
+            out.setdefault(top, set()).update(got, [x + "()" for x in got if x in called])
     for n in ast.walk(tree):
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias:
-            out[alias[n.value.id]].add(n.attr)
+            out[alias[n.value.id]].update([n.attr, n.attr + "()" * (n in calls)])
     return out
 
 
@@ -90,14 +93,16 @@ def wants_std(name, path, names):
     if name in ("antigravity", "this"):  # importing it does something
         return False
     try:
-        std = set(dir(importlib.import_module(name))) | {"."}
+        module = importlib.import_module(name)
     except Exception:  # no Tk, another system
         return False
     tree = read(path)
     made, data = defines(tree, name) if tree else (set(), set())
     if made & {"*", "__getattr__"}:
         return False
-    return bool(names & std) and not names & (made | (data - std))
+    # choice = input() is no reason when the program calls random.choice()
+    data = {x for x in data if x + "()" not in names or not callable(getattr(module, x, None))}
+    return bool(names & (set(dir(module)) | {"."})) and not names & (made | data)
 
 
 def main(entry):
@@ -105,8 +110,6 @@ def main(entry):
     same = [n for n in files if n not in STARTED and n not in sys.builtin_module_names and n != "test" and is_std(n)]
     if not same:
         return
-    print("ALL=" + " ".join(same))
-    print("SAFE=" + ("-P" if sys.version_info >= (3, 11) else "-I"))
     # a program in another folder never looks here, only the tools do
     here = os.path.samefile(os.path.dirname(os.path.abspath(entry)), ".")
     wanted, seen, todo = {}, set(), [os.path.basename(entry)] if here else []
@@ -119,13 +122,16 @@ def main(entry):
                 wanted.setdefault(top, set()).update(names)
             elif top in files:
                 todo.append(files[top])
-            else:
+            elif top not in seen:
+                seen.add(top)
                 for sub, _, inner in os.walk(top) if top.isidentifier() else ():
                     todo.extend(os.path.join(sub, f) for f in inner if f.endswith(".py"))
     hide, own = [], []
     for name in sorted(wanted):
         (hide if wants_std(name, files[name], wanted[name]) else own).append(name)
-    for key, names in (("HIDE", hide), ("OWN", own)):
+    # only here: SAFE without OWN would be wrong when this stops halfway
+    print("SAFE=" + ("-P" if sys.version_info >= (3, 11) else "-I"))
+    for key, names in (("ALL", same), ("HIDE", hide), ("OWN", own)):
         if names:
             print(key + "=" + " ".join(names))
 

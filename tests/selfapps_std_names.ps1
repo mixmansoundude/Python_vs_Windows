@@ -148,6 +148,10 @@ foreach ($name in @('practice', 'old')) {
     if (($console[$name] + (Read-Text (Join-Path $dirs[$name] '~setup.log'))) -match 'PRACTICE_RAN') { $all[$name] += 'setup ran random.py' }
     $note[$name] = @(Get-Note $console[$name] $renameHead)
     if ($note[$name].Count -eq 0) { $all[$name] += 'the briefing does not name the file to rename' }
+    if (($note[$name] -join ' ') -notmatch 'the program stops with an error when you run it with Python') { $all[$name] += 'the briefing does not say what happens without the rename' }
+    foreach ($text in @($console[$name], (Read-Text (Join-Path $dirs[$name] '~setup.log')))) {
+        if ($text -notmatch 'random\.py has the same name as a module that comes with Python\. Setup starts its own tools with the option -[PI],') { $all[$name] += 'the console or the setup log does not say what setup does about the file' }
+    }
 }
 if ($console.old -notmatch 'Python: 3\.10\.') { $all.old += 'premise: the run did not use Python 3.10' }
 $cmd = @($console.practice -split "`r?`n" | Where-Object { $_ -match '^\s*"[^"]+python\.exe" "[^"]*app\.py"\s*$' })

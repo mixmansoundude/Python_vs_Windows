@@ -2875,7 +2875,13 @@ error. Now setup says early on what it does about the file:
 [INFO] REQ-007: random.py has the same name as a module that comes with Python. Setup starts its own tools with the option -P, so that they do not load your file.
 ```
 
-The EXE is built and works. Running the program with Python still fails, so the briefing says what to rename, under the command
+If that check itself cannot finish, setup says so and builds as it did before:
+
+```
+[WARN] REQ-007: setup could not check whether a file here has the same name as a module that comes with Python. It goes on without that check.
+```
+
+With the check done, the EXE is built and works. Running the program with Python still fails, so the briefing says what to rename, under the command
 that runs the program with Python:
 
 ```
