@@ -1167,7 +1167,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a Pygame Zero game: no import at all, started with pgzrun catch.py
 $r = Invoke-RealworldRun -Name 'pgzero_catch' -Entry 'catch.py' -ExpectConsole '(?i)pgzrun' -TimeoutSec 600 -KnownIssue @{
-    fix   = 'message: a file that uses Actor, screen or keyboard without importing them is a Pygame Zero game; say to put import pgzrun at the top and pgzrun.go() at the end, and that it needs the package pgzero and Python 3.13 (pgzero needs pygame)'
+    fix   = 'message: a file that uses Actor, screen or keyboard without importing them is a Pygame Zero game; say to put import pgzrun at the top and pgzrun.go() at the end, and that it needs the package pgzero and Python 3.13 (pgzero needs pygame); the scan also has to list pgzero for import pgzrun, today it adds pgzrun, which is on no package index, and that stops the install of the whole list'
     state = 'ok'
     fails = 'exeOk consoleOk'
     match = 'name ''Actor'' is not defined'
