@@ -1,0 +1,1 @@
+The app's own fonts carry their own licenses and are not copied here; put .ttf files in this folder.

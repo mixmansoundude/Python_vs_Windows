@@ -1,3 +1,6 @@
 notepad_ansi/*.cp1252 -text
 heic_to_jpg_drop/*.HEIC -text
 pdf_tables_to_excel_drop/*.pdf -text
+csv_from_excel_ansi/*.csv -text
+watermark_utf16_reqs/requirements.txt -text
+image_compressor_dialog/*.py -text
