@@ -2432,6 +2432,12 @@ which is filled from text that a run already printed:
 - **Answer A starts the file again without `call`, after `endlocal`, on one line at top level** (`:python_switch_again`). In a subroutine
   `endlocal` would not drop the `HP_*` values of the run. What the new start must know is in `~python_switch.txt` (the versions used so
   far), read and deleted after `:acquire_lock`; a variable set after `endlocal` would stay in the user's window for good.
+- **A package with no build for this Python (`:no_build_hint`, `tools/no_build.py`, README REQ-018.80 to .83).** Reads `~uv_install.txt`
+  (written by the uv install, also read by `:uv_pip_tar_retry`), so a change of that file's name or of uv's words `Failed to build` and
+  `only found wheels for` silences it (`tests/test_no_build.py` holds the texts of uv 0.11 and 0.14). It loads `~old_python.py` for `uses()` and
+  `pin()`, writes `~old_python_hint.txt` and sets `HP_OLDPY_FOUND`, so the question follows as for that hint. `HP_NO_BUILD` makes
+  `:scan_runtime_missing_module` return early, which leaves out the advice and the install offer (`HP_RTM_FOUND` stays empty).
+  `:no_build_cascade` runs the same check before the question about the next provider and clears `HP_CASCADE_CANDIDATE`.
 - `:syntax_age_early` runs `~syntax_age.py` before anything is installed; `:preflight_compile` runs it again for the verdicts
   it passes on, and for every provider after a cascade.
 

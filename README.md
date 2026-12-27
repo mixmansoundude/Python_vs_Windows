@@ -873,6 +873,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   - Success (application runs), or
   - Hard failure (unresolvable within the current provider)
   - On hard failure: cascade to the next REQ-009 provider (uv exhausted -> conda, conda exhausted -> embedded Python, embedded Python exhausted -> venv, venv exhausted -> system Python) and re-attempt from the dependency installation phase, after explicit user consent (REQ-014 for the system tier).
+  - The question is left out in the case of REQ-018.83, because conda would use the same Python version.
   - A run that fails under uv can also reach the uv -> conda cascade after the run, through the last-chance offer of REQ-018.23, with the same consent rule.
 
 ---
@@ -1183,6 +1184,8 @@ bootstrapper should therefore run the program once per invocation and should ask
   module to `requirements.txt` or ask the question of REQ-018.14.
 - **REQ-018.82** [major] The bootstrapper **shall not** give the message of REQ-018.80 for a Python version that is too old for the
   syntax or the standard library modules the program uses.
+- **REQ-018.83** [major] The bootstrapper **shall not** ask whether to try the next provider (REQ-005.10) when what uv could not install
+  is a package with no ready-made build for the Python in use but one for an older Python, and **shall** log that reason.
 - **REQ-018.14** [major] The bootstrapper **shall**, when REQ-018.10 finds a missing module, ask the user once
   per invocation whether to install the packages it lists, before it installs anything, edits a dependency
   file or rebuilds, and **shall** wait at most 30 seconds for the answer.
@@ -1341,11 +1344,12 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   versions already used, which it reads and deletes. A program that needs another change after the first can therefore be asked
 >   about once per version, and each time only after a yes. REQ-018.65: in each of these cases a new `runtime.txt` would not
 >   change the Python of the next run. Rows `self.oldpy.switch`, `.file`, `.declined`, `.once` and `.conda`.
->   REQ-018.80 to REQ-018.82 (`:no_build_hint`, `tools/no_build.py`; found by the tutorial program `pygame_ball`, PR #617): pygame 2.6.1
+>   REQ-018.80 to REQ-018.83 (`:no_build_hint`, `:no_build_cascade`, `tools/no_build.py`; found by the tutorial program `pygame_ball`, PR #617): pygame 2.6.1
 >   has ready-made builds up to Python 3.13, so on a newer one uv tries to build it from source and stops. The package is read
 >   from uv's own message, and uv is then asked (`uv pip compile --only-binary <package>`, which installs nothing) for this Python
 >   and for each older one, so the pins of `requirements.txt` count and no list of packages has to be kept. Nothing is said when the
->   repair after the build installed another version. Not covered: conda, venv and the embedded Python. Row `self.oldpy.no_build`.
+>   repair after the build installed another version. REQ-018.83: conda-forge had no pygame, kivy or open3d for Python 3.15 either
+>   (2026-12-27), and Miniconda would first be downloaded to find that out. Not covered: conda, venv and the embedded Python. Row `self.oldpy.no_build`.
 > - REQ-018.57: `imp` is in `zombie-imp`, `audioop` in `audioop-lts`, `cgi` in `legacy-cgi`, `distutils` in `setuptools`,
 >   and `aifc`, `asynchat`, `asyncore`, `chunk`, `imghdr`, `mailcap`, `nntplib`, `pipes`, `smtpd`, `sndhdr`, `sunau`, `telnetlib`, `uu` and
 >   `xdrlib` in `standard-<name>`; each was installed and imported on Python 3.14. The table stands in
@@ -2097,8 +2101,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-23;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 34 embedded `HP_*` payloads, 32 have a canonical `tools/`
-source file (25 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 35 embedded `HP_*` payloads, 33 have a canonical `tools/`
+source file (26 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely

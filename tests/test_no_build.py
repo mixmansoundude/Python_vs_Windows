@@ -1,4 +1,4 @@
-"""tools/no_build.py and :no_build_hint -- README REQ-018.80 to REQ-018.82.
+"""tools/no_build.py and :no_build_hint -- README REQ-018.80 to REQ-018.83.
 
 A package that uv could not install has no ready-made build for the Python in use, but one for an older Python. The hint names both, and
 the question of REQ-018.60 offers the switch. uv is a stand-in here; the real one runs in self.oldpy.no_build of
@@ -56,9 +56,9 @@ class Hint(unittest.TestCase):
         self.addCleanup(os.chdir, here)
         os.chdir(tmp.name)
         shutil.copy(str(REPO / "tools" / "old_python.py"), "~old_python.py")
-        for name, text in (("~uv_install.txt", said), ("err.txt", err), ("app.py", code)):
+        for name, text in (("~uv_install.txt", said), ("err.txt", err or ""), ("app.py", code)):
             Path(name).write_text(text, encoding="utf-8")
-        out = mod.hint("app.py", "uv", "err.txt", "uv.exe")
+        out = mod.hint("app.py", "uv", "err.txt" if err else "-", "uv.exe")
         os.chdir(here)
         return "\n".join(out)
 
@@ -102,6 +102,9 @@ class Hint(unittest.TestCase):
         self.assertEqual(self.hint(builds=(9,), code=code), "")
         self.assertEqual(self.asked[-1], ("pygame", 10))
 
+    def test_before_a_run_there_is_no_error_output_to_look_at(self):
+        self.assertIn("no ready-made pygame", self.hint(err=None))
+
     def test_a_real_package_check(self):
         mod = load()
         self.assertFalse(mod.installed("no-such-package-pvw"))
@@ -132,7 +135,7 @@ class Batch(unittest.TestCase):
 
     def test_only_after_a_failed_install_by_uv(self):
         hint = block(":no_build_hint", ":scan_runtime_missing_module")
-        ask = hint.index("~no_build.py")
+        ask = hint.index(chr(34) + "~no_build.py" + chr(34) + " HP_NO_BUILD_PY")
         for gate in ('if /I not "%HP_ENV_MODE%"=="uv" exit /b 0', "if not defined HP_UV_DEP_FAIL exit /b 0",
                      'if not exist "~uv_install.txt" exit /b 0'):
             self.assertLess(hint.index(gate), ask)
@@ -141,6 +144,13 @@ class Batch(unittest.TestCase):
         scan = block(":scan_runtime_missing_module", ":report_runtime_missing_module")
         self.assertIn('\ncall :old_python_hint "%~2"\n', scan)
         self.assertLess(scan.index("\nif defined HP_NO_BUILD exit /b 0\n"), scan.index("~runtime_missing_modules.txt"))
+
+    def test_the_next_provider_is_not_offered(self):
+        detect = block(":warnfix_cascade_detect", ":pep723_writeback")
+        self.assertLess(detect.index("\nif defined HP_CASCADE_CANDIDATE call :no_build_cascade\n"), detect.index("call :cascade_consent_gate"))
+        early = block(":no_build_cascade", ":scan_runtime_missing_module")
+        self.assertIn('\ncall :no_build_hint "-"\n', early)
+        self.assertLess(early.index("if not defined HP_NO_BUILD exit /b 0"), early.index('set "HP_CASCADE_CANDIDATE="'))
 
 
 if __name__ == "__main__":

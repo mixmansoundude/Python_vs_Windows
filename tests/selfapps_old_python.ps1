@@ -27,7 +27,7 @@
 #                             Python, answer A both times. No question, nothing changed.
 #   self.oldpy.switch.conda   REQ-018.61 under Miniconda.
 #   self.oldpy.no_build       REQ-018.80 and .81: runtime.txt asks for Python 3.14 and the program imports pygame, whose last ready-made
-#                             build is for 3.13. The hint names both, nothing advises to add pygame to requirements.txt, and
+#                             build is for 3.13. The hint names both, nothing advises to add pygame to requirements.txt or to try Miniconda, and
 #                             after answer A the same start runs the program on 3.13.
 # HP_TEST_PYSWITCH_ANSWER stands in for the typed letter, because a CI run has no keyboard.
 #
@@ -190,7 +190,7 @@ if (-not $isWin) {
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.file'; req = 'REQ-018.62, REQ-021.17'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.declined'; req = 'REQ-018.63'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.once'; req = 'REQ-018.64, REQ-018.65'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81, REQ-018.83'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch.conda'; req = 'REQ-018.61'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     exit 0
 }
@@ -362,7 +362,7 @@ try {
 } catch { Write-Host "PyPI could not be asked: $_" }
 if ($newer) {
     Write-NdjsonRow ([ordered]@{
-        id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81'; pass = $true; desc = 'skipped, pygame has a build for Python 3.14 now'
+        id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81, REQ-018.83'; pass = $true; desc = 'skipped, pygame has a build for Python 3.14 now'
         details = [ordered]@{ skip = $true; reason = 'package-has-a-build'; file = $newer }
     })
 } else {
@@ -372,8 +372,8 @@ if ($newer) {
     $bad = @(Get-ConsoleProblems -Run $r -Has @(
         'HINT: setup could not install pygame: there is no ready-made pygame for Python 3.14.',
         'The newest Python that has one is Python 3.13.', 'Put python-3.13 in the file runtime.txt', 'now:  python-3.14', 'new:  python-3.13',
-        $asks, 'Last chance: not offered (other_python).', 'runtime.txt now says python-3.13, and setup starts again now.') -HasNot @(
-        'add pygame to requirements.txt', 'add it to requirements.txt', 'add pygame, or the package', 'Install them now?', 'it asked for modules that are not installed'))
+        'Miniconda would use the same version, so it is not offered.', $asks, 'Last chance: not offered (other_python).', 'runtime.txt now says python-3.13, and setup starts again now.') -HasNot @(
+        'under the current Python provider.', 'add pygame to requirements.txt', 'add it to requirements.txt', 'add pygame, or the package', 'Install them now?', 'it asked for modules that are not installed'))
     $asked = Get-TextCount -Text $r.console -Part $asks
     if ($asked -ne 1) { $bad += "the question is on the console $asked times, expected once" }
     if ($r.out -notmatch 'NO_BUILD_RAN 3\.13 2\.') { $bad += 'the program did not run with pygame on Python 3.13' }
@@ -381,7 +381,7 @@ if ($newer) {
     if ($r.state -ne 'ok' -or $r.exitCode -ne 0) { $bad += 'the run did not end in success' }
     if ($bad.Count) { $failed = $true }
     Write-NdjsonRow ([ordered]@{
-        id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81'; pass = ($bad.Count -eq 0)
+        id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81, REQ-018.83'; pass = ($bad.Count -eq 0)
         desc = 'a package with no ready-made build for this Python: the newest Python that has one is named, and answer A switches to it'
         details = (Get-Details -Problems $bad -Run $r)
     })
