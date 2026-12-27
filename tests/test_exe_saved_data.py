@@ -134,6 +134,27 @@ LOST = {
         from pathlib import Path
         shutil.copy("input.txt", Path(__file__).parent / "backup.txt")
         ''', 3, 3),
+    'chdir there and back': ('''\
+        import os
+        old = os.getcwd()
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+        open("state.txt", "w").write("x")
+        os.chdir(old)
+        ''', 4, 3),
+    'chdir to the same folder twice': ('''\
+        import os
+        HERE = os.path.dirname(os.path.abspath(__file__))
+        os.chdir(HERE)
+        def save():
+            os.chdir(HERE)
+            open("state.txt", "w").write("x")
+        ''', 6, 2),
+    'async function of a bot': ('''\
+        from pathlib import Path
+        async def save(text):
+            path = Path(__file__).with_name("a.txt")
+            path.write_text(text)
+        ''', 4, 3),
     'open for reading and writing': ('''\
         from pathlib import Path
         p = Path(__file__).with_name("counter.txt")
@@ -255,6 +276,13 @@ KEPT = {
         img = Image.open(os.path.join(os.path.dirname(__file__), "logo.png"))
         img.save("copy.png")
         ''',
+    'chdir away before it saves': '''\
+        import os
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+        words = open("words.txt").read()
+        os.chdir(os.path.expanduser("~"))
+        open("out.txt", "w").write(words)
+        ''',
     'a full path after the folder': '''\
         import os
         from pathlib import Path
@@ -348,6 +376,10 @@ class MoreFiles(Base):
         # The other way round the program does save there, and says so in its own file.
         code, out = self.run_tool({'config.py': 'path = "in.txt"\n', 'app.py': 'import config\n' + config + 'path.write_text("x")\n'})
         self.assertEqual((code, out), (2, [NOTE % (4, 'app.py', 3, 'app.py')]))
+
+    def test_a_package_that_saves_when_a_module_of_it_is_imported(self):
+        files = {'pkg/__init__.py': LOST['path method'][0], 'pkg/store.py': '', 'app.py': 'import pkg.store\n'}
+        self.assertEqual(self.run_tool(files), (2, [NOTE % (3, os.path.join('pkg', '__init__.py'), 2, os.path.join('pkg', '__init__.py'))]))
 
     def test_two_dots_are_the_folder_above(self):
         files = {'pkg/__init__.py': '', 'pkg/sub/__init__.py': '', 'pkg/config.py': self.CONFIG,
