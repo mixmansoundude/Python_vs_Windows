@@ -1450,9 +1450,10 @@ variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `gu
 `dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
 `bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
 the program. Known issues (agreed 2026-12-18): a program the bootstrapper cannot run yet, or stops on purpose, is called
-with `-KnownIssue @{ fix; state; match }` and passes only while the run fails the recorded way: the full verdict
+with `-KnownIssue @{ fix; state; fails; match }` and passes only while the run fails the recorded way: the full verdict
 above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
-`~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
+`~setup.log` or `~run.err.txt` (`knownIssueSeen`). `failedChecks` lists the checks of the verdict that failed, and must be
+exactly the recorded `fails` (`knownIssueFailsOk`), so a known issue never hides a second failure. A run that succeeds is red with `knownIssueFixed` true, and one that
 fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
 argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). From the first batch `pyjokes_repo`
 (a launcher written from `pyproject.toml`, REQ-002.29), `ascii_art_opencv` (the repair installs `opencv-python`) and

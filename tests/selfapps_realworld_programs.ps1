@@ -31,9 +31,11 @@
 # A run that does not finish inside 15 minutes is stopped and reported (timedOut) instead of holding the job.
 #
 # Known issues (agreed 2026-12-18, CLAUDE.md Item 136): a program the bootstrapper cannot handle yet is called with
-# -KnownIssue @{ fix; state; match }. Its row passes only while the run fails the recorded way: the ordinary verdict
-# above is false (fullPass), ~bootstrap.status.json says `state`, and `match` (a regex) is found in the boot log, the
-# setup log or the program's own stderr (~run.err.txt). `state = 'timeout'` records a run that never ends: the row then
+# -KnownIssue @{ fix; state; fails; match }. Its row passes only while the run fails the recorded way: the ordinary
+# verdict above is false (fullPass), ~bootstrap.status.json says `state`, and `match` (a regex) is found in the boot log, the
+# setup log or the program's own stderr (~run.err.txt). `fails` names the checks that failed in the recorded run (see
+# $checks below): failedChecks must be exactly those, so a second failure is red.
+# `state = 'timeout'` records a run that never ends: the row then
 # needs timedOut (the run reached its -TimeoutSec) and ~smokerun_killed.txt left in the scratch folder (the silent stop
 # fired and the check never returned) in place of a status state, so a hang costs minutes, not the 15. A run that succeeds is red with knownIssueFixed true, and a run
 # that fails another way is red too (AGENTS.md "No false green"). The fix PR for a program flips its row in one commit:
@@ -160,8 +162,9 @@ function Invoke-DropStart {
 #   Remove      files deleted from the scratch copy before the run (an output the download already ships)
 #   Rename      @{ stored = runs-as }: a file kept under another name in the repository (see SOURCES.md)
 #   Answers     text written to ~answers.txt and fed to standard input; '' = closed standard input
-#   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; match = regex of the recorded
-#               failure }; empty = the row asserts full success (see "Known issues" above)
+#   KnownIssue  @{ fix = the change that will fix it; state = recorded status state; fails = the checks that failed,
+#               in the order of $checks; match = regex of the recorded failure }; empty = the row asserts full success
+#               (see "Known issues" above)
 #   TimeoutSec  how long the whole run may take before it is stopped (timedOut); 900 = the 15 minutes above
 #   ExpectConsole  regex that must match the bootstrapper's console log; '' = not asserted
 #   DropFile    data file dropped on the finished EXE after the bootstrap: a copy of it in the folder "my files" is the
@@ -199,7 +202,7 @@ function Invoke-RealworldRun {
     if ($isKnown) {
         $d.knownIssue = [string]$KnownIssue['fix']; $d.knownIssueState = [string]$KnownIssue['state']
         $d.knownIssueMatch = [string]$KnownIssue['match']; $d.knownIssueStateOk = $false; $d.knownIssueSeen = $false
-        $d.knownIssueFixed = $false
+        $d.knownIssueFixed = $false; $d.knownIssueFails = [string]$KnownIssue['fails']; $d.knownIssueFailsOk = $false
     }
     $combined = ''; $runErr = ''
     $src = Join-Path $fixtureRoot $Name
@@ -337,6 +340,18 @@ function Invoke-RealworldRun {
     if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }
     if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
     $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and (-not $d.error)
+    $checks = [ordered]@{
+        exitCode  = ($d.exitCode -eq 0)
+        exeFiles  = ($d.exeFiles.Count -ge 1)
+        exeOk     = $exeOk
+        entryOk   = $d.entryOk
+        outputOk  = $d.outputOk
+        fileOk    = $d.fileOk
+        batKept   = $d.batKept
+        consoleOk = $d.consoleOk
+        dropOk    = ($DropFile -eq '' -or $d.dropOk)
+    }
+    $d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '
     $pass = $fullPass
     if ($isKnown) {
         $d.knownIssueFixed = $fullPass
@@ -344,9 +359,9 @@ function Invoke-RealworldRun {
         $d.knownIssueSeen = [bool](($combined + "`n" + $runErr) -match $d.knownIssueMatch)
         $timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')
         $pass = $d.fixtureFound -and $timedOutOk -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen
-        # what still worked in the recorded run has to go on working: a dropped file is converted, and run_setup.bat stays
-        # unless the recorded failure is that it was moved away
-        $pass = $pass -and ($DropFile -eq '' -or $d.dropOk) -and ($d.batKept -or $d.knownIssueState -eq 'missing')
+        # what still worked in the recorded run has to go on working: exactly the recorded checks may fail
+        $d.knownIssueFailsOk = ($d.failedChecks -eq $d.knownIssueFails)
+        $pass = $pass -and $d.knownIssueFailsOk
     }
     return @{ pass = [bool]$pass; details = $d }
 }
@@ -475,6 +490,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'notepad_ansi' -Entry 'moyenne.py' -Expect 'Moyenne' -Rename @{ 'moyenne.py.cp1252' = 'moyenne.py' } -KnownIssue @{
     fix   = 'stopped on purpose (README REQ-021.7): the run says the file is not saved as UTF-8 instead of "has a syntax error"; a change that re-encodes the file would flip this row'
     state = 'error'
+    fails = 'exeFiles exeOk outputOk'
     match = 'Your Python program file is not saved as UTF-8'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -501,6 +517,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'site_checker_pkg' -Expect 'Online' -KnownIssue @{
     fix   = 'an old pin that installs but cannot run on current Python: aiohttp 3.7.4 imports cgi, which Python 3.13 removed; the package launcher builds and runs rpchecker up to that import'
     state = 'ok'
+    fails = 'exeOk outputOk'
     match = 'No module named ''cgi'''
 }
 if (-not $r.pass) { $allPass = $false }
@@ -516,6 +533,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'gradebook_pandas' -KnownIssue @{
     fix   = 'documented limitation (README Known Limitations, "A data folder found through __file__"): in the one-file EXE __file__ points into the temporary _MEI folder, so data\roster.csv is not found; the DATA_FILE hint names the path, and the person runs the program with Python or changes it to look next to the EXE'
     state = 'ok'
+    fails = 'exeOk'
     match = '\[HINT\]\[DATA_FILE\] Missing data file detected: .*_MEI.*roster\.csv'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -548,6 +566,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
     fix   = 'limitation with a message: a script named like a module it imports (qrcode.py imports qrcode) imports itself, and only the person can rename it; the [HINT][NAME_CLASH] line names the file and asks for the rename (before it, the EXE failed with a circular-import AttributeError and no hint said why)'
     state = 'ok'
+    fails = 'exeOk'
     match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -561,6 +580,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'qrcode_shadow_from' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
     fix   = 'limitation with a message: qrcode.py does from qrcode import QRCode, so it imports itself and only the person can rename it; the EXE words this failure differently from import qrcode, and the [HINT][NAME_CLASH] line must name the file for it too'
     state = 'ok'
+    fails = 'exeOk'
     match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -648,6 +668,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'image_to_pdf_argv' -Entry 'convert_image_to_pdf.py' -ExpectFile 'output.pdf' -KnownIssue @{
     fix   = 'message, not a fix: a program that wants its file as an argument cannot convert anything from a double-click; the argument hint after a failed check run (PR 574) should show run_setup.bat convert_image_to_pdf.py photo.jpg (today IndexError on sys.argv[1], state ok with the EXE unverified)'
     state = 'ok'
+    fails = 'exeOk fileOk'
     match = 'IndexError: list index out of range'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -662,6 +683,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'excel_read_xlrd' -Entry 'read_excel_file.py' -Expect 'Region' -KnownIssue @{
     fix   = 'message or small fix: xlrd 2.0 and later read only .xls, so the newest xlrd refuses sample.xlsx; say so after the failed check run (use openpyxl or pandas for .xlsx, or pin xlrd<2) or install xlrd<2 when the program opens an .xlsx with xlrd (today state ok with the EXE unverified)'
     state = 'ok'
+    fails = 'exeOk outputOk'
     match = 'XLRDError: Excel xlsx file; not supported'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -686,6 +708,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'json_to_csv_drop' -Entry 'convert.py' -NeedsFile -DropFile 'orders.json' -DropAnswers "1`n" -DropExpectFile 'orders.xlsx' -ExpectConsole 'NOTE: your program printed a usage message' -KnownIssue @{
     fix   = 'message: the argument hint after a failed check run (PR 574) reads only standard error, and this program prints its usage line to standard output, so the console never says that it needs a file; read ~run.out.txt too, and say that a file can be dropped on the finished EXE (the EXE itself works: dropOk is true)'
     state = 'ok'
+    fails = 'consoleOk'
     match = '(?m)^Usage: convert <input_file\.json>'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -700,6 +723,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'pdf_to_text_prompt' -Entry 'converter1.py' -ExpectFile 'temp\samplePdf1.txt' -Answers "samplePdf1.pdf`n`n" -KnownIssue @{
     fix   = 'message or small table: PyPDF2 3.0 removed PdfFileReader and no file names a version, so the newest is installed; say that the program was written for an older PyPDF2 and that PyPDF2<3 in requirements.txt runs it'
     state = 'ok'
+    fails = 'exeOk fileOk'
     match = 'DeprecationError: PdfFileReader is deprecated and was removed in PyPDF2 3\.0\.0'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -714,6 +738,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'sort_files_alphabetically' -Entry 'main.py' -ExpectFile 'a\apple.txt' -KnownIssue @{
     fix   = 'warning before the first run, not a full fix: the program moves every file of its folder, so it takes run_setup.bat away while cmd is still reading it and the run ends without a summary; ask before starting a program that moves or deletes the files of its own folder'
     state = 'missing'
+    fails = 'exitCode exeOk batKept'
     match = 'The batch file cannot be found'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -746,6 +771,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'mail_merge_letters' -Entry 'mail_merge.py' -Expect 'Done! 3 letters created' -ExpectFile 'letters\letter_Ana_Lopez.docx' -KnownIssue @{
     fix   = 'fix: the import name docx is installed as the PyPI package docx, an old Python 2 package, instead of python-docx; apply the import-name table the repair already has (tools/runtime_module_scan.py, docx to python-docx, fitz to pymupdf) to the discovered list before the first install'
     state = 'ok'
+    fails = 'exeOk outputOk fileOk'
     match = 'No module named ''exceptions'''
 }
 if (-not $r.pass) { $allPass = $false }
@@ -759,6 +785,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'expense_tracker_json' -Entry 'expense_tracker.py' -Expect 'Coffee' -ExpectFile 'expenses.json' -Answers "1`nCoffee`n3.50`n2`n3`n" -KnownIssue @{
     fix   = 'message: Path(__file__).parent is a temporary folder inside a one-file EXE, so the saved file is deleted when the program ends and the run still reads as a success; warn when a file is written there, with the sys.argv[0] line the data-file hint already gives'
     state = 'ok'
+    fails = 'fileOk'
     match = 'Saved to .*\\_MEI[^\\]+\\expenses\.json'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -773,6 +800,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'chat_paste_fences' -Entry 'bill_splitter.py' -Expect 'Each person pays' -Rename @{ 'bill_splitter.py.pasted' = 'bill_splitter.py' } -KnownIssue @{
     fix   = 'stopped on purpose (README REQ-021), but the message could help more: say that the lines made of three backticks came from the chat window and that deleting them fixes the file'
     state = 'error'
+    fails = 'exeFiles exeOk outputOk'
     match = 'entry failed the syntax check: bill_splitter\.py'
 }
 if (-not $r.pass) { $allPass = $false }
