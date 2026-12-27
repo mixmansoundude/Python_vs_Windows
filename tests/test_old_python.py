@@ -300,8 +300,10 @@ class Batch(unittest.TestCase):
 
     def test_only_a_module_name_is_taken_from_the_error_of_the_exe(self):
         i = self.bat.index("\n:hint_hidden_import\n")
-        line = self.bat[i:].splitlines()[2]
-        self.assertIn("No module named ''([\\w.]+)''", line)
+        lines = self.bat[i:].splitlines()
+        self.assertIn("No module named ''([\\w.]+)''", lines[2])
+        # :log echoes unquoted, so the placeholder of an error without a name must not reach it.
+        self.assertEqual(lines[3], 'if "%HP_HINT_MOD%"=="<module>" goto :hint_check_name_clash')
 
     def test_code_for_a_newer_python_is_not_called_a_syntax_error(self):
         body = self.bat[self.bat.index("\n:preflight_compile\n"):self.bat.index("\n:preflight_not_utf8\n")]

@@ -6596,6 +6596,7 @@ if not errorlevel 1 goto :hint_hidden_import
 goto :hint_check_name_clash
 :hint_hidden_import
 for /f "usebackq delims=" %%M in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText('%HP_HINT_FILE%');$m=[regex]::Match($t,'No module named ''([\w.]+)''');if($m.Success){$m.Groups[1].Value}else{'<module>'}"`) do set "HP_HINT_MOD=%%M"
+if "%HP_HINT_MOD%"=="<module>" goto :hint_check_name_clash
 call :log "[HINT][HIDDEN_IMPORT] Hidden import likely missing: %HP_HINT_MOD%"
 call :hint_module_package
 if defined HP_HINT_PKG call :log "[HINT][HIDDEN_IMPORT] If your program needs %HP_HINT_MOD%, add the package %HP_HINT_PKG%, which provides it, to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes."
