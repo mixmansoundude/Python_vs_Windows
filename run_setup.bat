@@ -717,6 +717,8 @@ if "%PYCOUNT%"=="" set "PYCOUNT=0"
 rem REQ-002.29: a package whose command is declared only in pyproject.toml gets run_<command>.py here, before the
 rem count is logged, so the empty-folder branch, the cached-EXE fast path and the entry search see it like any other file.
 set "HP_PSL_MADE="
+rem README REQ-002.41: set by :check_src_hint alone, to ask the two subroutines below about the folder src. Cleared here, once.
+set "HP_LOOK_IN="
 if "%PYCOUNT%"=="0" call :pyproject_launcher
 rem REQ-002.31: with no pyproject.toml command, a package with __main__.py one folder down gets run_<package>.py.
 if "%PYCOUNT%"=="0" if not defined HP_PSL_MADE call :package_main_launcher
@@ -871,6 +873,7 @@ if "%PYCOUNT%"=="0" (
   echo No Python files detected; skipping environment bootstrap.
   >> "%LOG%" echo No Python files detected; skipping environment bootstrap.
   call :log "[INFO] No Python files detected; skipping environment bootstrap."
+  call :check_src_hint
   call :check_hidden_ext_hint
   call :check_notebook_hint
   call :check_subfolder_hint
@@ -2914,8 +2917,10 @@ if not "%HP_PSL_EQ%"=="%HP_PSL_OK%" set "HP_PSL_MANY=1"
 if defined HP_PSL_MANY call :log "[DEBUG] REQ-002.29: pyproject.toml [project.scripts] names more than one target, or a line this reader does not take; no run_ file made."
 if defined HP_PSL_MANY goto :psl_clear
 for /f "delims=." %%T in ("%HP_PSL_MOD%") do set "HP_PSL_TOP=%%T"
-if not exist "%HP_PSL_TOP%\__init__.py" call :log "[DEBUG] REQ-002.29: no package folder %HP_PSL_TOP% with __init__.py here; no run_ file made."
-if not exist "%HP_PSL_TOP%\__init__.py" goto :psl_clear
+if not exist "%HP_LOOK_IN%%HP_PSL_TOP%\__init__.py" call :log "[DEBUG] REQ-002.29: no package folder %HP_PSL_TOP% with __init__.py here; no run_ file made."
+if not exist "%HP_LOOK_IN%%HP_PSL_TOP%\__init__.py" goto :psl_clear
+if defined HP_LOOK_IN set "HP_SRC_HINT=1"
+if defined HP_LOOK_IN goto :psl_clear
 if exist "run_%HP_PSL_CMD%.py" goto :psl_clear
 rem derived requirement: the target is imported under its own name (_pvw_entry), so a function called sys cannot
 rem hide the module. The redirect sits at the end of each line with a space before it, so no line ends in a digit
@@ -3010,7 +3015,7 @@ set "HP_PML_PKG="
 set "HP_PML_MANY="
 set "HP_PML_UNKNOWN="
 set "HP_PML_DIR="
-for /f "delims=" %%D in ('dir /b /a:d 2^>nul') do if exist "%%D\__init__.py" if exist "%%D\__main__.py" (
+for /f "delims=" %%D in ('dir /b /a:d "%HP_LOOK_IN%." 2^>nul') do if exist "%HP_LOOK_IN%%%D\__init__.py" if exist "%HP_LOOK_IN%%%D\__main__.py" (
   set "HP_PML_NAME=%%D"
   call :pml_candidate
 )
@@ -3019,6 +3024,8 @@ if defined HP_PML_UNKNOWN call :log "[DEBUG] REQ-002.31: a folder with __init__.
 if defined HP_PML_UNKNOWN goto :pml_clear
 if defined HP_PML_MANY goto :pml_clear
 if not defined HP_PML_PKG goto :pml_clear
+if defined HP_LOOK_IN set "HP_SRC_HINT=1"
+if defined HP_LOOK_IN goto :pml_clear
 if exist "run_%HP_PML_PKG%.py" goto :pml_clear
 set "HP_PML_TRY=0"
 :pml_reserve
@@ -3078,6 +3085,36 @@ exit /b 0
 set "HP_PML_UNKNOWN=1"
 exit /b 0
 
+:check_src_hint
+rem README REQ-002.41 and REQ-002.42 (the packaging guide's layout, src_layout_greeter of PR #617): the program is a package in the folder
+rem src, next to pyproject.toml. The two launcher subroutines are asked whether they could start it from there, with HP_LOOK_IN naming the
+rem folder, and then make no file. Only then is there something to say, so the steps are never a guess. The two hints about subfolders
+rem would name tests or the package itself, where the program cannot start, so they stay silent. pyproject.toml and
+rem requirements.txt go along because they list what the program needs, and setup reads them only in its own folder.
+rem A .py file in src itself is what :check_subfolder_hint is for.
+set "HP_SRC_HINT="
+if not exist "src\" exit /b 0
+dir /b /a-d "src\*.py" >nul 2>&1
+if not errorlevel 1 exit /b 0
+set "HP_LOOK_IN=src\"
+call :pyproject_launcher
+if not defined HP_SRC_HINT call :package_main_launcher
+set "HP_LOOK_IN="
+if not defined HP_SRC_HINT exit /b 0
+echo Hint: your program is in the folder src, and this script only starts a program in its own folder.
+>> "%LOG%" echo Hint: your program is in the folder src, and this script only starts a program in its own folder.
+echo   1. Copy run_setup.bat into the folder src.
+>> "%LOG%" echo   1. Copy run_setup.bat into the folder src.
+if exist "pyproject.toml" echo      Copy pyproject.toml there too. It lists what the program needs.
+if exist "pyproject.toml" >> "%LOG%" echo      Copy pyproject.toml there too. It lists what the program needs.
+if exist "requirements.txt" echo      Copy requirements.txt there too. It lists what the program needs.
+if exist "requirements.txt" >> "%LOG%" echo      Copy requirements.txt there too. It lists what the program needs.
+if exist "runtime.txt" echo      Copy runtime.txt there too. It names the Python version.
+if exist "runtime.txt" >> "%LOG%" echo      Copy runtime.txt there too. It names the Python version.
+echo   2. Open the folder src and start run_setup.bat there.
+>> "%LOG%" echo   2. Open the folder src and start run_setup.bat there.
+call :log "[INFO] REQ-002: found a package in the folder src that this script can start from there."
+exit /b 0
 :check_hidden_ext_hint
 rem CLAUDE.md Item 32: Windows hides known file extensions by default, so a beginner
 rem who saves script.py from a text editor (or downloads it as an email attachment)
@@ -3149,6 +3186,7 @@ rem text re-expanded into the REAL PATH variable's value during dispatch,
 rem corrupting the scan target -- the same hazard class already found and
 rem fixed once before for the conda native-DLL bundling loop (CodeRabbit
 rem review, CLAUDE.md Item 24).
+if defined HP_SRC_HINT exit /b 0
 for /d %%D in (*) do (
   set "HP_SFC=%%D"
   call :subfolder_hint_check_one
@@ -3180,6 +3218,7 @@ rem __pycache__, any folder holding pyvenv.cfg or conda-meta). Iterative deepeni
 rem to 5) so the first hit is the shallowest. Every name is staged in a variable before a `call`, never
 rem passed as an argument (call re-expands %, see :check_subfolder_hint), and the found path is echoed
 rem through a FOR variable so a name holding & or ( ) prints as text, not as a cmd.exe operator.
+if defined HP_SRC_HINT exit /b 0
 set "HP_DMH_FOUND="
 set "HP_DMH_TARGET=1"
 :dmh_next_depth

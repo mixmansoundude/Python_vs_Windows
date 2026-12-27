@@ -335,7 +335,7 @@ class Batch(unittest.TestCase):
 
     def test_the_notebook_hint(self):
         empty = self.text.split('No Python files detected; skipping environment bootstrap."\n', 1)[1]
-        self.assertTrue(empty.startswith('  call :check_hidden_ext_hint\n  call :check_notebook_hint\n'))
+        self.assertTrue(empty.startswith('  call :check_src_hint\n  call :check_hidden_ext_hint\n  call :check_notebook_hint\n'))
         shown = re.findall(r'^ *echo (.*)$', self.block(':check_notebook_hint', ':check_subfolder_hint'), re.M)
         logged = re.findall(r'^ *>> "%LOG%" echo (.*)$', self.block(':check_notebook_hint', ':check_subfolder_hint'), re.M)
         self.assertEqual(shown, logged)
