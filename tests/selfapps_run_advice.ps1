@@ -8,7 +8,7 @@
 #   encoding   reads a CSV that Excel saved in the Windows code page. The advice shows the line now and new; the new line is put
 #              in and a second bootstrap has to read the names right (rows self.advice.encoding and .encoding.followed)
 #   streamlit  a Streamlit app. The window has to end with the command that starts it and must not send the person to the EXE; the
-#              command is run as printed, with a free port, and has to show the page to a visitor (rows self.advice.streamlit and .streamlit.command)
+#              command is run as printed, with a free port, and has to serve the page (rows self.advice.streamlit and .streamlit.command)
 #   notebook   a folder that holds a notebook and no .py file: how to save it as one (row self.advice.notebook)
 #   quiet      a plain missing file name: the older advice about the file, none of the new one (row self.advice.quiet)
 #
