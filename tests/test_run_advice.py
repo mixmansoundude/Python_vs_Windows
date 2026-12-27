@@ -117,8 +117,9 @@ class PathOfAnotherComputer(Base):
         self.assertEqual(self.advice({'app.py': text}, error), (0, ''))
 
     def test_the_path_itself_before_a_longer_one(self):
-        text = 'import os\nfor name in os.listdir(r"D:\\Photos"):\n    print(name)\nopen(r"D:\\Photos\\index.html")\n'
-        code, out = self.advice({'app.py': text}, "FileNotFoundError: [WinError 3] The path: 'D:\\\\Photos'\n")
+        # Q:, because the machines that run these tests on Windows have a D:.
+        text = 'import os\nfor name in os.listdir(r"Q:\\Photos"):\n    print(name)\nopen(r"Q:\\Photos\\index.html")\n'
+        code, out = self.advice({'app.py': text}, "FileNotFoundError: [WinError 3] The path: 'Q:\\\\Photos'\n")
         self.assertEqual(code, 2)
         self.assertIn('In line 2 of app.py, put just "Photos"', out)
 
