@@ -351,7 +351,8 @@ class PackageFacts(Fixture):
         self.assertEqual(self.facts(pkg / "__main__.py"), {
             "file": "__main__.py", "folder": "markitdown", "line": 2, "text": "from .__about__ import __version__",
             "lines": ["from markitdown.__main__ import main", "main()"], "name": "run_markitdown.py",
-            "top": "markitdown", "above": str(self.dir), "levels": 1, "fix": [], "module": "markitdown"})
+            "top": "markitdown", "above": str(self.dir), "levels": 1, "fix": [], "module": "markitdown",
+            "inline": False})
 
     def test_starter_works_when_written_as_shown(self):
         # The advice itself is checked: the lines, saved one folder up, run the package.
@@ -488,6 +489,25 @@ class PackageFacts(Fixture):
         self.assertIn("PEP366_OK 6", ran.stdout, ran.stderr)
         r = run_check("--package", str(pkg / "app.py"))
         self.assertEqual((r.returncode, r.stdout), (0, ""))
+        # So does a file that sets it from a function, through the module's own name table.
+        for n, line in enumerate(("def f():\n    global __package__\n    __package__ = 'selfp'\nf()\n",
+                                  "globals()['__package__'] = 'selfp'\n")):
+            other = pkg / ("other%d.py" % n)
+            other.write_text("import os, sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n"
+                             "import selfp\n" + line + "from .v import X\nprint('PEP366_OK', X)\n", encoding="ascii")
+            ran = subprocess.run([sys.executable, str(other)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("PEP366_OK 6", ran.stdout, ran.stderr)
+            self.assertEqual(run_check("--package", str(other)).returncode, 0, line)
+
+    def test_package_name_set_inside_a_class_or_function_does_not_count(self):
+        # CodeRabbit, PR #605: these set a name of the class or the function, not the module's __package__.
+        pkg = self.package("cpkg", {"__init__.py": "", "util.py": "X = 1\n"})
+        for text in ("class Config:\n    __package__ = 'cpkg'\n", "def f():\n    __package__ = 'cpkg'\n"):
+            entry = pkg / "app.py"
+            entry.write_text(text + "from .util import X\n", encoding="ascii")
+            loose = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("attempted relative import with no known parent package", loose.stderr)
+            self.assertEqual(self.facts(entry)["name"], "run_cpkg.py")
 
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")

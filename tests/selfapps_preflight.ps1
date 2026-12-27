@@ -208,8 +208,10 @@ Write-NdjsonRow ([ordered]@{
 # self.preflight.package          an automated run: the screen with the exact starter lines, no wait, nothing written above,
 #                                 nothing installed or built, the program not started, state error
 # self.preflight.package.launcher the steps work as printed: run_setup.bat one folder up, with the printed lines saved as
-#                                 run_mypkg.py, runs the package and ends ok, and the briefing says how to pass options
-# self.preflight.package.starter  answer S: only the starter file is written, with the printed lines
+#                                 run_mypkg.py, runs the package and ends ok, and the briefing says how to pass options,
+#                                 also when the entry was given with its full path
+# self.preflight.package.starter  answer S: only the starter file is written, with the printed lines; and an answer counts
+#                                 only as a whole, so "Anything" is not A
 # self.preflight.package.above    answer A, started by a full path from another folder, below a folder name with a space and
 #                                 an ampersand: starter and copy are written, setup runs there with the same arguments, the
 #                                 built EXE holds the package, and the package's own files are unchanged
@@ -257,6 +259,28 @@ function Read-State([string]$Dir) {
     try { return [string](Get-Content -LiteralPath $f -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { return 'unparseable' }
 }
 function Test-Has([string]$Text, [string]$What) { return $Text.IndexOf($What, [System.StringComparison]::Ordinal) -ge 0 }
+
+# Runs a few lines cut out of run_setup.bat, once per value, and gives back what they print.
+function Invoke-BatPiece {
+    param([string]$Name, [string]$From, [string]$To, [string]$Head, [string]$Tail, [string]$Var, [string[]]$Values)
+    $bat = [System.IO.File]::ReadAllText($batchPath) -replace "`r`n", "`n"
+    $a = $bat.IndexOf("`n$From`n")
+    $b = if ($a -ge 0) { $bat.IndexOf("`n$To`n", $a) } else { -1 }
+    if ($b -lt 0) { return @('piece not found') }
+    $file = Join-Path $here $Name
+    [System.IO.File]::WriteAllText($file, (("@echo off`n" + $Head + $bat.Substring($a, $b - $a) + "`n" + $Tail) -replace "`n", "`r`n"))
+    $old = [Environment]::GetEnvironmentVariable($Var)
+    Push-Location -LiteralPath $pkgRoot
+    try {
+        return @($Values | ForEach-Object {
+            [Environment]::SetEnvironmentVariable($Var, $_)
+            (@(cmd /c "call `"$file`"" 2>&1) | ForEach-Object { [string]$_ }) -join ' '
+        })
+    } finally {
+        [Environment]::SetEnvironmentVariable($Var, $old)
+        Pop-Location
+    }
+}
 
 $pkgStopped = "None of your program's packages were installed and no EXE was built."
 $pkgHeading = "This program can't start from this folder."
@@ -309,7 +333,12 @@ if ($pkgLauncherShown) {
     $lnD['programRan'] = Test-Has ((Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole) 'PKG_LAUNCHER_OK 4.5.6'
     $lnD['noPackageScreen'] = -not (Test-Has $lnConsole $pkgHeading)
     $lnD['helpNote'] = (Test-Has $lnConsole 'your program is a package') -and (Test-Has $lnConsole 'run_setup.bat "run_mypkg.py" --help')
-    $lnPass = ($lnD['state'] -eq 'ok') -and $lnD['programRan'] -and $lnD['noPackageScreen'] -and $lnD['helpNote']
+    # The note alone, for the three ways an entry can be named: its full path (a drag), another file, no folder next to it.
+    $lnNotes = @(Invoke-BatPiece -Name '~pkghelp_piece.cmd' -From ':pfb_package_help' -To ':print_no_exe_briefing' -Head '' -Tail '' `
+        -Var 'HP_ENTRY' -Values @((Join-Path $pkgRoot 'run_mypkg.py'), (Join-Path $pkgRoot 'mypkg.py'), 'run_other.py'))
+    $lnD['notesByEntry'] = (@($lnNotes | ForEach-Object { [string](Test-Has $_ 'run_setup.bat "run_mypkg.py" --help') }) -join ',')
+    $lnPass = ($lnD['state'] -eq 'ok') -and $lnD['programRan'] -and $lnD['noPackageScreen'] -and $lnD['helpNote'] -and
+        ($lnD['notesByEntry'] -eq 'True,False,False') -and ($lnNotes[1] -eq '') -and ($lnNotes[2] -eq '')
 }
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.launcher'
@@ -335,8 +364,15 @@ $stD = [ordered]@{
     state         = Read-State $stDir
     notBuilt      = -not (Test-Path (Join-Path $stDir 'dist'))
 }
+# The lines that read the answer, with an echo in place of what each answer does: once with A on offer, once without.
+$stAnswers = @('A', 's', ' a ', 'N', 'Anything', 'Sure', 'A S', 'x&echo A', '')
+foreach ($rc in @('0', '4')) {
+    $stD["answers$rc"] = (Invoke-BatPiece -Name '~pkganswer_piece.cmd' -From ':pg_gate_resolve' -To ':pg_starter' -Head "set `"HP_PKG_RC=$rc`"" `
+        -Tail ":pg_starter`necho S`nexit /b 0`n:pg_all`necho A`nexit /b 0`n:pg_stopped`necho N`n:log`nexit /b 0`n" -Var 'HP_PKG_RAW' -Values $stAnswers) -join ','
+}
 $stPass = ($stExit -eq 1) -and ($stText -ceq "from mypkg.__main__ import main`r`nmain()`r`n") -and ($stD.namesAbove -eq 'mypkg, run_mypkg.py') -and
-    $stD.saidWhatIsLeft -and $stD.saidStopped -and ($stD.state -eq 'error') -and $stD.notBuilt
+    $stD.saidWhatIsLeft -and $stD.saidStopped -and ($stD.state -eq 'error') -and $stD.notBuilt -and
+    ($stD.answers0 -eq 'A,S,A,N,N,N,N,N,N') -and ($stD.answers4 -eq 'N,S,N,N,N,N,N,N,N')
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.starter'
     req     = 'REQ-021.9, REQ-021.11'

@@ -40,7 +40,7 @@ class Screen(unittest.TestCase):
             (pkg / file).write_text(text, encoding="ascii", newline="")
         return pkg
 
-    def gate(self, mode, pkg=None, change=None):
+    def gate(self, mode, pkg=None, change=None, first=""):
         pkg = pkg or self.pkg
         facts = subprocess.run([sys.executable, str(CHECK), "--package", str(pkg / "__main__.py")],
                                capture_output=True, text=True)
@@ -49,7 +49,10 @@ class Screen(unittest.TestCase):
         if change:
             text = json.dumps(dict(json.loads(text), **change))
         (pkg / "~package_facts.json").write_text(text, encoding="ascii")
-        r = subprocess.run([sys.executable, str(GATE), mode, "~package_facts.json", str(pkg / "run_setup.bat"), "~setup.log"],
+        # first: Python that runs inside the helper's process before it, to stand in for another program's timing.
+        code = first + "\nimport runpy, sys; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        r = subprocess.run([sys.executable] + (["-c", code] if first else []) +
+                           [str(GATE), mode, "~package_facts.json", str(pkg / "run_setup.bat"), "~setup.log"],
                            capture_output=True, text=True, cwd=str(pkg))
         self.assertEqual(r.stderr, "")
         return r
@@ -144,9 +147,65 @@ class Screen(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Nothing was changed there.", r.stdout)
         # A starter that was written before the copy failed goes away again.
-        (self.pkg / "run_setup.bat").unlink()
-        self.assertEqual(self.gate("A").returncode, 1)
+        full = ("import builtins\nreal = open\ndef fake(p, m='r', *a, **k):\n"
+                "    if 'b' in m and 'r' not in m and str(p) == %r:\n        raise OSError(28, 'No space left on device')\n"
+                "    return real(p, m, *a, **k)\nbuiltins.open = fake" % str(self.copy))
+        r = self.gate("A", first=full)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("(No space left on device). Nothing was changed there.", r.stdout)
         self.assertEqual(sorted(os.listdir(str(self.above))), ["markitdown"])
+
+    def test_a_file_that_differs_now_stops_a_and_s(self):
+        # The question can stay open for a long time, so what the screen found is looked at again.
+        self.starter.write_text("print('mine')\n", encoding="ascii")
+        for mode in "AS":
+            r = self.gate(mode)
+            self.assertEqual(r.returncode, 1, mode)
+            self.assertIn("Nothing was changed there.", r.stdout)
+        self.starter.unlink()
+        self.copy.write_text("mine", encoding="ascii")
+        self.assertEqual(self.gate("A").returncode, 1)
+        self.assertEqual(self.copy.read_text(encoding="ascii"), "mine")
+        self.assertEqual(sorted(os.listdir(str(self.above))), ["markitdown", "run_setup.bat"])
+
+    def test_a_file_created_during_the_write_is_kept(self):
+        # Setup in a sibling package can write the same two files; its lock covers its own folder only.
+        for mine in (self.copy, self.starter):
+            mine.write_text("mine", encoding="ascii")
+            late = "import os\nreal = os.path.lexists\nos.path.lexists = lambda p: str(p) != %r and real(p)" % str(mine)
+            r = self.gate("A", first=late)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertEqual(mine.read_text(encoding="ascii"), "mine")
+            self.assertEqual(sorted(os.listdir(str(self.above))), ["markitdown", mine.name])
+            mine.unlink()
+
+    def test_a_starter_that_differs_only_in_indentation_is_another_file(self):
+        pkg = self.package("tool")
+        (pkg / "__main__.py").write_text("from .__about__ import __version__\nprint('OK')\n", encoding="ascii")
+        starter = self.above / "run_tool.py"
+        shown = "import runpy\ndef _pvw_bundle(): import tool.__main__ as _pvw_main\n"
+        run = 'runpy.run_module("tool.__main__", run_name="__main__", alter_sys=True)\n'
+        # Typed by hand: other line ends, a blank line and a space at a line's end still give the same program.
+        starter.write_text(shown.replace("\n", " \n\n", 1) + run + "\n", encoding="ascii")
+        self.assertIn("It is there already.", self.gate("show", pkg).stdout)
+        starter.write_text(shown.replace("(): ", "():\n    ") + "    " + run, encoding="ascii")
+        self.assertEqual(self.gate("show", pkg).returncode, 5)
+
+    def test_a_folder_with_the_name_of_a_file_is_a_different_file(self):
+        self.copy.mkdir()
+        self.assertEqual(self.gate("show").returncode, 4)
+        self.starter.mkdir()
+        self.assertEqual(self.gate("show").returncode, 5)
+
+    def test_a_package_list_inside_the_entry_file_is_named(self):
+        # PEP 723: the new run reads the starter file, so it never sees a list in the package's own file.
+        self.assertNotIn("# /// script", self.gate("show").stdout)
+        (self.pkg / "__main__.py").write_text("# /// script\n# dependencies = ['x']\n# ///\n" + MAIN, encoding="ascii")
+        self.assertIn("  It does not read the package list (# /// script) in __main__.py\n"
+                      "  To use it, copy that block into run_markitdown.py before setup runs.\n", self.gate("show").stdout)
+
+    def test_the_screen_says_that_setup_writes_requirements_txt(self):
+        self.assertIn("writes or updates requirements.txt", " ".join(self.gate("show").stdout.split()))
 
     def test_a_name_outside_ascii_reaches_the_log_as_ascii(self):
         other = self.above / "caf\u00e9.py"
@@ -179,7 +238,14 @@ class BatchCallSite(unittest.TestCase):
         self.assertIn("\n".join(order), self.gate)
         resolve = self.gate[self.gate.index("\n:pg_gate_resolve\n"):self.gate.index("\n:pg_starter\n")]
         self.assertTrue(resolve.rstrip().endswith("goto :pg_stopped"))
-        self.assertIn('if /I "%HP_PKG_CHOICE%"=="A" if "%HP_PKG_RC%"=="0" goto :pg_all', resolve)
+        # REQ-021.13: the whole answer counts, so "Anything" is not A. The Windows test runs these lines
+        # (self.preflight.package.starter); A counts only when the screen offered it.
+        self.assertNotIn(":~0,1%", resolve)
+        s, only, a = [resolve.index(x) for x in (
+            'findstr /x /i /r /c:"HP_PKG_RAW= *S *" >nul && goto :pg_starter',
+            'if not "%HP_PKG_RC%"=="0" goto :pg_nothing',
+            'findstr /x /i /r /c:"HP_PKG_RAW= *A *" >nul && goto :pg_all')]
+        self.assertTrue(s < only < a)
 
     def test_pending_keys_are_discarded_before_the_question(self):
         flush, first, second = self.gate[self.gate.index("[Console]::KeyAvailable"):].splitlines()[:3]
@@ -201,6 +267,16 @@ class BatchCallSite(unittest.TestCase):
         self.assertNotIn("HP_PKG_NEXT", self.gate[self.gate.index("\n:pg_undecided\n"):])
         for ln in self.gate[:self.gate.index('set "HP_PKG_NEXT=stop"')].splitlines():
             self.assertNotIn("pg_stopped", ln)
+
+    def test_a_screen_that_cannot_be_shown_still_stops_the_run(self):
+        # The entry is known to belong to a package by then, so going on would only install packages and then fail.
+        known = self.gate[self.gate.index('if not "%HP_PKG_RC%"=="2" goto :pg_cleanup'):self.gate.index("\n:pg_undecided\n")]
+        self.assertNotIn("goto :pg_undecided", known)
+        self.assertIn('if not exist "~package_gate.py" goto :pg_no_screen', known)
+        self.assertIn('if not "%HP_PKG_RC%"=="5" goto :pg_no_screen', known)
+        told = known[known.index("\n:pg_no_screen\n"):]
+        self.assertIn('set "HP_PKG_NEXT=stop"', told)
+        self.assertIn("goto :pg_stopped", told)
 
 
 class PayloadSync(unittest.TestCase):
@@ -224,9 +300,11 @@ class OptionsNote(unittest.TestCase):
 
     def test_only_a_starter_name_next_to_its_folder_counts(self):
         body = block(":pfb_package_help", ":print_no_exe_briefing")
-        self.assertIn(r'findstr /x /r /c:"HP_ENTRY=run_[A-Za-z_][A-Za-z0-9_]*\.py" >nul 2>&1 || exit /b 0', body)
-        self.assertIn('if not exist "%HP_ENTRY:~4,-3%\\" exit /b 0', body)
-        self.assertIn("run_setup.bat \"%HP_ENTRY%\" --help", body)
+        # A dragged file arrives with its full path, so its name alone is compared.
+        self.assertIn('for %%E in ("%HP_ENTRY%") do set "HP_PH_NAME=%%~nxE"', body)
+        self.assertIn(r'findstr /x /r /c:"HP_PH_NAME=run_[A-Za-z_][A-Za-z0-9_]*\.py" >nul 2>&1 || exit /b 0', body)
+        self.assertIn('if not exist "%HP_PH_NAME:~4,-3%\\" exit /b 0', body)
+        self.assertIn("run_setup.bat \"%HP_PH_NAME%\" --help", body)
 
 
 if __name__ == "__main__":
