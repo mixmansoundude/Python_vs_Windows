@@ -19,7 +19,7 @@ import sys
 
 DEP_LINE_RE = re.compile(r'^#\s*"([^"]+)",?\s*$')
 NAME_RE = re.compile(r'^\s*([A-Za-z0-9_.-]+)')
-IGNORE_DIRS = frozenset((".git", ".github", ".venv", "venv", "env", ".uv_env", "build", "dist", "__pycache__", "tests"))
+IGNORE_DIRS = frozenset((".git", ".github", ".venv", "venv", "env", ".uv_env", "build", "dist", "__pycache__", "tests", "site-packages"))
 
 
 def normalize(name):

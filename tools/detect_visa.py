@@ -57,7 +57,7 @@ def safe(rel):
 def matches():
     found = []
     for current, dirs, files in os.walk(ROOT):
-        dirs[:] = [item for item in dirs if not item.startswith(('~', '.'))]
+        dirs[:] = [item for item in dirs if not item.startswith(('~', '.')) and item != 'site-packages']
         for name in files:
             if not name.endswith('.py') or name.startswith('~'):
                 continue
