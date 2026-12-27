@@ -174,3 +174,7 @@ self.ux.system.gate.real
 self.venv.canary_fail
 self.venv.fallback
 self.venv.nopip_retry
+self.visasim.declared
+self.visasim.not_asked
+self.visasim.switched
+self.visasim.undeclared
