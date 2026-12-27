@@ -1080,6 +1080,9 @@ At completion:
 - **REQ-007.19** [major] The bootstrapper **shall**, in a non-interactive run (Terms: `HP_NONINTERACTIVE` or the CI marker `HP_CI_LANE`), treat the question of REQ-007.16 as answered with no, without waiting.
 - **REQ-007.20** [minor] The bootstrapper **shall** name the artifact and the tool in plain words ("EXE", "PyInstaller", "standalone .exe") in every message about the build, the verification or the failure of the executable, so that the user can tell that the message is about the optional one-file executable and not about the environment or the dependencies, which are already installed and usable.
 - **REQ-007.21** [minor] The bootstrapper **shall**, in the general hint of REQ-007.9, say in plain words that an EXE and the interpreter often behave differently, so that the failure alone does not point to a fault of the bootstrapper or of the program.
+- **REQ-007.22** [major] The bootstrapper **shall**, when a `.py` file next to the program has the name of a module that comes with Python, start its dependency scan, its installs with pip and its EXE build so that they load Python's module and do not run that file.
+- **REQ-007.23** [major] The bootstrapper **shall not** change how it builds the EXE under REQ-007.22 when the program uses that file as its own, so that the EXE holds the file the program means.
+- **REQ-007.24** [minor] The bootstrapper **shall**, in the case of REQ-007.22, name the file on the console and in the setup log and say what it does about it.
 
 > **Notes (non-normative).**
 > - Rationale: the EXE is the optional, convenient end product of the setup, not a condition of it. The environment and the dependencies are installed and usable before the EXE is built, so a failure of the EXE (its build, its run or its reuse) must never be what stops a beginner from getting the program running (REQ-001). The freshness test uses a content hash and not file times because a ZIP, `xcopy` or `robocopy` delivery keeps the authored time of a file, so a changed file can be older than the EXE, and a time-only test then reused a stale EXE without a word. The three dependency files are in the hash because a change there changes what the EXE has to contain.
@@ -1476,6 +1479,9 @@ program that is valid.
 - **REQ-016.17** [minor] The bootstrapper **shall**, with the note of REQ-016.15, quote the program's `XLRDError` line.
 - **REQ-016.18** [minor] The bootstrapper **shall not** show the reminder of how to pass launch arguments with the note of REQ-016.15.
 - **REQ-016.19** [minor] The bootstrapper **shall**, with the note of REQ-016.15, say that `xlrd==1.2.0` fails on Python 3.9 and later when the defusedxml package is installed.
+- **REQ-016.30** [major] The bootstrapper **shall**, when the program needs a module of Python that a file next to it hides, name that file in the briefing, say that the program stops when it is run with Python, and ask for the rename with an example.
+- **REQ-016.31** [major] The bootstrapper **shall not** ask for a rename under REQ-016.30 when the program uses the file as its own.
+- **REQ-016.32** [minor] The bootstrapper **shall**, in the no-EXE briefing (REQ-027), name a file with the name of a module of Python as a possible reason when the build could not leave that file out.
 
 > **Notes (non-normative).**
 > - Rationale: the audience is a beginner who was handed Python code. A frozen EXE brings two common confusions (a window that flashes shut, output that appears late) and a slow first appearance that looks like a hang. A partial or failed dependency install can still reach the briefing, so the caveat does not vouch for the installation.

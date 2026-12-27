@@ -2433,6 +2433,26 @@ have no problem; `details.cases` holds each case's start count, problems and, wh
 self.postflight.argshint
 ```
 
+## selfapps-std-names NDJSON rows (selfapps_std_names.ps1, contract-uv lane only)
+
+README REQ-007.22 to .24 and REQ-016.30 to .32: a `.py` file of the program's folder that has the name of a module that comes with
+Python. Four default bootstraps under `tests\~selftest_stdnames`, with the dependency scan on. `practice`: `app.py` needs Python's
+`random` and an old exercise called `random.py` prints `PRACTICE_RAN`. The EXE must work, `PRACTICE_RAN` must be nowhere in the
+console or the setup log, and the briefing must ask for the rename; the command of the briefing then fails with `random.py` there
+(the premise) and works once it is renamed. `old` is the same folder with `python-3.10` in `runtime.txt`, which has no option `-P`.
+`own`: the program calls a function of its own `calendar.py`, so the EXE must hold that file and no rename is asked for. This row
+passed before the change too and guards against leaving the folder out for everybody. `blame`: the program calls a function of its
+own `random.py`, the build tool cannot start, and the no-EXE briefing must name the file. `details.problems` lists what is wrong.
+Evidence: `~sn_<case>_*.log`. `tests/test_std_names.py` runs the finder, `tools/std_names.py`, on many more shapes of program. All
+four rows skip with `skip=true` off Windows.
+
+```
+self.stdnames.practice
+self.stdnames.old
+self.stdnames.own
+self.stdnames.blame
+```
+
 ## selfapps-visa-signals NDJSON rows (selfapps_visa_signals.ps1, contract-uv lane only, GATING)
 
 Item 111, README REQ-008.14: with `HP_NONINTERACTIVE` set, the question of REQ-008.7 (install the NI-VISA driver
