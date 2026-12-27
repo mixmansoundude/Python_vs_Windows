@@ -1,0 +1,5 @@
+[
+  {"order_id": 1001, "customer": "Ana Lopez", "item": "Desk lamp", "quantity": 2, "price": 24.5},
+  {"order_id": 1002, "customer": "Ben Carter", "item": "Notebook", "quantity": 10, "price": 3.2},
+  {"order_id": 1003, "customer": "Chloe Martin", "item": "Office chair", "quantity": 1, "price": 129.0}
+]
