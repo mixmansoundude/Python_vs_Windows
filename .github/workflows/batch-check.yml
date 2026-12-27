@@ -1839,6 +1839,15 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
+      # README REQ-005.17 to .22: two beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
+      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter). Three default
+      # bootstraps of programs that print the version of a pinned package. contract-uv only, gating from its first run.
+      - name: "Self-test: a UTF-16 requirements.txt, and os or tkinter in it (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_req_file.ps1
+
       # README REQ-005.9: the warnfix repair installs a missing module under the name of the index the provider installs from.
       # Found by the real-world program ascii_art_opencv (Item 136): under uv the repair asked PyPI for "opencv", the conda-forge
       # name, and cv2 was never installed. One default bootstrap of a program that imports cv2, with the old pin
@@ -3384,6 +3393,60 @@ jobs:
             tests/~selftest_uvrecipe/*/requirements.txt
             tests/~selftest_uvrecipe/*/runtime.txt
             tests/~selftest_uvrecipe/*/solve_my_probs.py
+            tests/~selftest_reqfile_utf16/~req_file_console.log
+            tests\~selftest_reqfile_utf16\~req_file_console.log
+            tests/~selftest_reqfile_utf16/~req_file_launch.cmd
+            tests\~selftest_reqfile_utf16\~req_file_launch.cmd
+            tests/~selftest_reqfile_utf16/~setup.log
+            tests\~selftest_reqfile_utf16\~setup.log
+            tests/~selftest_reqfile_utf16/requirements.txt
+            tests\~selftest_reqfile_utf16\requirements.txt
+            tests/~selftest_reqfile_utf16/requirements.auto.txt
+            tests\~selftest_reqfile_utf16\requirements.auto.txt
+            tests/~selftest_reqfile_utf16/~requirements.autopep.txt
+            tests\~selftest_reqfile_utf16\~requirements.autopep.txt
+            tests/~selftest_reqfile_utf16/~run.out.txt
+            tests\~selftest_reqfile_utf16\~run.out.txt
+            tests/~selftest_reqfile_utf16/~run.err.txt
+            tests\~selftest_reqfile_utf16\~run.err.txt
+            tests/~selftest_reqfile_utf16/~bootstrap.status.json
+            tests\~selftest_reqfile_utf16\~bootstrap.status.json
+            tests/~selftest_reqfile_names/~req_file_console.log
+            tests\~selftest_reqfile_names\~req_file_console.log
+            tests/~selftest_reqfile_names/~req_file_launch.cmd
+            tests\~selftest_reqfile_names\~req_file_launch.cmd
+            tests/~selftest_reqfile_names/~setup.log
+            tests\~selftest_reqfile_names\~setup.log
+            tests/~selftest_reqfile_names/requirements.txt
+            tests\~selftest_reqfile_names\requirements.txt
+            tests/~selftest_reqfile_names/requirements.auto.txt
+            tests\~selftest_reqfile_names\requirements.auto.txt
+            tests/~selftest_reqfile_names/~requirements.autopep.txt
+            tests\~selftest_reqfile_names\~requirements.autopep.txt
+            tests/~selftest_reqfile_names/~run.out.txt
+            tests\~selftest_reqfile_names\~run.out.txt
+            tests/~selftest_reqfile_names/~run.err.txt
+            tests\~selftest_reqfile_names\~run.err.txt
+            tests/~selftest_reqfile_names/~bootstrap.status.json
+            tests\~selftest_reqfile_names\~bootstrap.status.json
+            tests/~selftest_reqfile_nohelper/~req_file_console.log
+            tests\~selftest_reqfile_nohelper\~req_file_console.log
+            tests/~selftest_reqfile_nohelper/~req_file_launch.cmd
+            tests\~selftest_reqfile_nohelper\~req_file_launch.cmd
+            tests/~selftest_reqfile_nohelper/~setup.log
+            tests\~selftest_reqfile_nohelper\~setup.log
+            tests/~selftest_reqfile_nohelper/requirements.txt
+            tests\~selftest_reqfile_nohelper\requirements.txt
+            tests/~selftest_reqfile_nohelper/requirements.auto.txt
+            tests\~selftest_reqfile_nohelper\requirements.auto.txt
+            tests/~selftest_reqfile_nohelper/~requirements.autopep.txt
+            tests\~selftest_reqfile_nohelper\~requirements.autopep.txt
+            tests/~selftest_reqfile_nohelper/~run.out.txt
+            tests\~selftest_reqfile_nohelper\~run.out.txt
+            tests/~selftest_reqfile_nohelper/~run.err.txt
+            tests\~selftest_reqfile_nohelper\~run.err.txt
+            tests/~selftest_reqfile_nohelper/~bootstrap.status.json
+            tests\~selftest_reqfile_nohelper\~bootstrap.status.json
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
             tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
             tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd

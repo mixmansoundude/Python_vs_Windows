@@ -1428,6 +1428,10 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   hold `<>|&%^`), `~dep_merge.removed.txt` (names to remove from a header we wrote) and `~dep_merge.changed.txt` (a list
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
+- **`requirements.txt` is put right before that** (`:req_file_check`, `tools/req_file_check.py`, `HP_REQ_FILE_CHECK`; README
+  REQ-005.17 to .22). A UTF-16 file is saved as UTF-8, because `autopep_merge.py`, `prep_requirements.py` and `dep_join.py` read
+  and append bytes, and a line that names one of Python's own modules gets a `#`. A step that reads or adds to
+  `requirements.txt` therefore belongs after this call. The three rows `self.reqfile.*` and the demo doc hold its wording.
 - **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
   README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
   merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
