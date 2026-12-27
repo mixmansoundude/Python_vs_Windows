@@ -122,6 +122,10 @@ arguments, below `R&D files`: starter and copy written, that run ends ok, and it
 self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
+self.preflight.syntax.pasted_pip, self.preflight.syntax.pasted_path, self.preflight.syntax.pasted_fixed (real and conda-full lanes --
+selfapps_preflight.ps1; REQ-021.18 and .19: one program with a pasted `!pip install` line and a "C:\Users" string is
+bootstrapped three times; the first two runs must stop with a hint that names the line and prints the changed line, on
+the console and in the setup log, and the third, with only those two lines put in, must run and have the package),
 self.entrysmoke.no_interpreter_guard,
 self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,
