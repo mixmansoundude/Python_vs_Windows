@@ -5,7 +5,7 @@
 #
 #   fastapi     requirements.txt lacks the web server. 1: the window names the package (self.start.missing). 2: with it added, the window
 #               ends with the start command (self.start.fastapi), which is run (.command). 3: the reused EXE (self.start.again)
-#   flask       a Flask app without app.run (self.start.flask)
+#   flask       a Flask app without app.run, in a folder with an accent in its name, which the command holds (self.start.flask)
 #   tests       a file of pytest tests (self.start.tests), and the same when no EXE could be built (self.start.noexe)
 #   django      manage.py with no command (self.start.django) and with runserver (self.start.django.exe)
 #   key         the openai package without OPENAI_API_KEY. The value set here is made up, and nothing is sent: the program only makes
@@ -292,12 +292,19 @@ try {
 } catch { foreach ($k in @('missing', 'fastapi', 'fastapiCommand', 'again')) { [void]$all[$k].Add([string]$_.Exception.Message) } }
 
 # --- flask
-$dir = New-Case 'flask' @{ 'app.py' = $flaskApp; 'requirements.txt' = "flask`n" }
+$accented = 'Jos' + [char]0xE9
+$dir = New-Case "flask\$accented" @{ 'app.py' = $flaskApp; 'requirements.txt' = "flask`n" }
 try {
     $console = Invoke-Bootstrap $dir '~adv_console.log'
     $seen.flask = @(Get-LastAdvice $console 'this is a Flask app' $all.flask)
     Test-NoSuccess $console $all.flask
     $line = Get-Line $seen.flask '^ +"[^"]+python\.exe" -m flask --app "app\.py:app" run$' $all.flask
+    # The console text is in the code page of the console and is read as UTF-8 here, so the letter can read as another one. The kept steps
+    # have it as it is, and cmd.exe puts the same folder in place of %CD%, so nothing outside ASCII goes into the .cmd file.
+    if ($line -notmatch '\\Jos.{1,2}\\' -or -not (Read-Text (Join-Path $dir '~start_steps.txt')).Contains("\$accented\")) {
+        [void]$all.flask.Add('the command does not show the letter with the accent as it is')
+    }
+    $line = $line -replace '"[^"]+\\Jos.{1,2}\\', '"%CD%\'
     [void](Get-Page $dir $line '~adv_line.txt' $seen.flask 'MY FLASK PAGE' $all.flask)
 } catch { [void]$all.flask.Add([string]$_.Exception.Message) }
 
@@ -392,7 +399,7 @@ try {
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
 foreach ($case in @('fastapi', 'flask', 'tests', 'noexe', 'django', 'key', 'browser')) {
     foreach ($f in @('~adv_console.log', '~adv_console2.log', '~adv_console3.log', '~adv_line.txt', '~adv_line2.txt', '~setup.log', '~run.err.txt')) {
-        $src = Join-Path (Join-Path $root $case) $f
+        $src = Join-Path (Join-Path $root $case.Replace('flask', "flask\$accented")) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~adv_' + $case + '_' + $f.TrimStart('~'))) -Force }
     }
 }

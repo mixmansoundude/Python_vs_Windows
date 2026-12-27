@@ -69,7 +69,9 @@ class Base(unittest.TestCase):
         done = subprocess.run([sys.executable, *self.flags(), str(tool), *args], cwd=str(self.dir), capture_output=True, timeout=60,
                               env={**{k: v for k, v in os.environ.items() if not k.endswith('_KEY')}, **env})
         self.assertEqual(done.stderr, b'')
-        return done.returncode, done.stdout.decode('ascii').replace('\r\n', '\n')
+        # UTF-16 with its mark is what the command type shows right on every console, whatever code page it has.
+        text = done.stdout.decode('utf-16' if done.stdout[:2] == b'\xff\xfe' else 'ascii')
+        return done.returncode, text.replace('\r\n', '\n')
 
     def flags(self):
         return ['-I']
@@ -182,6 +184,17 @@ class Start(Base):
         for entry, text in (('app.py', FASTAPI), ('app.py', FLASK), ('test_a.py', TESTS)):
             self.assertEqual(self.start({entry: text}, entry, error), (0, ''))
 
+    def test_an_accent_in_a_name(self):
+        # Shown as \xe9 the line would name a file that is not there.
+        for files, entry, shown in (({'Jos\u00e9.py': FASTAPI}, 'Jos\u00e9.py', '-m uvicorn "Jos\u00e9:api"'),
+                                    ({'Jos\u00e9.py': FLASK}, 'Jos\u00e9.py', '-m flask --app "Jos\u00e9.py:app" run'),
+                                    ({'test_a.py': TESTS, 'Jos\u00e9.py': 'print(1)\n'}, 'test_a.py', '\n      run_setup.bat "Jos\u00e9.py"\n')):
+            with self.subTest(shown):
+                code, out = self.start(files, entry)
+                self.assertEqual(code, 4)
+                self.assertIn(shown, out)
+                (self.dir / 'Jos\u00e9.py').unlink()
+
     def test_code_it_cannot_read(self):
         self.assertEqual(self.start({'app.py': 'import flask\nprint "x"\n'}), (3, ''))
 
@@ -251,6 +264,12 @@ class Need(Base):
             '      "%s" -m playwright install chromium' % sys.executable,
             '*** 3. When that is done, paste this line. It starts your program: ***',
             '      "%s" "app.py"' % sys.executable])
+
+    def test_an_accent_in_a_name(self):
+        self.write({'Jos\u00e9.py': 'print(1)\n', '~run.err.txt': PLAYWRIGHT})
+        code, out = self.tool(NEED, 'Jos\u00e9.py', '~run.err.txt', LOCALAPPDATA=str(self.dir))
+        self.assertEqual(code, 4)
+        self.assertTrue(out.endswith('\n      "%s" "Jos\u00e9.py"\n' % sys.executable), out)
 
     def test_playwright_when_the_browser_is_there(self):
         (self.dir / 'ms-playwright' / 'chromium_headless_shell-1260').mkdir(parents=True)
