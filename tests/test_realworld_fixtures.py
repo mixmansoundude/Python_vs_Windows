@@ -456,6 +456,11 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
 
+    def test_a_known_issue_does_not_excuse_a_broken_drop_start_or_a_missing_bootstrapper(self):
+        # CodeRabbit on PR 604: json_to_csv_drop is recorded for its missing console hint, not for a failed conversion
+        self.assertIn("$pass = $pass -and ($DropFile -eq '' -or $d.dropOk) -and ($d.batKept -or "
+                      "$d.knownIssueState -eq 'missing')", self._script())
+
     def test_a_known_hang_has_a_short_run_limit(self):
         # A known issue recorded as a timeout would otherwise hold the lane for the full 15 minutes on every run.
         for name in KNOWN_ISSUES:

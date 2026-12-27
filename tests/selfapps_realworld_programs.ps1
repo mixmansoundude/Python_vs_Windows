@@ -344,6 +344,9 @@ function Invoke-RealworldRun {
         $d.knownIssueSeen = [bool](($combined + "`n" + $runErr) -match $d.knownIssueMatch)
         $timedOutOk = (-not $d.timedOut) -or ($d.knownIssueState -eq 'timeout')
         $pass = $d.fixtureFound -and $timedOutOk -and (-not $d.error) -and (-not $fullPass) -and $d.knownIssueStateOk -and $d.knownIssueSeen
+        # what still worked in the recorded run has to go on working: a dropped file is converted, and run_setup.bat stays
+        # unless the recorded failure is that it was moved away
+        $pass = $pass -and ($DropFile -eq '' -or $d.dropOk) -and ($d.batKept -or $d.knownIssueState -eq 'missing')
     }
     return @{ pass = [bool]$pass; details = $d }
 }
