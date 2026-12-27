@@ -200,7 +200,7 @@ class OtherPython(unittest.TestCase):
             self.assertEqual(self._check(d, "python=3.1"), ("run", False))
 
     def test_the_same_version_a_range_or_no_request_reuses_it(self):
-        for spec in ("python=3.14", "python>=3.10", "python>=3.9,<3.12", ""):
+        for spec in ("python=3.14", "python=3.14.2", "python=3.14.0", "python>=3.10", "python>=3.9,<3.12", ""):
             with self.subTest(spec=spec), tempfile.TemporaryDirectory() as d:
                 self.assertEqual(self._check(d, spec), ("skip", True))
 
