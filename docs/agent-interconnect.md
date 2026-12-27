@@ -1961,17 +1961,24 @@ state `ok` and exit code 0. Both read the console text with whitespace flattened
 several `echo` lines), so a reworded or re-wrapped sentence only needs the test string updated, but a changed
 heading or log line breaks the rows by design.
 
-## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76) is worked out twice and shown twice
+## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .84) is worked out twice and shown twice
 
-**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py` or `tools/streamlit_run.py`, must understand these.**
-- `:run_advice <error output>` sets `HP_ADVICE` and, for a Streamlit app, `HP_ADVICE_APP`, and leaves the lines in `~run_advice.txt`. It runs after
-  each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `:pfb_not_started`, `:noexe_not_started`, `tools/run_advice.py`,
+`tools/start_advice.py` or `tools/need_advice.py`, must understand these.**
+- `:run_advice <error output>` sets `HP_ADVICE` and, when neither the EXE nor a plain start starts the program, `HP_ADVICE_APP`, and leaves the
+  lines in `~run_advice.txt`. It asks `need_advice.py` (a key, Playwright's browser) first, then `start_advice.py` (a web app, a Django site, tests),
+  then `run_advice.py`, because a web app that stops on a missing key needs the key. It runs after each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
-- `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
+- `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
+  word there too (`tests/test_start_advice.py` holds the known errors against that line).
+- A check run that ends with 0 calls `:run_advice` too (`:smokerun_ok`), with a file name that does not exist. With `HP_ADVICE_APP` and exit code 0 the
+  checkpoint and the optimized build are skipped, and the two briefings open with their `not_started` heading. `~bootstrap.status.json` stays ok.
+- `~start_steps.txt` keeps the lines for `HP_ADVICE_APP`. The cached-EXE fast path has no interpreter, so `:run_advice_last` shows that file. A run that
+  has an interpreter deletes it first, so it cannot outlive a change of the program.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit, `HP_START_ADVICE` about 170. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---
