@@ -377,11 +377,16 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
     if (Test-Path $occupiedWorkspace) { Remove-Item -Recurse -Force $occupiedWorkspace }
     # A plain file, not a directory -- uv cannot create a venv "inside" a file.
     Set-Content -LiteralPath $occupiedWorkspace -Value 'this is a file, not a directory' -Encoding Ascii
+    # derived requirement (Item 141): the conda step after a failed uv venv installs Miniconda now, so this run gets a PUBLIC of
+    # its own and leaves nothing in the runner's shared Public folder for a later scenario to find.
+    $wsInvalidPublic = Join-Path ([System.IO.Path]::GetTempPath()) ('pvw_public_wsinv_' + ([guid]::NewGuid().ToString('N').Substring(0, 8)))
+    New-Item -ItemType Directory -Force -Path $wsInvalidPublic | Out-Null
 
     $wsInvalidExit = Invoke-WithEnvOverrides -Overrides @{
         HP_CI_LANE      = 'test'
         HP_SKIP_PIPREQS = '1'
         PVW_WORKSPACE   = $occupiedWorkspace
+        PUBLIC          = $wsInvalidPublic
     } -Body {
         Push-Location -LiteralPath $wsInvalidAppDir
         try {
