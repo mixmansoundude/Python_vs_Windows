@@ -471,7 +471,7 @@ isolate one mechanism from the other):
 
 When a program imports a module under another name than its package has, and neither scan knows it (REQ-005.15 and .16), one
 line for each such module stands before the "dependency source diff" line, or after it for one that only autopep723 found.
-Source excerpt filled in for a program with `import docx`, not a capture:
+Captured from `self.scan.names`, run 52079880008, a program with `import docx`, without the date and time in front:
 
 ```
 [INFO] Your program imports docx, which is in the package python-docx. To run it without this setup: pip install python-docx
