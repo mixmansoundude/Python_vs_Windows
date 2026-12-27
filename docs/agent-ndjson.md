@@ -2858,6 +2858,24 @@ self.nivisa.pyvisa.installed
 self.nivisa.scan.skips, self.nivisa.scan.lookalike
 ```
 
+## selfapps-flask-pages NDJSON rows (selfapps_flask_pages.ps1, contract-uv lane only, GATING)
+
+README REQ-007.25 to REQ-007.28, found by PR 617: a Flask app in a one-file EXE started its server and answered every page with error
+500. Three default bootstraps in `tests/~selftest_flaskpages` of an app with `templates`, `static`, a package whose Blueprint has a
+`template_folder` of its own and a folder `private` that no page uses. While each EXE runs, the script fetches the home page, the
+style sheet and the page of the package from it, then ends it through an address of the app that exits with 0.
+`self.flask.pages`: all three come with status 200 from the process in `dist`, the three console notes are there, and the listing of
+the EXE holds no file of `private`. `.edit`: `home.html` was changed while the first EXE was still running; the second run builds
+again and shows the new text. `.reuse`: the third run starts the cached EXE. `details.problems` names each broken rule. Evidence:
+`~fp_*` files. `tests/test_web_folders.py` runs the judge on synthetic runs, and the finder and the reuse check on more shapes of
+app. All rows skip with `skip=true` off Windows. No row reads the pages of an EXE built by Nuitka.
+
+```
+self.flask.pages
+self.flask.pages.edit
+self.flask.pages.reuse
+```
+
 ## selfapps-unused-pkg NDJSON rows (selfapps_unused_pkg.ps1, contract-uv lane only, GATING)
 
 CLAUDE.md Item 131, README REQ-007.12 (a curated dynamic-import package is collected only when the program uses it and the

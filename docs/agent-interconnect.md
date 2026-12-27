@@ -695,7 +695,8 @@ no `:nuitka_cache_arg` anywhere in the batch) and also pins `tests/selfapps_nuit
 to the same text, so the safety build stays the production build. `tests/selfapps_nuitka_launchcache.ps1` pins its
 own `$prodFlags` the same way, so a change to the shared flag text is made in `run_setup.bat` and in both scripts
 together. The test pins the whole command line (`-o "<name>" "%HP_ENTRY%" >> "%LOG%" 2>&1` after the flags), so an
-option added after `--output-dir=dist` is caught too.
+option added after `--output-dir=dist` is caught too. The one exception is `%HP_WEB_NUITKA%`, the page folders of a Flask app
+(README REQ-007.25), which is empty for every other program.
 
 ---
 
@@ -1281,6 +1282,12 @@ the same run still genuinely reflects the current source. Both the read (`:try_f
 (`:write_fast_hash`) call sites share one script (`tools/fast_check.ps1`, mode-dispatched), so a
 change to file enumeration/hashing logic stays in sync automatically; only a change to the CALL
 SITES themselves risks drift.
+
+**The page folders of a Flask app have a record of their own, `~web_folders.txt`** (`:web_folder_flags`, `tools/web_folders.py`, README
+REQ-007.25 to .28), written before the build, not at the end of the run. A server runs until the person ends it, and a page is
+often edited meanwhile: the end-of-run hash would vouch for the edited page while the EXE holds the old one. So check mode compares
+the record's file hashes with the files of today, and the record itself is part of the hashed set. The `--add-data` options join
+`HP_PYI_COLLECT`, which every PyInstaller line already carries; the two Nuitka lines read `HP_WEB_NUITKA`. A new build line needs one of them.
 
 ### `~dependency_source.txt`: the dependency-source record (Item 76)
 
