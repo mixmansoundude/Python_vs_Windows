@@ -2306,6 +2306,24 @@ the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
 noInstallAttempt:true` -- the flag suppresses the install attempt outright even when pyvisa IS
 detected, per REQ-019's suppression-only convention.
 
+A program that asks PyVISA for its simulator (README REQ-008.24 to REQ-008.27), for example
+`pyvisa.ResourceManager("bench.yaml@sim")`, names the package `pyvisa-sim` only in that text. Before, the scan for imports missed it
+and the check run of the EXE failed, so the program worked only after a yes to a question that counts no answer in 30 seconds as no:
+
+```
+ValueError: Wrapper not found: No package named pyvisa_sim
+[WARN] Your program needed the module pyvisa_sim while it was running, and that module is not installed.
+```
+
+Now the package is installed with the others, and the first EXE holds it. The first two lines appear in the run that adds the package,
+the third one whenever the EXE is built (`tests/selfapps_visa_sim.ps1`, uv lane):
+
+```
+[INFO] Your program asks for the PyVISA simulator (@sim), so setup adds pyvisa-sim to requirements.txt and installs it.
+[INFO] To run your program with a Python of your own, install it there first: python -m pip install pyvisa pyvisa-sim
+[INFO] The PyVISA simulator goes into the standalone EXE with these PyInstaller options: --hidden-import=pyvisa_sim --collect-data=pyvisa_sim
+```
+
 ---
 
 ### Scenario 25: pandas/openpyxl heuristic dependency augmentation (REQ-005.8)

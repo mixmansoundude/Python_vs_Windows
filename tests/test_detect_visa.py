@@ -347,7 +347,7 @@ class SimulatorWiring(unittest.TestCase):
 
     def test_the_options_join_the_ones_every_pyinstaller_build_gets(self):
         self.assertIn('set "HP_PYI_COLLECT=%HP_PYI_COLLECT% %HP_VISA_SIM%"', self._sub("visa_sim_flags"))
-        self.assertIn("\ncall :visa_sim_flags\n", self._sub("compute_collect_flags"))
+        self.assertTrue(self._sub("compute_collect_flags").endswith("\ncall :visa_sim_flags"))
 
 
 class PayloadSync(unittest.TestCase):
