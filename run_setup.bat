@@ -7007,7 +7007,7 @@ if "%HP_LC_EXIT%"=="0" call :provider_memory_note_pass
 if "%HP_LC_EXIT%"=="0" goto :lc_cleanup
 if "%HP_LC_EXIT%"=="-1" goto :lc_window
 rem CLAUDE.md Item 144 (README REQ-018.49): on the Miniconda tier the cascade reached, a real non-zero exit asks :lc_conda.
-if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda
+if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED if not defined HP_PYSW_TO if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda
 set "HP_LC_REASON="
 if /i not "%HP_ENV_MODE%"=="uv" set "HP_LC_REASON=provider"
 if defined HP_CASCADE_TRIED_UV set "HP_LC_REASON=provider"
