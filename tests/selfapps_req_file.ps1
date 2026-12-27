@@ -8,15 +8,16 @@
 #          installed nothing at all, and the window did not say which line was the cause.
 #
 # Rows: self.reqfile.utf16, self.reqfile.names and self.reqfile.nohelper (the check cannot be written, forced with
-# HP_TEST_FORCE_EMIT_FAIL, and the run goes on). One default bootstrap each. The programs print the version of six, which
+# HP_TEST_FORCE_EMIT_FAIL, and the run goes on) and self.reqfile.helperfails (the check stops with exit code 3, because a
+# folder has the name of its temporary file, and the run goes on). One default bootstrap each. The programs print the version of six, which
 # requirements.txt pins to 1.16.0, so a run that lost the pin and let the repair install the newest six is red although the
 # program works. The utf16 program also imports colorama, which only the scan finds, so the scan has something to add.
 # Get-ReqFileProblems is a pure function over plain values, so tests/test_req_file_row.py runs it through a real pwsh on
 # synthetic runs, one red case for each rule.
 #
 # Lane: contract-uv only (uv provider, where the scan adds to requirements.txt). Gating from its first run (AGENTS.md "New
-# tests gate immediately"). Three full builds, each limited to 15 minutes.
-# Emits: self.reqfile.utf16, self.reqfile.names, self.reqfile.nohelper
+# tests gate immediately"). Four full builds, each limited to 15 minutes.
+# Emits: self.reqfile.utf16, self.reqfile.names, self.reqfile.nohelper, self.reqfile.helperfails
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -82,6 +83,11 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
         desc = 'the requirements.txt check cannot run (skipped on non-Windows)'
         details = [ordered]@{ skip = $true; reason = 'non-windows-host' }
     })
+    Write-NdjsonRow ([ordered]@{
+        id = 'self.reqfile.helperfails'; req = 'REQ-005.22'; pass = $true
+        desc = 'the requirements.txt check stops with an error (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; reason = 'non-windows-host' }
+    })
     exit 0
 }
 
@@ -102,13 +108,14 @@ function Read-Text {
 
 # One default bootstrap of a new folder with this program and this requirements.txt. Returns what the judge and the row need.
 function Invoke-ReqFileRun {
-    param([string]$Folder, [string[]]$Program, [byte[]]$RequirementsBytes, [string]$Lines, [string]$Told, [string]$SetLine = '')
+    param([string]$Folder, [string[]]$Program, [byte[]]$RequirementsBytes, [string]$Lines, [string]$Told, [string]$SetLine = '', [string]$BlockedName = '')
     $workDir = Join-Path $here $Folder
     if (Test-Path $workDir) { Remove-Item -Recurse -Force $workDir }
     New-Item -ItemType Directory -Force -Path $workDir | Out-Null
     Copy-Item -Path $batchPath -Destination $workDir -Force
     Set-Content -LiteralPath (Join-Path $workDir 'app.py') -Encoding Ascii -Value $Program
     [System.IO.File]::WriteAllBytes((Join-Path $workDir 'requirements.txt'), $RequirementsBytes)
+    if ($BlockedName) { New-Item -ItemType Directory -Force -Path (Join-Path $workDir $BlockedName) | Out-Null }
     $launch = @('@echo off')
     foreach ($k in $clearVars) { $launch += ('set "' + $k + '="') }
     if ($SetLine) { $launch += $SetLine }
@@ -181,6 +188,11 @@ if (-not (Test-Path $batchPath)) {
         desc = 'requirements.txt mistakes: run_setup.bat not found'
         details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath }
     })
+    Write-NdjsonRow ([ordered]@{
+        id = 'self.reqfile.helperfails'; req = 'REQ-005.22'; pass = $false
+        desc = 'requirements.txt mistakes: run_setup.bat not found'
+        details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath }
+    })
     exit 1
 }
 
@@ -214,5 +226,16 @@ Write-NdjsonRow ([ordered]@{
     desc = 'README REQ-005.22: when the check of requirements.txt cannot be written, the window says so and the run goes on with the file as it is'
     details = $c.details
 })
-if (-not ($a.pass -and $b.pass -and $c.pass)) { exit 1 }
+
+# datetime is a line the check wants to change, and one that still installs (as Zope's DateTime) when the check cannot.
+$kept = [System.Text.Encoding]::ASCII.GetBytes("six==1.16.0`r`ndatetime`r`n")
+$e = Invoke-ReqFileRun -Folder '~selftest_reqfile_helperfails' -RequirementsBytes $kept -BlockedName '~req_file_check.tmp' -Program @(
+    'import six', '', 'print("REQ_FILE_OK six", six.__version__)'
+) -Lines 'six==1.16.0|datetime' -Told 'Could not check requirements.txt for a UTF-16 encoding'
+Write-NdjsonRow ([ordered]@{
+    id = 'self.reqfile.helperfails'; req = 'REQ-005.22'; pass = [bool]$e.pass
+    desc = 'README REQ-005.22: when the check of requirements.txt stops with an error, the window says so and the run goes on with every line of the file as it was'
+    details = $e.details
+})
+if (-not ($a.pass -and $b.pass -and $c.pass -and $e.pass)) { exit 1 }
 exit 0

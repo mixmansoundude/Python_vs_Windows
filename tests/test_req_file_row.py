@@ -17,7 +17,7 @@ SCRIPT = REPO / "tests" / "selfapps_req_file.ps1"
 WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 NDJSON_DOC = REPO / "docs" / "agent-ndjson.md"
 ROWS = [("self.reqfile.utf16", "REQ-005.17, REQ-005.18"), ("self.reqfile.names", "REQ-005.19, REQ-005.20"),
-        ("self.reqfile.nohelper", "REQ-005.22")]
+        ("self.reqfile.nohelper", "REQ-005.22"), ("self.reqfile.helperfails", "REQ-005.22")]
 JUDGE = "Get-ReqFileProblems"
 EVIDENCE = ("~req_file_console.log", "~req_file_launch.cmd", "~setup.log", "requirements.txt", "requirements.auto.txt",
             "~requirements.autopep.txt", "~run.out.txt", "~run.err.txt", "~bootstrap.status.json")
@@ -62,7 +62,7 @@ class ScriptAndWorkflow(unittest.TestCase):
         self.assertIsNotNone(block, "no step runs tests\\selfapps_req_file.ps1")
         self.assertIn("matrix.mode == 'contract-uv'", block)
         self.assertNotIn("continue-on-error", block)
-        for folder in ("utf16", "names", "nohelper"):
+        for folder in ("utf16", "names", "nohelper", "helperfails"):
             for name in EVIDENCE:
                 self.assertIn("            tests/~selftest_reqfile_%s/%s\n" % (folder, name), wf)
                 self.assertIn("            tests\\~selftest_reqfile_%s\\%s\n" % (folder, name), wf)

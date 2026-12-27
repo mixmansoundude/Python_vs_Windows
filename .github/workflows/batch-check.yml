@@ -1778,7 +1778,7 @@ jobs:
           & tests\selfapps_picker_wait.ps1
 
       # README REQ-005.17 to .22: two beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
-      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter). Three default
+      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter). Four default
       # bootstraps of programs that print the version of a pinned package. contract-uv only, gating from its first run.
       - name: "Self-test: a UTF-16 requirements.txt, and os or tkinter in it (contract-uv only)"
         if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
@@ -3338,6 +3338,24 @@ jobs:
             tests\~selftest_reqfile_nohelper\~run.err.txt
             tests/~selftest_reqfile_nohelper/~bootstrap.status.json
             tests\~selftest_reqfile_nohelper\~bootstrap.status.json
+            tests/~selftest_reqfile_helperfails/~req_file_console.log
+            tests\~selftest_reqfile_helperfails\~req_file_console.log
+            tests/~selftest_reqfile_helperfails/~req_file_launch.cmd
+            tests\~selftest_reqfile_helperfails\~req_file_launch.cmd
+            tests/~selftest_reqfile_helperfails/~setup.log
+            tests\~selftest_reqfile_helperfails\~setup.log
+            tests/~selftest_reqfile_helperfails/requirements.txt
+            tests\~selftest_reqfile_helperfails\requirements.txt
+            tests/~selftest_reqfile_helperfails/requirements.auto.txt
+            tests\~selftest_reqfile_helperfails\requirements.auto.txt
+            tests/~selftest_reqfile_helperfails/~requirements.autopep.txt
+            tests\~selftest_reqfile_helperfails\~requirements.autopep.txt
+            tests/~selftest_reqfile_helperfails/~run.out.txt
+            tests\~selftest_reqfile_helperfails\~run.out.txt
+            tests/~selftest_reqfile_helperfails/~run.err.txt
+            tests\~selftest_reqfile_helperfails\~run.err.txt
+            tests/~selftest_reqfile_helperfails/~bootstrap.status.json
+            tests\~selftest_reqfile_helperfails\~bootstrap.status.json
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
             tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
             tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd
