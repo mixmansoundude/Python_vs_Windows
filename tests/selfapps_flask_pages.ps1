@@ -1,5 +1,5 @@
 # ASCII only
-# selfapps_flask_pages.ps1 - README REQ-007.25 to REQ-007.28: the EXE of a Flask app shows its pages.
+# selfapps_flask_pages.ps1 - README REQ-007.25 to REQ-007.29 and REQ-007.32: the EXE of a Flask app shows its pages.
 #
 # Found by PR 617 (the Flask tutorial of Visual Studio Code): the one-file EXE held only code. Its server started, and every
 # page was "Internal Server Error" (jinja2.exceptions.TemplateNotFound). A server that starts proves little, so each row here
@@ -12,7 +12,8 @@
 #                           console names the folders and says what to do after a change and how to build by hand, and the
 #                           EXE's own listing holds nothing of "private"
 #   self.flask.pages.edit   home.html was changed while the server of the first run was still running (the likely moment);
-#                           the second run builds again and its EXE shows the new text
+#                           the second run builds again and its EXE shows the new text; it is started with the full path of
+#                           app.py, as a file dragged onto run_setup.bat is
 #   self.flask.pages.reuse  nothing changed: the third run starts the cached EXE, which shows the new text
 # Get-FlaskPagesProblems is a pure function over plain values; tests/test_web_folders.py runs it on synthetic runs.
 #
@@ -77,7 +78,7 @@ $desc = [ordered]@{
 function Write-Verdict {
     param([string]$Kind, [bool]$Pass, $Details)
     $row = switch ($Kind) {
-        'first' { [ordered]@{ id = 'self.flask.pages'; req = 'REQ-007.25, REQ-007.26, REQ-007.27' } }
+        'first' { [ordered]@{ id = 'self.flask.pages'; req = 'REQ-007.25, REQ-007.26, REQ-007.27, REQ-007.29, REQ-007.32' } }
         'edit'  { [ordered]@{ id = 'self.flask.pages.edit'; req = 'REQ-007.28' } }
         'reuse' { [ordered]@{ id = 'self.flask.pages.reuse'; req = 'REQ-007.28' } }
     }
@@ -146,7 +147,8 @@ foreach ($kind in 'first', 'edit', 'reuse') {
     $lines = @('@echo off')
     foreach ($k in $clearVars) { $lines += ('set "' + $k + '="') }
     if (-not $env:HP_CI_LANE) { $lines += 'set "HP_CI_LANE=test"' }
-    $lines += @(('call run_setup.bat > ' + $console + ' 2>&1 < nul'), 'exit /b %ERRORLEVEL%')
+    $start = if ($kind -eq 'edit') { 'call run_setup.bat "%~dp0app.py" > ' } else { 'call run_setup.bat > ' }   # dragged: the full path
+    $lines += @(($start + $console + ' 2>&1 < nul'), 'exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $work $launch) -Value $lines -Encoding Ascii
 
     $homePage = ''; $css = ''; $shop = ''; $fromExe = $false; $timedOut = $false; $exitCode = -1

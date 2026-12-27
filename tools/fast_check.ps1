@@ -80,8 +80,8 @@ if (Test-Path -LiteralPath $webFile -PathType Leaf) {
   $web = [System.IO.File]::ReadAllLines((Get-Item -LiteralPath $webFile -Force).FullName)
   $root = (Get-Location).ProviderPath.TrimEnd('\', '/').Length + 1
   $now = foreach ($line in $web) {
-    if (-not $line.StartsWith('D|')) { continue }
-    if (-not (Test-Path -LiteralPath $line.Substring(2) -PathType Container)) { exit 0 }
+    if ($line -notmatch '^[DN]\|') { continue }   # N: missing or empty at the build, so any file in it now is a change
+    if (-not (Test-Path -LiteralPath $line.Substring(2) -PathType Container)) { if ($line.StartsWith('N|')) { continue } else { exit 0 } }
     foreach ($f in @(Get-ChildItem -LiteralPath $line.Substring(2) -Recurse -File -Force)) {
       $hashBytes = $sha.ComputeHash([System.IO.File]::ReadAllBytes($f.FullName))
       'F|' + $f.FullName.Substring($root) + '|' + (-join ($hashBytes | ForEach-Object { $_.ToString('x2') }))

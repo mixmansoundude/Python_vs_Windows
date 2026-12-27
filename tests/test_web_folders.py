@@ -1,4 +1,4 @@
-"""README REQ-007.25 to REQ-007.28: the page folders of a Flask app go into its EXE (found by PR 617).
+"""README REQ-007.25 to REQ-007.29 and REQ-007.32: the page folders of a Flask app go into its EXE (found by PR 617).
 
   * tools/web_folders.py names the folders Flask would look in, and no others;
   * tools/fast_check.ps1 takes the EXE as stale when a page in them changed since the build (through a real pwsh);
@@ -50,7 +50,7 @@ class Folder(unittest.TestCase):
         if not record.exists():
             return []
         self.lines = record.read_text(encoding="utf-8").replace(os.sep, "/").splitlines()
-        return [ln for ln in self.lines if not ln.startswith("F|")]
+        return [ln for ln in self.lines if ln[:2] in ("D|", "S|")]
 
 
 class Helper(Folder):
@@ -66,7 +66,8 @@ class Helper(Folder):
                 self.assertEqual(self.scan({"app.py": text, **self.PAGES}), [])
 
     def test_ways_to_write_it(self):
-        for text in ("import flask\napp = flask.Flask(__name__)\n", "from flask import Flask as F\ndef make():\n    return F('x')\n",
+        for text in ("import flask\napp = flask.Flask(__name__)\n", "import flask as f\napp = f.Flask(__name__)\n",
+                     "from flask import Flask as F\ndef make():\n    return F('x')\n",
                      "from flask import *\nfrom flask import Flask\napp = Flask(__name__, static_url_path='')\n"):
             with self.subTest(text=text):
                 self.assertEqual(self.scan({"app.py": text, **self.PAGES}), ["D|static", "D|templates"])
@@ -101,9 +102,31 @@ class Helper(Folder):
         app = "from flask import Flask\nFlask(__name__, template_folder='.', static_folder='..')\nFlask(__name__, template_folder='/etc')\n"
         self.assertEqual(self.scan({"app.py": app, "a.html": "a"}), [])
 
-    def test_missing_and_empty_folders(self):
+    def test_missing_and_empty_folders_are_noted_and_not_used(self):
         (self.root / "static").mkdir()
         self.assertEqual(self.scan({"app.py": FLASK}), [])
+        self.assertEqual(self.lines, ["N|static", "N|templates"])
+
+    def test_a_dragged_entry_comes_with_its_full_path(self):
+        self.assertEqual(self.scan({"app.py": FLASK, **self.PAGES}, str(self.root / "app.py")), ["D|static", "D|templates"])
+
+    def test_folders_given_without_a_keyword(self):
+        app = ("from flask import Blueprint, Flask\napp = Flask(__name__, None, 'assets')\n"
+               "bp = Blueprint('shop', __name__, 'shop_files', None, 'shop_pages')\n")
+        files = {"app.py": app, "assets/a.css": "a", "shop_files/f.css": "f", "shop_pages/s.html": "s", **self.PAGES}
+        self.assertEqual(self.scan(files), ["D|assets", "D|shop_files", "D|shop_pages", "D|templates"])
+
+    def test_an_app_named_after_a_package_looks_in_that_package(self):
+        files = {"app.py": "import site_app\nfrom flask import Flask\napp = Flask('site_app')\n", "site_app/__init__.py": "",
+                 "site_app/templates/a.html": "a", "templates/not_this_one.html": "n"}
+        self.assertEqual(self.scan(files), ["D|site_app/templates"])
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a file this user cannot read")
+    def test_a_page_that_cannot_be_read_is_noted_so_the_next_run_builds_again(self):
+        self.write({"app.py": FLASK, "templates/a.html": "a"})
+        (self.root / "templates" / "a.html").chmod(0)
+        self.assertEqual(self.scan({}), ["D|templates"])
+        self.assertIn("F|templates/a.html|unreadable", self.lines)
 
     def test_a_name_that_is_not_safe_on_a_command_line_is_reported_not_used(self):
         app = "from flask import Flask\napp = Flask(__name__, template_folder='my pages')\n"
@@ -145,6 +168,17 @@ class Reuse(Folder):
                 extra = self.root / "templates" / "c.html"
                 if extra.exists():
                     extra.unlink()
+
+    def test_the_first_file_of_a_missing_or_an_empty_folder_is_stale(self):
+        for name in ("static/s.css", "templates/a.html"):
+            with self.subTest(name):
+                (self.root / "templates").mkdir(exist_ok=True)
+                self.scan({"app.py": FLASK, "dist/a.exe": "x"})
+                self.fresh("write")
+                self.assertTrue(self.fresh())
+                self.write({name: "new"})
+                self.assertFalse(self.fresh())
+                (self.root / name).unlink()
 
     def test_a_page_changed_while_the_program_ran_is_stale(self):
         self.scan({"app.py": FLASK, "templates/a.html": "a", "dist/a.exe": "x"})
@@ -211,7 +245,7 @@ class Scenario(unittest.TestCase):
     def test_the_row_ids_are_registered_and_the_step_is_wired(self):
         text = SCRIPT.read_text(encoding="ascii")
         rows = dict(re.findall(r"id = '([^']+)'; req = '([^']+)'", text))
-        self.assertEqual(rows, {"self.flask.pages": "REQ-007.25, REQ-007.26, REQ-007.27", "self.flask.pages.edit": "REQ-007.28", "self.flask.pages.reuse": "REQ-007.28"})
+        self.assertEqual(rows, {"self.flask.pages": "REQ-007.25, REQ-007.26, REQ-007.27, REQ-007.29, REQ-007.32", "self.flask.pages.edit": "REQ-007.28", "self.flask.pages.reuse": "REQ-007.28"})
         self.assertLessEqual(set(rows), registry_ids((REPO / "docs" / "agent-ndjson.md").read_text(encoding="utf-8")))
         workflow = WORKFLOW.read_text(encoding="utf-8")
         block = step_block(workflow, "selfapps_flask_pages.ps1")
