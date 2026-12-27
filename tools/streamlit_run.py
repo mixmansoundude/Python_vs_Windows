@@ -32,7 +32,9 @@ def main(entry):
              '*** To stop the app, close that window. ***']
     if inside:
         lines.append('*** Keep the folder %s, because the line uses it. ***' % inside)
-    print('\n'.join(lines).encode('ascii', 'backslashreplace').decode('ascii'))
+    # The command type shows UTF-16 with its mark right in every console, so a path with an accent can be copied.
+    sys.stdout.reconfigure(encoding='utf-16-le', errors='backslashreplace')
+    print('\ufeff' + '\n'.join(lines))
     return 4
 
 

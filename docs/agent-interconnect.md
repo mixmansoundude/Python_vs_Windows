@@ -1975,6 +1975,9 @@ heading or log line breaks the rows by design.
   each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
+- After a failed run `:run_advice_last` keeps what is there: the repair loop and the second run have their own output files, not `~run.err.txt`.
+- The helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
+  the log. The saved error output is ASCII with `?` for other letters, so `low()` compares paths with `?` for those.
 - `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
 - A Pygame Zero game (REQ-018.85) is found by its text and not by its error, because one whose names are used only inside `draw` ends with
   exit code 0 and an empty screen. After the two lines are added, three other places have to agree: `pgzrun` is `pgzero` in the tables of
@@ -1983,7 +1986,7 @@ heading or log line breaks the rows by design.
   is too late for it: the name has to be right in the first install.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---
