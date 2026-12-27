@@ -2455,6 +2455,20 @@ self.nivisa.signals.nonint
 self.nivisa.signals.control
 ```
 
+## selfapps-src-hint NDJSON rows (selfapps_src_hint.ps1, contract-uv lane only)
+
+README REQ-002.41 and REQ-002.42: `run_setup.bat` next to a `src` folder that holds the program as a package. `.scripts` has its command in
+`pyproject.toml` and a decoy `tests` folder, `.followed` copies the files the window names into `src` and bootstraps there (`run_greet.py`, an EXE that
+greets), `.main` has a `__main__.py` and a `requirements.txt`, `.quiet` has two commands, which setup could not start from `src` either, so only the
+older hint shows. `details.hint` holds the lines. All rows skip with `skip=true` off Windows.
+
+```
+self.srchint.scripts
+self.srchint.followed
+self.srchint.main
+self.srchint.quiet
+```
+
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
 
 Item 130, README REQ-016.8: the terminal window stays open at the end of a run, whether the run succeeded or failed, until the user
