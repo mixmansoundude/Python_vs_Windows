@@ -136,18 +136,18 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
                 "image_to_pdf_argv", "excel_read_xlrd",
                 # fourth batch, first run 52018457605 (contract-uv lane, 2026-12-26)
-                "json_to_csv_drop", "pdf_to_text_prompt", "sort_files_alphabetically", "mail_merge_letters",
-                "expense_tracker_json", "chat_paste_fences",
+                "pdf_to_text_prompt", "sort_files_alphabetically",
+                "chat_paste_fences",
                 # fifth batch, first run 52106223009 (these programs alone, one job, 2026-12-27)
-                "watermark_utf16_reqs", "csv_author_path", "notebook_only", "sales_report_stdlib_reqs",
-                "csv_from_excel_ansi", "practice_folder_random", "colab_pip_line", "windows_path_escape",
+                "csv_author_path", "notebook_only",
+                "csv_from_excel_ansi", "colab_pip_line", "windows_path_escape",
                 "streamlit_dashboard",
                 # sixth batch, first run 52118413946 (these programs alone, one job, 2026-12-27)
-                "pygame_ball", "pgzero_catch", "flask_guestbook", "fastapi_first_api", "django_first_site",
-                "openai_first_request", "playwright_first_page", "pytest_first_test", "venv_tutorial_env",
+                "pygame_ball", "pgzero_catch", "django_first_site",
+                "openai_first_request", "playwright_first_page",
                 "src_layout_greeter"}
 # Programs whose person answers yes to the repair and install questions a failed check run leads to.
-SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
+SAY_YES = set()
 # The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
 KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk",
                        "reqsOk", "pageOk")
@@ -168,24 +168,16 @@ KNOWN_FAILURE_SAMPLES = {
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
     # fourth batch, contract-uv lane of run 52018457605
-    "json_to_csv_drop": "Usage: convert <input_file.json>",
     "pdf_to_text_prompt": "PyPDF2.errors.DeprecationError: PdfFileReader is deprecated and was removed in PyPDF2 "
                           "3.0.0. Use PdfReader instead.",
     "sort_files_alphabetically": "The batch file cannot be found.",
-    "mail_merge_letters": "ModuleNotFoundError: No module named 'exceptions'. Site initialization is disabled",
-    "expense_tracker_json": "Choose 1-3: What did you buy? How much was it? $Saved to "
-                            "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000014a82\\expenses.json",
     "chat_paste_fences": "Sat 12/26/2026 23:23:15.54 [ERROR] REQ-021: entry failed the syntax check: bill_splitter.py",
     # fifth batch, run 52106223009 (the garbled character of uv's message is left out here)
-    "watermark_utf16_reqs": "error: Unexpected '?', expected '-c', '-e', '-r' or the start of a requirement: "
-                            "requirements.txt:8:1",
     "csv_author_path": "Sun 12/27/2026 12:13:15.32 [HINT][DATA_FILE] Missing data file detected: c:\\\\PROJECT\\\\"
                        "Drug_Recommendation_System\\\\drug_recommendation_system\\\\Drugs_Review_Datasets.csv",
     "notebook_only": "Sun 12/27/2026 12:13:20.66 [INFO] No Python files detected; skipping environment bootstrap.",
-    "sales_report_stdlib_reqs": "ModuleNotFoundError: No module named 'xlsxwriter'. Site initialization is disabled",
     "csv_from_excel_ansi": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 31: invalid "
                            "continuation byte",
-    "practice_folder_random": "AttributeError: module 'random' has no attribute 'randint' (consider renaming",
     "colab_pip_line": "Sun 12/27/2026 12:15:05.69 [ERROR] REQ-021: entry failed the syntax check: student_scores.py",
     "windows_path_escape": "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: "
                            "truncated \\UXXXXXXXX escape",
@@ -193,14 +185,10 @@ KNOWN_FAILURE_SAMPLES = {
     # sixth batch, run 52118413946
     "pygame_ball": "ModuleNotFoundError: No module named 'pygame'. Site initialization is disabled",
     "pgzero_catch": "NameError: name 'Actor' is not defined",
-    "flask_guestbook": "jinja2.exceptions.TemplateNotFound: guestbook.html",
-    "fastapi_first_api": "Sun 12/27/2026 14:29:44.03 [INFO] EXE smokerun: exited 0 (ok)",
     "django_first_site": "RuntimeError: Script runserver does not exist.",
     "openai_first_request": "openai.OpenAIError: Missing credentials. Please pass an `api_key`, `workloa"
                             "d_identity`, `admin_api_key`, or set the `OPENAI_API_KEY`",
     "playwright_first_page": "     playwright install",
-    "pytest_first_test": "Sun 12/27/2026 14:32:31.16 [INFO] EXE smokerun: exited 0 (ok)",
-    "venv_tutorial_env": "error: Failed to build `jnius==1.1.0`",
     "src_layout_greeter": "Sun 12/27/2026 14:33:11.64 [INFO] No Python files detected; skipping enviro"
                             "nment bootstrap.",
 }
@@ -649,7 +637,6 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             self.assertTrue(fails, name)
             # in the order of the script's list, so the two strings can be compared as they are
             self.assertEqual(fails, [c for c in KNOWN_FAILED_CHECKS if c in fails], name)
-        self.assertNotIn("dropOk", self._ps_string(self._call("json_to_csv_drop"), "fails"))
         self.assertNotIn("fileOk", self._ps_string(self._call("sort_files_alphabetically"), "fails"))
 
     def test_a_known_hang_has_a_short_run_limit(self):

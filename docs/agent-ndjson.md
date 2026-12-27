@@ -1544,8 +1544,8 @@ second time after the bootstrap, the finished EXE with the full path of a data f
 starts it: `dropOk` needs `dropExitCode` 0 and `dropFileOk` (the output next to the dropped file), and `dropStarted`,
 `dropTimedOut` (two minutes), `dropOutTail` and `dropErrTail` are information. With `-NeedsFile` (the program stops with an error
 code when it gets no file) the check run need not exit 0, but `-ExpectConsole` (`consoleOk`) then asks for a console line that
-says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run. With `-SayYes` (the two
-instrument rows) the person answers yes to the repair and install questions a failed check run leads to
+says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run. With `-SayYes` (no
+row uses it now) the person answers yes to the repair and install questions a failed check run leads to
 (`HP_TEST_REPAIR_ANSWER`, `HP_TEST_RTM_ANSWER`), and `repairVerified` (the repair's own check of its rebuilt EXE) counts like
 `entrySmokeExit0`; `installVerified` is information. A folder with no status file after the run reads `statusState` `missing`.
 Known issues from the fourth batch's first run (52018457605): `json_to_csv_drop` (state `ok`, the dropped file is converted, but
@@ -1576,6 +1576,7 @@ Python newer than 3.13), `pgzero_catch` (the names of Pygame Zero exist only und
 nothing), `django_first_site` (`runserver` in an EXE needs `--noreload`), `openai_first_request` (a key in an environment
 variable), `playwright_first_page` (a second install command), `venv_tutorial_env` (pipreqs reads the packages inside a virtual
 environment with that name) and `src_layout_greeter` (state `no_python_files`: a package below `src` is not looked for).
+Fixed since those runs, so these rows ask for full success now: `json_to_csv_drop` (PR #607), `mail_merge_letters` (PR #608), `expense_tracker_json` (PR #611), `watermark_utf16_reqs` (PR #615), `sales_report_stdlib_reqs` (PR #615), `practice_folder_random` (PR #616), `flask_guestbook` (PR #619), `venv_tutorial_env` (PR #618), `fastapi_first_api` (PR #622), `pytest_first_test` (PR #622). `expense_tracker_json` asks for the note that the EXE does not keep the file, and the two instrument rows no longer need `-SayYes` (PR #610). The message is there and only the program itself still fails: `streamlit_dashboard` (PR #614), `pygame_ball` (PR #620), `pgzero_catch` (PR #621), `openai_first_request` (PR #622), `playwright_first_page` (PR #622).
 Skips on non-Windows.
 
 ```
