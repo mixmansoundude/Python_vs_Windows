@@ -2425,6 +2425,15 @@ which is filled from text that a run already printed:
   can explain; a name there without an entry in `old_python.py` would go silent (`tests/test_old_python.py`).
 - `HP_OLD_PYTHON` has 11 characters left under the 8191 limit: a new entry needs an old one shortened.
 - `pin()` stands in `tools/syntax_age.py` too, because each payload is one file; a test holds the two equal.
+- **The question about it (`:python_switch_target`, `:python_switch_gate`, `tools/python_switch.py`, README REQ-018.59 to .65).** The version
+  is read from the printed `pin()` line, so rewording that line needs the pattern in `python_switch.py` changed too (a test runs both).
+  `HP_PYSW_TO` is set with the hint, because `:last_chance_offer` leaves out its question about Miniconda when this one follows. The gate runs at the
+  very end, after `:write_fast_hash`, `:dep_merge_snapshot` and `:release_lock`: those record the run that ends, and the new start needs the lock.
+- **Answer A starts the file again without `call`, after `endlocal`, on one line at top level** (`:python_switch_again`). In a subroutine
+  `endlocal` would not drop the `HP_*` values of the run. What the new start must know is in `~python_switch.txt` (the versions used so
+  far), read and deleted after `:acquire_lock`; a variable set after `endlocal` would stay in the user's window for good.
+- `:syntax_age_early` runs `~syntax_age.py` before anything is installed; `:preflight_compile` runs it again for the verdicts
+  it passes on, and for every provider after a cascade.
 
 ## The `--hidden-import` repair loop asks before it starts the program again (`:hidden_import_consent`, Item 97)
 

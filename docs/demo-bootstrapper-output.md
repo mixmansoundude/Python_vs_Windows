@@ -2635,6 +2635,9 @@ says `python-3.9`). It stands in place of the whole panel, which used to say tha
 *** Put python-3.10 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
 ```
 
+It comes before any package is installed (README REQ-021.17), and the run then asks the question shown in Scenario 31 under
+"The question about another Python".
+
 A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
 
 ```
@@ -2883,6 +2886,63 @@ only the `RUNTIME_MISMATCH` lines:
 *** It uses collections.Mapping, which works only up to Python 3.9, and this run used Python 3.14. ***
 *** Put python-3.9 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
 *** Or change your program: use collections.abc.Mapping instead of collections.Mapping. ***
+```
+
+**The question about another Python** (README REQ-018.59 to REQ-018.65). It follows the hint at the very end of the run, after
+the summary, and has no time limit. In its place, the question about Miniconda ("Your program stopped with an error") is left out, and the log says
+`[INFO] Last chance: not offered (other_python).` Before, the run ended after the hint and both steps were the user's:
+
+```
+*** Running it again without a change would give the same error. ***
+
+What it needs:
+  1. Another Python version in C:\Users\you\old_tool\runtime.txt:
+       now:  python-3.15.3  (setup wrote this line itself)
+       new:  python-3.9
+  2. Setup run again. It sets up Python 3.9 for your program, installs the packages again
+     and builds the EXE again, so it needs the internet.
+
+  [A] Do both steps for me, now.
+  [S] Do step 1 only. I'll run setup again myself.
+  [N] Do nothing. This is the default.
+  None of these changes your program's own files.
+
+  Your choice, A or S or N [N]:
+```
+
+After A the same window goes on with a new start, for the same file and arguments:
+
+```
+[INFO] Another Python: runtime.txt now says python-3.9, and setup starts again now.
+```
+
+After S, after N or a bare Enter, and in a run that takes no answers:
+
+```
+[INFO] Another Python: runtime.txt now says python-3.9. Run this batch again when you are ready.
+```
+
+```
+[INFO] Another Python: nothing was changed. The steps are listed above.
+```
+
+```
+[INFO] Another Python: automated run, no question asked; nothing was changed.
+```
+
+No question, because the answer could not help: setup already used that version since the user started it, or `runtime.txt`
+already asks for it and no provider could supply it. The third line is for a `runtime.txt` that is read-only:
+
+```
+[INFO] Another Python: setup already used that version since you started it, so it does not offer it again.
+```
+
+```
+[INFO] Another Python: runtime.txt already asks for that version, but this run could not use it. The warnings above say why.
+```
+
+```
+[WARN] Another Python: runtime.txt could not be written, so nothing was changed. The steps above are yours to do.
 ```
 
 **A missing data file that the program opens from the current folder** (source excerpt):
