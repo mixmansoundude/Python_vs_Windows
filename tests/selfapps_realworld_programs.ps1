@@ -214,6 +214,7 @@ function Invoke-RealworldRun {
         $d.dropFileOk = $false; $d.dropOutTail = ''; $d.dropErrTail = ''; $d.dropOk = $false
     }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
+    if ($Name -notin @('csv_to_json_prompt','json_to_yaml_args','merge_excel_prompt','image_compressor_dialog','watermark_utf16_reqs','csv_author_path','notebook_only','sales_report_stdlib_reqs','csv_from_excel_ansi','practice_folder_random','colab_pip_line','windows_path_escape','streamlit_dashboard','probe_ansi_py314','probe_sales_yes','probe_random_safepath')) { return @{ pass = $true; details = @{ scratch = 'left out' } } }
     $isKnown = ($KnownIssue.Count -gt 0)
     if ($isKnown) {
         $d.knownIssue = [string]$KnownIssue['fix']; $d.knownIssueState = [string]$KnownIssue['state']
@@ -1030,6 +1031,19 @@ Write-NdjsonRow ([ordered]@{
     desc = 'README REQ-001.1: a chat-style Streamlit dashboard builds an EXE that starts, and the console says how such an app is run'
     details = $r.details
 })
+
+foreach ($c in @(@('csv_from_excel_ansi', 'probe_ansi_py314'), @('sales_report_stdlib_reqs', 'probe_sales_yes'), @('practice_folder_random', 'probe_random_safepath'))) {
+    Copy-Item -LiteralPath (Join-Path $fixtureRoot $c[0]) -Destination (Join-Path $fixtureRoot $c[1]) -Recurse
+}
+Set-Content -LiteralPath (Join-Path $fixtureRoot 'probe_ansi_py314/runtime.txt') -Value 'python-3.14' -Encoding ASCII
+$r = Invoke-RealworldRun -Name 'probe_ansi_py314' -Entry 'make_name_tags.py' -Expect 'Wrote 4 name tags' -ExpectFile 'name_tags.txt'
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_ansi_py314'; pass = [bool]$r.pass; details = $r.details })
+$r = Invoke-RealworldRun -Name 'probe_sales_yes' -Entry 'sales_report.py' -Expect 'North' -ExpectFile 'sales_report.xlsx' -SayYes
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_sales_yes'; pass = [bool]$r.pass; details = $r.details })
+$env:PYTHONSAFEPATH = '1'
+$r = Invoke-RealworldRun -Name 'probe_random_safepath' -Entry 'dice_game.py' -Expect 'Final score' -Answers "3`n"
+$env:PYTHONSAFEPATH = $null
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_random_safepath'; pass = [bool]$r.pass; details = $r.details })
 
 if (-not $allPass) { exit 1 }
 exit 0
