@@ -1493,8 +1493,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds forty-eight programs run as a beginner would run them:
-thirty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and eighteen written in forum, classroom and chat-assistant style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds sixty-two programs run as a beginner would run them:
+thirty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and thirty-two written in forum, classroom and chat-assistant style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1564,6 +1564,18 @@ others in the list make uv refuse all of it), `csv_from_excel_ansi` (state `ok`:
 `practice_folder_random` (state `error`: pipreqs, PyInstaller and Nuitka import the folder's `random.py`), `colab_pip_line` and
 `windows_path_escape` (state `error`, stopped on purpose at the syntax check) and `streamlit_dashboard` (state `ok`: the EXE lacks
 Streamlit's package metadata, and nothing says how a Streamlit app is started).
+Sixth batch (2026-12-27): fourteen small programs written for this repository that each follow the steps of a widely used
+getting-started tutorial (SOURCES.md links them). A web server (`-PageUrl`) prints and never ends, so its check run would wait
+for the person: the scenario opens the page during that run and then ends the server. `pageOk` needs `pageStatus` 200 and a page
+that matches `-PageExpect`, and `pageFromExe` (the process that listens on the port runs from `dist`) stands in for
+`entrySmokeExit0`. `-MakeVenv` makes a virtual environment in the program's folder before the run. With `-ReqsOnly`, `reqsOk` also
+needs `requirements.txt` to list only the packages that pattern names; `reqsExtra` holds the others.
+Known issues from the sixth batch's first run (52118413946), all state `ok` but the last: `pygame_ball` (pygame has no wheel for a
+Python newer than 3.13), `pgzero_catch` (the names of Pygame Zero exist only under `pgzrun`), `flask_guestbook` (the EXE has no
+`templates` folder, so its page is an error 500), `fastapi_first_api` and `pytest_first_test` (a success that serves or tests
+nothing), `django_first_site` (`runserver` in an EXE needs `--noreload`), `openai_first_request` (a key in an environment
+variable), `playwright_first_page` (a second install command), `venv_tutorial_env` (pipreqs reads the packages inside a virtual
+environment with that name) and `src_layout_greeter` (state `no_python_files`: a package below `src` is not looked for).
 Skips on non-Windows.
 
 ```
@@ -1615,6 +1627,20 @@ self.realworld.practice_folder_random
 self.realworld.colab_pip_line
 self.realworld.windows_path_escape
 self.realworld.streamlit_dashboard
+self.realworld.argparse_square
+self.realworld.plot_rainfall_window
+self.realworld.contacts_pyqt
+self.realworld.discord_bot_dotenv
+self.realworld.pygame_ball
+self.realworld.pgzero_catch
+self.realworld.flask_guestbook
+self.realworld.fastapi_first_api
+self.realworld.django_first_site
+self.realworld.openai_first_request
+self.realworld.playwright_first_page
+self.realworld.pytest_first_test
+self.realworld.venv_tutorial_env
+self.realworld.src_layout_greeter
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)

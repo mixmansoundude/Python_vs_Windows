@@ -84,6 +84,23 @@ PROGRAMS = {
     "colab_pip_line": {"student_scores.py.pasted", "scores.csv"},
     "windows_path_escape": {"clean_contacts.py.pasted"},
     "streamlit_dashboard": {"app.py", "requirements.txt"},
+    # sixth batch (Item 136 follow-up, 2026-12-27): the steps of widely used getting-started tutorials
+    "argparse_square": {"power.py"},
+    "plot_rainfall_window": {"plot_rainfall.py", "rainfall.csv"},
+    "contacts_pyqt": {"contacts.py", "contacts/__init__.py", "contacts/main.py", "contacts/database.py",
+                      "contacts/window.py", "requirements.txt"},
+    "discord_bot_dotenv": {"bot.py", "dotenv.txt"},
+    "pygame_ball": {"bouncing_ball.py", "ball.png"},
+    "pgzero_catch": {"catch.py", "images/apple.png", "images/basket.png"},
+    "flask_guestbook": {"app.py", "templates/guestbook.html", "static/style.css", "requirements.txt"},
+    "fastapi_first_api": {"main.py", "requirements.txt"},
+    "django_first_site": {"manage.py", "mysite/__init__.py", "mysite/settings.py", "mysite/urls.py"},
+    "openai_first_request": {"story.py"},
+    "playwright_first_page": {"page_title.py"},
+    "pytest_first_test": {"test_prices.py"},
+    "venv_tutorial_env": {"web_check.py"},
+    "src_layout_greeter": {"pyproject.toml", "src/greeter/__init__.py", "src/greeter/__main__.py",
+                           "src/greeter/cli.py"},
 }
 # Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
 DROP_PROGRAMS = {
@@ -94,9 +111,16 @@ DROP_PROGRAMS = {
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
 # program. These rows ask for that line and an empty stderr instead of "EXE smokerun: exited 0 (ok)".
-QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs"}
+QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs", "plot_rainfall_window",
+             "contacts_pyqt", "pygame_ball"}
 # Programs started with launch arguments, as the usage note of the bootstrapper says: folder -> what follows run_setup.bat.
-RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml"}
+RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml",
+            "argparse_square": "power.py 4 --power 3 -v",
+            "django_first_site": "manage.py runserver"}
+# Web servers: folder -> the page the finished EXE has to answer during its check run.
+PAGE_PROGRAMS = {"flask_guestbook": "http://127.0.0.1:5000/", "django_first_site": "http://127.0.0.1:8000/"}
+# Programs that get a virtual environment made in their folder before the run: folder -> its name.
+MADE_VENVS = {"venv_tutorial_env": "tutorial-env"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
 # Item 136, agreed 2026-12-18: a program the bootstrapper cannot handle yet runs as a known issue, so the PR that
@@ -117,12 +141,16 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # fifth batch, first run 52106223009 (these programs alone, one job, 2026-12-27)
                 "watermark_utf16_reqs", "csv_author_path", "notebook_only", "sales_report_stdlib_reqs",
                 "csv_from_excel_ansi", "practice_folder_random", "colab_pip_line", "windows_path_escape",
-                "streamlit_dashboard"}
+                "streamlit_dashboard",
+                # sixth batch, first run 52118413946 (these programs alone, one job, 2026-12-27)
+                "pygame_ball", "pgzero_catch", "flask_guestbook", "fastapi_first_api", "django_first_site",
+                "openai_first_request", "playwright_first_page", "pytest_first_test", "venv_tutorial_env",
+                "src_layout_greeter"}
 # Programs whose person answers yes to the repair and install questions a failed check run leads to.
 SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
 # The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
 KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk",
-                       "reqsOk")
+                       "reqsOk", "pageOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -162,6 +190,19 @@ KNOWN_FAILURE_SAMPLES = {
     "windows_path_escape": "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: "
                            "truncated \\UXXXXXXXX escape",
     "streamlit_dashboard": "importlib.metadata.PackageNotFoundError: No package metadata was found for streamlit.",
+    # sixth batch, run 52118413946
+    "pygame_ball": "ModuleNotFoundError: No module named 'pygame'. Site initialization is disabled",
+    "pgzero_catch": "NameError: name 'Actor' is not defined",
+    "flask_guestbook": "jinja2.exceptions.TemplateNotFound: guestbook.html",
+    "fastapi_first_api": "Sun 12/27/2026 14:29:44.03 [INFO] EXE smokerun: exited 0 (ok)",
+    "django_first_site": "RuntimeError: Script runserver does not exist.",
+    "openai_first_request": "openai.OpenAIError: Missing credentials. Please pass an `api_key`, `workloa"
+                            "d_identity`, `admin_api_key`, or set the `OPENAI_API_KEY`",
+    "playwright_first_page": "     playwright install",
+    "pytest_first_test": "Sun 12/27/2026 14:32:31.16 [INFO] EXE smokerun: exited 0 (ok)",
+    "venv_tutorial_env": "error: Failed to build `jnius==1.1.0`",
+    "src_layout_greeter": "Sun 12/27/2026 14:33:11.64 [INFO] No Python files detected; skipping enviro"
+                            "nment bootstrap.",
 }
 
 
@@ -481,6 +522,61 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             if name in RUN_ARGS:
                 self.assertIn("-RunArgs '%s'" % RUN_ARGS[name], call)
                 self.assertIn(RUN_ARGS[name].split()[0], PROGRAMS[name])
+
+    def test_a_web_server_has_to_serve_its_page_from_the_finished_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-PageUrl" in call, name in PAGE_PROGRAMS, name)
+            if name in PAGE_PROGRAMS:
+                self.assertIn("-PageUrl '%s'" % PAGE_PROGRAMS[name], call)
+                self.assertIn("-PageExpect ", call)
+        self.assertIn("$Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)", text)
+        # the visit happens during the check run, before the wait for its end, and the answer has to come from the EXE
+        self.assertLess(text.index("if ($PageUrl -ne '') { Invoke-PageVisit "),
+                        text.index("if (-not $p.WaitForExit($TimeoutSec * 1000))"))
+        self.assertIn("$dist = (Join-Path $Work 'dist') + '\\*'", text)
+        self.assertIn("($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist)", text)
+        # only the EXE marker is swapped; the page counts in the verdict and is a check of its own
+        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.pageFromExe }", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \(\$PageUrl -eq '' -or \$d\.pageOk\) -and")
+
+    def test_the_made_venv_is_real_and_its_packages_must_stay_out_of_the_list(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-MakeVenv" in call, name in MADE_VENVS, name)
+            if name in MADE_VENVS:
+                self.assertIn("-MakeVenv '%s'" % MADE_VENVS[name], call)
+                self.assertIn("-ReqsOnly '^(requests|certifi)$'", call)
+                # made by the scenario, never stored
+                self.assertFalse((FIXTURES / name / MADE_VENVS[name]).exists(), name)
+        self.assertIn("& python -m venv (Join-Path $work $MakeVenv)", text)
+        self.assertIn("$d.reqsOk = $d.reqsOk -and ($listed.Count -gt 0) -and ($d.reqsExtra -eq '')", text)
+
+    def test_tutorial_programs_still_do_what_their_tutorial_does(self):
+        # each of these files is here for one step; a tidy-up must not take it away
+        tutorials = list(PROGRAMS)[list(PROGRAMS).index("argparse_square"):]
+        code = {name: "\n".join(p.read_text(encoding="ascii") for p in sorted((FIXTURES / name).glob("*.py")))
+                for name in tutorials}
+        self.assertNotIn("import", code["pgzero_catch"])
+        self.assertNotIn("run(", code["fastapi_first_api"])
+        self.assertIn("app.run(debug=True)", code["flask_guestbook"])
+        self.assertNotIn("main()", code["pytest_first_test"])
+        self.assertIn("playwright", code["playwright_first_page"])
+        self.assertNotIn("api_key", code["openai_first_request"])
+        self.assertIn("PyQt5==5.15.2", (FIXTURES / "contacts_pyqt" / "requirements.txt").read_text(encoding="ascii"))
+        self.assertEqual([p.name for p in (FIXTURES / "src_layout_greeter").glob("*.py")], [])
+        # the bot stays offline: the token it reads is the placeholder it looks for
+        self.assertEqual((FIXTURES / "discord_bot_dotenv" / "dotenv.txt").read_text(encoding="ascii").strip(),
+                         "BOT_TOKEN=paste-your-token-here")
+        self.assertIn('token == "paste-your-token-here"', code["discord_bot_dotenv"])
+        self.assertIn("'dotenv.txt' = '.env'", self._call("discord_bot_dotenv"))
+        # no tutorial text or code is copied: SOURCES.md links each one instead
+        rows = _sources_rows((FIXTURES / "SOURCES.md").read_text(encoding="ascii"))
+        for name in tutorials:
+            self.assertEqual(rows[name][0], "written in style", name)
+            self.assertIn("https://", rows[name][1], name)
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
