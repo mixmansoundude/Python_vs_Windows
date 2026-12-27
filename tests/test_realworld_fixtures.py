@@ -117,7 +117,7 @@ QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs", "
 RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml",
             "argparse_square": "power.py 4 --power 3 -v",
             "django_first_site": "manage.py runserver"}
-# Web servers: folder -> the page the finished EXE has to answer. The check run of a server ends at the 30 second cap.
+# Web servers: folder -> the page the finished EXE has to answer during its check run.
 PAGE_PROGRAMS = {"flask_guestbook": "http://127.0.0.1:5000/", "django_first_site": "http://127.0.0.1:8000/"}
 # Programs that get a virtual environment made in their folder before the run: folder -> its name.
 MADE_VENVS = {"venv_tutorial_env": "tutorial-env"}
@@ -141,7 +141,11 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # fifth batch, first run 52106223009 (these programs alone, one job, 2026-12-27)
                 "watermark_utf16_reqs", "csv_author_path", "notebook_only", "sales_report_stdlib_reqs",
                 "csv_from_excel_ansi", "practice_folder_random", "colab_pip_line", "windows_path_escape",
-                "streamlit_dashboard"}
+                "streamlit_dashboard",
+                # sixth batch, first run 52118413946 (these programs alone, one job, 2026-12-27)
+                "pygame_ball", "pgzero_catch", "flask_guestbook", "fastapi_first_api", "django_first_site",
+                "openai_first_request", "playwright_first_page", "pytest_first_test", "venv_tutorial_env",
+                "src_layout_greeter"}
 # Programs whose person answers yes to the repair and install questions a failed check run leads to.
 SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
 # The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
@@ -186,6 +190,19 @@ KNOWN_FAILURE_SAMPLES = {
     "windows_path_escape": "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: "
                            "truncated \\UXXXXXXXX escape",
     "streamlit_dashboard": "importlib.metadata.PackageNotFoundError: No package metadata was found for streamlit.",
+    # sixth batch, run 52118413946
+    "pygame_ball": "ModuleNotFoundError: No module named 'pygame'. Site initialization is disabled",
+    "pgzero_catch": "NameError: name 'Actor' is not defined",
+    "flask_guestbook": "jinja2.exceptions.TemplateNotFound: guestbook.html",
+    "fastapi_first_api": "Sun 12/27/2026 14:29:44.03 [INFO] EXE smokerun: exited 0 (ok)",
+    "django_first_site": "RuntimeError: Script runserver does not exist.",
+    "openai_first_request": "openai.OpenAIError: Missing credentials. Please pass an `api_key`, `workloa"
+                            "d_identity`, `admin_api_key`, or set the `OPENAI_API_KEY`",
+    "playwright_first_page": "     playwright install",
+    "pytest_first_test": "Sun 12/27/2026 14:32:31.16 [INFO] EXE smokerun: exited 0 (ok)",
+    "venv_tutorial_env": "error: Failed to build `jnius==1.1.0`",
+    "src_layout_greeter": "Sun 12/27/2026 14:33:11.64 [INFO] No Python files detected; skipping enviro"
+                            "nment bootstrap.",
 }
 
 
@@ -515,14 +532,14 @@ class ScenarioReadsTheFolder(unittest.TestCase):
                 self.assertIn("-PageUrl '%s'" % PAGE_PROGRAMS[name], call)
                 self.assertIn("-PageExpect ", call)
         self.assertIn("$Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)", text)
-        # a server the check run left behind is stopped first, or it would answer for the EXE started here
-        self.assertLess(text.index("$Details.pageLeftFromCheck = $old.Count"), text.index("$pp = Start-Process @start"))
+        # the visit happens during the check run, before the wait for its end, and the answer has to come from the EXE
+        self.assertLess(text.index("if ($PageUrl -ne '') { Invoke-PageVisit "),
+                        text.index("if (-not $p.WaitForExit($TimeoutSec * 1000))"))
+        self.assertIn("$dist = (Join-Path $Work 'dist') + '\\*'", text)
+        self.assertIn("($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist)", text)
         # only the EXE marker is swapped; the page counts in the verdict and is a check of its own
-        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.capSeen }", text)
+        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.pageFromExe }", text)
         self.assertRegex(text, r"\$fullPass = [^\n]*-and \(\$PageUrl -eq '' -or \$d\.pageOk\) -and")
-        # the server's output joins the log after $boot was read, as for a drop start
-        self.assertGreater(text.index("=== EXE started as a web server"),
-                           text.index("$boot = Read-Text (Join-Path $work '~realworld_boot.log')"))
 
     def test_the_made_venv_is_real_and_its_packages_must_stay_out_of_the_list(self):
         text = self._script()
@@ -531,7 +548,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             self.assertEqual("-MakeVenv" in call, name in MADE_VENVS, name)
             if name in MADE_VENVS:
                 self.assertIn("-MakeVenv '%s'" % MADE_VENVS[name], call)
-                self.assertIn("-ReqsOnly '^requests$'", call)
+                self.assertIn("-ReqsOnly '^(requests|certifi)$'", call)
                 # made by the scenario, never stored
                 self.assertFalse((FIXTURES / name / MADE_VENVS[name]).exists(), name)
         self.assertIn("& python -m venv (Join-Path $work $MakeVenv)", text)

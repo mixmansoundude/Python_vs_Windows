@@ -25,9 +25,9 @@
 #   reqsOk        requirements.txt, when there is one after the run, is still readable text: decoded the way its first bytes
 #                 say (UTF-8, or UTF-16 with a byte order mark), it holds only ASCII characters
 #   reqsOnly      for -ReqsOnly, the packages in requirements.txt after the run are the ones that pattern names and no others
-#   page          for -PageUrl (a web server), the EXE started once more answers that address with a page that matches
-#                 -PageExpect; the check run of a server ends at the 30 second cap, so its TIMED OUT line replaces "exe
-#                 built"'s "EXE smokerun: exited 0 (ok)", as for a quiet GUI (a server may write its log to stderr)
+#   page          for -PageUrl (a web server), that address answers during the check run with a page that matches
+#                 -PageExpect. A server never ends by itself, so the scenario ends it once the page was read, and "the EXE
+#                 answered" replaces "exe built"'s "EXE smokerun: exited 0 (ok)"
 #   console       when a row names one (-ExpectConsole), that pattern is in the console log of the bootstrapper
 #   drop          for -DropFile, the EXE started with that file exits 0 and writes -DropExpectFile next to it
 #   quiet GUI     for a program with a window and no console output (-QuietGui), the verification run is force-stopped
@@ -184,36 +184,35 @@ function Invoke-DropStart {
     $Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) -and $Details.dropFileOk
 }
 
-# Starts the finished EXE of a web server and asks it for a page, the way the person does with a browser. Fills the page*
-# details; the run's own clean-up stops the server afterwards.
-function Invoke-PageStart {
-    param([string]$Work, [string]$ExeArgs, [string]$Url, [string]$PageExpect, [System.Collections.Specialized.OrderedDictionary]$Details)
-    $exe = @(Get-ChildItem -LiteralPath (Join-Path $Work 'dist') -Filter '*.exe' -File -ErrorAction SilentlyContinue) | Select-Object -First 1
-    if (-not $exe) { return }
-    # a server the check run left behind would answer in the place of the one started here
-    try {
-        $old = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like ($Work + '\*')) })
-        $Details.pageLeftFromCheck = $old.Count
-        foreach ($op in $old) { Stop-Process -Id $op.ProcessId -Force -ErrorAction SilentlyContinue }
-        if ($old.Count -gt 0) { Start-Sleep -Seconds 2 }
-    } catch {}
-    $out = Join-Path $Work '~page_out.txt'; $err = Join-Path $Work '~page_err.txt'
-    $start = @{ FilePath = $exe.FullName; WorkingDirectory = $Work; NoNewWindow = $true; PassThru = $true; RedirectStandardOutput = $out; RedirectStandardError = $err }
-    if ($ExeArgs -ne '') { $start.ArgumentList = $ExeArgs }
-    $pp = Start-Process @start
-    $Details.pageStarted = $true
-    for ($i = 0; $i -lt 60 -and $Details.pageStatus -eq 0; $i++) {
-        Start-Sleep -Seconds 1
+# Opens the page of a web server while the check run of its EXE is going on, the way the person does with a browser, and then
+# ends the server, as the console line "If it seems stuck: ... End Task" says, so the bootstrapper can go on: a server that
+# prints never reaches the 30 second cap. Fills the page* details; pageFromExe says that the answer came from the EXE.
+function Invoke-PageVisit {
+    param([string]$Work, [System.Diagnostics.Process]$Run, [string]$Url, [string]$PageExpect, [int]$Seconds, [System.Collections.Specialized.OrderedDictionary]$Details)
+    $port = ([uri]$Url).Port
+    $dist = (Join-Path $Work 'dist') + '\*'
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ((-not $Run.HasExited) -and ($Details.pageStatus -eq 0) -and ($sw.Elapsed.TotalSeconds -lt $Seconds)) {
+        Start-Sleep -Milliseconds 500
         try {
             $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5 -SkipHttpErrorCheck
-            $Details.pageStatus = [int]$resp.StatusCode
             $Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)
+            $Details.pageStatus = [int]$resp.StatusCode
         } catch {}
-        if ($pp.HasExited -and $Details.pageStatus -eq 0) { break }
     }
-    & taskkill.exe /F /T /PID $pp.Id 2>&1 | Out-Null
-    Start-Sleep -Seconds 1
-    $Details.pageErrTail = Get-Tail (Read-Text $err) 4
+    if ($Details.pageStatus -eq 0) { return }
+    try {
+        $ids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | ForEach-Object { $_.OwningProcess })
+        $servers = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { ($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist) })
+        $Details.pageFromExe = ($servers.Count -gt 0)
+    } catch {}
+    # the reloader of Flask starts the server as a second copy of the EXE, so stop every copy
+    for ($i = 0; $i -lt 5; $i++) {
+        $left = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like $dist) })
+        if ($left.Count -eq 0) { break }
+        foreach ($lp in $left) { Stop-Process -Id $lp.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 1
+    }
 }
 
 # Runs one program folder through the bootstrapper. Returns @{ pass; details }; never throws.
@@ -245,8 +244,8 @@ function Invoke-PageStart {
 #               imports"); '' = not asserted
 #   MakeVenv    name of a virtual environment made in the program's folder before the run, with the python on PATH
 #               (python -m venv <name>); '' = none
-#   PageUrl     the program is a web server: after the bootstrap the EXE is started once more with PageArgs, and the
-#               page at this address must match PageExpect; its check run ends at the 30 second cap
+#   PageUrl     the program is a web server: this address is opened while its EXE is checked, the page must match
+#               PageExpect, and the server is then ended
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
@@ -254,7 +253,7 @@ function Invoke-RealworldRun {
         [switch]$QuietGui, [int]$TimeoutSec = 900,
         [string]$ExpectConsole = '', [string]$DropFile = '', [string]$DropAnswers = '', [string]$DropExpectFile = '',
         [switch]$NeedsFile, [switch]$SayYes, [string]$RunArgs = '',
-        [string]$ReqsOnly = '', [string]$MakeVenv = '', [string]$PageUrl = '', [string]$PageArgs = '', [string]$PageExpect = ''
+        [string]$ReqsOnly = '', [string]$MakeVenv = '', [string]$PageUrl = '', [string]$PageExpect = ''
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
@@ -268,8 +267,7 @@ function Invoke-RealworldRun {
         $d.dropFileOk = $false; $d.dropOutTail = ''; $d.dropErrTail = ''; $d.dropOk = $false
     }
     if ($PageUrl -ne '') {
-        $d.pageUrl = $PageUrl; $d.pageStarted = $false; $d.pageStatus = 0; $d.pageOk = $false; $d.pageErrTail = ''
-        $d.pageLeftFromCheck = -1; $d.capSeen = $false
+        $d.pageUrl = $PageUrl; $d.pageStatus = 0; $d.pageOk = $false; $d.pageFromExe = $false
     }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
@@ -328,6 +326,7 @@ function Invoke-RealworldRun {
         try {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~realworld_launch.cmd') -WorkingDirectory $work -NoNewWindow -PassThru
             $null = $p.Handle   # keeps ExitCode readable after WaitForExit(ms)
+            if ($PageUrl -ne '') { Invoke-PageVisit -Work $work -Run $p -Url $PageUrl -PageExpect $PageExpect -Seconds ($TimeoutSec - 60) -Details $d }
             if (-not $p.WaitForExit($TimeoutSec * 1000)) {
                 $d.timedOut = $true
                 & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
@@ -335,7 +334,6 @@ function Invoke-RealworldRun {
             } else {
                 $d.exitCode = $p.ExitCode
                 if ($DropFile -ne '') { Invoke-DropStart -Work $work -Source (Join-Path $src $DropFile) -Answers $DropAnswers -ExpectFile $DropExpectFile -Details $d }
-                if ($PageUrl -ne '') { Invoke-PageStart -Work $work -ExeArgs $PageArgs -Url $PageUrl -PageExpect $PageExpect -Details $d }
             }
         } finally {
             $sw.Stop()
@@ -377,11 +375,6 @@ function Invoke-RealworldRun {
             # their text is in the log now; what was typed is the -DropAnswers of the call
             foreach ($f in @('~drop_in.txt', '~drop_out.txt', '~drop_err.txt')) { Remove-Item -LiteralPath (Join-Path $work $f) -Force -ErrorAction SilentlyContinue }
         }
-        if ($PageUrl -ne '' -and $d.pageStarted) {
-            Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log') -Encoding Ascii -Value @(
-                '', ('=== EXE started as a web server, HTTP status ' + $d.pageStatus + ' ==='),
-                (Read-Text (Join-Path $work '~page_out.txt')), '--- its error output ---', (Read-Text (Join-Path $work '~page_err.txt')))
-        }
         $setup = Read-Text (Join-Path $work '~setup.log')
         $combined = $boot + "`n" + $setup
         # run_setup.bat deletes this marker once ~exe_smokerun.ps1 returns; left over, the silent stop fired and the
@@ -415,7 +408,6 @@ function Invoke-RealworldRun {
             $d.quietStopSeen = [bool]($combined -match 'Run Status: TIMED OUT \(hit the ~30s verification cap')
             $d.quietStopOk = $d.quietStopSeen -and ($runErr.Trim() -eq '')
         }
-        if ($PageUrl -ne '') { $d.capSeen = [bool]($combined -match 'Run Status: TIMED OUT \(hit the ~30s verification cap') }
         $d.bootTail = Get-Tail $boot 8
         if ($ExpectFile -ne '') {
             $d.fileOk = $false
@@ -430,7 +422,7 @@ function Invoke-RealworldRun {
     }
     $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
     if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }
-    if ($PageUrl -ne '') { $exeOk = $d.capSeen }
+    if ($PageUrl -ne '') { $exeOk = $d.pageFromExe }
     if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
     $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and $d.reqsOk -and ($PageUrl -eq '' -or $d.pageOk) -and (-not $d.error)
     $checks = [ordered]@{
@@ -1160,7 +1152,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a pygame window with a picture next to the script
-$r = Invoke-RealworldRun -Name 'pygame_ball' -Entry 'bouncing_ball.py' -QuietGui -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'pygame_ball' -Entry 'bouncing_ball.py' -QuietGui -ExpectConsole 'python-3\.13' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message, and a question like the one of PR 609: pygame has no ready-made build for a Python newer than 3.13, so uv tries to build it and stops, and the advice to add pygame to requirements.txt cannot help; name the last Python that has a build (python-3.13 in runtime.txt, which a trial run showed to work) and offer the switch'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'No module named ''pygame'''
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pygame_ball'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1169,7 +1166,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Pygame Zero game: no import at all, started with pgzrun catch.py
-$r = Invoke-RealworldRun -Name 'pgzero_catch' -Entry 'catch.py' -ExpectConsole '(?i)pgzrun' -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'pgzero_catch' -Entry 'catch.py' -ExpectConsole '(?i)pgzrun' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message: a file that uses Actor, screen or keyboard without importing them is a Pygame Zero game; say to put import pgzrun at the top and pgzrun.go() at the end, and that it needs the package pgzero and Python 3.13 (pgzero needs pygame)'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'name ''Actor'' is not defined'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pgzero_catch'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1178,7 +1180,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Flask app with a templates folder and app.run(debug=True)
-$r = Invoke-RealworldRun -Name 'flask_guestbook' -Entry 'app.py' -PageUrl 'http://127.0.0.1:5000/' -PageExpect 'Guestbook' -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'flask_guestbook' -Entry 'app.py' -PageUrl 'http://127.0.0.1:5000/' -PageExpect 'Guestbook' -TimeoutSec 300 -KnownIssue @{
+    fix   = 'fix, small: the one-file EXE holds only code, so a Flask app loses its templates and static folders and every page is an error 500; add the two folders with --add-data when the program imports flask and they are there, and say so'
+    state = 'ok'
+    fails = 'pageOk'
+    match = 'TemplateNotFound: guestbook\.html'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.flask_guestbook'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1187,7 +1194,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a FastAPI app as its tutorial writes it: started like a script it ends at once and serves nothing; fastapi dev main.py starts it
-$r = Invoke-RealworldRun -Name 'fastapi_first_api' -Entry 'main.py' -ExpectConsole '(?i)-m (fastapi (dev|run)|uvicorn)'
+$r = Invoke-RealworldRun -Name 'fastapi_first_api' -Entry 'main.py' -ExpectConsole '(?i)-m (fastapi (dev|run)|uvicorn)' -KnownIssue @{
+    fix   = 'message: a FastAPI app started like a script defines its pages and ends, so setup reports a success that serves nothing; say that this is a web app and show the command, python -m fastapi dev main.py with the environment''s Python, as PR 614 does for Streamlit'
+    state = 'ok'
+    fails = 'consoleOk'
+    match = 'EXE smokerun: exited 0 \(ok\)'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.fastapi_first_api'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1196,7 +1208,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Django project started the tutorial's way, manage.py runserver; no requirements.txt
-$r = Invoke-RealworldRun -Name 'django_first_site' -Entry 'manage.py' -RunArgs 'manage.py runserver' -PageUrl 'http://127.0.0.1:8000/' -PageArgs 'runserver' -PageExpect 'My first page' -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'django_first_site' -Entry 'manage.py' -RunArgs 'manage.py runserver' -PageUrl 'http://127.0.0.1:8000/' -PageExpect 'My first page' -TimeoutSec 300 -KnownIssue @{
+    fix   = 'message: inside an EXE Django cannot restart itself, so runserver needs --noreload there (a trial run with it served the page); for a manage.py say so and show python manage.py runserver with the environment''s Python'
+    state = 'ok'
+    fails = 'exeOk pageOk'
+    match = 'RuntimeError: Script runserver does not exist'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.django_first_site'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1205,7 +1222,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a first request to an AI service: the library wants the key in an environment variable and stops before it uses the network
-$r = Invoke-RealworldRun -Name 'openai_first_request' -Entry 'story.py' -ExpectConsole 'OPENAI_API_KEY'
+$r = Invoke-RealworldRun -Name 'openai_first_request' -Entry 'story.py' -ExpectConsole '(?i)setx OPENAI_API_KEY' -KnownIssue @{
+    fix   = 'message: the program needs a key that only the person has; when a run ends on an error that names an environment variable, say what that is and show the two commands, setx NAME "value" and a new window'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'OpenAIError: Missing credentials'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.openai_first_request'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1214,7 +1236,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Playwright script: pip install is not enough, the tutorial's second command (playwright install) downloads the browser
-$r = Invoke-RealworldRun -Name 'playwright_first_page' -Entry 'page_title.py' -ExpectConsole '(?i)-m playwright install' -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'playwright_first_page' -Entry 'page_title.py' -ExpectConsole '(?i)-m playwright install' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message: Playwright says to run playwright install, which is not a command in this window; show it with the environment''s Python, python -m playwright install, and say to start the program with Python, because the EXE looks for the browser inside itself'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'playwright install'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.playwright_first_page'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1223,7 +1250,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- pytest's first test file: started like a script it defines two tests, runs none and ends well
-$r = Invoke-RealworldRun -Name 'pytest_first_test' -Entry 'test_prices.py' -ExpectConsole '(?i)-m pytest'
+$r = Invoke-RealworldRun -Name 'pytest_first_test' -Entry 'test_prices.py' -ExpectConsole '(?i)-m pytest' -KnownIssue @{
+    fix   = 'message: a folder that holds only pytest files ends as a success with nothing on the screen; say that these are tests and show python -m pytest with the environment''s Python'
+    state = 'ok'
+    fails = 'consoleOk'
+    match = 'EXE smokerun: exited 0 \(ok\)'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pytest_first_test'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1232,7 +1264,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- the virtual environment of the Python tutorial, tutorial-env, sits in the program's folder
-$r = Invoke-RealworldRun -Name 'venv_tutorial_env' -Entry 'web_check.py' -Expect 'Ready to open https://example\.com/search\?q=python' -MakeVenv 'tutorial-env' -ReqsOnly '^requests$' -TimeoutSec 900
+$r = Invoke-RealworldRun -Name 'venv_tutorial_env' -Entry 'web_check.py' -Expect 'Ready to open https://example\.com/search\?q=python' -MakeVenv 'tutorial-env' -ReqsOnly '^(requests|certifi)$' -TimeoutSec 900 -KnownIssue @{
+    fix   = 'fix, small: pipreqs skips a virtual environment only when it is called venv, env or .venv, so it reads the packages inside tutorial-env, writes about twenty unrelated ones to requirements.txt and leaves out the one the program imports; add every folder that holds a pyvenv.cfg to the folders the scans skip'
+    state = 'ok'
+    fails = 'reqsOk'
+    match = 'jnius|HTMLParser'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.venv_tutorial_env'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1241,7 +1278,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- the src layout of the Python packaging guide: pyproject.toml, src/greeter and no .py file at the top
-$r = Invoke-RealworldRun -Name 'src_layout_greeter' -Expect 'Good morning, friend!'
+$r = Invoke-RealworldRun -Name 'src_layout_greeter' -Expect 'Good morning, friend!' -KnownIssue @{
+    fix   = 'message in PR 603, a fix here would be the next step: the hint names the package folder, where the program cannot start; started from the folder src it works (a trial run built a working EXE), so look one level into src for the package REQ-002.31 looks for'
+    state = 'no_python_files'
+    fails = 'exeFiles exeOk outputOk'
+    match = 'No Python files detected; skipping environment bootstrap'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.src_layout_greeter'; req = 'REQ-001.1'; pass = [bool]$r.pass

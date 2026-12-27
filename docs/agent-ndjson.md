@@ -1510,12 +1510,17 @@ others in the list make uv refuse all of it), `csv_from_excel_ansi` (state `ok`:
 `windows_path_escape` (state `error`, stopped on purpose at the syntax check) and `streamlit_dashboard` (state `ok`: the EXE lacks
 Streamlit's package metadata, and nothing says how a Streamlit app is started).
 Sixth batch (2026-12-27): fourteen small programs written for this repository that each follow the steps of a widely used
-getting-started tutorial (SOURCES.md links them). A web server (`-PageUrl`) is started once more after the bootstrap: `pageOk`
-needs `pageStatus` 200 and a page that matches `-PageExpect`, its check run ends at the 30 second cap (`capSeen` in place of
-`entrySmokeExit0`), and `pageStarted`, `pageErrTail` and `pageLeftFromCheck` (processes the check run left behind) are
-information. `-MakeVenv` makes a virtual environment in the program's folder before the run. With `-ReqsOnly`, `reqsOk` also needs
-`requirements.txt` to list only the packages that pattern names; `reqsExtra` holds the others.
-KNOWN_BATCH6
+getting-started tutorial (SOURCES.md links them). A web server (`-PageUrl`) prints and never ends, so its check run would wait
+for the person: the scenario opens the page during that run and then ends the server. `pageOk` needs `pageStatus` 200 and a page
+that matches `-PageExpect`, and `pageFromExe` (the process that listens on the port runs from `dist`) stands in for
+`entrySmokeExit0`. `-MakeVenv` makes a virtual environment in the program's folder before the run. With `-ReqsOnly`, `reqsOk` also
+needs `requirements.txt` to list only the packages that pattern names; `reqsExtra` holds the others.
+Known issues from the sixth batch's first run (52118413946), all state `ok` but the last: `pygame_ball` (pygame has no wheel for a
+Python newer than 3.13), `pgzero_catch` (the names of Pygame Zero exist only under `pgzrun`), `flask_guestbook` (the EXE has no
+`templates` folder, so its page is an error 500), `fastapi_first_api` and `pytest_first_test` (a success that serves or tests
+nothing), `django_first_site` (`runserver` in an EXE needs `--noreload`), `openai_first_request` (a key in an environment
+variable), `playwright_first_page` (a second install command), `venv_tutorial_env` (pipreqs reads the packages inside a virtual
+environment with that name) and `src_layout_greeter` (state `no_python_files`: a package below `src` is not looked for).
 Skips on non-Windows.
 
 ```
