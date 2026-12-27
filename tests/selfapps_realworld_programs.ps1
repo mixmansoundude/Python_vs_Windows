@@ -285,6 +285,8 @@ function Invoke-RealworldRun {
             Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log') -Encoding Ascii -Value @(
                 '', ('=== EXE started with a dropped file, exit code ' + $d.dropExitCode + ' ==='),
                 (Read-Text (Join-Path $work '~drop_out.txt')), '--- its error output ---', (Read-Text (Join-Path $work '~drop_err.txt')))
+            # their text is in the log now; what was typed is the -DropAnswers of the call
+            foreach ($f in @('~drop_in.txt', '~drop_out.txt', '~drop_err.txt')) { Remove-Item -LiteralPath (Join-Path $work $f) -Force -ErrorAction SilentlyContinue }
         }
         $setup = Read-Text (Join-Path $work '~setup.log')
         $combined = $boot + "`n" + $setup
