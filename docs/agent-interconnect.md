@@ -1970,12 +1970,17 @@ heading or log line breaks the rows by design.
 
 ## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76) is worked out twice and shown twice
 
-**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py` or `tools/streamlit_run.py`, must understand these.**
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py`, `tools/streamlit_run.py` or `tools/pgzero_game.py`, must understand these.**
 - `:run_advice <error output>` sets `HP_ADVICE` and, for a Streamlit app, `HP_ADVICE_APP`, and leaves the lines in `~run_advice.txt`. It runs after
   each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
 - `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
+- A Pygame Zero game (REQ-018.85) is found by its text and not by its error, because one whose names are used only inside `draw` ends with
+  exit code 0 and an empty screen. After the two lines are added, three other places have to agree: `pgzrun` is `pgzero` in the tables of
+  `tools/runtime_module_scan.py` (also used by `:scan_package_names`) and `tools/parse_warn.py`, and `tools/collect_submodules.py` adds the
+  data of pgzero and the game's folders to the EXE. That helper runs before the build, so a pgzero that only the repair installs
+  is too late for it: the name has to be right in the first install.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
 - `HP_RUN_ADVICE` has about 100 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see

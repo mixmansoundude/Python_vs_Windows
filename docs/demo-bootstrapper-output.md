@@ -2942,6 +2942,27 @@ could be built:
    This is a Streamlit app. The last lines in this window say how to start it.
 ```
 
+**A Pygame Zero game** (the lines `tools/pgzero_game.py` prints, README REQ-018.85, the tutorial program `pgzero_catch`). The command `pgzrun`
+starts such a game, so its file has no import and no start. Before, only the `RUNTIME_MISMATCH` lines followed
+`NameError: name 'Actor' is not defined`:
+
+```
+*** HINT: this is a Pygame Zero game, and catch.py needs two more lines to start here. ***
+*** The command pgzrun does not need them. An EXE and a plain start with Python do. ***
+*** Open catch.py in the editor you wrote it with, or in Notepad. ***
+*** Put this line at the very top: ***
+      import pgzrun
+*** Put this line at the very end: ***
+      pgzrun.go()
+*** Save the file and run this batch again. ***
+```
+
+With the lines in place setup installs pgzero and says before the EXE is built (README REQ-007.30 and REQ-007.31):
+
+```
+[INFO] The standalone EXE gets a copy of the folders with your game's pictures and sounds. After you change one of these files, delete the folder dist and run this batch again.
+```
+
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 

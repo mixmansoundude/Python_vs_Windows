@@ -5,18 +5,17 @@ analysis cannot trace. Such packages produce NO warn-file entry (the import
 itself resolves), so warnfix never sees them; the frozen EXE then fails at
 runtime when it reaches the un-bundled submodule.
 
-Emits one space-separated line of `--collect-submodules=PKG` flags to stdout.
+Emits one space-separated line of `--collect-submodules=PKG` flags to stdout,
+and the data files of a Pygame Zero game.
 
 DOUBLE-GATE (deliberate -- see derived requirement below): a flag is emitted
 only when PKG is BOTH
   (1) imported by the user's project source ("used"), AND
   (2) importable in the build interpreter ("installed", via find_spec).
 Gating on "installed" alone would bundle hundreds of MB of an unused library
-into every EXE merely because it happens to sit in a fat global/conda env
-(a 5-line hello-world should stay lean). Gating on "used" alone could pass a
-flag for a package that is imported but not actually installed, which makes
-PyInstaller error out. Requiring both keeps lean apps lean and avoids spurious
-flags.
+into every EXE merely because it happens to sit in a fat global/conda env.
+Gating on "used" alone could pass a flag for a package that is not installed,
+which makes PyInstaller error out.
 
 The curated set uses IMPORT names (sklearn, not scikit-learn) because
 --collect-submodules takes the importable module name, and matching the import
@@ -36,10 +35,12 @@ import sys
 # Curated set of packages whose submodules are loaded via dynamic dispatch
 # (estimator registries, backend plugins, compiled-extension submodules) that
 # PyInstaller's static tracer misses. Import-name == --collect-submodules target.
-# Conservative on purpose: heavy ML stacks (torch/tensorflow/transformers) are
-# excluded -- collecting their submodules bloats the EXE by gigabytes and those
-# users typically supply explicit deps.
+# Heavy ML stacks (torch/tensorflow/transformers) are excluded on purpose:
+# collecting their submodules bloats the EXE by gigabytes.
 DYNAMIC_PKGS = ("sklearn", "matplotlib", "scipy", "plotly")
+
+# The folders Pygame Zero loads from, next to the game.
+GAME_DIRS = ("images", "sounds", "music", "fonts")
 
 # Directories never part of the user's application source.
 _SKIP_DIRS = frozenset([
@@ -133,6 +134,11 @@ def collect_flags(root, installed_check=None):
     for pkg in DYNAMIC_PKGS:
         if pkg in used and installed_check(pkg):
             flags.append("--collect-submodules=" + pkg)
+    if "pgzrun" in used and installed_check("pgzero"):
+        # README REQ-007.30: in the EXE pgzero looks for its icon and the game's files in the unpack folder.
+        flags.append("--collect-data=pgzero")
+        flags += ["--add-data=%s%s%s" % (d, os.pathsep, d) for d in GAME_DIRS
+                  if any(names for _, _, names in os.walk(os.path.join(root, d)))]
     return flags
 
 
