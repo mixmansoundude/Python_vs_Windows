@@ -373,6 +373,8 @@ name.
 - **REQ-004.11** [major] The bootstrapper **shall**, when the name holds nothing but `_` and `-` after the rules above,
   use `env` and log a `[WARN]` that says the name could not be derived.
 - **REQ-004.12** [minor] The bootstrapper **shall** log the name it derived as `[INFO] Environment name: <name>`.
+- **REQ-004.13** [major] The bootstrapper **shall**, when `runtime.txt` names another minor Python version than the uv or
+  conda environment of the folder has, set up that environment again with the version `runtime.txt` names.
 
 > **Notes (non-normative).**
 > - The version request is read by the embedded `~detect_python.py` (`tools/detect_python.py`): a bare
@@ -383,6 +385,10 @@ name.
 >   version table (REQ-009), and uv its newest managed CPython.
 > - The embedded, venv and system providers do not write `runtime.txt` (REQ-004.5 names uv and conda). A `runtime.txt`
 >   that an earlier run wrote for another provider is removed again when conda goes first (REQ-009, backlog Item 66).
+> - REQ-004.13 (`:uv_env_other_python`, `tools/env_state.py`): the hint of REQ-018.53 tells the user to change `runtime.txt`
+>   and run again, and until then an environment that existed was reused whatever `runtime.txt` said. A range in
+>   `pyproject.toml` is not compared, and a folder that `PVW_WORKSPACE` names is left alone. Rows `self.oldpy.followed`
+>   (uv) and `self.oldpy.followed.conda`.
 > - The name of REQ-004.7 to REQ-004.11 is the name passed to `conda create -n` and the name of
 >   `dist\<name>.exe`. The cut of REQ-004.10 matters most for a folder name heavy in `&`, since the word `and` is
 >   longer than the character it replaces.
@@ -1140,6 +1146,20 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
   a module that sits next to the script as missing, and **shall** skip the check of REQ-018.10 on the
   cached-EXE fast path.
+- **REQ-018.53** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
+  that Python no longer has, say which name that is, the newest Python version that has it and what to put in
+  `runtime.txt`.
+- **REQ-018.54** [minor] The bootstrapper **shall** repeat the message of REQ-018.53, REQ-018.55 or REQ-018.58 at the end of
+  the run.
+- **REQ-018.55** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
+  that came with a later Python version, say which name that is, the version it came with and what to put in
+  `runtime.txt`.
+- **REQ-018.56** [major] The bootstrapper **shall**, when the program's own syntax needs a later Python version than the
+  newest one that has the name of REQ-018.53, name the change to the program and no Python version.
+- **REQ-018.57** [major] The bootstrapper **shall**, when it installs or names a package for a standard library module that
+  Python 3.12 or 3.13 removed, use the package that has that module.
+- **REQ-018.58** [minor] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
+  of Python 2, say that the program looks like it was written for Python 2.
 - **REQ-018.14** [major] The bootstrapper **shall**, when REQ-018.10 finds a missing module, ask the user once
   per invocation whether to install the packages it lists, before it installs anything, edits a dependency
   file or rebuilds, and **shall** wait at most 30 seconds for the answer.
@@ -1282,6 +1302,20 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   error raised in a button handler, prints it and keeps running. The fast path skips the check because it
 >   runs before any interpreter is chosen. `pyproject.toml` and a PEP 723 header outrank
 >   `requirements.txt` for a conflict about one package (REQ-005.1), so the advice names the file the run reported as its source.
+> - REQ-018.53 to REQ-018.58 are a hint and nothing more: the environment is not changed and the program is not started again
+>   until the user edits `runtime.txt` or the program. The names are a short table of typical ones
+>   (`tools/old_python.py`: `collections.Mapping` up to 3.9, `inspect.getargspec` 3.10, `assertEquals` 3.11, `ast.Str` 3.13,
+>   `tomllib` from 3.11, `raw_input` and others), each run on CPython 3.8 to 3.15. The newest version that has them all is
+>   named, never one below 3.8, the oldest that uv has for Windows. A name the program itself defines, or one that it
+>   expects to be missing (`except ImportError`), does not count. `[HINT][RUNTIME_MISMATCH]` and the advice to add a module
+>   are not shown next to it, since the cause is known. Not covered: a program that uses modern syntax only in the types of
+>   its functions (`list[int]`) and old names too can need a second round.
+> - REQ-018.57: `imp` is in `zombie-imp`, `audioop` in `audioop-lts`, `cgi` in `legacy-cgi`, `distutils` in `setuptools`,
+>   and `aifc`, `asynchat`, `asyncore`, `chunk`, `imghdr`, `mailcap`, `nntplib`, `pipes`, `smtpd`, `sndhdr`, `sunau`, `telnetlib`, `uu` and
+>   `xdrlib` in `standard-<name>`; each was installed and imported on Python 3.14. The table stands in
+>   `tools/runtime_module_scan.py`, `tools/parse_warn.py` and `tools/autopep_merge.py`, and
+>   `tests/test_old_python.py` holds them equal. `binhex`, `lib2to3` and `dummy_threading` have no package, so REQ-018.53
+>   names the last Python that has them.
 > - REQ-018.14 to REQ-018.22 and REQ-018.37: the answer prompt waits 30 seconds, and a quiet run, a CI run and a bare Enter all
 >   mean no. A native DLL that a newly installed conda package needs is not bundled by the rebuild.
 > - REQ-018.18 and REQ-018.37: the added line lasts because the merge of the dependency lists (REQ-005.1) keeps a change to
@@ -1348,6 +1382,11 @@ program that is valid.
   compiler of the selected interpreter reports when it compiles the entry file.
 - **REQ-021.7** [major] The report under REQ-021.2 **shall**, when the entry file holds bytes that are not UTF-8
   and declares no source encoding, state that the file is not saved as UTF-8.
+- **REQ-021.15** [major] The bootstrapper **shall**, when Python stops at syntax that came with a later Python version than
+  the selected interpreter, report the version the program needs, and what to put in `runtime.txt`, in place of the
+  report under REQ-021.2.
+- **REQ-021.16** [minor] The report under REQ-021.2 **shall**, when Python stops at a `print`, `except`, `raise` or `exec`
+  statement in the form of Python 2, state that the program looks like Python 2 code.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1367,6 +1406,11 @@ program that is valid.
 > - REQ-021.6: the parser alone accepts some programs the compiler rejects, for example a `return`
 >   statement outside a function, so a check that only parsed would let a real syntax error through to the
 >   build.
+> - REQ-021.15 and REQ-021.16 (`tools/syntax_age.py`, run only after exit 1): the line Python stopped at is compared with a
+>   short table (match 3.10, `except*` 3.11, the type statement, type parameters and the same quotes inside an f-string
+>   3.12, t-strings 3.14). An interpreter is too old when `runtime.txt` holds an old pin or when the system Python is used.
+>   Only the first such line counts, so a program that uses more than one can need a second round. Rows `self.oldpy.too_old`
+>   and `self.oldpy.python2`.
 > - REQ-021.7: Python reads a `.py` file as UTF-8 unless its first line, or its second after a blank or comment
 >   first line, declares another encoding (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
 >   such a file never runs, and Python names a byte (`'utf-8' codec can't decode byte 0xe9`), not the cause. The

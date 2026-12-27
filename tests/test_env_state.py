@@ -20,6 +20,8 @@ import base64
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -170,6 +172,37 @@ class CheckState(unittest.TestCase):
                 d, state={"envName": "app", "envMode": "conda", "envPath": envdir, "lockSize": actual_size},
                 env={"ENVNAME": "app"}, python_exists=True)
             self.assertEqual(out, "skip")
+
+
+class OtherPython(unittest.TestCase):
+    """REQ-004.13: runtime.txt names another minor version than the conda environment has."""
+
+    def _check(self, d, pyspec, package="python-3.14.2-h1_0_cp314.json"):
+        meta = Path(d) / "envdir" / "conda-meta"
+        meta.mkdir(parents=True)
+        for name in (package, "python_abi-3.14-1.json", "python-dateutil-2.9.0-pyh1.json"):
+            (meta / name).write_text("{}", encoding="ascii")
+        (Path(d) / "envdir" / "python.exe").write_text("stub", encoding="ascii")
+        lock = Path(d) / "~environment.lock.txt"
+        lock.write_text("numpy=1.26.0=py311h0\n", encoding="ascii")
+        state = {"envName": "app", "envMode": "conda", "envPath": str(Path(d) / "envdir"), "lockSize": lock.stat().st_size}
+        (Path(d) / "~env.state.json").write_text(json.dumps(state), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(REPO / "tools" / "env_state.py"), "--check"], cwd=d,
+                           env=dict(os.environ, ENVNAME="app", PYSPEC=pyspec), capture_output=True, text=True)
+        return r.stdout.strip(), lock.exists()
+
+    def test_another_version_makes_the_environment_again_and_drops_its_package_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self._check(d, "python=3.9"), ("run", False))
+
+    def test_3_1_is_not_3_14(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self._check(d, "python=3.1"), ("run", False))
+
+    def test_the_same_version_a_range_or_no_request_reuses_it(self):
+        for spec in ("python=3.14", "python>=3.10", "python>=3.9,<3.12", ""):
+            with self.subTest(spec=spec), tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self._check(d, spec), ("skip", True))
 
 
 class PayloadSync(unittest.TestCase):
