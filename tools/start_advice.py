@@ -13,9 +13,9 @@ OWN = r"'(uvicorn|hypercorn|granian|gunicorn|waitress|cheroot|gevent|wsgiref|web
 
 
 def show(lines):  # Indents of 2 save room.
-  for x in lines:
-    x = x if x[:2] == '  ' else '*** %s ***' % x
-    print(x.encode('ascii', 'backslashreplace').decode('ascii'))
+  # For the command type.
+  sys.stdout.reconfigure(encoding='utf-16-le', errors='backslashreplace')
+  print('\ufeff' + '\n'.join(x if x[:2] == '  ' else '*** %s ***' % x for x in lines))
   return 4
 
 

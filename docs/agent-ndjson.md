@@ -2446,6 +2446,7 @@ texts). `self.need.key` uses the real openai package and a made-up value that th
 value in every file of the folder. `self.need.browser.followed` downloads Playwright's Chromium with the printed command (three tries), so it needs
 its server. `details.problems` lists what is wrong, `details.seen` the lines shown. Evidence: `~adv_<case>_*`. `tests/test_start_advice.py` runs
 the two helpers on many more shapes of program. All rows skip with `skip=true` off Windows.
+The folder of `.flask` has an accent in its name, which the printed command and `~start_steps.txt` must show as it is.
 
 ```
 self.start.missing

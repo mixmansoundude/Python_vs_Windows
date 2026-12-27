@@ -1981,7 +1981,7 @@ heading or log line breaks the rows by design.
   has an interpreter deletes it first, so it cannot outlive a change of the program.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` about 90. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 13. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---

@@ -15,9 +15,9 @@ UNNAMED = (('Could not resolve authentication method', 'anthropic', 'ANTHROPIC_A
 
 
 def show(lines):
-    for x in lines:
-        x = x if x[:2] == '  ' else '*** %s ***' % x
-        print(x.encode('ascii', 'backslashreplace').decode('ascii'))
+    # The command type shows UTF-16 with its mark right in every console, so a path with an accent can be copied.
+    sys.stdout.reconfigure(encoding='utf-16-le', errors='backslashreplace')
+    print('\ufeff' + '\n'.join(x if x[:2] == '  ' else '*** %s ***' % x for x in lines))
 
 
 def variable(entry, trace, error):
