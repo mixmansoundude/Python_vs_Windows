@@ -3134,6 +3134,7 @@ call :log "[INFO] REQ-002: found a *.py.txt file -- Windows may be hiding known 
 exit /b 0
 
 :check_notebook_hint
+if defined HP_SRC_HINT exit /b 0
 rem README REQ-002.40: a person is often handed a Jupyter notebook and nothing else. Its code is not in a .py file, so say how to
 rem save it as one. Like the hint above it changes nothing and leaves the file name out.
 dir /b /a-d *.ipynb >nul 2>&1
