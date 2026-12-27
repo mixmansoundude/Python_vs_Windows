@@ -1,0 +1,97 @@
+"""README REQ-005.15 and .16: tools/scan_package_names.py puts the package name in place of an import name in the two
+dependency scans (requirements.auto.txt of pipreqs, ~requirements.autopep.txt of autopep723), and run_setup.bat calls it on
+each before the scan is used. The Windows run is row self.scan.names (tests/selfapps_scan_names.ps1). ASCII only.
+"""
+import base64
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOL = ROOT / "tools" / "scan_package_names.py"
+TABLE = ROOT / "tools" / "runtime_module_scan.py"
+BATCH = ROOT / "run_setup.bat"
+
+
+class Rename(unittest.TestCase):
+    def run_tool(self, scan, requirements=None, local=()):
+        """(the scan file afterwards, the printed lines); the tool runs from the app folder, as the batch runs it."""
+        with tempfile.TemporaryDirectory() as d:
+            app = Path(d)
+            (app / "~scan_package_names.py").write_bytes(TOOL.read_bytes())
+            (app / "~table.py").write_bytes(TABLE.read_bytes())
+            (app / "scan.txt").write_text(scan, encoding="utf-8")
+            if requirements is not None:
+                (app / "requirements.txt").write_text(requirements, encoding="utf-8")
+            for name in local:
+                (app / name).write_text("", encoding="ascii")
+            p = subprocess.run([sys.executable, "~scan_package_names.py", "scan.txt", "~table.py", "requirements.txt"],
+                               cwd=d, capture_output=True, text=True, timeout=60)
+            self.assertEqual((p.returncode, p.stderr), (0, ""))
+            return (app / "scan.txt").read_text(encoding="utf-8"), p.stdout.splitlines()
+
+    def test_the_five_names_of_the_requirement(self):
+        scan = "attr~=0.3.2\ndocx~=0.2.4\nfitz~=0.0.0\npptx\nskimage~=0.0\n"
+        text, said = self.run_tool(scan)
+        self.assertEqual(text, "attrs\npython-docx\npymupdf\npython-pptx\nscikit-image\n")
+        self.assertEqual(said, ["attr attrs", "docx python-docx", "fitz pymupdf", "pptx python-pptx", "skimage scikit-image"])
+
+    def test_the_wrong_package_s_version_goes_and_every_other_line_stays(self):
+        text, said = self.run_tool("beautifulsoup4~=4.15.0\ndocx~=0.2.4\npython_dateutil~=4.0.0\nopenpyxl~=3.1.5\n")
+        self.assertEqual(text, "beautifulsoup4~=4.15.0\npython-docx\npython_dateutil~=4.0.0\nopenpyxl~=3.1.5\n")
+        self.assertEqual(said, ["docx python-docx"])
+
+    def test_the_autopep723_format(self):
+        head = '# /// script\n# requires-python = ">=3.13"\n# dependencies = [\n'
+        text, said = self.run_tool(head + '#     "docx",\n#     "openpyxl",\n# ]\n# ///\n')
+        self.assertEqual(text, head + '#     "python-docx",\n#     "openpyxl",\n# ]\n# ///\n')
+        self.assertEqual(said, ["docx python-docx"])
+
+    def test_a_package_the_user_already_lists_is_not_announced(self):
+        text, said = self.run_tool("docx~=0.2.4\nfitz~=0.0.0\n", requirements="Python_Docx==1.1.2\npymupdf-fonts\n")
+        self.assertEqual(text, "python-docx\npymupdf\n")
+        self.assertEqual(said, ["fitz pymupdf"])
+
+    def test_two_modules_of_one_package_make_one_line(self):
+        text, said = self.run_tool("win32api\nwin32con\nrequests\n")
+        self.assertEqual(text, "pywin32\nrequests\n")
+        self.assertEqual(said, ["win32api pywin32"])
+
+    def test_the_program_s_own_module_and_the_standard_library_keep_their_names(self):
+        text, said = self.run_tool("docx\ngit\n", local=("docx.py",))
+        self.assertEqual((text, said), ("docx\ngitpython\n", ["git gitpython"]))
+        if sys.version_info < (3, 13):  # 3.13 dropped cgi
+            self.assertEqual(self.run_tool("cgi\n"), ("cgi\n", []))
+
+    def test_a_missing_scan_or_table_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            for args in (["none.txt", str(TABLE), "r.txt"], [str(TOOL), "none.py", "r.txt"], []):
+                p = subprocess.run([sys.executable, str(TOOL)] + args, cwd=d, capture_output=True, text=True, timeout=60)
+                self.assertEqual((p.returncode, p.stdout), (0, ""), args)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+
+class Batch(unittest.TestCase):
+    def setUp(self):
+        self.text = BATCH.read_bytes().decode("ascii", "replace").replace("\r\n", "\n")
+
+    def test_the_payload_is_the_tool(self):
+        line = re.search(r'^set "HP_SCAN_PACKAGE_NAMES=([A-Za-z0-9+/=]+)"$', self.text, re.M)
+        self.assertIsNotNone(line, "no HP_SCAN_PACKAGE_NAMES payload")
+        self.assertEqual(base64.b64decode(line.group(1)), TOOL.read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_each_scan_is_corrected_before_it_is_used(self):
+        order = [self.text.index(x) for x in (
+            'if not defined HP_PIPREQS_AUTO_UNTRUSTED call :scan_package_names "requirements.auto.txt"',
+            'copy /y "requirements.auto.txt" "requirements.txt"',
+            'autopep723 check "%HP_ENTRY%" > "~requirements.autopep.txt"',
+            'call :scan_package_names "~requirements.autopep.txt"',
+            '"%HP_PY%" "~autopep_merge.py" "~requirements.autopep.txt" "requirements.txt"')]
+        self.assertEqual(order, sorted(order))
+
+
+if __name__ == "__main__":
+    unittest.main()

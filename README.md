@@ -860,6 +860,21 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   > **Note (non-normative).** `self.parse_warn.table` checks the name the repair hands to the installer. The
   > detection before the build is pipreqs' own name mapping and is not checked for these names.
 
+- **REQ-005.15** [major] The bootstrapper **shall**, when its dependency scan lists an import named `docx`, `pptx`,
+  `fitz`, `skimage` or `attr` under that same name, list the package `python-docx`, `python-pptx`, `pymupdf`,
+  `scikit-image` or `attrs` respectively in its place.
+- **REQ-005.16** [minor] The bootstrapper **shall**, when it lists a package as REQ-005.15 describes and
+  `requirements.txt` does not name that package yet, name the import, the package and the `pip install` command for it
+  on the console.
+
+  > **Note (non-normative).** pipreqs and autopep723 write a name that they do not know as it is imported. PyPI's
+  > `docx`, `fitz`, `skimage` and `attr` are other packages, and it has no `pptx`, so the program stopped on its first
+  > import or the whole install failed. The names come from the table that REQ-018.14 uses for a package a run asked for
+  > (`tools/runtime_module_scan.py`), so the other names of that table are corrected too. Only the two scan results are
+  > changed, never a line the user wrote in `requirements.txt`, `pyproject.toml` or a PEP 723 header, and never a
+  > module that the program's own folder or the standard library has. pipreqs' version is dropped with the wrong name.
+  > Tests: `self.scan.names` (`tests/selfapps_scan_names.ps1`), `tests/test_scan_package_names.py`.
+
 ---
 
 - REQ-005.10 -- Retry loop: After repair attempts, rebuild/re-run until:
