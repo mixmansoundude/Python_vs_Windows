@@ -207,6 +207,8 @@ choice should never come out empty. A person who names a file should get that fi
 - **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
   file that another candidate file of the folder imports, unless skipping would leave no candidate.
 - **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
+- **REQ-002.40** [minor] The bootstrapper **shall**, when the folder holds a Jupyter notebook (`.ipynb`) and no
+  `.py` file, say how to save the notebook as a `.py` file.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -1140,6 +1142,20 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
   a module that sits next to the script as missing, and **shall** skip the check of REQ-018.10 on the
   cached-EXE fast path.
+- **REQ-018.70** [major] The bootstrapper **shall**, when a run of the program ends with an error about a full path that the
+  program's code holds and whose folder is not on this computer, name the file and the line that hold the path.
+- **REQ-018.71** [major] The bootstrapper **shall**, with the message of REQ-018.70, say how to change that line so that the
+  program finds its file on this computer.
+- **REQ-018.72** [major] The bootstrapper **shall**, when a run of the program ends because a text file is not UTF-8 and one
+  call in the program's code reads that file, show that call as it is and as it has to be.
+- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72 or REQ-018.75, leave out the
+  general hint of REQ-007.9.
+- **REQ-018.74** [minor] The bootstrapper **shall** repeat the message of REQ-018.70, REQ-018.72 or REQ-018.75 after the
+  briefing of REQ-016.
+- **REQ-018.75** [major] The bootstrapper **shall**, when the entry file is a Streamlit app, show the command that starts it with
+  the prepared interpreter.
+- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a Streamlit app, name the EXE or a plain start of the
+  entry file as the way to run it.
 - **REQ-018.14** [major] The bootstrapper **shall**, when REQ-018.10 finds a missing module, ask the user once
   per invocation whether to install the packages it lists, before it installs anything, edits a dependency
   file or rebuilds, and **shall** wait at most 30 seconds for the answer.
@@ -1282,6 +1298,17 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   error raised in a button handler, prints it and keeps running. The fast path skips the check because it
 >   runs before any interpreter is chosen. `pyproject.toml` and a PEP 723 header outrank
 >   `requirements.txt` for a conflict about one package (REQ-005.1), so the advice names the file the run reported as its source.
+> - REQ-018.70 to REQ-018.76 (three of the beginner mistakes in PR #612) are advice only: no file of the user is changed and nothing is
+>   started. `tools/run_advice.py` reads the last error of a run (`~run.err.txt`) and the code of the entry file and of the files next
+>   to it that it imports, `tools/streamlit_run.py` the entry file. A path the user typed, one built from `__file__` and a plain file name
+>   are not in the code as a full path, so they keep the older hint. A folder that is there but lacks the file gets a word about the
+>   name and a hidden ending. For a file that is not UTF-8 the change is `encoding="cp1252"` (the code page of this Windows, or `utf-16`):
+>   Excel saves a plain CSV in that code page, and `open()` with no encoding reads UTF-8 since Python 3.15 (PEP 686). It is shown
+>   only when one call can be the one, and never for a workbook or another binary file. An older Python would read the file too,
+>   but not the CSV of a pandas program, so the program is what changes. A program that names `streamlit.web` or runs the
+>   command `streamlit` itself starts the app on its own and gets no message. An EXE of a Streamlit app is still built and does not
+>   work. The cached-EXE fast path has no interpreter, so nothing is said there. Tests: `self.advice.*`
+>   (`tests/selfapps_run_advice.ps1`, contract-uv lane), which follow the advice and bootstrap again, and `tests/test_run_advice.py`.
 > - REQ-018.14 to REQ-018.22 and REQ-018.37: the answer prompt waits 30 seconds, and a quiet run, a CI run and a bare Enter all
 >   mean no. A native DLL that a newly installed conda package needs is not bundled by the rebuild.
 > - REQ-018.18 and REQ-018.37: the added line lasts because the merge of the dependency lists (REQ-005.1) keeps a change to
@@ -2010,10 +2037,10 @@ PY
 
 Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` with the new base64 text. The batch file comments point back to this section when further guidance is needed.
 
-**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-23;
+**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-27;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 31 embedded `HP_*` payloads, 29 have a canonical `tools/`
-source file (22 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 33 embedded `HP_*` payloads, 31 have a canonical `tools/`
+source file (24 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely
