@@ -7501,6 +7501,9 @@ if errorlevel 1 exit /b 0
 "%HP_PY%" -I "~python_switch.py" check "%~1" > "~python_switch.out" 2>nul
 for /f "usebackq delims=" %%V in ("~python_switch.out") do set "HP_PYSW_SAID=%%V"
 for %%F in ("~python_switch.py" "~python_switch.out") do if exist %%F del %%F >nul 2>&1
+rem derived requirement: the next line may only be read with a value. Cut from an empty variable, the first two percent signs no
+rem longer pair up, the line is a syntax error and cmd ends the whole run (a Python 2 program did, Windows run 52075743695).
+if not defined HP_PYSW_SAID exit /b 0
 if "%HP_PYSW_SAID:~0,7%"=="python-" set "HP_PYSW_TO=%HP_PYSW_SAID%"
 exit /b 0
 :python_switch_gate
@@ -7537,7 +7540,7 @@ goto :ps_resolve
 call :log "[INFO] Another Python: automated run, no question asked; nothing was changed."
 goto :ps_cleanup
 :ps_resolve
-set "HP_PYSW_RAW=%HP_PYSW_RAW:~0,1%"
+if defined HP_PYSW_RAW set "HP_PYSW_RAW=%HP_PYSW_RAW:~0,1%"
 if /I "%HP_PYSW_RAW%"=="A" goto :ps_both
 if /I "%HP_PYSW_RAW%"=="S" goto :ps_file
 call :log "[INFO] Another Python: nothing was changed. The steps are listed above."

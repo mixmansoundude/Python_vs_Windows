@@ -174,6 +174,12 @@ class Batch(unittest.TestCase):
         for name in ("PVW_TARGET_PY", "PVW_PYTHON_EXE", "PVW_WORKSPACE"):
             self.assertIn("if defined %s exit /b 0" % name, sub)
 
+    def test_an_empty_answer_of_the_helper_never_reaches_the_line_that_cuts_it(self):
+        # With HP_PYSW_SAID empty that line is a syntax error, which ends the whole run: every Python 2 program did.
+        sub = block(":python_switch_target", ":python_switch_gate").splitlines()
+        cut = next(i for i, ln in enumerate(sub) if ln.startswith('if "%HP_PYSW_SAID:~0,7%"'))
+        self.assertEqual(sub[cut - 1], "if not defined HP_PYSW_SAID exit /b 0")
+
 
 if __name__ == "__main__":
     unittest.main()
