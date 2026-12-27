@@ -1394,11 +1394,15 @@ program that is valid.
 >   stops it with `attempted relative import with no known parent package` when it is started as a script, as the
 >   bootstrapper starts it. markitdown's `__main__.py` is one. The syntax is valid, so REQ-021.4 used to let the run
 >   install every package first and then fail. A dot import inside `try:`, an `if` block or a function does not count,
->   and neither does a file that sets `__package__` itself (PEP 366), because such a file may start.
+>   and neither does a file that sets its own `__package__` (PEP 366), because such a file may start. A name of that kind
+>   inside a class or a function is not the file's own.
+> - REQ-021.12: the files above are compared again after the answer, because the question can stay open for a long time,
+>   and they are only ever created, never opened for writing when they exist.
 > - Mechanism: `:package_gate` runs right after the entry file is chosen, when the interpreter exists and no package is
 >   installed yet. `~preflight_check.py --package` decides and writes the facts, `~package_gate.py`
->   (`tools/package_gate.py`) prints the screen and does the writing. A helper that cannot decide logs a `[WARN]` or
->   says nothing, and the run continues.
+>   (`tools/package_gate.py`) prints the screen and does the writing. A check that cannot decide logs a `[WARN]` or
+>   says nothing, and the run continues. Once it has said that the file belongs to a package the run always stops, also
+>   when the screen cannot be printed: two lines then say to start the program from the folder above.
 > - The starter file is `run_<package>.py`. It holds `from <package>.<module> import main` and `main()` when that does
 >   the same as starting the file, and otherwise starts the file with `runpy`, with a never-called import that lets
 >   PyInstaller find the package. It works from the folder ABOVE the package, so it goes there, and so does the copy.

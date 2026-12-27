@@ -112,8 +112,10 @@ self.preflight.package, self.preflight.package.launcher, self.preflight.package.
 self.preflight.package.keep (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.8 to REQ-021.14 and REQ-016.20:
 an entry file with an unguarded module-level dot import belongs to a package. First row: an automated run shows the
 steps before anything is installed, changes nothing above and stops with state error, exit 1. `.launcher` does the
-printed steps by hand and needs the program's output, state ok and the note about options. `.starter` answers S through
-`HP_TEST_PACKAGE_ANSWER`: only the starter file, with the printed lines. `.above` answers A from another folder, with
+printed steps by hand and needs the program's output, state ok and the note about options, which it also cuts out of
+run_setup.bat and runs for an entry given with its full path. `.starter` answers S through
+`HP_TEST_PACKAGE_ANSWER`: only the starter file, with the printed lines; and it runs the cut-out answer lines with nine
+answers, where only a whole A or S counts. `.above` answers A from another folder, with
 arguments, below `R&D files`: starter and copy written, that run ends ok, and its EXE prints the package's output.
 `.keep` answers A with a different starter file already above: it is kept and no choice is offered),
 self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad

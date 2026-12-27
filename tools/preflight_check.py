@@ -36,9 +36,12 @@ def package_facts(path):
     tree = ast.parse(data)
     # Top-level dot imports only, not under try/if or in a function.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
-    # A file that sets __package__ itself (PEP 366) can start as a plain script.
-    if not hit or any(isinstance(x, ast.Name) and x.id == '__package__' and isinstance(x.ctx, ast.Store)
-                      for x in ast.walk(tree)):
+    # A file that sets its own __package__ (PEP 366) can start as a plain script; in a def that takes a global.
+    own = [tree]
+    for x in own:
+        own += [y for y in ast.iter_child_nodes(x) if not hasattr(y, 'decorator_list')]
+    if not hit or any(getattr(x, 'id', 0) == '__package__' and isinstance(x.ctx, ast.Store) for x in own) or any(
+            '__package__' in [getattr(x, 'value', 0)] + (getattr(x, 'names', 0) or []) for x in ast.walk(tree)):
         return 0
     # The parsed import, not the line: no comment or other code goes to the log.
     h = hit[0]
@@ -84,7 +87,8 @@ def package_facts(path):
         fix.append(['file', fname, names[-1] + '.py'])
     json.dump({'file': fname, 'folder': os.path.basename(folder), 'line': h.lineno, 'text': text, 'lines': lines,
                'name': 'run_%s.py' % names[0], 'top': parts[0], 'above': d, 'levels': len(parts), 'fix': fix,
-               'module': target[:-9] if target.endswith('.__main__') else target}, sys.stdout)
+               'module': target[:-9] if target.endswith('.__main__') else target,
+               'inline': b'# /// script' in data}, sys.stdout)
     return 2
 
 

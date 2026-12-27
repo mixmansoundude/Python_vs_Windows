@@ -79,7 +79,8 @@ before any package is installed. `~preflight_check.py --package` (exit 2) writes
 `~package_gate.py` (`HP_PACKAGE_GATE`) prints the screen from them and does the writing for A and S. **It is the one
 place where an entry file with valid syntax stops the run**, so what `--package` reports has to be a file that can never
 start as a script: a new exception belongs in `package_facts` (as a file that sets `__package__` does), not in the
-batch file. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
+batch file. After exit 2 the run stops whatever happens next: a screen that fails goes to `:pg_no_screen`, not to
+`:pg_undecided`. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
 `HP_NONINTERACTIVE` (both: nothing), then `set /p` after the pending keys are discarded. After A the main line runs
 `endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
 **without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent

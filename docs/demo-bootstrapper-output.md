@@ -4765,16 +4765,16 @@ What it needs:
 
 Why a starter file? "python -m markitdown" also works once the packages it
 needs are installed, but you'd have to type it in the right folder each
-time, and an EXE can't be built from it. The starter file stays, so you
-can use it again and build an EXE from it.
+time, and an EXE can't be built from it. The starter file stays for later
+runs and for the EXE.
 
 Good to know: setup in C:\Work\src puts its log, Python
-environment and EXE there, and reads the .py files in and under that
-folder to decide which packages to install.
+environment and EXE there, writes or updates requirements.txt, and reads
+the .py files in and under that folder to decide which packages to install.
   It also holds: old_project, test.py
   Setup may install packages for those too.
   It does not read C:\Work\pyproject.toml
-  To use the packages listed in it, copy it there before setup runs.
+  To use its list, copy it there before setup runs.
 
   [A] Do steps 1, 2 and 3 for me.
   [S] Do step 1 only. I'll do 2 and 3.
@@ -4786,7 +4786,15 @@ folder to decide which packages to install.
 
 The `It also holds` lines show only when the folder above has other `.py` files, or folders with some in them. The
 `It does not read` lines show only when that folder has no `requirements.txt` and no `pyproject.toml`, and the package
-folder or the folder one further up has one. `None of these changes your package's own files.` is about the choices:
+folder or the folder one further up has one. When the entry file itself holds a PEP 723 package list, the new run would
+not see that either, because it reads the starter file, so the screen adds:
+
+```
+  It does not read the # /// script list in __main__.py
+  To use that list, copy it into run_markitdown.py before setup runs.
+```
+
+To do that, answer S, paste the block at the top of the starter file and do steps 2 and 3. `None of these changes your package's own files.` is about the choices:
 by then setup has already put its own working files (`~setup.log`, `.uv_env`) in the package folder.
 
 **Answer A** writes both files, ends this run and starts setup in the folder above, with the same program arguments.
@@ -4805,7 +4813,7 @@ What follows on the screen is that new run from its first line, and it ends with
 [INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
 ```
 
-**Answer N, a bare Enter, or anything else** changes nothing:
+**Answer N, a bare Enter, or anything else** changes nothing. The whole answer counts, so `Anything` is not A:
 
 ```
 [INFO] Package folder: nothing was changed. The steps are listed above.
@@ -4819,7 +4827,9 @@ An automated run shows the same screen, does not wait and does the same as N:
 [INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
 ```
 
-If the folder above cannot be written, setup leaves nothing behind there and says so:
+If the folder above cannot be written, setup leaves nothing behind there and says so. It says the same, with
+`a different run_markitdown.py is there` in the brackets, when another file of that name turned up while the question was
+open:
 
 ```
 *** Could not write in C:\Work\src (Permission denied). Nothing was changed there. ***
@@ -4849,10 +4859,19 @@ file's own startup block. For a nested package (`outer\inner\cli.py` with `from 
 names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the import as Python
 reads it, not the whole source line, so a comment on that line stays out of the log. The check looks only at top-level
 statements: a dot import inside `try:`, an `if` block or a function shows no screen, and neither does a file that sets
-`__package__` itself. If the check cannot finish, the run goes on:
+its own `__package__`. If the check cannot finish, the run goes on:
 
 ```
 [WARN] REQ-021: the check for a package's entry file could not finish; continuing without it.
+```
+
+If the check did find a package and only the screen fails, the run stops all the same, because going on is sure to fail:
+
+```
+*** This file belongs to a Python package, so it can't start from this folder. ***
+*** Start it from the folder ABOVE the package, as its README or website says. ***
+[WARN] REQ-021: the entry file belongs to a package, but setup could not list the steps that start it.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
 ```
 
 **46c. The end of a run that used a starter file (README REQ-016.20).** When the entry is `run_<name>.py` with a folder

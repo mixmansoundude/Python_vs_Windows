@@ -201,8 +201,8 @@ class Screen(unittest.TestCase):
         # PEP 723: the new run reads the starter file, so it never sees a list in the package's own file.
         self.assertNotIn("# /// script", self.gate("show").stdout)
         (self.pkg / "__main__.py").write_text("# /// script\n# dependencies = ['x']\n# ///\n" + MAIN, encoding="ascii")
-        self.assertIn("  It does not read the package list (# /// script) in __main__.py\n"
-                      "  To use it, copy that block into run_markitdown.py before setup runs.\n", self.gate("show").stdout)
+        self.assertIn("  It does not read the # /// script list in __main__.py\n"
+                      "  To use that list, copy it into run_markitdown.py before setup runs.\n", self.gate("show").stdout)
 
     def test_the_screen_says_that_setup_writes_requirements_txt(self):
         self.assertIn("writes or updates requirements.txt", " ".join(self.gate("show").stdout.split()))
