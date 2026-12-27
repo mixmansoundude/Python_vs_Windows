@@ -113,11 +113,16 @@ KNOWN_ISSUES = {"notepad_ansi",
                 "image_to_pdf_argv", "excel_read_xlrd",
                 # fourth batch, first run 52018457605 (contract-uv lane, 2026-12-26)
                 "json_to_csv_drop", "pdf_to_text_prompt", "sort_files_alphabetically", "mail_merge_letters",
-                "expense_tracker_json", "chat_paste_fences"}
+                "expense_tracker_json", "chat_paste_fences",
+                # fifth batch, first run 52106223009 (these programs alone, one job, 2026-12-27)
+                "watermark_utf16_reqs", "csv_author_path", "notebook_only", "sales_report_stdlib_reqs",
+                "csv_from_excel_ansi", "practice_folder_random", "colab_pip_line", "windows_path_escape",
+                "streamlit_dashboard"}
 # Programs whose person answers yes to the repair and install questions a failed check run leads to.
 SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
 # The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
-KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk")
+KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk",
+                       "reqsOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -143,6 +148,20 @@ KNOWN_FAILURE_SAMPLES = {
     "expense_tracker_json": "Choose 1-3: What did you buy? How much was it? $Saved to "
                             "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000014a82\\expenses.json",
     "chat_paste_fences": "Sat 12/26/2026 23:23:15.54 [ERROR] REQ-021: entry failed the syntax check: bill_splitter.py",
+    # fifth batch, run 52106223009 (the garbled character of uv's message is left out here)
+    "watermark_utf16_reqs": "error: Unexpected '?', expected '-c', '-e', '-r' or the start of a requirement: "
+                            "requirements.txt:8:1",
+    "csv_author_path": "Sun 12/27/2026 12:13:15.32 [HINT][DATA_FILE] Missing data file detected: c:\\\\PROJECT\\\\"
+                       "Drug_Recommendation_System\\\\drug_recommendation_system\\\\Drugs_Review_Datasets.csv",
+    "notebook_only": "Sun 12/27/2026 12:13:20.66 [INFO] No Python files detected; skipping environment bootstrap.",
+    "sales_report_stdlib_reqs": "ModuleNotFoundError: No module named 'xlsxwriter'. Site initialization is disabled",
+    "csv_from_excel_ansi": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 31: invalid "
+                           "continuation byte",
+    "practice_folder_random": "AttributeError: module 'random' has no attribute 'randint' (consider renaming",
+    "colab_pip_line": "Sun 12/27/2026 12:15:05.69 [ERROR] REQ-021: entry failed the syntax check: student_scores.py",
+    "windows_path_escape": "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: "
+                           "truncated \\UXXXXXXXX escape",
+    "streamlit_dashboard": "importlib.metadata.PackageNotFoundError: No package metadata was found for streamlit.",
 }
 
 
@@ -442,6 +461,16 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         attributes = (FIXTURES / ".gitattributes").read_text(encoding="ascii")
         for path in ("csv_from_excel_ansi/*.csv", "watermark_utf16_reqs/requirements.txt"):
             self.assertIn(path + " -text", attributes)
+
+    def test_a_requirements_file_must_stay_readable(self):
+        # the first run of watermark_utf16_reqs ended well although setup had appended ASCII lines to its UTF-16 file
+        text = self._script()
+        self.assertIn(r"$d.reqsOk = ([System.IO.File]::ReadAllText($reqs) -notmatch '[^\t\r\n\x20-\x7E]')", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.reqsOk -and")
+        for path in FIXTURES.glob("*/requirements.txt"):
+            data = path.read_bytes()
+            shipped = data.decode("utf-16" if data[:2] == b"\xff\xfe" else "ascii")
+            self.assertNotRegex(shipped, r"[^\t\r\n\x20-\x7E]", path)
 
     def test_launch_arguments_follow_the_batch_file(self):
         text = self._script()

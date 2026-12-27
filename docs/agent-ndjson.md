@@ -1501,7 +1501,14 @@ run ends with `The batch file cannot be found.`), `mail_merge_letters` (state `o
 temporary folder and lost) and `chat_paste_fences` (state `error`, stopped on purpose at the syntax check).
 Fifth batch (2026-12-27): thirteen more around classic beginner mistakes, seven copied (hastagAB/Awesome-Python-Scripts and
 geekcomputers/Python, MIT) and six written in style. `-RunArgs` (`json_to_yaml_args`) starts `run_setup.bat` with the script and
-its arguments.
+its arguments. Every row also needs `reqsOk`: a `requirements.txt` that is there after the run still decodes to ASCII text.
+Known issues from the fifth batch's first run (52106223009): `watermark_utf16_reqs` (state `ok`: the window opens, but ASCII lines
+were appended to the UTF-16 `requirements.txt`), `csv_author_path` (state `ok`: the data file is on the author's drive),
+`notebook_only` (state `no_python_files`: nothing is said about the `.ipynb`), `sales_report_stdlib_reqs` (state `ok`: `os` and
+others in the list make uv refuse all of it), `csv_from_excel_ansi` (state `ok`: Python 3.15 reads the cp1252 file as UTF-8),
+`practice_folder_random` (state `error`: pipreqs, PyInstaller and Nuitka import the folder's `random.py`), `colab_pip_line` and
+`windows_path_escape` (state `error`, stopped on purpose at the syntax check) and `streamlit_dashboard` (state `ok`: the EXE lacks
+Streamlit's package metadata, and nothing says how a Streamlit app is started).
 Skips on non-Windows.
 
 ```

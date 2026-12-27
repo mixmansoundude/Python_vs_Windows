@@ -22,6 +22,8 @@
 #   output        when the program prints something fixed, that pattern is in ~run.out.txt (stdout of the verification run)
 #   file          when the program writes a file instead of printing, the file appears (next to the program or in dist)
 #   batKept       run_setup.bat is still in the folder after the run (a program may move or delete files around it)
+#   reqsOk        requirements.txt, when there is one after the run, is still readable text: decoded the way its first bytes
+#                 say (UTF-8, or UTF-16 with a byte order mark), it holds only ASCII characters
 #   console       when a row names one (-ExpectConsole), that pattern is in the console log of the bootstrapper
 #   drop          for -DropFile, the EXE started with that file exits 0 and writes -DropExpectFile next to it
 #   quiet GUI     for a program with a window and no console output (-QuietGui), the verification run is force-stopped
@@ -205,7 +207,7 @@ function Invoke-RealworldRun {
         exeFiles = @(); entrySmokeExit0 = $false; chosenEntry = ''; entryOk = $true; pythonFileCountLine = ''
         outputOk = $true; fileOk = $true; fileWhere = ''; runOutExists = $false; runOutTail = ''; runErrTail = ''
         bootTail = ''; uvUsed = $false; answersFed = ($Answers -ne ''); errorLines = @(); error = $null
-        batKept = $false; consoleOk = $true
+        batKept = $false; consoleOk = $true; reqsOk = $true
     }
     if ($DropFile -ne '') {
         $d.dropFile = $DropFile; $d.dropStarted = $false; $d.dropTimedOut = $false; $d.dropExitCode = -1
@@ -295,6 +297,8 @@ function Invoke-RealworldRun {
 
         $boot = Read-Text (Join-Path $work '~realworld_boot.log')
         $d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')
+        $reqs = Join-Path $work 'requirements.txt'
+        if (Test-Path -LiteralPath $reqs) { $d.reqsOk = ([System.IO.File]::ReadAllText($reqs) -notmatch '[^\t\r\n\x20-\x7E]') }
         if ($ExpectConsole -ne '') { $d.consoleOk = [bool]($boot -match $ExpectConsole) }
         if ($DropFile -ne '' -and $d.dropStarted) {
             # the drop start's whole output joins the console log, which the workflow uploads and prints; added after $boot
@@ -353,7 +357,7 @@ function Invoke-RealworldRun {
     $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
     if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }
     if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
-    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and (-not $d.error)
+    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and $d.reqsOk -and (-not $d.error)
     $checks = [ordered]@{
         exitCode  = ($d.exitCode -eq 0)
         exeFiles  = ($d.exeFiles.Count -ge 1)
@@ -364,6 +368,7 @@ function Invoke-RealworldRun {
         batKept   = $d.batKept
         consoleOk = $d.consoleOk
         dropOk    = ($DropFile -eq '' -or $d.dropOk)
+        reqsOk    = $d.reqsOk
     }
     $d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '
     $pass = $fullPass
@@ -898,7 +903,12 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a customtkinter window in two files; its requirements.txt is UTF-16, what pip freeze > requirements.txt writes in Windows PowerShell,
 # and pins versions from 2024
-$r = Invoke-RealworldRun -Name 'watermark_utf16_reqs' -Entry 'app.py' -QuietGui -TimeoutSec 600
+$r = Invoke-RealworldRun -Name 'watermark_utf16_reqs' -Entry 'app.py' -QuietGui -TimeoutSec 600 -KnownIssue @{
+    fix   = 'fix, small: setup adds the packages its own scan found to requirements.txt as plain ASCII, also when the file is UTF-16, so uv can no longer read the file it could read before (the pins are lost and the person''s file is damaged); read and write the file in the encoding its first bytes name, or turn it into UTF-8 first'
+    state = 'ok'
+    fails = 'reqsOk'
+    match = 'expected ''-c'', ''-e'', ''-r'' or the start of a requirement'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.watermark_utf16_reqs'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -907,7 +917,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- reads a CSV by the full path it had on the author's computer; the comment in the code says to replace it
-$r = Invoke-RealworldRun -Name 'csv_author_path' -Entry 'reading_csv.py' -Expect 'RangeIndex'
+$r = Invoke-RealworldRun -Name 'csv_author_path' -Entry 'reading_csv.py' -Expect 'RangeIndex' -KnownIssue @{
+    fix   = 'message: the path is one of the author''s computer, so no setup can find the file, but the DATA_FILE hint says to put a copy next to the EXE, which cannot work for a full path; for a path that starts with a drive letter, say that it belongs to another computer and name the line to change'
+    state = 'ok'
+    fails = 'exeOk outputOk'
+    match = '\[HINT\]\[DATA_FILE\] Missing data file detected: c:.*Drugs_Review_Datasets\.csv'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.csv_author_path'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -916,7 +931,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Jupyter notebook and no .py file: the code somebody was handed is all in the .ipynb
-$r = Invoke-RealworldRun -Name 'notebook_only' -Expect 'Bank Application' -Answers "3`n3`n"
+$r = Invoke-RealworldRun -Name 'notebook_only' -Expect 'Bank Application' -Answers "3`n3`n" -KnownIssue @{
+    fix   = 'message first: setup says only that there are no Python files; say that a .ipynb file is a notebook and how to save it as a .py file (File, Save and export as, Executable script), as the .py.txt hint does for its case; writing the code cells to a .py file after a yes would be the bigger fix'
+    state = 'no_python_files'
+    fails = 'exeFiles exeOk outputOk'
+    match = 'No Python files detected; skipping environment bootstrap'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.notebook_only'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -926,7 +946,12 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a chat-style pandas report to a formatted workbook with a chart; requirements.txt mixes real packages with os, datetime, pathlib
 # and tkinter
-$r = Invoke-RealworldRun -Name 'sales_report_stdlib_reqs' -Entry 'sales_report.py' -Expect 'North' -ExpectFile 'sales_report.xlsx'
+$r = Invoke-RealworldRun -Name 'sales_report_stdlib_reqs' -Entry 'sales_report.py' -Expect 'North' -ExpectFile 'sales_report.xlsx' -KnownIssue @{
+    fix   = 'fix, small: os, datetime, pathlib and tkinter are part of Python and on no package index, so uv refuses the whole list and none of the real packages are installed; leave standard library names out of the list handed to uv and say so (today the last line asks for xlsxwriter in requirements.txt, where it already is)'
+    state = 'ok'
+    fails = 'exeOk outputOk fileOk'
+    match = 'No module named ''xlsxwriter'''
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.sales_report_stdlib_reqs'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -936,7 +961,12 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- reads a CSV the way Excel saves it (CSV, comma delimited: the Windows ANSI code page) with a plain open(); that worked on Windows up to
 # Python 3.14, and Python 3.15 reads UTF-8 there
-$r = Invoke-RealworldRun -Name 'csv_from_excel_ansi' -Entry 'make_name_tags.py' -Expect 'Wrote 4 name tags' -ExpectFile 'name_tags.txt'
+$r = Invoke-RealworldRun -Name 'csv_from_excel_ansi' -Entry 'make_name_tags.py' -Expect 'Wrote 4 name tags' -ExpectFile 'name_tags.txt' -KnownIssue @{
+    fix   = 'message: Excel saves CSV in the Windows code page and Python 3.15 reads UTF-8 when no encoding is named, where Python 3.14 and older used the Windows code page; name the two ways out, encoding="cp1252" in the open() line or python-3.14 in runtime.txt'
+    state = 'ok'
+    fails = 'exeOk outputOk fileOk'
+    match = 'UnicodeDecodeError: ''utf-8'' codec can''t decode byte 0xe9'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.csv_from_excel_ansi'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -945,7 +975,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a homework folder: the dice game imports random, and last week's exercise next to it is called random.py
-$r = Invoke-RealworldRun -Name 'practice_folder_random' -Entry 'dice_game.py' -Expect 'Final score' -Answers "3`n"
+$r = Invoke-RealworldRun -Name 'practice_folder_random' -Entry 'dice_game.py' -Expect 'Final score' -Answers "3`n" -KnownIssue @{
+    fix   = 'fix, small: python -m looks in the program''s folder first, so pipreqs, PyInstaller and Nuitka all import (and so run) the person''s random.py and stop; start those tools with PYTHONSAFEPATH=1, which builds a working EXE, and name the file to rename when the program is run with Python'
+    state = 'error'
+    fails = 'exeFiles exeOk outputOk'
+    match = 'module ''random'' has no attribute ''randint'''
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.practice_folder_random'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -955,7 +990,12 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a Google Colab cell pasted into a file with its !pip install line; kept in the repository as student_scores.py.pasted so tools that
 # compile every .py skip it
-$r = Invoke-RealworldRun -Name 'colab_pip_line' -Entry 'student_scores.py' -Expect 'Saved scores_ranked' -ExpectFile 'scores_ranked.xlsx' -Rename @{ 'student_scores.py.pasted' = 'student_scores.py' }
+$r = Invoke-RealworldRun -Name 'colab_pip_line' -Entry 'student_scores.py' -Expect 'Saved scores_ranked' -ExpectFile 'scores_ranked.xlsx' -Rename @{ 'student_scores.py.pasted' = 'student_scores.py' } -KnownIssue @{
+    fix   = 'stopped on purpose (README REQ-021), but the message could help more: a line that starts with ! or % works only in a notebook, and setup installs the packages itself, so the person can delete it'
+    state = 'error'
+    fails = 'exeFiles exeOk outputOk fileOk'
+    match = 'entry failed the syntax check: student_scores\.py'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.colab_pip_line'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -964,7 +1004,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Windows path pasted between plain quotes, so \U starts an escape; kept in the repository as clean_contacts.py.pasted for the same reason
-$r = Invoke-RealworldRun -Name 'windows_path_escape' -Entry 'clean_contacts.py' -Expect 'Done, kept' -Rename @{ 'clean_contacts.py.pasted' = 'clean_contacts.py' }
+$r = Invoke-RealworldRun -Name 'windows_path_escape' -Entry 'clean_contacts.py' -Expect 'Done, kept' -Rename @{ 'clean_contacts.py.pasted' = 'clean_contacts.py' } -KnownIssue @{
+    fix   = 'stopped on purpose (README REQ-021), but the message could help more: for unicodeescape, say to put an r before the opening quote of the path (r"C:\Users\...")'
+    state = 'error'
+    fails = 'exeFiles exeOk outputOk'
+    match = 'unicodeescape'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.windows_path_escape'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -973,7 +1018,12 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Streamlit app: started like a script it draws nothing, and Streamlit itself says to use streamlit run
-$r = Invoke-RealworldRun -Name 'streamlit_dashboard' -Entry 'app.py' -ExpectConsole 'streamlit run'
+$r = Invoke-RealworldRun -Name 'streamlit_dashboard' -Entry 'app.py' -ExpectConsole 'streamlit run' -KnownIssue @{
+    fix   = 'message: a Streamlit app is not started like a script; say so before the build and show the command that works here, python -m streamlit run app.py with the environment''s Python (the EXE also lacks Streamlit''s package metadata, and with it the EXE would only print Streamlit''s own warning)'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'No package metadata was found for streamlit'
+}
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.streamlit_dashboard'; req = 'REQ-001.1'; pass = [bool]$r.pass
