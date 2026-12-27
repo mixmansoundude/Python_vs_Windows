@@ -1805,8 +1805,14 @@ written). pipreqs counts every folder and `.py` name it walks as a module of the
 added the imports of pip's own code and dropped a real import. Expected red on the commit that adds it (the
 ignore list did not name the folder) and green once it does.
 
+Bootstrap 5 (clean UTF-8 folder) holds two Python environments under names on no list: `tutorial-env` (a `pyvenv.cfg`,
+a package named `colorama` in `site-packages`, and `Scripts\win_tool.py`, which imports `yaml` as pywin32's scripts
+import their own) and `envs` (a `conda-meta` folder and `Lib\json_tool.py`, which imports `six`): `named_env`
+(`requirements.auto.txt` lists `colorama`, and neither it nor `requirements.txt` lists `PyYAML` or `six`). Red on the
+commit that adds it, green with the fix after it.
+
 ```
-self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder
+self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder, self.pipreqs.output.named_env
 ```
 
 ## selfapps-entryarg NDJSON rows (selfapps_entryarg.ps1, real lane only, GATING)

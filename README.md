@@ -766,6 +766,10 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     `~setup.log` that says the detected requirements may be incomplete, followed by a count of any
     further files left out; the full report is `~pipreqs_precheck.txt`. A left-out file keeps its module name as a local module, so an
     `import` of it is never treated as a requirement.
+  - Python environments in the folder are not part of the program, whatever they are called (the Python docs say
+    `tutorial-env`, the conda docs `envs`): a folder that holds `pyvenv.cfg` or `conda-meta`, and every `site-packages`,
+    is left out. `~setup.log` names each such folder. When one holds `.py` files outside `site-packages`, pipreqs scans
+    the copy without it. Reading them wrote unrelated packages to `requirements.txt` and dropped the real one (PR 617).
   - A pipreqs crash is never reported as "no imports found": the console and `~setup.log` say pipreqs
     crashed and point at `~pipreqs_direct.log`, whose contents are copied into `~setup.log`.
   - The scan's own output file is never stale: before pipreqs runs, any old `requirements.auto.txt` in
@@ -777,7 +781,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
     never delete each other's copy, and the copy is removed when the scan ends.
   - Test NDJSON rows: `self.pipreqs.encoding.curly_quote`, `.mixed_files`, `.never_no_imports`
     (`tests/selfapps_pipreqs_encoding.ps1`, `real` lane, gating); `self.pipreqs.output.readonly_replaced`,
-    `.temp_isolated`, `.locked_named`, `.locked_crash` (`tests/selfapps_pipreqs_output.ps1`, `real` lane, gating).
+    `.temp_isolated`, `.locked_named`, `.locked_crash`, `.embed_folder`, `.named_env` (`tests/selfapps_pipreqs_output.ps1`, `real` lane, gating).
 
 ---
 
@@ -903,7 +907,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   - The merge **shall** not add a name that is the program's own: a `.py` file or a folder at or below
     the folder that holds `requirements.txt`, compared the way pip compares package names (case, `-`, `_` and `.` are the same
     letter), skipping the folders pipreqs ignores (`.git`, `.github`, `.venv`, `venv`, `env`, `.uv_env`,
-    `build`, `dist`, `__pycache__`, `tests`), hidden folders and tilde-prefixed files. The scanner lists a
+    `build`, `dist`, `__pycache__`, `tests`, `site-packages`), hidden folders and tilde-prefixed files. The scanner lists a
     sibling module as a dependency, and one name PyPI does not know fails the whole dependency install, so
     pandas and everything else in the list would be left out (Item 88). Each skipped name is logged once in
     the merge's output line.
@@ -1027,7 +1031,7 @@ At completion:
 - **REQ-008.2** [major] The bootstrapper **shall not** download or install the NI-VISA driver when it is already installed.
 - **REQ-008.3** [major] The bootstrapper **shall not** attempt to install the NI-VISA driver when no scanned `.py` file imports `pyvisa` or `visa`.
 - **REQ-008.4** [major] The bootstrapper **shall**, when `HP_SKIP_NIVISA=1` is set, skip the install of the NI-VISA driver even when an import of `pyvisa` or `visa` is found, and **shall** state in the setup log that the install was skipped by request.
-- **REQ-008.5** [minor] The bootstrapper **shall** scan every `.py` file in the program folder and in its subfolders for the import, except files whose names start with `~` and folders whose names start with `~` or `.`.
+- **REQ-008.5** [minor] The bootstrapper **shall** scan every `.py` file in the program folder and in its subfolders for the import, except files whose names start with `~`, folders whose names start with `~` or `.`, and every folder named `site-packages`, which holds the packages of a Python environment.
 - **REQ-008.6** [minor] The bootstrapper **shall not** take an import of a module whose name only begins with the letters of `pyvisa` or `visa` (for example `pyvista` or `vision`) for an import of `pyvisa` or `visa`.
 - **REQ-008.7** [major] The bootstrapper **shall**, when every match is in a subfolder and none is in the folder that holds `run_setup.bat`, ask the user whether to install the NI-VISA driver before it installs the driver.
 - **REQ-008.8** [minor] The bootstrapper **shall** name the file that triggered the question of REQ-008.7 in the question.
@@ -1062,7 +1066,7 @@ At completion:
 - **REQ-007.1** [major] The bootstrapper **shall**, after the environment is set up, attempt to build a one-file executable of the entry program, except where REQ-007.3 or REQ-007.16 to REQ-007.19 say it builds nothing.
 - **REQ-007.2** [major] The bootstrapper **shall** name the executable `<environment name>.exe`, where the environment name is the one REQ-003 defines, and put it in the `dist` folder of the program folder.
 - **REQ-007.3** [major] The bootstrapper **shall**, when `dist\<environment name>.exe` exists and the sources it was built from have not changed (REQ-007.5), build nothing and start that EXE as REQ-018.3 says.
-- **REQ-007.4** [major] The bootstrapper **shall** take as the sources of the EXE every `.py` file below the program folder, except the bootstrapper's own helper files (names that start with `~`) and the files in the folders `.git`, `.github`, `dist`, `.venv`, `.uv_env`, `__pycache__` and `.conda`, together with `requirements.txt`, `pyproject.toml` and `runtime.txt`.
+- **REQ-007.4** [major] The bootstrapper **shall** take as the sources of the EXE every `.py` file below the program folder, except the bootstrapper's own helper files (names that start with `~`) and the files in the folders `.git`, `.github`, `dist`, `.venv`, `.uv_env`, `__pycache__`, `.conda` and `site-packages`, together with `requirements.txt`, `pyproject.toml` and `runtime.txt`.
 - **REQ-007.5** [major] The bootstrapper **shall** compare a hash of the contents of those sources with the hash recorded when the EXE was last built, and **shall** take the EXE as current when the two are equal and as stale when they differ or when no hash was recorded, whatever the timestamps of the files say.
 - **REQ-007.6** [major] The bootstrapper **shall**, when an EXE exists and is not reused because it is stale, print one line before it rebuilds that says that the EXE is not reused and why.
 - **REQ-007.7** [critical] The bootstrapper **shall not** stop the setup because an EXE exits with a non-zero code: the environment and the dependencies are already installed, so the setup **shall** finish and the user **shall** be guided to run the program directly.
