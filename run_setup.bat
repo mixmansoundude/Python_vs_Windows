@@ -8788,6 +8788,8 @@ rem tests/test_args_hint.py replays these lines; tests/selfapps_args_hint.ps1 sh
 set "HP_AH_KIND="
 set "HP_AH_U="
 set "HP_AH_E="
+set "HP_AH_D="
+set "HP_AH_F=~run.err.txt"
 if not exist "~run.err.txt" exit /b 0
 findstr /b /i /l /c:"usage:" "~run.err.txt" >nul 2>&1
 if not errorlevel 1 set "HP_AH_KIND=args"
@@ -8800,7 +8802,17 @@ if not defined HP_AH_KIND if not errorlevel 1 findstr /l /c:"sys.argv[" "~run.er
 if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=argv"
 if not defined HP_AH_KIND findstr /l /c:"XLRDError: Excel xlsx file" "~run.err.txt" >nul 2>&1
 if not defined HP_AH_KIND if not errorlevel 1 set "HP_AH_KIND=xlrd"
+rem README REQ-016.21, json_to_csv_drop: a program that checks sys.argv itself prints its usage line to standard output. Looked
+rem for last, and not after a traceback: a program that greets with a usage line and then crashes has another problem.
+if not defined HP_AH_KIND findstr /b /l /c:"Traceback (most recent call last):" "~run.err.txt" >nul 2>&1
+if not defined HP_AH_KIND if errorlevel 1 set "HP_AH_F=~run.out.txt"
+if "%HP_AH_F%"=="~run.out.txt" findstr /b /i /l /c:"usage:" "~run.out.txt" >nul 2>&1
+if "%HP_AH_F%"=="~run.out.txt" if not errorlevel 1 set "HP_AH_KIND=args"
 if not defined HP_AH_KIND exit /b 0
+rem README REQ-016.22: a file dropped onto the EXE reaches it as its only argument. The no-EXE briefing has no EXE to name.
+if "%HP_AH_KIND%"=="args" set "HP_AH_D=1"
+if "%HP_AH_KIND%"=="argv" set "HP_AH_D=1"
+if not exist "dist\%ENVNAME%.exe" set "HP_AH_D="
 set "HP_AH_R=1"
 if "%HP_AH_KIND%"=="xlrd" set "HP_AH_R="
 echo.
@@ -8815,19 +8827,23 @@ if "%HP_AH_KIND%"=="xlrd" echo  To read it, make xlrd==1.2.0 the only xlrd line 
 if "%HP_AH_KIND%"=="xlrd" echo  or have the program read .xlsx with openpyxl or pandas, or save the workbook as .xls in Excel.
 if "%HP_AH_KIND%"=="xlrd" echo  xlrd 1.2.0 fails on Python 3.9 and later when the defusedxml package is installed; openpyxl and pandas do not.
 if defined HP_AH_R echo    Usage: run_setup.bat "%HP_ENTRY%" [arguments for your program]
+if defined HP_AH_D echo  If all it needs is a file, the EXE may already work: drop the file onto dist\%ENVNAME%.exe.
 echo  Your program printed:
-if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /b /i /l /c:"usage:" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
-if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /i /l /c:"error: " "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /b /i /l /c:"usage:" "%HP_AH_F%"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
+if "%HP_AH_KIND%"=="args" for /f "usebackq delims=" %%L in (`findstr /i /l /c:"error: " "%HP_AH_F%"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
 if "%HP_AH_KIND%"=="input" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"EOFError" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
 if "%HP_AH_KIND%"=="argv" for /f "usebackq delims=" %%L in (`findstr /l /c:"sys.argv[" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
 if "%HP_AH_KIND%"=="argv" for /f "usebackq delims=" %%L in (`findstr /b /l /c:"IndexError" "~run.err.txt"`) do if not defined HP_AH_E (set "HP_AH_E=1"& echo    %%L)
 if "%HP_AH_KIND%"=="xlrd" for /f "usebackq delims=" %%L in (`findstr /l /c:"XLRDError: Excel xlsx file" "~run.err.txt"`) do if not defined HP_AH_U (set "HP_AH_U=1"& echo    %%L)
-echo  The rest of its error output is in ~run.err.txt.
+if "%HP_AH_F%"=="~run.err.txt" echo  The rest of its error output is in ~run.err.txt.
+if "%HP_AH_F%"=="~run.out.txt" echo  The rest of its output is in ~run.out.txt.
 >> "%LOG%" echo [%date% %time%] [INFO] REQ-016: argument hint printed after the failed check run (%HP_AH_KIND%).
 set "HP_AH_KIND="
 set "HP_AH_U="
 set "HP_AH_E="
 set "HP_AH_R="
+set "HP_AH_D="
+set "HP_AH_F="
 exit /b 0
 
 :pfb_package_help
