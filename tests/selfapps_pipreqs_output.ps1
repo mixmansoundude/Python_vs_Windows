@@ -49,6 +49,13 @@
 #                         file of the folder. pipreqs counts every folder and .py name it walks as a module
 #                         of the program, so reading it added junk and dropped the real import.
 #
+#   Bootstrap 5 - two Python environments under names that are on no list: tutorial-env (the name in the Python
+#                 docs, known by its pyvenv.cfg) and envs (the name in the conda docs, known by its conda-meta).
+#     named_env         - the scan reads neither: requirements.auto.txt lists colorama, although tutorial-env
+#                         holds a package of that name, and neither it nor requirements.txt lists PyYAML or six,
+#                         which only files in the two environments import (real-world program
+#                         venv_tutorial_env, PR 617).
+#
 # derived requirement: the child bootstraps run with RUNNER_TEMP pointed at a folder private to this
 # script (tests\~pipreqs_output_temp), so the sentinel and every cleanup touch only that folder and
 # never another scan's staging folder in the real temp root. Only that private folder is removed.
@@ -57,7 +64,7 @@
 #
 # Emits: self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated,
 #        self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash,
-#        self.pipreqs.output.embed_folder
+#        self.pipreqs.output.embed_folder, self.pipreqs.output.named_env
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -114,6 +121,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_named'; req = 'REQ-005'; pass = $true; desc = 'locked old requirements.auto.txt is named, scan reported failed (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_crash'; req = 'REQ-005'; pass = $true; desc = 'locked old requirements.auto.txt is not installed when every scan crashes (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.embed_folder'; req = 'REQ-005'; pass = $true; desc = 'the scan does not read the embedded Python folder (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.named_env'; req = 'REQ-005'; pass = $true; desc = 'the scan does not read an environment under any name (skipped on non-Windows)'; details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' } })
     exit 0
 }
 
@@ -124,6 +132,7 @@ if (-not (Test-Path $batchPath)) {
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_named'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.locked_crash'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.embed_folder'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.pipreqs.output.named_env'; req = 'REQ-005'; pass = $false; desc = 'pipreqs output: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     exit 1
 }
 
@@ -182,6 +191,7 @@ $tempPass = $false
 $lockedPass = $false
 $crashPass = $false
 $embedPass = $false
+$envPass = $false
 $lock = $null
 $lock3 = $null
 $prevCaBundle = if (Test-Path Env:REQUESTS_CA_BUNDLE) { $env:REQUESTS_CA_BUNDLE } else { $null }
@@ -419,6 +429,52 @@ try {
             log                 = $log4
         }
     })
+
+    # ---------------- Bootstrap 5: a Python environment is known by what it holds, not by its name ------
+    # The Python docs call the environment tutorial-env and the conda docs envs, and neither name is on the ignore
+    # list. The packages inside were read as the program's own code: their imports went into requirements.txt and a
+    # real import they hold a copy of was dropped. win_tool.py stands for pywin32, which puts .py files in Scripts,
+    # outside site-packages; json_tool.py stands for the standard library that a conda environment holds in Lib.
+    $dir5 = New-ScenarioDir 'named_env' -Clean
+    $venv5 = Join-Path $dir5 'tutorial-env'
+    $conda5 = Join-Path $dir5 'envs'
+    foreach ($d in @((Join-Path $venv5 'Lib\site-packages\colorama'), (Join-Path $venv5 'Scripts'), (Join-Path $conda5 'conda-meta'), (Join-Path $conda5 'Lib'))) {
+        New-Item -ItemType Directory -Force -Path $d | Out-Null
+    }
+    [System.IO.File]::WriteAllBytes((Join-Path $venv5 'pyvenv.cfg'), $utf8.GetBytes("home = C:\Python`nversion = 3.13.0`n"))
+    [System.IO.File]::WriteAllBytes((Join-Path $venv5 'Lib\site-packages\colorama\__init__.py'), $utf8.GetBytes("import yaml`n"))
+    [System.IO.File]::WriteAllBytes((Join-Path $venv5 'Scripts\win_tool.py'), $utf8.GetBytes("import yaml`n"))
+    [System.IO.File]::WriteAllBytes((Join-Path $conda5 'conda-meta\history'), $utf8.GetBytes("==> 2026-12-27 <==`n"))
+    [System.IO.File]::WriteAllBytes((Join-Path $conda5 'Lib\json_tool.py'), $utf8.GetBytes("import six`n"))
+
+    $log5 = '~pipreqs_output_named_env.log'
+    $exit5 = Invoke-Bootstrap $dir5 $log5
+
+    $setup5 = Read-TextOrEmpty (Join-Path $dir5 '~setup.log')
+    $autoText5 = Read-TextOrEmpty (Join-Path $dir5 'requirements.auto.txt')
+    $reqText5 = Read-TextOrEmpty (Join-Path $dir5 'requirements.txt')
+    $checkRan5 = $setup5 -match [regex]::Escape('pipreqs pre-check: good.py')
+    $autoHasColorama5 = Test-ReqLine $autoText5 'colorama'
+    $autoHasYaml5 = Test-ReqLine $autoText5 'PyYAML'
+    $autoHasSix5 = Test-ReqLine $autoText5 'six'
+    $reqHasJunk5 = (Test-ReqLine $reqText5 'PyYAML') -or (Test-ReqLine $reqText5 'six')
+    $envPass = ($exit5 -eq 0) -and $checkRan5 -and $autoHasColorama5 -and (-not $autoHasYaml5) -and (-not $autoHasSix5) -and (-not $reqHasJunk5)
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.pipreqs.output.named_env'
+        req     = 'REQ-005'
+        pass    = $envPass
+        desc    = 'The dependency scan does not read a virtual or conda environment in the program folder, whatever its name: no junk requirement, and a real import is not dropped'
+        details = [ordered]@{
+            exitCode            = $exit5
+            precheckRan         = $checkRan5
+            autoHasColorama     = $autoHasColorama5
+            autoHasYaml         = $autoHasYaml5
+            autoHasSix          = $autoHasSix5
+            requirementsHasJunk = $reqHasJunk5
+            autoSnippet         = Get-Snippet $autoText5 160
+            log                 = $log5
+        }
+    })
 } finally {
     if ($null -ne $lock3) { $lock3.Dispose() }
     if ($null -eq $prevCaBundle) { Remove-Item Env:REQUESTS_CA_BUNDLE -ErrorAction SilentlyContinue } else { $env:REQUESTS_CA_BUNDLE = $prevCaBundle }
@@ -430,5 +486,5 @@ try {
     if ($null -eq $prevSkipExe) { Remove-Item Env:HP_SKIP_EXE_SMOKERUN -ErrorAction SilentlyContinue } else { $env:HP_SKIP_EXE_SMOKERUN = $prevSkipExe }
 }
 
-if (-not ($readonlyPass -and $tempPass -and $lockedPass -and $crashPass -and $embedPass)) { exit 1 }
+if (-not ($readonlyPass -and $tempPass -and $lockedPass -and $crashPass -and $embedPass -and $envPass)) { exit 1 }
 exit 0
