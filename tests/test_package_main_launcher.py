@@ -82,7 +82,7 @@ class PackageMainInBatch(unittest.TestCase):
         sub = self.text[self.text.index("\n:package_main_launcher"):]
         sub = sub[: sub.index("\n:pml_reserve")]
         self.assertNotRegex(sub, r"(?m)^for /d ")
-        self.assertRegex(sub, r"(?m)^for /f \"delims=\" %%D in \('dir /b /a:d 2\^>nul'\) do ")
+        self.assertRegex(sub, r"(?m)^for /f \"delims=\" %%D in \('dir /b /a:d \"%HP_LOOK_IN%\.\" 2\^>nul'\) do ")
 
     def test_a_folder_the_exe_check_skips_makes_the_package_unknown(self):
         # CodeRabbit PR 582: the EXE reuse check (tools/fast_check.ps1) leaves out some folders, so a package in one
