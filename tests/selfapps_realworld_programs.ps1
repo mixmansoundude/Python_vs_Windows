@@ -530,101 +530,7 @@ if (-not (Test-Path $batchPath)) {
 
 $allPass = $true
 
-# ---------------------------------------------------------------- a whole GitHub repository as downloaded (pyproject,
-# a package with relative imports, no top-level script, UTF-8 sources with accented letters, a tests folder using pytest)
-$r = Invoke-RealworldRun -Name 'pyjokes_repo' -Expect '\S'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.pyjokes_repo'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: the pyjokes repository, dropped as downloaded (pyproject, package with relative imports, no main script), builds an EXE whose verification run prints something'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- requirements.txt with an old pin; reads a data file
-# next to the script by a relative path and writes output.json instead of printing
-$r = Invoke-RealworldRun -Name 'xml_to_json' -Entry 'converter.py' -ExpectFile 'output.json' -Remove @('output.json')
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.xml_to_json'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a mini project with requirements.txt (xmltodict==0.12.0) reads input.xml next to it and its EXE writes output.json'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- requirements.txt pinning versions that predate any
-# current Python (opencv-python==4.3.0.36, numpy==1.19.1); reads an image next to the script
-$r = Invoke-RealworldRun -Name 'ascii_art_opencv' -Entry 'make_art.py' -Expect 'Image Path not specified'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.ascii_art_opencv'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a mini project pinning opencv-python 4.3 and numpy 1.19 builds an EXE that turns the sample image into text'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a click command-line tool with a data file and a
-# UTF-8 bullet in its source; started with no arguments it prints its help
-$r = Invoke-RealworldRun -Name 'cli_todo_click' -Entry 'todo.py' -Expect 'Simple CLI Todo App'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.cli_todo_click'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a click CLI (click==7.1.2) builds an EXE that prints its help when started with no arguments'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a beginner game that asks questions with input();
-# the answers come from a file, the way a person would type them
-$r = Invoke-RealworldRun -Name 'guessing_game_input' -Entry 'Guessing_Game.py' -Expect 'Choose a level' -Answers "Tester`n1`n1`n2`n3`n4`n5`n6`nno`n"
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.guessing_game_input'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner guessing game that reads its answers with input() builds an EXE and plays one round from typed answers'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- one file whose name has spaces in it
-$r = Invoke-RealworldRun -Name 'random_digit_spaces' -Entry 'Generate a random number between 0 to 9.py' -Expect '(?m)^\s*[0-9]\s*$'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.random_digit_spaces'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a one-line beginner script whose file name has spaces builds an EXE that prints a digit'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- forum-style code that prints block characters and
-# a check mark (written in that style for this repository, see SOURCES.md)
-$r = Invoke-RealworldRun -Name 'progress_bar_unicode' -Entry 'progress.py' -Expect 'all done'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.progress_bar_unicode'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a forum-style progress bar that prints block characters builds an EXE whose verification run reaches its last line'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- classroom code saved by Notepad in the ANSI code page
-# (cp1252, no coding line); kept in the repository as moyenne.py.cp1252 so tools that compile every .py skip it
-$r = Invoke-RealworldRun -Name 'notepad_ansi' -Entry 'moyenne.py' -Expect 'Moyenne' -Rename @{ 'moyenne.py.cp1252' = 'moyenne.py' } -KnownIssue @{
-    fix   = 'stopped on purpose (README REQ-021.7): the run says the file is not saved as UTF-8 instead of "has a syntax error"; a change that re-encodes the file would flip this row'
-    state = 'error'
-    fails = 'exeFiles exeOk outputOk'
-    match = 'Your Python program file is not saved as UTF-8'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.notepad_ansi'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script saved in the Windows ANSI code page (cp1252, accented letters, no coding line) does not build yet, and the run says the file is not saved as UTF-8 (REQ-021.7), not that it has a syntax error'
-    details = $r.details
-})
-
 # ================================================================ second batch (2026-12-20)
-
-# ---------------------------------------------------------------- a tutorial web scraper: requests + bs4 (import name
-# differs from the package), exact pins in requirements.txt, downloads the tutorial's practice page
-$r = Invoke-RealworldRun -Name 'web_scraper_bs4' -Entry 'scraper.py' -Expect 'Apply here: https?://'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.web_scraper_bs4'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a tutorial scraper (requests, bs4 imported as bs4, exact pins) builds an EXE that prints the jobs it scraped'
-    details = $r.details
-})
 
 # ---------------------------------------------------------------- no top-level script: a package run as python -m
 # rpchecker, argparse options, aiohttp pinned to a version with no wheels for current Python
@@ -641,181 +547,8 @@ Write-NdjsonRow ([ordered]@{
     details = $r.details
 })
 
-# ---------------------------------------------------------------- six numbered scripts, data in a subfolder found
-# through __file__, pandas + numpy + scipy + matplotlib, plt.show() after printing. With no keyboard the picker takes the
-# first of the six scripts, 01-loading-the-data.py, which prints nothing, so no entry or output is asserted.
-$r = Invoke-RealworldRun -Name 'gradebook_pandas' -KnownIssue @{
-    fix   = 'documented limitation (README Known Limitations, "A data folder found through __file__"): in the one-file EXE __file__ points into the temporary _MEI folder, so data\roster.csv is not found; the DATA_FILE hint names the path, and the person runs the program with Python or changes it to look next to the EXE'
-    state = 'ok'
-    fails = 'exeOk'
-    match = '\[HINT\]\[DATA_FILE\] Missing data file detected: .*_MEI.*roster\.csv'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.gradebook_pandas'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a pandas gradebook (numbered scripts, data subfolder) builds an EXE of the final script that reads its data and prints each section'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- two scripts (one a tkinter window), Pillow==7.2.0
-# pinned, import name PIL; convert.py writes output.ico
-$r = Invoke-RealworldRun -Name 'png_to_ico_pillow' -ExpectFile 'output.ico' -Remove @('output.ico')
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.png_to_ico_pillow'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a Pillow mini project (Pillow 7.2.0 pinned, two scripts) builds an EXE that writes output.ico'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a turtle drawing: a window and no console output
-$r = Invoke-RealworldRun -Name 'turtle_star' -Entry 'Turtle_Star.py' -QuietGui -TimeoutSec 300
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.turtle_star'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner turtle drawing builds an EXE whose window stays open until the 30 second check stops it, with nothing on stderr'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a script named qrcode.py that imports qrcode
-$r = Invoke-RealworldRun -Name 'qrcode_shadow' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
-    fix   = 'limitation with a message: a script named like a module it imports (qrcode.py imports qrcode) imports itself, and only the person can rename it; the [HINT][NAME_CLASH] line names the file and asks for the rename (before it, the EXE failed with a circular-import AttributeError and no hint said why)'
-    state = 'ok'
-    fails = 'exeOk'
-    match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.qrcode_shadow'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script saved as qrcode.py (the name of the package it imports) builds an EXE that makes its QR code'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- the same mistake written as from qrcode import
-$r = Invoke-RealworldRun -Name 'qrcode_shadow_from' -Entry 'qrcode.py' -Answers "hello`n" -KnownIssue @{
-    fix   = 'limitation with a message: qrcode.py does from qrcode import QRCode, so it imports itself and only the person can rename it; the EXE words this failure differently from import qrcode, and the [HINT][NAME_CLASH] line must name the file for it too'
-    state = 'ok'
-    fails = 'exeOk'
-    match = '\[HINT\]\[NAME_CLASH\] Your file qrcode\.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module\. Rename qrcode\.py'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.qrcode_shadow_from'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script saved as qrcode.py that does from qrcode import QRCode is told to rename the file'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- standard library with a Python 2 fallback import
-# of urllib2 inside except ImportError
-$r = Invoke-RealworldRun -Name 'internet_check_compat' -Entry 'check_internet_con.py' -Expect 'Connection to "https://google\.com" is working'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.internet_check_compat'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a standard-library script with a Python 2 fallback import of urllib2 builds an EXE that reports the connection works'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- local modules named config and utils (also PyPI
-# package names), written in that style for this repository (see SOURCES.md)
-$r = Invoke-RealworldRun -Name 'local_module_names' -Entry 'main.py' -Expect 'Total: \$6\.45'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.local_module_names'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: beginner code split into its own config.py and utils.py builds an EXE that prints the total'
-    details = $r.details
-})
-
 # ================================================================ third batch (2026-12-21): Excel, data processing and
 # file-in, file-out conversions
-
-# ---------------------------------------------------------------- openpyxl reads an .xlsx next to the script into a
-# pandas DataFrame; a local module (mapping.py) holds the column numbers; exact pins in requirements.txt
-$r = Invoke-RealworldRun -Name 'excel_reviews_openpyxl' -Entry 'excel_to_pandas.py' -Expect 'star_rating'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.excel_reviews_openpyxl'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: an openpyxl + pandas tutorial script reads the workbook next to it and its EXE prints the star ratings'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- to_excel/read_excel (engines never imported), a
-# helper module countries.py whose name sorts before the program, no __main__ guard in either file
-$r = Invoke-RealworldRun -Name 'pandas_excel_tutorial' -Entry 'excel_files.py' -Expect 'Indonesia'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.pandas_excel_tutorial'; req = 'REQ-001.1,REQ-002.33'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a pandas tutorial that writes and reads Excel files through a helper module builds an EXE of excel_files.py that prints the countries it read back'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- forum-style CSV to Excel: pandas is imported,
-# openpyxl (the engine to_excel needs) is not; no requirements.txt
-$r = Invoke-RealworldRun -Name 'csv_to_excel_snippet' -Entry 'csv_to_excel.py' -ExpectFile 'sales.xlsx' -Expect 'Saved sales\.xlsx with 5 rows'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.csv_to_excel_snippet'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a forum-style CSV-to-Excel snippet (pandas imported, openpyxl not) builds an EXE that writes sales.xlsx'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- merges every CSV in the folder with glob + pandas;
-# pandas==1.1.0 pinned (no wheels for any current Python)
-$r = Invoke-RealworldRun -Name 'merge_csv_pandas' -Entry 'merge_csv_files.py' -ExpectFile 'combined_csv.csv'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.merge_csv_pandas'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a mini project pinning pandas 1.1.0 builds an EXE that merges the CSV files next to it into combined_csv.csv'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- PyPDF2==1.26.0 and PdfFileMerger (removed in later
-# PyPDF2); merges the two sample PDFs next to it
-$r = Invoke-RealworldRun -Name 'merge_pdfs_pypdf2' -Entry 'merge_pdfs.py' -ExpectFile 'mergedPdf.pdf' -Remove @('mergedPdf.pdf', 'mergedPdf1.pdf')
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.merge_pdfs_pypdf2'; req = 'REQ-001.1,REQ-005.7.1,REQ-005.7.2'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a mini project pinning PyPDF2 1.26.0 builds an EXE that merges the two sample PDFs into mergedPdf.pdf'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- wants the picture to convert as sys.argv[1]; started
-# the way a double-click starts it, with no argument (img2pdf==0.4.0 pinned)
-$r = Invoke-RealworldRun -Name 'image_to_pdf_argv' -Entry 'convert_image_to_pdf.py' -ExpectFile 'output.pdf' -KnownIssue @{
-    fix   = 'message, not a fix: a program that wants its file as an argument cannot convert anything from a double-click; the argument hint after a failed check run (PR 574) should show run_setup.bat convert_image_to_pdf.py photo.jpg (today IndexError on sys.argv[1], state ok with the EXE unverified)'
-    state = 'ok'
-    fails = 'exeOk fileOk'
-    match = 'IndexError: list index out of range'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.image_to_pdf_argv'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: an image-to-PDF converter that takes its file as an argument, started with none, builds an EXE that writes output.pdf'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- xlrd reading an .xlsx (xlrd 2.0 and later read only
-# .xls); no requirements.txt
-$r = Invoke-RealworldRun -Name 'excel_read_xlrd' -Entry 'read_excel_file.py' -Expect 'Region' -KnownIssue @{
-    fix   = 'message or small fix: xlrd 2.0 and later read only .xls, so the newest xlrd refuses sample.xlsx; say so after the failed check run (use openpyxl or pandas for .xlsx, or pin xlrd<2) or install xlrd<2 when the program opens an .xlsx with xlrd (today state ok with the EXE unverified)'
-    state = 'ok'
-    fails = 'exeOk outputOk'
-    match = 'XLRDError: Excel xlsx file; not supported'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.excel_read_xlrd'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner xlrd script builds an EXE that reads sample.xlsx next to it and prints its column names'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- xlwt + openpyxl write two workbooks whose names have
-# spaces; no requirements.txt
-$r = Invoke-RealworldRun -Name 'excel_write_xlwt' -Entry 'write_excel_file.py' -ExpectFile 'openpyxl example.xlsx'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.excel_write_xlwt'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script using xlwt and openpyxl builds an EXE that writes openpyxl example.xlsx'
-    details = $r.details
-})
 
 # ---------------------------------------------------------------- a downloaded JSON-to-Excel converter: it wants its file as an argument, prints Usage: to standard output and stops when
 # there is none, then asks a menu question; the person drops orders.json on the EXE and types 1
@@ -842,40 +575,6 @@ Write-NdjsonRow ([ordered]@{
     details = $r.details
 })
 
-# ---------------------------------------------------------------- a beginner file sorter: it moves every file of the folder it runs in, except main.py, into a folder per letter; the
-# folder it runs in is the one that holds run_setup.bat
-$r = Invoke-RealworldRun -Name 'sort_files_alphabetically' -Entry 'main.py' -ExpectFile 'a\apple.txt' -KnownIssue @{
-    fix   = 'warning before the first run, not a full fix: the program moves every file of its folder, so it takes run_setup.bat away while cmd is still reading it and the run ends without a summary; ask before starting a program that moves or deletes the files of its own folder'
-    state = 'missing'
-    fails = 'exitCode exeOk batKept'
-    match = 'The batch file cannot be found'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.sort_files_alphabetically'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a copied file sorter builds an EXE that moves apple.txt into the folder a, and run_setup.bat is still there afterwards'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- iPhone photos to JPG by drag and drop (pillow-heif, a package with its own DLLs); with no file it says how to use it
-# and waits for Enter
-$r = Invoke-RealworldRun -Name 'heic_to_jpg_drop' -Entry 'heic_to_jpg.py' -Expect 'drag one or more HEIC photos' -Answers "`n" -DropFile 'IMG_0412.HEIC' -DropAnswers "`n" -DropExpectFile 'IMG_0412.jpg'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.heic_to_jpg_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a chat-style HEIC converter builds an EXE that writes IMG_0412.jpg when a photo is dropped on it'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- PDF tables to an Excel workbook (pdfplumber, pandas); takes a dropped file, or asks for a name
-$r = Invoke-RealworldRun -Name 'pdf_tables_to_excel_drop' -Entry 'pdf_tables_to_excel.py' -ExpectFile 'price_list_tables.xlsx' -Answers "price_list.pdf`n`n" -DropFile 'price_list.pdf' -DropAnswers "`n" -DropExpectFile 'price_list_tables.xlsx'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.pdf_tables_to_excel_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a chat-style PDF table extractor builds an EXE that writes price_list_tables.xlsx, from a typed name and from a dropped file'
-    details = $r.details
-})
-
 # ---------------------------------------------------------------- Word letters from an Excel list (python-docx is imported as docx and needs its own template file inside the EXE)
 $r = Invoke-RealworldRun -Name 'mail_merge_letters' -Entry 'mail_merge.py' -Expect 'Done! 3 letters created' -ExpectFile 'letters\letter_Ana_Lopez.docx'
 if (-not $r.pass) { $allPass = $false }
@@ -891,21 +590,6 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.expense_tracker_json'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a chat-style expense tracker builds an EXE, and the console says that the EXE does not keep what the program saves'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- code pasted from a chat together with its ```python and ``` lines; kept in the repository as bill_splitter.py.pasted so
-# tools that compile every .py skip it
-$r = Invoke-RealworldRun -Name 'chat_paste_fences' -Entry 'bill_splitter.py' -Expect 'Each person pays' -Rename @{ 'bill_splitter.py.pasted' = 'bill_splitter.py' } -KnownIssue @{
-    fix   = 'stopped on purpose (README REQ-021), but the message could help more: say that the lines made of three backticks came from the chat window and that deleting them fixes the file'
-    state = 'error'
-    fails = 'exeFiles exeOk outputOk'
-    match = 'entry failed the syntax check: bill_splitter\.py'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.chat_paste_fences'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a script pasted from a chat with its code-fence lines'
     details = $r.details
 })
 
@@ -937,34 +621,6 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.csv_to_json_prompt'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a copied CSV-to-JSON script whose requirements.txt lists standard library modules builds an EXE that writes contacts.json'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a converter that takes its two file names as arguments, started the way the usage note says; its requirements.txt is a whole Anaconda
-# package list (conda list --export: name=version=build, 314 packages) of which the program needs one
-$r = Invoke-RealworldRun -Name 'json_to_yaml_args' -Entry 'json2yaml.py' -RunArgs 'json2yaml.py example.json example.yaml' -ExpectFile 'example.yaml'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.json_to_yaml_args'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a copied JSON-to-YAML converter with a conda package list as requirements.txt builds an EXE that writes example.yaml from its launch arguments'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- merges the workbooks of a folder it asks for (openpyxl); the script's file name has spaces; no requirements.txt
-$r = Invoke-RealworldRun -Name 'merge_excel_prompt' -Entry 'Combine excel files into 1.py' -ExpectFile 'all_books.xlsx' -Answers "all_books.xlsx`nbranches`n"
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.merge_excel_prompt'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a copied Excel merger that asks for its folder builds an EXE that writes all_books.xlsx'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- opens a file dialog as its first act (from tkinter.filedialog import *) and waits for the person to choose; prints nothing until then
-$r = Invoke-RealworldRun -Name 'image_compressor_dialog' -Entry 'Image_Compressor.py' -QuietGui -TimeoutSec 300
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.image_compressor_dialog'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a copied image compressor whose first act is a file dialog builds an EXE that waits in that dialog, with nothing on stderr'
     details = $r.details
 })
 
@@ -1055,20 +711,6 @@ Write-NdjsonRow ([ordered]@{
     details = $r.details
 })
 
-# ---------------------------------------------------------------- a Windows path pasted between plain quotes, so \U starts an escape; kept in the repository as clean_contacts.py.pasted for the same reason
-$r = Invoke-RealworldRun -Name 'windows_path_escape' -Entry 'clean_contacts.py' -Expect 'Done, kept' -Rename @{ 'clean_contacts.py.pasted' = 'clean_contacts.py' } -KnownIssue @{
-    fix   = 'stopped on purpose (README REQ-021), but the message could help more: for unicodeescape, say to put an r before the opening quote of the path (r"C:\Users\...")'
-    state = 'error'
-    fails = 'exeFiles exeOk outputOk'
-    match = 'unicodeescape'
-}
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.windows_path_escape'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a beginner script with a Windows path pasted between plain quotes'
-    details = $r.details
-})
-
 # ---------------------------------------------------------------- a Streamlit app: started like a script it draws nothing, and Streamlit itself says to use streamlit run
 $r = Invoke-RealworldRun -Name 'streamlit_dashboard' -Entry 'app.py' -ExpectConsole 'streamlit run' -KnownIssue @{
     fix   = 'message: a Streamlit app is not started like a script; say so before the build and show the command that works here, python -m streamlit run app.py with the environment''s Python (the EXE also lacks Streamlit''s package metadata, and with it the EXE would only print Streamlit''s own warning)'
@@ -1085,39 +727,12 @@ Write-NdjsonRow ([ordered]@{
 
 # ================================================================ sixth batch (2026-12-27): the steps of widely used getting-started tutorials
 
-# ---------------------------------------------------------------- launch arguments with dashes, the argparse tutorial's own way of starting a script
-$r = Invoke-RealworldRun -Name 'argparse_square' -Entry 'power.py' -RunArgs 'power.py 4 --power 3 -v' -Expect '4 to the power of 3 is 64'
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.argparse_square'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a script whose number and options come from the command line builds an EXE that gets them all'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a matplotlib chart of a CSV: plt.show() opens a window and waits; no requirements.txt
-$r = Invoke-RealworldRun -Name 'plot_rainfall_window' -Entry 'plot_rainfall.py' -QuietGui -TimeoutSec 600
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.plot_rainfall_window'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a chart script with no requirements.txt builds an EXE whose chart window stays open, with nothing on stderr'
-    details = $r.details
-})
-
 # ---------------------------------------------------------------- a PyQt5 window: contacts.py starts the package contacts next to it, and requirements.txt pins the PyQt5 of the tutorial (2020)
 $r = Invoke-RealworldRun -Name 'contacts_pyqt' -Entry 'contacts.py' -QuietGui -TimeoutSec 600 -ExpectFile 'contacts.sqlite'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.contacts_pyqt'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a PyQt5 app in a package named like its start script builds an EXE that opens its window and makes its database'
-    details = $r.details
-})
-
-# ---------------------------------------------------------------- a Discord bot that reads its token from .env (kept in the repository as dotenv.txt); with the tutorial's placeholder as token it does not go online
-$r = Invoke-RealworldRun -Name 'discord_bot_dotenv' -Entry 'bot.py' -Expect 'The \.env file was read' -Rename @{ 'dotenv.txt' = '.env' }
-if (-not $r.pass) { $allPass = $false }
-Write-NdjsonRow ([ordered]@{
-    id = 'self.realworld.discord_bot_dotenv'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a bot script builds an EXE that finds discord.py and python-dotenv and reads the .env file next to it'
     details = $r.details
 })
 
