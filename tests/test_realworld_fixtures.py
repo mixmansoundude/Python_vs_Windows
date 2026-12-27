@@ -111,9 +111,16 @@ DROP_PROGRAMS = {
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
 # program. These rows ask for that line and an empty stderr instead of "EXE smokerun: exited 0 (ok)".
-QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs"}
+QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs", "plot_rainfall_window",
+             "contacts_pyqt", "pygame_ball"}
 # Programs started with launch arguments, as the usage note of the bootstrapper says: folder -> what follows run_setup.bat.
-RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml"}
+RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml",
+            "argparse_square": "power.py 4 --power 3 -v",
+            "django_first_site": "manage.py runserver"}
+# Web servers: folder -> the page the finished EXE has to answer. The check run of a server ends at the 30 second cap.
+PAGE_PROGRAMS = {"flask_guestbook": "http://127.0.0.1:5000/", "django_first_site": "http://127.0.0.1:8000/"}
+# Programs that get a virtual environment made in their folder before the run: folder -> its name.
+MADE_VENVS = {"venv_tutorial_env": "tutorial-env"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
 # Item 136, agreed 2026-12-18: a program the bootstrapper cannot handle yet runs as a known issue, so the PR that
@@ -139,7 +146,7 @@ KNOWN_ISSUES = {"notepad_ansi",
 SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
 # The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
 KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk",
-                       "reqsOk")
+                       "reqsOk", "pageOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -498,6 +505,61 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             if name in RUN_ARGS:
                 self.assertIn("-RunArgs '%s'" % RUN_ARGS[name], call)
                 self.assertIn(RUN_ARGS[name].split()[0], PROGRAMS[name])
+
+    def test_a_web_server_has_to_serve_its_page_from_the_finished_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-PageUrl" in call, name in PAGE_PROGRAMS, name)
+            if name in PAGE_PROGRAMS:
+                self.assertIn("-PageUrl '%s'" % PAGE_PROGRAMS[name], call)
+                self.assertIn("-PageExpect ", call)
+        self.assertIn("$Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)", text)
+        # a server the check run left behind is stopped first, or it would answer for the EXE started here
+        self.assertLess(text.index("$Details.pageLeftFromCheck = $old.Count"), text.index("$pp = Start-Process @start"))
+        # only the EXE marker is swapped; the page counts in the verdict and is a check of its own
+        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.capSeen }", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \(\$PageUrl -eq '' -or \$d\.pageOk\) -and")
+        # the server's output joins the log after $boot was read, as for a drop start
+        self.assertGreater(text.index("=== EXE started as a web server"),
+                           text.index("$boot = Read-Text (Join-Path $work '~realworld_boot.log')"))
+
+    def test_the_made_venv_is_real_and_its_packages_must_stay_out_of_the_list(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-MakeVenv" in call, name in MADE_VENVS, name)
+            if name in MADE_VENVS:
+                self.assertIn("-MakeVenv '%s'" % MADE_VENVS[name], call)
+                self.assertIn("-ReqsOnly '^requests$'", call)
+                # made by the scenario, never stored
+                self.assertFalse((FIXTURES / name / MADE_VENVS[name]).exists(), name)
+        self.assertIn("& python -m venv (Join-Path $work $MakeVenv)", text)
+        self.assertIn("$d.reqsOk = $d.reqsOk -and ($listed.Count -gt 0) -and ($d.reqsExtra -eq '')", text)
+
+    def test_tutorial_programs_still_do_what_their_tutorial_does(self):
+        # each of these files is here for one step; a tidy-up must not take it away
+        tutorials = list(PROGRAMS)[list(PROGRAMS).index("argparse_square"):]
+        code = {name: "\n".join(p.read_text(encoding="ascii") for p in sorted((FIXTURES / name).glob("*.py")))
+                for name in tutorials}
+        self.assertNotIn("import", code["pgzero_catch"])
+        self.assertNotIn("run(", code["fastapi_first_api"])
+        self.assertIn("app.run(debug=True)", code["flask_guestbook"])
+        self.assertNotIn("main()", code["pytest_first_test"])
+        self.assertIn("playwright", code["playwright_first_page"])
+        self.assertNotIn("api_key", code["openai_first_request"])
+        self.assertIn("PyQt5==5.15.2", (FIXTURES / "contacts_pyqt" / "requirements.txt").read_text(encoding="ascii"))
+        self.assertEqual([p.name for p in (FIXTURES / "src_layout_greeter").glob("*.py")], [])
+        # the bot stays offline: the token it reads is the placeholder it looks for
+        self.assertEqual((FIXTURES / "discord_bot_dotenv" / "dotenv.txt").read_text(encoding="ascii").strip(),
+                         "BOT_TOKEN=paste-your-token-here")
+        self.assertIn('token == "paste-your-token-here"', code["discord_bot_dotenv"])
+        self.assertIn("'dotenv.txt' = '.env'", self._call("discord_bot_dotenv"))
+        # no tutorial text or code is copied: SOURCES.md links each one instead
+        rows = _sources_rows((FIXTURES / "SOURCES.md").read_text(encoding="ascii"))
+        for name in tutorials:
+            self.assertEqual(rows[name][0], "written in style", name)
+            self.assertIn("https://", rows[name][1], name)
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
