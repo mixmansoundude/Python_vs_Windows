@@ -1348,6 +1348,10 @@ program that is valid.
   compiler of the selected interpreter reports when it compiles the entry file.
 - **REQ-021.7** [major] The report under REQ-021.2 **shall**, when the entry file holds bytes that are not UTF-8
   and declares no source encoding, state that the file is not saved as UTF-8.
+- **REQ-021.18** [minor] The report under REQ-021.2 **shall**, when Python stops at a `pip install` command
+  in the entry file, name the line, the reason and the changed line.
+- **REQ-021.19** [minor] The report under REQ-021.2 **shall**, when Python stops at a `\` in quotes that it cannot
+  read as a special character, name the line, the reason and the letter `r` that goes in front of the opening quote.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1374,6 +1378,13 @@ program that is valid.
 >   call it a syntax error; the run still stops, as REQ-021.6 asks. It also covers a file whose only non-UTF-8
 >   bytes sit in a comment, which `compile()` accepts but `python file.py` rejects. A file that declares an
 >   encoding is left to the compiler. Found by the real-world program `notepad_ansi` (PR #566).
+> - REQ-021.18 and REQ-021.19 (`tools/syntax_hint.py`, run only after exit 1): two lines that beginners paste. A
+>   `!pip install` line comes from a notebook or a chatbot answer; `"C:\Users\..."` holds `\U`, which opens a character
+>   code. Python's own words stay on top, the hint follows them, and the program is never edited. The changed path
+>   line is shown only when it is plain ASCII and a compile in memory shows that it removes the error; a text over
+>   several lines gets the advice alone. A path that ends in `\` before the closing quote is another error
+>   (`unterminated string literal`) that an `r` does not solve, so it gets no hint. Found by the real-world programs
+>   `colab_pip_line` and `windows_path_escape` (PR #612).
 
 ---
 

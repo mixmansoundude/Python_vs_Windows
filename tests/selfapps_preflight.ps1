@@ -11,6 +11,11 @@
 # self.preflight.encoding    README REQ-021.7: an entry saved by Notepad in the ANSI code page (cp1252, no coding line) is
 #                            reported as not saved as UTF-8, with how to resave it, and not as a syntax error (PR #566,
 #                            real-world program notepad_ansi)
+# self.preflight.syntax.pasted_pip, .pasted_path, .pasted_fixed
+#                            README REQ-021.18 and .19: a pasted "!pip install" line and a pasted "C:\Users\..." string get a
+#                            hint that names the line, says why it fails and prints the changed line; with only those two
+#                            lines put in, the program runs and finds its package (real-world programs colab_pip_line and
+#                            windows_path_escape, PR #612)
 #
 # Lane: real and conda-full only.
 param()
@@ -61,6 +66,15 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
             req     = 'REQ-021.4'
             pass    = $true
             desc    = 'Change 6 package note (skipped on non-Windows)'
+            details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+        })
+    }
+    foreach ($skipRow in @(@('self.preflight.syntax.pasted_pip', 'REQ-021.18'), @('self.preflight.syntax.pasted_path', 'REQ-021.19'), @('self.preflight.syntax.pasted_fixed', 'REQ-021.18, REQ-021.19'))) {
+        Write-NdjsonRow ([ordered]@{
+            id      = $skipRow[0]
+            req     = $skipRow[1]
+            pass    = $true
+            desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
             details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
         })
     }
@@ -313,6 +327,98 @@ Write-NdjsonRow ([ordered]@{
     details = $lnDetails
 })
 
+# REQ-021.18 and .19: one program with both pasted lines, bootstrapped three times by default (no skip hook, so the claim
+# that setup installs the package is tested too). Python stops at the pip line first. After each of the first two runs the
+# line that the hint names is replaced by the line it prints, and nothing else is touched; the third run has to work.
+$pasteDir = Join-Path $here '~selftest_pasted'
+if (Test-Path $pasteDir) { Remove-Item -Recurse -Force $pasteDir }
+New-Item -ItemType Directory -Force -Path $pasteDir | Out-Null
+Copy-Item -Path $batchPath -Destination $pasteDir -Force
+$pasteEntry = Join-Path $pasteDir 'scores.py'
+Set-Content -Path $pasteEntry -Value @'
+!pip install colorama
+import os
+import colorama
+
+folder = "C:\Users\Public"
+print("PASTE_OK", os.path.isdir(folder), colorama.__name__)
+'@ -Encoding ASCII
+
+function Invoke-PasteRun([string]$LogName) {
+    Push-Location $pasteDir
+    try { cmd /c "call run_setup.bat > $LogName 2>&1" | Out-Null } finally { Pop-Location }
+    $console = Read-Text (Join-Path $pasteDir $LogName)
+    $state = ''
+    $statusFile = Join-Path $pasteDir '~bootstrap.status.json'
+    if (Test-Path $statusFile) { try { $state = (Get-Content -LiteralPath $statusFile -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { $state = 'unparseable' } }
+    # The hint: from its first line to the closing line of the report. The one line in it without stars is program text.
+    $block = [regex]::Match($console, '(?s)\*\*\* HINT: [^\r\n]*\bline (\d+)\b.*?(?=\*\*\* Fix the syntax error shown above)')
+    $plain = @($block.Value -split "`r?`n" | Where-Object { $_.Trim() -and -not $_.StartsWith('***') })
+    return @{
+        console = $console; state = $state; hint = $block.Value
+        line = if ($block.Success) { [int]$block.Groups[1].Value } else { 0 }
+        newText = if ($plain.Count -eq 1) { $plain[0] } else { '' }
+        inSetupLog = $block.Success -and (Read-Text (Join-Path $pasteDir '~setup.log')).Contains(($block.Value -split "`r?`n")[0])
+        ownError = $console -match [regex]::Escape('Your Python program has a syntax error and cannot run.')
+    }
+}
+function Set-PasteLine([hashtable]$Run) {
+    $text = @(Get-Content -LiteralPath $pasteEntry -Encoding ASCII)
+    $text[$Run.line - 1] = $Run.newText
+    Set-Content -LiteralPath $pasteEntry -Value $text -Encoding ASCII
+}
+
+$pip = Invoke-PasteRun '~paste1_bootstrap.log'
+$pipSaysNotNeeded = $pip.hint -match [regex]::Escape('run_setup.bat installs the packages')
+$pipPass = $pip.ownError -and ($pip.state -eq 'error') -and ($pip.line -eq 1) -and $pipSaysNotNeeded -and
+           ($pip.newText -ceq '# !pip install colorama') -and $pip.inSetupLog
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.syntax.pasted_pip'
+    req     = 'REQ-021.18'
+    pass    = [bool]$pipPass
+    desc    = 'REQ-021 pre-flight: a pasted !pip install line gets a hint with the line number, the reason and the changed line'
+    details = [ordered]@{
+        state = $pip.state; syntaxErrorReported = $pip.ownError; line = $pip.line; saysNotNeeded = $pipSaysNotNeeded
+        newText = $pip.newText; inSetupLog = $pip.inSetupLog; hint = $pip.hint
+    }
+})
+
+if ($pipPass) { Set-PasteLine $pip } else { (Get-Content -LiteralPath $pasteEntry) | Select-Object -Skip 1 | Set-Content -LiteralPath $pasteEntry -Encoding ASCII }
+$path = Invoke-PasteRun '~paste2_bootstrap.log'
+$pathWant = if ($pipPass) { 5 } else { 4 }
+$pathSaysWhy = $path.hint -match [regex]::Escape('as the start of a special character')
+$pathPass = $path.ownError -and ($path.state -eq 'error') -and ($path.line -eq $pathWant) -and $pathSaysWhy -and
+            ($path.newText -ceq 'folder = r"C:\Users\Public"') -and $path.inSetupLog
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.syntax.pasted_path'
+    req     = 'REQ-021.19'
+    pass    = [bool]$pathPass
+    desc    = 'REQ-021 pre-flight: a pasted C:\Users path in plain quotes gets a hint with the line number, the reason and the changed line'
+    details = [ordered]@{
+        state = $path.state; syntaxErrorReported = $path.ownError; line = $path.line; wantLine = $pathWant; saysWhy = $pathSaysWhy
+        newText = $path.newText; inSetupLog = $path.inSetupLog; hint = $path.hint
+    }
+})
+
+$fixPass = $false
+$fixDetails = [ordered]@{ adviceFollowed = [bool]($pipPass -and $pathPass) }
+if ($pipPass -and $pathPass) {
+    Set-PasteLine $path
+    $fix = Invoke-PasteRun '~paste3_bootstrap.log'
+    $fixRan = ($fix.console + "`n" + (Read-Text (Join-Path $pasteDir '~run.out.txt'))) -match [regex]::Escape('PASTE_OK True colorama')
+    $fixPass = ($fix.state -eq 'ok') -and $fixRan -and -not $fix.ownError -and -not $fix.hint
+    $fixDetails['state'] = $fix.state
+    $fixDetails['programRan'] = $fixRan
+    $fixDetails['noHint'] = -not $fix.hint
+}
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.syntax.pasted_fixed'
+    req     = 'REQ-021.18, REQ-021.19'
+    pass    = [bool]$fixPass
+    desc    = 'REQ-021 pre-flight: with the two lines the hints print, the program runs and has the package of the pip line'
+    details = $fixDetails
+})
+
 # REQ-021.7: the real-world program notepad_ansi (PR #566) is classroom code saved by Notepad in the ANSI code page:
 # cp1252 bytes (e acute is 0xE9), no coding line. Python reads a .py file as UTF-8, so it cannot run as saved. The
 # report must say the file is not saved as UTF-8 and how to resave it, name the line, stop the run before the build,
@@ -358,5 +464,5 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass)) { exit 1 }
+if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass -and $pipPass -and $pathPass -and $fixPass)) { exit 1 }
 exit 0

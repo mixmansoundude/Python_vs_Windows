@@ -165,6 +165,9 @@ self.preflight.package.launcher
 self.preflight.ps_capability_fail
 self.preflight.ps_check_fail
 self.preflight.syntax
+self.preflight.syntax.pasted_fixed
+self.preflight.syntax.pasted_path
+self.preflight.syntax.pasted_pip
 self.prime.bootstrap
 self.prime.exe.build
 self.prime.exe.run
