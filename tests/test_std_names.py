@@ -29,6 +29,8 @@ PYTHONS_OWN = {
     'a plain variable has the name too': ('import random\nprint(random.choice("ab"))\n', 'random.py', 'choice = input("a or b? ")\n'),
     'the exercise keeps what Python gave it': ('import random\nprint(random.choice("ab"))\n', 'random.py',
                                                'import random\nchoice = random.choice(["a", "b"])\nsample: int = 3\n'),
+    'the exercise has the name of a class': ('import datetime\nprint(datetime.datetime.now())\n', 'datetime.py',
+                                             'import datetime\ndatetime = datetime.datetime.now()\n'),
     'a method has the name too': ('import random\nrandom.shuffle([1])\n', 'random.py',
                                   'class Deck:\n    def shuffle(self):\n        self.cards = []\n'),
     'the file has a syntax error': ('import json\njson.dumps(1)\n', 'json.py', 'print "x"\n'),
@@ -37,6 +39,10 @@ PYTHONS_OWN = {
 ITS_OWN = {
     'its own function': ('import calendar\nprint(calendar.next_day(3))\n', 'calendar.py', 'def next_day(n):\n    return n + 1\n'),
     'its own constant': ('from calendar import HOLIDAYS\n', 'calendar.py', 'HOLIDAYS = ["1 May"]\n'),
+    'its own constant, which Python has too': ('import calendar\nprint(calendar.MONDAY)\n', 'calendar.py', 'MONDAY = 42\n'),
+    'its own list, which Python has too': ('from calendar import month_name as m\nprint(m[1].upper(), m.index("Jan"))\n', 'calendar.py',
+                                           'month_name = ["", "Jan"]\n'),
+    'its own number under the name of a function': ('import statistics\nprint(statistics.mean)\n', 'statistics.py', 'mean = sum([1, 3]) / 2\n'),
     'its own mean, which Python has too': ('import statistics\nstatistics.mean([1])\n', 'statistics.py', 'def mean(x):\n    return x[0]\n'),
     'its own class under a name Python has too': ('import queue\nqueue.Queue()\n', 'queue.py', 'from store import Shelf as Queue\n'),
     'a function under another name': ('import statistics\nstatistics.mean([1])\n', 'statistics.py', 'mean = lambda x: x[0]\n'),
@@ -108,6 +114,22 @@ class Finder(Base):
         self.assertEqual(self.run_tool(files, 'src/app.py'), {'ALL': 'random', 'SAFE': OPTION})
         self.assertEqual(self.run_tool({'app.py': files['src/app.py']}, str(self.dir / 'app.py'))['HIDE'], 'random')
 
+    def test_a_package_is_looked_through_once(self):
+        files = {'pkg/m%d.py' % i: 'from pkg import helper\n' for i in range(30)}
+        files.update({'app.py': 'import pkg\n', 'random.py': PRACTICE, 'pkg/sub/last.py': 'import random\nrandom.random()\n'})
+        self.assertEqual(self.run_tool(files)['HIDE'], 'random')
+        code = ('import os, runpy, sys; walk = os.walk; os.walk = lambda top: print("WALK", top) or walk(top); '
+                'sys.argv = ["x", "app.py"]; runpy.run_path(%r, run_name="__main__")' % str(TOOL))
+        done = subprocess.run([sys.executable, '-I', '-c', code], cwd=str(self.dir), capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.stderr, done.stdout.count('WALK pkg\n')), ('', 1))
+
+    def test_a_check_that_stops_halfway_prints_nothing(self):
+        # run_setup.bat would take SAFE without OWN for a program that does not use the file as its own
+        self.run_tool({'app.py': 'import calendar\ncalendar.next_day(3)\n', 'calendar.py': 'def next_day(n):\n    return n\n'})
+        code = ('import ast, runpy, sys; ast.walk = None; sys.argv = ["x", "app.py"]; runpy.run_path(%r, run_name="__main__")' % str(TOOL))
+        done = subprocess.run([sys.executable, '-I', '-c', code], cwd=str(self.dir), capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (1, ''))
+
     def test_a_program_it_cannot_read(self):
         self.assertEqual(self.run_tool({'app.py': 'print "x"\n', 'random.py': PRACTICE}), {'ALL': 'random', 'SAFE': OPTION})
 
@@ -159,7 +181,7 @@ class Batch(unittest.TestCase):
             source = (REPO / 'tools' / (name + '.py')).read_text(encoding='ascii')
             self.assertLessEqual(set(re.findall(r'(?m)^(?:import|from) ([\w.]+)', source)) - {'__future__'}, loads, name)
         with tempfile.TemporaryDirectory() as d:
-            for name in ('re', 'ast', 'random'):
+            for name in ('re', 'ast', 'random', 'pkgutil'):  # runpy itself loads pkgutil late
                 Path(d, name + '.py').write_text('print("PRACTICE_RAN")\n')
             Path(d, '~x.py').write_text('import re, sys, importlib.util\nprint(sys.argv, importlib.util.find_spec("random").origin, __name__)\n')
             done = subprocess.run([sys.executable, OPTION, '-c', code, '~x.py', 'a b'], cwd=d, capture_output=True, text=True, timeout=60)
@@ -193,6 +215,9 @@ class Batch(unittest.TestCase):
     def test_the_check_comes_before_the_first_tool_and_both_briefings_have_the_note(self):
         self.assertLess(self.text.index('\ncall :std_names_check\n'), self.text.index('-m pip install -q --disable-pip-version-check pipreqs'))
         self.assertIn('\ncall :pfb_std_names\n', self.block(':print_postflight_briefing', ':pfb_dll_hint'))
+        # only an EXE that this run built is known to have the right module, not one from an earlier run
+        note = self.block(':pfb_std_names', ':pfb_std_names_blame')
+        self.assertLess(note.index('\nif not defined HP_FRESH_BUILD_OK exit /b 0\n'), note.index('The .exe has the right module'))
         self.assertIn('\ncall :pfb_std_names noexe\n', self.text.split('\n:print_no_exe_briefing\n', 1)[1])
 
 
