@@ -9,8 +9,9 @@
 #   loses   counts its own starts in visits.json next to __file__. The premise is shown first: the EXE says VISIT 1 at every
 #           start and visits.json is nowhere. The briefing must say so, name the line that saves, show the command that runs the
 #           program with Python (run here as printed, twice: VISIT 1, then VISIT 2) and name the change to the program
-#           (row self.saveddata.note). A second bootstrap of the same folder reuses the cached EXE and must show the note before
-#           it starts the program (row self.saveddata.fastpath)
+#           (row self.saveddata.note). Then a typing error goes into app.py, a bootstrap stops at it, and the error is undone.
+#           The next bootstrap reuses the cached EXE and must show the note before it starts the program
+#           (row self.saveddata.fastpath)
 #   fixed   the same program after the change the note names. The EXE says VISIT 1 in the check run and VISIT 2 when it is
 #           started again, visits.json is in dist, and there is no note (row self.saveddata.fixed)
 #   quiet   reads a file next to __file__ if there is one and saves to the folder it is started in: no note
@@ -153,6 +154,11 @@ try {
             if ($first -ne 'VISIT 1' -or $second -ne 'VISIT 2') { $all.note += 'the command of the note does not keep the file' }
         }
     }
+    # An edit with a typing error builds no EXE. Undone, the first EXE is the cached one again, and its note must still be there.
+    [System.IO.File]::WriteAllText((Join-Path $dir 'app.py'), $loses + "`nprint(`n", $utf8)
+    $console = Invoke-Bootstrap $dir '~sd_console_typo.log'
+    if ($console -match 'Fast path: reusing' -or $console -notmatch 'has a syntax error and cannot run') { $all.fastpath += 'premise: the run with the typing error did not stop at it' }
+    [System.IO.File]::WriteAllText((Join-Path $dir 'app.py'), $loses, $utf8)
     $console = Invoke-Bootstrap $dir '~sd_console2.log'
     $start = $console.IndexOf('Fast path: reusing')
     $at = $console.IndexOf($noteHead)
@@ -181,7 +187,7 @@ try {
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
 foreach ($case in @('loses', 'fixed', 'quiet')) {
-    foreach ($f in @('~sd_console.log', '~sd_console2.log', '~setup.log')) {
+    foreach ($f in @('~sd_console.log', '~sd_console_typo.log', '~sd_console2.log', '~setup.log')) {
         $src = Join-Path (Join-Path $root $case) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~sd_' + $case + '_' + $f.TrimStart('~'))) -Force }
     }

@@ -5,6 +5,7 @@ the folder of its own __file__, KEPT are programs that must not be told anything
 on Windows that the file of the first one is really gone and that the advice keeps it.
 """
 import base64
+import os
 import re
 import shutil
 import subprocess
@@ -133,6 +134,41 @@ LOST = {
         from pathlib import Path
         shutil.copy("input.txt", Path(__file__).parent / "backup.txt")
         ''', 3, 3),
+    'open for reading and writing': ('''\
+        from pathlib import Path
+        p = Path(__file__).with_name("counter.txt")
+        with open(p, "r+") as f:
+            f.write("2")
+        ''', 3, 2),
+    'path open for reading and writing': ('''\
+        from pathlib import Path
+        with Path(__file__).with_name("counter.bin").open("rb+") as f:
+            f.write(b"2")
+        ''', 2, 2),
+    'open with the name of its argument': ('''\
+        from pathlib import Path
+        with open(file=Path(__file__).with_name("a.txt"), mode="w") as f:
+            f.write("x")
+        ''', 2, 2),
+    'the default of an argument that needs its name': ('''\
+        from pathlib import Path
+        def save(text, *, path=Path(__file__).with_name("a.txt")):
+            path.write_text(text)
+        save("x")
+        ''', 3, 2),
+    'an argument without a name': ('''\
+        from pathlib import Path
+        def save(path, /, text):
+            path.write_text(text)
+        save(Path(__file__).with_name("a.txt"), "x")
+        ''', 3, 4),
+    'the word frozen in its own code': ('''\
+        from pathlib import Path
+        class Player:
+            frozen = False
+        Player.frozen = True
+        Path(__file__).with_name("state.txt").write_text("frozen")
+        ''', 5, 5),
 }
 
 KEPT = {
@@ -219,6 +255,26 @@ KEPT = {
         img = Image.open(os.path.join(os.path.dirname(__file__), "logo.png"))
         img.save("copy.png")
         ''',
+    'a full path after the folder': '''\
+        import os
+        from pathlib import Path
+        here = Path(__file__).parent
+        (here / r"C:\\Reports\\out.txt").write_text("x")
+        open(os.path.join(os.path.dirname(__file__), "D:/out.txt"), "w").write("x")
+        open(os.path.join(os.path.dirname(__file__), "/out.txt"), "w").write("x")
+        ''',
+    'reads bytes there': '''\
+        from pathlib import Path
+        print(open(Path(__file__).with_name("a.bin"), "rb").read(), Path(__file__).open("rt").read())
+        ''',
+    'asks for the EXE folder': '''\
+        import os, sys
+        try:
+            base = sys._MEIPASS
+        except AttributeError:
+            base = os.path.dirname(__file__)
+        open(os.path.join(base, "data.txt"), "w").write("x")
+        ''',
 }
 
 
@@ -269,7 +325,8 @@ class MoreFiles(Base):
     CONFIG = 'from pathlib import Path\nDATA = Path(__file__).parent / "data.json"\n'
 
     def test_the_path_comes_from_another_file(self):
-        for load, use in (('from config import DATA', 'DATA'), ('import config', 'config.DATA')):
+        for load, use in (('from config import DATA', 'DATA'), ('import config', 'config.DATA'),
+                          ('from config import DATA as target', 'target'), ('from config import *', 'DATA')):
             with self.subTest(load):
                 code, out = self.run_tool({'config.py': self.CONFIG, 'app.py': '%s\nopen(%s, "w").write("x")\n' % (load, use)})
                 self.assertEqual((code, out), (2, [NOTE % (2, 'app.py', 2, 'config.py')]))
@@ -284,6 +341,19 @@ class MoreFiles(Base):
         files = {'pkg/__init__.py': '', 'app.py': 'from pkg.store import save\nsave()\n'}
         self.assertEqual(self.run_tool({**files, 'pkg/store.py': up % '.parent'})[0], 2)
         self.assertEqual(self.run_tool({**files, 'pkg/store.py': up % '.parent.parent'}), (0, []))
+
+    def test_the_same_name_in_two_files_is_two_values(self):
+        config = 'from pathlib import Path\npath = Path(__file__).parent / "in.txt"\n'
+        self.assertEqual(self.run_tool({'config.py': config, 'app.py': 'import config\npath = "out.txt"\nopen(path, "w").write("x")\n'}), (0, []))
+        # The other way round the program does save there, and says so in its own file.
+        code, out = self.run_tool({'config.py': 'path = "in.txt"\n', 'app.py': 'import config\n' + config + 'path.write_text("x")\n'})
+        self.assertEqual((code, out), (2, [NOTE % (4, 'app.py', 3, 'app.py')]))
+
+    def test_two_dots_are_the_folder_above(self):
+        files = {'pkg/__init__.py': '', 'pkg/sub/__init__.py': '', 'pkg/config.py': self.CONFIG,
+                 'pkg/sub/worker.py': 'from ..config import DATA\ndef save():\n    DATA.write_text("x")\n',
+                 'app.py': 'from pkg.sub.worker import save\nsave()\n'}
+        self.assertEqual(self.run_tool(files), (2, [NOTE % (3, os.path.join('pkg', 'sub', 'worker.py'), 2, os.path.join('pkg', 'config.py'))]))
 
     def test_a_file_nobody_imports_does_not_count(self):
         self.assertEqual(self.run_tool({'old_tool.py': LOST['path method'][0], 'app.py': 'print("hi")\n'}), (0, []))
@@ -310,6 +380,12 @@ class Batch(unittest.TestCase):
         shown = fast.index('if exist "~exe_saved_data.txt" type "~exe_saved_data.txt"')
         self.assertLess(shown, fast.index('"%HP_FAST_EXE%"%HP_APP_ARGS%'))
         self.assertLess(shown, fast.index('call :run_failfast_probe fastpath'))
+
+    def test_a_run_that_built_no_exe_keeps_the_note(self):
+        # A run that stops at a syntax error leaves the last EXE in dist, and undoing the edit makes it the cached EXE again.
+        deletes = re.findall(r'^.*\bdel "~exe_saved_data\.txt".*$', self.text, re.M)
+        self.assertEqual(len(deletes), 1)
+        self.assertTrue(deletes[0].startswith('if defined HP_FRESH_BUILD_OK '), deletes[0])
 
     def test_the_demo_doc_shows_the_note(self):
         # The note is written to a file, so tests/test_demo_doc_ratchet.py does not ask for it.
