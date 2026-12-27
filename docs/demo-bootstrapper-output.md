@@ -3345,6 +3345,23 @@ already asks for it and no provider could supply it. The third line is for a `ru
 [WARN] Another Python: runtime.txt could not be written, so nothing was changed. The steps above are yours to do.
 ```
 
+**A package with no ready-made build for this Python** (README REQ-018.80 to REQ-018.83, from source, not a Windows capture). The
+program imports pygame and the run used Python 3.15. The install line is as before; the question about Miniconda after it is left out:
+
+```
+*** Warning: Some requirements may have failed to install.
+[INFO] REQ-009: a package is not available ready-made for this Python version. Miniconda would use the same version, so it is not offered. The run below shows whether your program needs the package.
+```
+
+The program then stops at `import pygame`. In place of "add pygame to requirements.txt" and the offer to install it, which could not
+work, this stands under its error and once more at the end, followed by the question above with `python-3.13` as the new version:
+
+```
+*** HINT: setup could not install pygame: there is no ready-made pygame for Python 3.15. ***
+*** The newest Python that has one is Python 3.13. ***
+*** Put python-3.13 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+```
+
 **A missing data file that the program opens from the current folder** (source excerpt):
 
 ```

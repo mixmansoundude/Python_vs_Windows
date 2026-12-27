@@ -61,6 +61,8 @@ UNTRACED_SHALLS: Dict[str, str] = {
                    "pip out; no CI lane configures uv, so no behavior row shows them.",
     "REQ-018.56": "unit: tests/test_old_python.py::OlderPython pins the advice for a program with newer syntax next to an old "
                   "name; the behavior rows show the advice that names a version.",
+    "REQ-018.82": "unit: tests/test_no_build.py::Hint pins that no Python older than the program's own code is named; the row "
+                  "self.oldpy.no_build has no program with newer syntax.",
 }
 
 
