@@ -186,6 +186,7 @@ conflate:
     - [43a. No-EXE path, interpreter also failed](#43a-no-exe-path-interpreter-also-failed)
     - [43b. Cached-EXE fast path, kept despite a non-zero exit](#43b-cached-exe-fast-path-kept-despite-a-non-zero-exit)
     - [43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)](#43c-argument-hint-after-a-failed-check-run-req-01610-to-req-01613)
+    - [43d. An EXE that loses what the program saves (REQ-016.25 to REQ-016.29)](#43d-an-exe-that-loses-what-the-program-saves-req-01625-to-req-01629)
 - [Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)](#part-x-confirmed-layered-multi-mechanism-recovery-chain-real-e2e-evidence)
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
@@ -5079,6 +5080,56 @@ is the replay of `tests/test_args_hint.py` with that program's line and names, n
 
 The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
 setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`, `(argv)`, `(xlrd)`.
+
+#### 43d. An EXE that loses what the program saves (REQ-016.25 to REQ-016.29)
+
+**What's tested:** `self.saveddata.*` (`tests/selfapps_exe_saved_data.ps1`, contract-uv lane) and `tests/test_exe_saved_data.py`.
+
+**Source:** source excerpt of `:pfb_saved_data_note`, filled in for a folder `C:\proj` that holds only `expense_tracker.py`. The
+program is the expense tracker of the real-world programs: it keeps its data in `Path(__file__).parent / "expenses.json"`.
+
+The person opens `dist\proj.exe`, adds an expense, reads that it was saved and closes the window. The next day the list is empty.
+A one-file EXE unpacks itself into a temporary folder, `__file__` points there, and the folder is deleted when the program ends.
+
+Before, the briefing was the one of a full success and nothing pointed at it:
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\proj.exe
+
+ RUNNING YOUR APP
+   Double-click dist\proj.exe to run it.
+```
+
+Now it says so between the two:
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\proj.exe
+
+ NOTE: the .exe does not keep what your program saves.
+   Line 25 of expense_tracker.py saves a file in the program's folder (from __file__, line 12 of expense_tracker.py).
+   In the .exe that is a temporary folder, and it is deleted each time the program
+   closes, so the file is gone the next time you open the .exe. To keep it, do one of these:
+     - Run your program with Python instead of the .exe:
+         "C:\proj\.uv_env\Scripts\python.exe" "expense_tracker.py"
+     - Or change the program: put os.path.abspath(sys.argv[0]) in place of __file__ and
+       import os, sys at the top, then run this bootstrapper again for a new .exe.
+       The .exe then saves the file in the folder it is in.
+
+ RUNNING YOUR APP
+   Double-click dist\proj.exe to run it.
+```
+
+The same note is shown on every later start of `run_setup.bat` that reuses the EXE (Scenario 6), before the program starts and asks
+for anything. A program that only reads files next to itself, one that saves to the folder it is started in, and one that already
+looks for `sys.frozen` or `sys._MEIPASS` get no note. The program is read, not started, and not changed.
 
 ---
 

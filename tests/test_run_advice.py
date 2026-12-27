@@ -309,7 +309,7 @@ class Batch(unittest.TestCase):
     def test_the_briefings_do_not_send_a_streamlit_app_to_the_exe(self):
         for start, end in ((':pfb_runapp', ':pfb_dll_hint'), (':noexe_runapp', ':print_fastpath_ambiguous_note')):
             with self.subTest(start):
-                self.assertTrue(self.block(start, end).startswith('echo.\nif defined HP_ADVICE_APP goto '))
+                self.assertTrue(self.block(start, end).replace('call :pfb_saved_data\n', '', 1).startswith('echo.\nif defined HP_ADVICE_APP goto '))
 
     def test_a_pygame_zero_game_is_looked_for_whatever_the_error_was(self):
         advice = self.block(':run_advice', ':run_advice_once')
