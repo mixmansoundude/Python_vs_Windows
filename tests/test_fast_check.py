@@ -129,6 +129,16 @@ class FreshnessBehavior(unittest.TestCase):
         rc, out, err = _run_check(self.root)
         self.assertEqual(out, "fresh", err)
 
+    def test_package_installed_in_an_environment_under_any_name_stays_fresh(self):
+        # pip install in the user's own tutorial-env does not change the program.
+        site = self.root / "tutorial-env" / "Lib" / "site-packages"
+        site.mkdir(parents=True)
+        (site / "one.py").write_text("A = 1\n")
+        _run_check(self.root, mode="write")
+        (site / "two.py").write_text("A = 2\n")
+        rc, out, err = _run_check(self.root)
+        self.assertEqual(out, "fresh", err)
+
     def test_rewrite_after_change_is_fresh_again(self):
         _run_check(self.root, mode="write")
         (self.root / "entry.py").write_text("print('changed')\n")

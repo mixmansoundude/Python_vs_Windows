@@ -380,6 +380,59 @@ class BootstrapperFoldersAreNotScanned(TreeCase):
         self.assertEqual([ln for ln in self.t.lines() if "~embed_python" in ln], [])
 
 
+class EnvironmentsUnderAnyNameAreNotScanned(TreeCase):
+    """A virtual environment is known by what it holds, not by its folder name.
+
+    The Python docs call it tutorial-env. pipreqs skips only the names on its list, so it read the packages inside
+    that folder: their imports went into requirements.txt and the one real import (requests, which pip carries a copy
+    of) was taken for a module of the program and dropped (real-world program venv_tutorial_env, PR 617).
+    """
+
+    def setUp(self):
+        super().setUp()
+        bat = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+        self.ignore = re.search(r'^set "HP_PIPREQS_IGNORE=([^"\r\n]+)"', bat, re.MULTILINE).group(1)
+        self.t.put("app.py", "import requests\n")
+
+    def make_venv(self, folder):
+        self.t.put(folder + "/pyvenv.cfg", "home = C:/Python\n")
+        self.t.put(folder + "/Lib/site-packages/requests/__init__.py", "import attr\n")
+
+    def test_the_ignore_list_names_the_folder_that_holds_installed_packages(self):
+        # pipreqs itself gets only this list, so it is what keeps an in-place scan out of the packages.
+        self.assertIn("site-packages", self.ignore.split(","))
+
+    def test_a_venv_under_another_name_is_not_read(self):
+        self.make_venv("tutorial-env")
+        self.make_venv("backend/myenv")
+        self.assertEqual(self.t.run(self.ignore), 0)
+        text = "\n".join(self.t.lines())
+        self.assertNotIn("site-packages", text)
+        self.assertIn("tutorial-env is a Python environment", text)
+        self.assertIn("myenv is a Python environment", text)
+
+    def test_the_program_sitting_in_the_venv_folder_itself_is_still_read(self):
+        # python -m venv . : pyvenv.cfg lies next to the program, which is not part of the environment.
+        self.make_venv(".")
+        self.assertEqual(self.t.run(self.ignore), 0)
+        text = "\n".join(self.t.lines())
+        self.assertIn("app.py encoding=utf-8 parsed=yes", text)
+        self.assertNotIn("site-packages", text)
+
+    def test_an_environment_with_code_outside_site_packages_is_left_out_of_a_copy(self):
+        # pywin32 puts .py files in Scripts, and a conda environment (the conda docs use ./envs) holds the whole
+        # standard library in Lib. pipreqs would read both in place, so it scans a copy without the environment.
+        self.make_venv("tutorial-env")
+        self.t.put("tutorial-env/Scripts/pywin32_postinstall.py", "import win32api\n")
+        self.t.put("envs/conda-meta/history", "")
+        self.t.put("envs/Lib/doctest.py", "import junkmod\n")
+        self.t.put("envs/Lib/idlelib/help.py", "import junkmod2\n")
+        self.t.put("helpers/util.py", "import colorama\n")
+        self.assertEqual(self.t.run(self.ignore), 10)
+        copied = sorted(p.relative_to(self.t.stage).as_posix() for p in self.t.stage.rglob("*.py"))
+        self.assertEqual(copied, ["app.py", "helpers/util.py"])
+
+
 class SummaryWriterIsApostropheSafe(unittest.TestCase):
     """Item 81 follow-up: the summary writer must not paste a path into a single-quoted PowerShell string.
 

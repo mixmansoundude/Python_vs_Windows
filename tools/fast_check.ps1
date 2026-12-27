@@ -38,7 +38,7 @@ $mode = $args[1]
 if (-not $mode) { $mode = 'check' }
 
 $hashFile = '~fast_check.hash.txt'
-$infraPattern = '(?i)(^|[/\\])(\.git|\.github|dist|\.venv|\.uv_env|__pycache__|\.conda)([/\\]|$)'
+$infraPattern = '(?i)(^|[/\\])(\.git|\.github|dist|\.venv|\.uv_env|__pycache__|\.conda|site-packages)([/\\]|$)'
 $py = @(Get-ChildItem -Recurse -File -Filter '*.py' | Where-Object { $_.FullName -notmatch $infraPattern -and $_.Name -notlike '~*.py' })
 $depNames = @('requirements.txt', 'pyproject.toml', 'runtime.txt')
 $deps = @($depNames | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { Get-Item -LiteralPath $_ })

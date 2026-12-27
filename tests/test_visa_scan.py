@@ -362,14 +362,14 @@ def run_scanner(source, folder):
 SCANNER_BREAKS = {
     "reads_tilde_files": ("if not name.endswith('.py') or name.startswith('~'):", "if not name.endswith('.py'):",
                           "the scan took ~scratch.py for an import"),
-    "walks_tilde_folders": ("if not item.startswith(('~', '.'))]", "if not item.startswith('.')]",
+    "walks_tilde_folders": ("if not item.startswith(('~', '.')) and", "if not item.startswith('.') and",
                             "the scan took ~old\\tool.py for an import"),
-    "walks_dot_folders": ("if not item.startswith(('~', '.'))]", "if not item.startswith('~')]",
+    "walks_dot_folders": ("if not item.startswith(('~', '.')) and", "if not item.startswith('~') and",
                           "the scan took .hidden\\tool.py for an import"),
-    "reads_no_subfolder": ("dirs[:] = [item for item in dirs if not item.startswith(('~', '.'))]", "dirs[:] = []",
+    "reads_no_subfolder": ("dirs[:] = [item for item in dirs if not item.startswith(('~', '.')) and item != 'site-packages']", "dirs[:] = []",
                            "the scan did not name " + WANT + " (subfolder)"),
-    "stops_after_one_level": ("        dirs[:] = [item for item in dirs if not item.startswith(('~', '.'))]\n",
-                              "        dirs[:] = [item for item in dirs if not item.startswith(('~', '.'))]\n"
+    "stops_after_one_level": ("        dirs[:] = [item for item in dirs if not item.startswith(('~', '.')) and item != 'site-packages']\n",
+                              "        dirs[:] = [item for item in dirs if not item.startswith(('~', '.')) and item != 'site-packages']\n"
                               "        if os.path.relpath(current, ROOT).count(os.sep) >= 1:\n            dirs[:] = []\n",
                               "the scan did not name " + WANT + " (subfolder)"),
 }

@@ -201,6 +201,16 @@ class LocalNames(unittest.TestCase):
         for n in ("requests", "api", "flask", "built", "numpy", "cached", "helper-t", "secret", "tmp-mod", "hook"):
             self.assertNotIn(n, names)
 
+    def test_packages_in_an_environment_under_any_name_are_not_walked(self):
+        # The Python docs call the environment tutorial-env, the conda docs envs.
+        for rel in ("tutorial-env/Lib/site-packages/requests/api.py", "envs/Lib/site-packages/flask/app.py",
+                    "app_pkg/util.py"):
+            self._touch(rel)
+        names = autopep_merge.local_names(str(self.root))
+        self.assertIn("util", names)
+        for n in ("requests", "api", "flask", "app"):
+            self.assertNotIn(n, names)
+
     def test_tilde_prefixed_files_are_not_local(self):
         self._touch("~scratch.py")
         self.assertNotIn("scratch", autopep_merge.local_names(str(self.root)))
