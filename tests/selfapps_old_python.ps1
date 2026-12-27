@@ -13,6 +13,7 @@
 #   self.oldpy.followed       REQ-004.13: the same folder, second bootstrap, runtime.txt changed as the hint says. The
 #                             environment is set up again with 3.9, the program runs on it and no hint is shown.
 #   self.oldpy.newer          REQ-018.55: runtime.txt asks for Python 3.9 and the program imports tomllib.
+#   self.oldpy.python2_name   REQ-018.58: raw_input. The hint says Python 2 and names input, after the run and at the end.
 #   self.removed.module       REQ-018.57: imghdr and chunk (PyPI's "chunk" is something else) are installed from
 #                             standard-imghdr and standard-chunk, and telnetlib, loaded by a name joined at run time so that no
 #                             scan sees it, is named with its package.
@@ -179,6 +180,7 @@ if (-not $isWin) {
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.hint'; req = 'REQ-018.53'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.followed'; req = 'REQ-004.13'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.newer'; req = 'REQ-018.55'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.python2_name'; req = 'REQ-018.58'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.removed.module'; req = 'REQ-018.57'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.followed.conda'; req = 'REQ-004.13'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.switch'; req = 'REQ-018.59, REQ-018.60, REQ-018.61, REQ-018.26'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
@@ -329,6 +331,21 @@ if ($bad.Count) { $failed = $true }
 Write-NdjsonRow ([ordered]@{
     id = 'self.oldpy.newer'; req = 'REQ-018.55'; pass = ($bad.Count -eq 0)
     desc = 'a module that came with a later Python: the hint names that Python'
+    details = (Get-Details -Problems $bad -Run $r)
+})
+
+# ---- a name of Python 2, found while the program runs ----
+$dir = New-AppFolder -Name '~selftest_oldpy_python2_name' -Code @('print("start")', 'name = raw_input("Name: ")')
+$r = Invoke-Bootstrap -Dir $dir -Console '~oldpy.log'
+$bad = @(Get-ConsoleProblems -Run $r -Has @(
+    'It uses raw_input, which Python 3 does not have. run_setup.bat runs programs with Python 3.',
+    'Look for a version of it for Python 3, or change it: use input instead of raw_input.') -HasNot @('Put python-', '[A] Do both steps for me, now.'))
+$shown = Get-TextCount -Text $r.console -Part 'HINT: your program looks like it was written for Python 2.'
+if ($shown -ne 2) { $bad += "the hint is on the console $shown times, expected after the run and at the end" }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.python2_name'; req = 'REQ-018.58'; pass = ($bad.Count -eq 0)
+    desc = 'a name that only Python 2 has: the hint says so and gives the name of today'
     details = (Get-Details -Problems $bad -Run $r)
 })
 

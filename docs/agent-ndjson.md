@@ -2058,6 +2058,7 @@ self.oldpy.too_old
 self.oldpy.hint
 self.oldpy.followed
 self.oldpy.newer
+self.oldpy.python2_name
 self.removed.module
 self.oldpy.followed.conda
 self.oldpy.switch
