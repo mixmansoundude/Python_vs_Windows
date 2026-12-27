@@ -1,0 +1,9 @@
+date,region,product,units,unit_price
+2026-01-05,North,Mug,12,8.50
+2026-01-09,South,Mug,7,8.50
+2026-01-14,North,Lamp,3,42.00
+2026-02-02,West,Lamp,5,42.00
+2026-02-11,South,Mug,20,8.50
+2026-02-19,West,Chair,2,110.00
+2026-03-03,North,Chair,4,110.00
+2026-03-21,South,Lamp,6,42.00

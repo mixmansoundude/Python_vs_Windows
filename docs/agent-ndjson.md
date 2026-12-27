@@ -1493,8 +1493,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds thirty-five programs run as a beginner would run them:
-twenty-three copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and twelve written in forum, classroom and chat-assistant style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds forty-eight programs run as a beginner would run them:
+thirty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and eighteen written in forum, classroom and chat-assistant style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1554,6 +1554,16 @@ PyPDF2 no longer has `PdfFileReader`), `sort_files_alphabetically` (state `missi
 run ends with `The batch file cannot be found.`), `mail_merge_letters` (state `ok`: `import docx` installs the package `docx`, not
 `python-docx`), `expense_tracker_json` (state `ok` and a success on the console, but `expenses.json` is written to the EXE's
 temporary folder and lost) and `chat_paste_fences` (state `error`, stopped on purpose at the syntax check).
+Fifth batch (2026-12-27): thirteen more around classic beginner mistakes, seven copied (hastagAB/Awesome-Python-Scripts and
+geekcomputers/Python, MIT) and six written in style. `-RunArgs` (`json_to_yaml_args`) starts `run_setup.bat` with the script and
+its arguments. Every row also needs `reqsOk`: a `requirements.txt` that is there after the run still decodes to ASCII text.
+Known issues from the fifth batch's first run (52106223009): `watermark_utf16_reqs` (state `ok`: the window opens, but ASCII lines
+were appended to the UTF-16 `requirements.txt`), `csv_author_path` (state `ok`: the data file is on the author's drive),
+`notebook_only` (state `no_python_files`: nothing is said about the `.ipynb`), `sales_report_stdlib_reqs` (state `ok`: `os` and
+others in the list make uv refuse all of it), `csv_from_excel_ansi` (state `ok`: Python 3.15 reads the cp1252 file as UTF-8),
+`practice_folder_random` (state `error`: pipreqs, PyInstaller and Nuitka import the folder's `random.py`), `colab_pip_line` and
+`windows_path_escape` (state `error`, stopped on purpose at the syntax check) and `streamlit_dashboard` (state `ok`: the EXE lacks
+Streamlit's package metadata, and nothing says how a Streamlit app is started).
 Skips on non-Windows.
 
 ```
@@ -1592,6 +1602,19 @@ self.realworld.expense_tracker_json
 self.realworld.chat_paste_fences
 self.realworld.daq970a_scan_sim
 self.realworld.relay_34980a_sim
+self.realworld.csv_to_json_prompt
+self.realworld.json_to_yaml_args
+self.realworld.merge_excel_prompt
+self.realworld.image_compressor_dialog
+self.realworld.watermark_utf16_reqs
+self.realworld.csv_author_path
+self.realworld.notebook_only
+self.realworld.sales_report_stdlib_reqs
+self.realworld.csv_from_excel_ansi
+self.realworld.practice_folder_random
+self.realworld.colab_pip_line
+self.realworld.windows_path_escape
+self.realworld.streamlit_dashboard
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
