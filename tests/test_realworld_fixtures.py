@@ -94,7 +94,12 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # review of the name-clash hint (PR 581): the from-import form of the same beginner mistake
                 "qrcode_shadow_from",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
-                "image_to_pdf_argv", "excel_read_xlrd"}
+                "image_to_pdf_argv", "excel_read_xlrd",
+                # fourth batch, first run 52018457605 (contract-uv lane, 2026-12-26)
+                "json_to_csv_drop", "pdf_to_text_prompt", "sort_files_alphabetically", "mail_merge_letters",
+                "expense_tracker_json", "chat_paste_fences"}
+# Programs whose person answers yes to the repair and install questions a failed check run leads to.
+SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -111,6 +116,15 @@ KNOWN_FAILURE_SAMPLES = {
                           "qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.",
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
+    # fourth batch, contract-uv lane of run 52018457605
+    "json_to_csv_drop": "Usage: convert <input_file.json>",
+    "pdf_to_text_prompt": "PyPDF2.errors.DeprecationError: PdfFileReader is deprecated and was removed in PyPDF2 "
+                          "3.0.0. Use PdfReader instead.",
+    "sort_files_alphabetically": "The batch file cannot be found.",
+    "mail_merge_letters": "ModuleNotFoundError: No module named 'exceptions'. Site initialization is disabled",
+    "expense_tracker_json": "Choose 1-3: What did you buy? How much was it? $Saved to "
+                            "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000014a82\\expenses.json",
+    "chat_paste_fences": "Sat 12/26/2026 23:23:15.54 [ERROR] REQ-021: entry failed the syntax check: bill_splitter.py",
 }
 
 
@@ -367,6 +381,20 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("$d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')", text)
         self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.batKept -and \$d\.consoleOk -and")
 
+    def test_say_yes_answers_both_questions_and_still_asks_for_a_working_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            self.assertEqual("-SayYes" in self._call(name), name in SAY_YES, name)
+        # the answers come after the lines that clear every test override, or they would be cleared again
+        answers = text.index("""if ($SayYes) { $lines += @('set "HP_TEST_REPAIR_ANSWER=Y"', 'set "HP_TEST_RTM_ANSWER=Y"') }""")
+        self.assertGreater(answers, text.index("""foreach ($k in $clearVars) { $lines += ('set "' + $k + '="') }"""))
+        self.assertLess(answers, text.index("$lines += ('call run_setup.bat >"))
+        self.assertIn("if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }", text)
+        batch = (ROOT / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+        for needle in ("if defined HP_TEST_REPAIR_ANSWER goto", "if defined HP_TEST_RTM_ANSWER goto",
+                       "EXE verified after hidden-import recovery", "Runtime install: verified."):
+            self.assertIn(needle, batch)
+
     def test_pasted_chat_code_keeps_its_fence_lines(self):
         lines = (FIXTURES / "chat_paste_fences" / "bill_splitter.py.pasted").read_text(encoding="ascii").splitlines()
         self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
@@ -408,7 +436,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             call = self._call(name)
             fix = self._ps_string(call, "fix")
             self.assertTrue(fix and len(fix) > 20, (name, fix))
-            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout"), name)
+            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout", "missing"), name)
             match = self._ps_string(call, "match")
             self.assertTrue(match, name)
             self.assertRegex(KNOWN_FAILURE_SAMPLES[name], match, name)

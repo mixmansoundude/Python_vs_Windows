@@ -1488,7 +1488,16 @@ second time after the bootstrap, the finished EXE with the full path of a data f
 starts it: `dropOk` needs `dropExitCode` 0 and `dropFileOk` (the output next to the dropped file), and `dropStarted`,
 `dropTimedOut` (two minutes), `dropOutTail` and `dropErrTail` are information. With `-NeedsFile` (the program stops with an error
 code when it gets no file) the check run need not exit 0, but `-ExpectConsole` (`consoleOk`) then asks for a console line that
-says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run.
+says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run. With `-SayYes` (the two
+instrument rows) the person answers yes to the repair and install questions a failed check run leads to
+(`HP_TEST_REPAIR_ANSWER`, `HP_TEST_RTM_ANSWER`), and `repairVerified` (the repair's own check of its rebuilt EXE) counts like
+`entrySmokeExit0`; `installVerified` is information. A folder with no status file after the run reads `statusState` `missing`.
+Known issues from the fourth batch's first run (52018457605): `json_to_csv_drop` (state `ok`, the dropped file is converted, but
+the usage line goes to standard output, which the argument hint does not read), `pdf_to_text_prompt` (state `ok`: the newest
+PyPDF2 no longer has `PdfFileReader`), `sort_files_alphabetically` (state `missing`: the program moves `run_setup.bat` and the
+run ends with `The batch file cannot be found.`), `mail_merge_letters` (state `ok`: `import docx` installs the package `docx`, not
+`python-docx`), `expense_tracker_json` (state `ok` and a success on the console, but `expenses.json` is written to the EXE's
+temporary folder and lost) and `chat_paste_fences` (state `error`, stopped on purpose at the syntax check).
 Skips on non-Windows.
 
 ```
