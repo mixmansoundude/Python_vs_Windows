@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Guestbook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <h1>Guestbook</h1>
+    <form method="post">
+      <input name="message" placeholder="Say hello">
+      <button>Send</button>
+    </form>
+    <ul>
+      {% for message in messages %}
+      <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </body>
+</html>
