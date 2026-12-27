@@ -59,6 +59,8 @@ UNTRACED_SHALLS: Dict[str, str] = {
                    "merge_pdfs_pypdf2 row checks the program's output, not the window.",
     "REQ-005.7.6": "unit: tests/test_uv_tar_pip_retry.py::TellsTheUser pins the three window lines when a uv setting keeps "
                    "pip out; no CI lane configures uv, so no behavior row shows them.",
+    "REQ-018.56": "unit: tests/test_old_python.py::OlderPython pins the advice for a program with newer syntax next to an old "
+                  "name; the behavior rows show the advice that names a version.",
 }
 
 
