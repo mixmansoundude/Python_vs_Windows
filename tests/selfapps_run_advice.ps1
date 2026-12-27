@@ -2,13 +2,13 @@
 # selfapps_run_advice.ps1 - README REQ-018.70 to REQ-018.76 and REQ-002.40: what a person is told when the reason a program did not
 # run is known, and that the advice works when it is followed to the letter.
 #
-#   path       opens a file by a full path of another computer. The advice names the line and the change; the file is then put in the
+#   path       opens a file by a full path of another computer, with an accent in it. The advice names the line and the change; the file is then put in the
 #              program's folder, the line is changed as the advice says and a second bootstrap has to end as a full success
 #              (rows self.advice.path and self.advice.path.followed)
 #   encoding   reads a CSV that Excel saved in the Windows code page. The advice shows the line now and new; the new line is put
 #              in and a second bootstrap has to read the names right (rows self.advice.encoding and .encoding.followed)
 #   streamlit  a Streamlit app. The window has to end with the command that starts it and must not send the person to the EXE; the
-#              command is run as printed, with a free port, and has to serve the page (rows self.advice.streamlit and .streamlit.command)
+#              command is run as printed, with a free port, and has to show the page to a visitor (rows self.advice.streamlit and .streamlit.command)
 #   notebook   a folder that holds a notebook and no .py file: how to save it as one (row self.advice.notebook)
 #   quiet      a plain missing file name: the older advice about the file, none of the new one (row self.advice.quiet)
 #
@@ -59,11 +59,11 @@ $hintHead = '*** HINT: '
 $pathApp = @'
 # monthly budget
 total = 0
-with open(r"q:\PROJECT\Budget\2023\budget.csv") as f:
+with open(r"q:\PROJECT\JosE\2023\budget.csv") as f:
     for line in f:
         total += int(line.split(",")[1])
 print("TOTAL", total)
-'@ -replace "`r", ''
+'@ -replace "`r", '' -replace 'JosE', "Jos$([char]0xE9)"
 # ascii() keeps the answer readable whatever code page the console has.
 $ansiApp = @'
 import csv
@@ -137,6 +137,27 @@ function Get-Advice {
     return $out
 }
 
+# What a visitor of the page is sent. Streamlit runs app.py only once a page has opened its connection and asked for a run, so an
+# answer over HTTP says nothing about app.py. 5A 00 is that question: an empty rerun_script, field 11 of Streamlit's BackMsg.
+function Read-StreamlitPage {
+    param([int]$Port)
+    $stop = New-Object System.Threading.CancellationTokenSource(60000)
+    $ws = New-Object System.Net.WebSockets.ClientWebSocket
+    $sent = ''
+    try {
+        $ws.ConnectAsync([Uri]"ws://127.0.0.1:$Port/_stcore/stream", $stop.Token).Wait()
+        $ask = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,[byte[]]@(0x5A, 0))
+        $ws.SendAsync($ask, 'Binary', $true, $stop.Token).Wait()
+        $buffer = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,(New-Object byte[] 65536))
+        while (-not $sent.Contains('Monthly Budget')) {
+            $got = $ws.ReceiveAsync($buffer, $stop.Token).Result
+            if (-not $got -or $got.CloseStatus) { break }
+            $sent += [System.Text.Encoding]::ASCII.GetString($buffer.Array, 0, $got.Count)
+        }
+    } catch { $sent += ' ' + $_.Exception.Message } finally { $ws.Dispose() }
+    return $sent
+}
+
 $root = Join-Path $here '~selftest_run_advice'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 $all = @{}
@@ -154,6 +175,8 @@ try {
         [void]$all.pathFollowed.Add('not reached')
     } else {
         $where = $Matches[1]; $name = $Matches[2]
+        # The console text is read as UTF-8 here and is in the code page of the console, so the letter itself can read as another one.
+        if ($text -notmatch '(?m)^      q:\\PROJECT\\Jos.{1,2}\\2023$' -or $text.Contains('\xe9')) { [void]$all.path.Add('the letter with the accent is not shown as it is') }
         if ($name -ne 'budget.csv') { [void]$all.path.Add('the advice names another file: ' + $name) }
         # Followed to the letter: the file goes into the folder, and on the line that is named the path between the quotes changes.
         [System.IO.File]::WriteAllText((Join-Path $dir $name), "rent,1200`nfood,430`n", $utf8)
@@ -219,11 +242,11 @@ try {
             if ($health) { break }
             if ($p.HasExited) { break }
         }
-        if ($health) { try { $page = [string](Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "http://127.0.0.1:$port/").Content } catch { $page = '' } }
+        if ($health) { try { $page = Read-StreamlitPage $port } catch { $page = [string]$_.Exception.Message } }
         & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
         $seen.commandOut = (Read-Text (Join-Path $dir '~adv_line.txt')).Trim()
         if ($health.Trim() -ne 'ok') { [void]$all.command.Add('the app did not start: ' + $health) }
-        if ($page -notmatch '(?i)streamlit') { [void]$all.command.Add('the page is not served') }
+        if (-not $page.Contains('Monthly Budget')) { [void]$all.command.Add('a visitor does not get the title that app.py sets: ' + ($page -replace '[^ -~]+', ' ')) }
     }
 } catch { [void]$all.streamlit.Add([string]$_.Exception.Message); [void]$all.command.Add('not reached') }
 
@@ -290,7 +313,7 @@ Write-NdjsonRow ([ordered]@{
 })
 Write-NdjsonRow ([ordered]@{
     id = 'self.advice.streamlit.command'; req = 'REQ-018.75'; pass = ($all.command.Count -eq 0)
-    desc = 'The command from those steps, run as printed, serves the page of the app'
+    desc = 'The command from those steps, run as printed, runs app.py for a visitor and shows its title'
     details = [ordered]@{ problems = @($all.command); output = [string]$seen.commandOut }
 })
 Write-NdjsonRow ([ordered]@{
