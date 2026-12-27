@@ -292,6 +292,12 @@ class PygameZeroGame(Base):
         self.assertIn('*** HINT: this is a Pygame Zero game, and app.py needs two more lines to start here. ***\n', out)
         self.assertRegex(out, r'very top: \*\*\*\n      import pgzrun\n\*\*\* .* very end: \*\*\*\n      pgzrun\.go\(\)\n')
 
+    def test_an_accent_in_the_name(self):
+        self.write({'Jos\u00e9.py': self.GAME})
+        code, out = self.tool(PGZERO, 'Jos\u00e9.py')
+        self.assertEqual(code, 2)
+        self.assertIn('*** Open Jos\u00e9.py in the editor you wrote it with, or in Notepad. ***\n', out)
+
     def test_a_game_that_would_end_without_an_error(self):
         # Nothing at the top level uses one of the names, so a plain start defines the functions and is done.
         self.assertEqual(self.run_on('def draw():\n    screen.fill("red")\n')[0], 2)
