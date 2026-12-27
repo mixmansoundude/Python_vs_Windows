@@ -9,17 +9,29 @@ import re
 import sys
 
 ME = sys.version_info[1]
-NEW = ((14, r'''.*\bt["']''', 'a t-string'),
+NEW = ((14, r'''(?i).*\b(t|tr|rt)["']''', 'a t-string'),
        (12, r'type\s+\w+(\[.*\])?\s*=[^=]', 'a type statement'),
        (12, r'(async\s+)?def\s+\w+\[|class\s+\w+\[', 'type parameters in square brackets'),
        (12, r'''.*\b[fF](["'])((?!\1)[^{}])*\{((?!\1)[^{}])*\1((?!\1)[^{}])*\1((?!\1)[^{}])*\}''', 'the same quotes inside an f-string'),
        (11, r'except\s*\*', 'except*'),
        (10, r'(match|case)\s.+:\s*(#.*)?$', 'a match statement'),
-       (8, r'.*[(\s]\w+\s*:=', 'the := operator'))
+       (8, r'.*[(\s]\w+\s*:=', 'the := operator'),
+       (8, r'(.*(def\s+\w+\s*\(|lambda\b).*)?/\s*([,):]|$)', 'the / that ends positional-only parameters'))
 PY2 = ((r'print\s+[^(=\s]', 'print "hello"', 'print("hello")'),
        (r'except\s+[^:]+,\s*\w+\s*:', 'except ValueError, e:', 'except ValueError as e:'),
        (r'raise\s+[\w.]+\s*,', 'raise ValueError, "text"', 'raise ValueError("text")'),
        (r'exec\s+["\'\w]', 'exec "code"', 'exec("code")'))
+
+
+def newer(line):
+    # Version and name of the new syntax in a line, 0 for none. A comment says nothing about it, and of the text in quotes
+    # only the f-string row needs it.
+    code = re.sub(r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|#.*''', r'\1', line)
+    bare = re.sub(r'''(["']).*?\1''', r'\1\1', code)
+    for need, new, name in NEW:
+        if re.match(new, code if 'f-string' in name else bare):
+            return need, name
+    return 0, ''
 
 
 def pin(minor, mode):
@@ -47,13 +59,13 @@ def main(entry, mode):
                 'Look for a version of the program for Python 3.',
                 'You can change a small program yourself: %s is %s in Python 3.' % (a, b))
             return 4
-    for need, new, name in NEW:
-        if need > ME and re.match(new, line):
-            say('[ERROR] REQ-021: Your program needs Python 3.%d or newer, and this run uses Python 3.%d.' % (need, ME),
-                'File: "%s", line %d has %s, which came with Python 3.%d.' % (os.path.basename(entry), no, name, need),
-                'That is not a mistake in your program. This Python is too old to read it.',
-                pin(need, mode))
-            return 2
+    need, name = newer(line)
+    if need > ME:
+        say('[ERROR] REQ-021: Your program needs Python 3.%d or newer, and this run uses Python 3.%d.' % (need, ME),
+            'File: "%s", line %d has %s, which came with Python 3.%d.' % (os.path.basename(entry), no, name, need),
+            'That is not a mistake in your program. This Python is too old to read it.',
+            pin(need, mode))
+        return 2
     return 0
 
 

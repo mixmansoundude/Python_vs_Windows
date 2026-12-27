@@ -374,7 +374,8 @@ name.
   use `env` and log a `[WARN]` that says the name could not be derived.
 - **REQ-004.12** [minor] The bootstrapper **shall** log the name it derived as `[INFO] Environment name: <name>`.
 - **REQ-004.13** [major] The bootstrapper **shall**, when `runtime.txt` names another minor Python version than the uv or
-  conda environment of the folder has, set up that environment again with the version `runtime.txt` names.
+  conda environment of the folder has, set up that environment again with the version `runtime.txt` names, except for
+  a uv environment in the folder that `PVW_WORKSPACE` names.
 
 > **Notes (non-normative).**
 > - The version request is read by the embedded `~detect_python.py` (`tools/detect_python.py`): a bare
@@ -1146,20 +1147,20 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
   a module that sits next to the script as missing, and **shall** skip the check of REQ-018.10 on the
   cached-EXE fast path.
-- **REQ-018.53** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
-  that Python no longer has, say which name that is, the newest Python version that has it and what to put in
-  `runtime.txt`.
+- **REQ-018.53** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names that Python no longer has, say which name that is and, unless REQ-018.56 applies, the newest
+  Python version that has it and what to put in `runtime.txt`.
 - **REQ-018.54** [minor] The bootstrapper **shall** repeat the message of REQ-018.53, REQ-018.55 or REQ-018.58 at the end of
   the run.
-- **REQ-018.55** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
-  that came with a later Python version, say which name that is, the version it came with and what to put in
-  `runtime.txt`.
+- **REQ-018.55** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names that came with a later Python version, say which name that is, the version it came with and
+  what to put in `runtime.txt`.
 - **REQ-018.56** [major] The bootstrapper **shall**, when the program's own syntax needs a later Python version than the
   newest one that has the name of REQ-018.53, name the change to the program and no Python version.
 - **REQ-018.57** [major] The bootstrapper **shall**, when it installs or names a package for a standard library module that
   Python 3.12 or 3.13 removed, use the package that has that module.
-- **REQ-018.58** [minor] The bootstrapper **shall**, when the error output of a run shows that the program stopped on a name
-  of Python 2, say that the program looks like it was written for Python 2.
+- **REQ-018.58** [minor] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names of Python 2, say that the program looks like it was written for Python 2.
 - **REQ-018.59** [major] The bootstrapper **shall**, before it asks the question of REQ-018.60, show the current content and
   the new content of `runtime.txt`.
 - **REQ-018.60** [major] The bootstrapper **shall**, at the end of an interactive run whose message under REQ-018.53,
@@ -1322,7 +1323,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   (`tools/old_python.py`: `collections.Mapping` up to 3.9, `inspect.getargspec` 3.10, `assertEquals` 3.11, `ast.Str` 3.13,
 >   `tomllib` from 3.11, `raw_input` and others), each run on CPython 3.8 to 3.15. The newest version that has them all is
 >   named, never one below 3.8, the oldest that uv has for Windows. A name the program itself defines, or one that it
->   expects to be missing (`except ImportError`), does not count. `[HINT][RUNTIME_MISMATCH]` and the advice to add a module
+>   expects to be missing (`except ImportError`, also when it prints that error), does not count; the files of a package next to
+>   the program do. `[HINT][RUNTIME_MISMATCH]` and the advice to add a module
 >   are not shown next to it, since the cause is known. Not covered: a program that uses modern syntax only in the types of
 >   its functions (`list[int]`) and old names too can need a second round.
 > - REQ-018.59 to REQ-018.65 (asked for by the maintainer on 2026-12-27; `:python_switch_gate`, `tools/python_switch.py`): Python 2
@@ -1432,10 +1434,11 @@ program that is valid.
 >   build.
 > - REQ-021.15 and REQ-021.16 (`tools/syntax_age.py`, run only after exit 1): the line Python stopped at is compared with a
 >   short table (match 3.10, `except*` 3.11, the type statement, type parameters and the same quotes inside an f-string
->   3.12, t-strings 3.14). An interpreter is too old when `runtime.txt` holds an old pin or when the system Python is used.
+>   3.12, t-strings 3.14; before 3.8 also `:=` and positional-only parameters). A comment or the text
+>   in quotes does not count. An interpreter is too old when `runtime.txt` holds an old pin or when the system Python is used.
 >   REQ-021.17: the check already runs right after the entry file is chosen, and the run ends there with state `error` and exit
->   code 1, because packages set up for this Python would be set up again for the next one (row `self.oldpy.switch.file`). Only
->   the first such line counts, so a program that uses more than one can need a second round. Rows `self.oldpy.too_old`
+>   code 1, because packages set up for this Python would be set up again for the next one (row `self.oldpy.switch.file`).
+>   Only the first such line counts, so a program that uses more than one can need a second round. Rows `self.oldpy.too_old`
 >   and `self.oldpy.python2`.
 > - REQ-021.7: Python reads a `.py` file as UTF-8 unless its first line, or its second after a blank or comment
 >   first line, declares another encoding (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so

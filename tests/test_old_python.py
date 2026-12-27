@@ -31,6 +31,7 @@ def hint(code, error, me=14, mode="uv", files=()):
     """The lines for a program and the last line of its error output, joined."""
     with tempfile.TemporaryDirectory() as d:
         for name, text in dict(files, **{"app.py": code}).items():
+            Path(d, name).parent.mkdir(parents=True, exist_ok=True)
             Path(d, name).write_text(text, encoding="utf-8")
         Path(d, "err.txt").write_text('Traceback (most recent call last):\n  File "app.py", line 1\n' + error + "\n",
                                       encoding="utf-8")
@@ -68,7 +69,8 @@ class OlderPython(unittest.TestCase):
         self.assertIn("and math.gcd instead of fractions.gcd", text)
 
     def test_syntax_that_the_older_python_cannot_read_leaves_only_the_change_to_the_program(self):
-        for newer in ('d = {"a": 1}\nprint(f"{d["a"]}")\n', "x: int | None = None\n", "import tomllib\n"):
+        reused_quotes = 'd = {"a": 1}\nprint(f"{d["a"]}")\n'  # the host has to parse it, so it needs 3.12 itself
+        for newer in ("x: int | None = None\n", "import tomllib\n") + ((reused_quotes,) if sys.version_info >= (3, 12) else ()):
             with self.subTest(newer=newer):
                 text = hint("from collections import Mapping\n" + newer, MAPPING)
                 self.assertNotIn("runtime.txt", text)
@@ -84,6 +86,21 @@ class OlderPython(unittest.TestCase):
     def test_an_f_string_with_other_quotes_inside_is_no_new_syntax(self):
         text = hint("from collections import Mapping\nd = {'a': 1}\nprint(f\"{d['a']} and {d['a']}\")\n", MAPPING)
         self.assertIn("Put python-3.9 in", text)
+
+    def test_new_syntax_in_a_comment_or_a_string_does_not_count(self):
+        for text in ('# print(f"{d["a"]}")\n', """s = 'print(f"{d["a"]}")'\n"""):
+            with self.subTest(text=text):
+                self.assertIn("Put python-3.9 in", hint("from collections import Mapping\n" + text, MAPPING))
+
+    def test_the_files_of_a_local_package_count_as_the_program(self):
+        old, new = "from collections import Mapping\n", "x: int | None = None\n"
+        for code, files in (("from pkg import run\n", {"pkg/__init__.py": old + new}),
+                            ("import pkg.sub.deep\n", {"pkg/__init__.py": "", "pkg/sub/__init__.py": new, "pkg/sub/deep.py": old}),
+                            ("from pkg import run\n", {"pkg/__init__.py": "from .other import y\n" + old, "pkg/other.py": new})):
+            with self.subTest(code=code, files=sorted(files)):
+                text = hint(code, MAPPING, files=files)
+                self.assertIn("Change your program: use collections.abc.Mapping", text)
+                self.assertNotIn("runtime.txt", text)
 
     def test_time_clock_has_no_python_to_offer(self):
         text = hint("import time\ntime.clock()\n", NO_ATTR % ("time", "clock"))
@@ -124,6 +141,14 @@ class NoHint(unittest.TestCase):
 
     def test_a_python_that_still_has_the_name(self):
         self.assertEqual(hint("from collections import Mapping\n", MAPPING, me=9), "")
+
+    def test_a_missing_module_that_the_program_expects_and_prints(self):
+        for name, me in (("urllib2", 14), ("tomllib", 9), ("binhex", 14)):
+            code = "import traceback\ntry:\n    import %s\nexcept ImportError:\n    traceback.print_exc()\n" % name
+            error = "ModuleNotFoundError: No module named '%s'" % name
+            with self.subTest(name=name):
+                self.assertEqual(hint(code, error, me=me), "")
+                self.assertNotEqual(hint(code + "import %s\n" % name, error, me=me), "")
 
     def test_an_error_that_the_program_handled(self):
         chain = ("ModuleNotFoundError: No module named 'urllib2'\n\nDuring handling of the above exception, another exception "
@@ -182,12 +207,15 @@ class SyntaxAge(unittest.TestCase):
     def test_the_table_names_the_version_of_each_new_statement(self):
         mod = load("syntax_age")
         for line, need in (("match command:", 10), ('case "go":', 10), ("except* ValueError:", 11), ("type X = int", 12),
-                           ("def first[T](a: T): pass", 12), ("class Box[T]:", 12), ('print(f"{d["a"]}")', 12), ('x = t"a"', 14)):
+                           ("def first[T](a: T): pass", 12), ("class Box[T]:", 12), ('print(f"{d["a"]}")', 12), ('x = t"a"', 14),
+                           ('x = T"a"', 14), ("x = tr'a'", 14), ('x = Rt"a"', 14), ("def f(a, /):", 8), ("def f(a, /, b=1):", 8),
+                           ("/,", 8), ("g = lambda a, /: a", 8), ("if (n := 3):", 8)):
             with self.subTest(line=line):
-                self.assertEqual([n for n, rx, _ in mod.NEW if re.match(rx, line)][:1], [need])
-        for line in ('print(f"{name")', "match = {", "print(f\"{d['a']}\")", "type(x) = 3", 'first"a"'):
+                self.assertEqual(mod.newer(line)[0], need)
+        for line in ('print(f"{name")', "match = {", "print(f\"{d['a']}\")", "type(x) = 3", 'first"a"', 'x = 1 +  # t"a"',
+                     """x = 'say t"a"' +""", """x = "it's" 't"a"'""", "def f(a=1/2:", 'def f(p="/"', "x = 1 # (n := 3)", 'x = 1 # f"{d["a"]}"'):
             with self.subTest(line=line):
-                self.assertEqual([n for n, rx, _ in mod.NEW if re.match(rx, line)], [])
+                self.assertEqual(mod.newer(line)[0], 0)
 
     def test_the_advice_is_the_same_in_both_helpers(self):
         a, b = load("syntax_age"), load("old_python")
@@ -259,6 +287,17 @@ class Batch(unittest.TestCase):
         self.assertLess(block.index("call :old_python_hint"), block.index("goto :hint_cleanup"))
         self.assertLess(block.index("goto :hint_cleanup"), block.index("findstr"))
 
+    def test_the_package_in_the_exe_advice_does_not_depend_on_what_is_installed(self):
+        body = self._sub("hint_module_package")
+        code = re.search(r'-c "([^"]+)" > "~hint_mod.txt"', body).group(1)
+        with tempfile.TemporaryDirectory() as d:
+            for name, expected in (("telnetlib", "telnetlib standard-telnetlib"), ("json", "json json"), ("a&b", "")):
+                r = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, HP_HINT_MOD=name), capture_output=True, text=True)
+                Path(d, "m.txt").write_text(r.stdout, encoding="utf-8")
+                r = subprocess.run([sys.executable, str(TOOLS / "runtime_module_scan.py"), "--packages", "m.txt", "uv"], cwd=d,
+                                   capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), expected)
+
     def test_code_for_a_newer_python_is_not_called_a_syntax_error(self):
         body = self.bat[self.bat.index("\n:preflight_compile\n"):self.bat.index("\n:preflight_not_utf8\n")]
         self.assertLess(body.index('if "%HP_SYNTAX_AGE_RC%"=="2" goto :preflight_old_python'), body.index("has a syntax error and cannot run"))
@@ -267,13 +306,15 @@ class Batch(unittest.TestCase):
         self.assertLess(self.bat.index("\ncall :uv_env_other_python\n"), self.bat.index("uv: reusing existing .uv_env"))
         body = self._sub("uv_env_other_python")
         self.assertIn("if defined PVW_WORKSPACE exit /b 0", body)
-        self.assertIn('del "~environment.lock.txt"', body)
+        # The record goes first: a run that is stopped in between must not leave it for the next environment.
+        self.assertLess(body.index('del /f /q "~environment.lock.txt"'), body.index('move "%HP_UV_ENV_PATH%"'))
+        self.assertIn('if exist "~environment.lock.txt" goto :uv_env_other_kept', body)
 
     def test_the_version_check_of_the_uv_environment(self):
         line = next(x for x in self.bat.splitlines() if "os.environ['PYSPEC']" in x)
         code = re.search(r'-c "([^"]+)"', line).group(1)
         here = "python=%d.%d" % sys.version_info[:2]
-        for spec, rc in ((here, 0), ("python=3.1", 7), ("python>=3.1", 0), ("python==3.1", 0), ("python>=3.9,<3.10", 0)):
+        for spec, rc in ((here, 0), (here + ".99", 0), ("python=3.1", 7), ("python=3.1.4", 7), ("python>=3.1", 0), ("python==3.1", 0), ("python>=3.9,<3.10", 0)):
             with self.subTest(spec=spec):
                 r = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYSPEC=spec))
                 self.assertEqual(r.returncode, rc)
