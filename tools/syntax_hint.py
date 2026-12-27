@@ -5,9 +5,12 @@ and nothing for any other error. Runs none of the user's code and changes no fil
 """
 import re
 import sys
+import tokenize
 import warnings
 
 PIP = r'(?i)[!%$>]*\s*((python|py)[\d.]*(\s+-[\d.]+)?\s+-m\s+)?pip[\d.]*\s+install\b'
+# Python's message for a string, and for a bytes string such as b"C:\xampp".
+ESCAPE = r'unicodeescape|invalid \\x escape'
 # A string on one line, or a comment, which is skipped so that a quote in it opens nothing.
 TEXT = r'''#.*|(?<!\w)([a-z]{0,2})("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')'''
 
@@ -23,14 +26,17 @@ def error(code):
 
 def raw(m):
     # The string with an r in front if Python cannot read it as it is; u and r do not go together.
-    if m.group(2) and 'unicodeescape' in error(m.group())[1]:
+    if m.group(2) and re.search(ESCAPE, error(m.group())[1]):
         return 'r' + re.sub('(?i)u', '', m.group(1)) + m.group(2)
     return m.group()
 
 
-def hint(data):
-    no, msg = error(data)
-    lines = data.decode('utf-8-sig').splitlines()
+def hint(path):
+    with open(path, 'rb') as f:
+        no, msg = error(f.read())
+    # The text and its lines as Python reads them: a coding line counts, and only CR and LF end a line.
+    with tokenize.open(path) as f:
+        lines = f.read().split('\n')
     if not 0 < no <= len(lines):
         return
     line = lines[no - 1]
@@ -44,12 +50,12 @@ def hint(data):
         yield pad + ('pass  # ' if pad else '# ') + text,
         yield 'Do the same with any other line like it. If a package is missing after that, write its name'
         yield 'as it stands in that line into a file named requirements.txt, one name per line.'
-    elif 'unicodeescape' in msg:
+    elif re.search(ESCAPE, msg):
         yield 'HINT: the text in quotes at line %d has a \\ in it, as Windows paths do. Python reads a \\' % no
         yield 'there as the start of a special character, such as \\n for a new line, and it cannot read this one.'
         lines[no - 1] = fixed = re.sub('(?i)' + TEXT, raw, line)
-        after = error('\n'.join(lines))
-        if fixed != line and fixed.isascii() and not (after[0] == no and 'unicodeescape' in after[1]):
+        after = error('\n'.join(lines))[0]
+        if fixed != line and fixed.isascii() and (not after or after > no):
             yield 'Put the letter r in front of the opening quote. Line %d is then:' % no
             yield fixed,
         else:
@@ -59,11 +65,9 @@ def hint(data):
 
 if __name__ == '__main__':
     try:
-        with open(sys.argv[1], 'rb') as f:
-            source = f.read()
         warnings.simplefilter('ignore')
         # A line of the program stands alone, so it can be copied.
-        out = [x[0] if isinstance(x, tuple) else '*** %s ***' % x for x in hint(source)]
+        out = [x[0] if isinstance(x, tuple) else '*** %s ***' % x for x in hint(sys.argv[1])]
         if out:
             print('\n'.join([''] + out).encode('ascii', 'backslashreplace').decode('ascii'))
     except Exception:  # derived requirement: a hint that cannot be worked out never stops the run
