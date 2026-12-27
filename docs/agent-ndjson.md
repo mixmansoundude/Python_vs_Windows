@@ -1512,9 +1512,10 @@ Streamlit's package metadata, and nothing says how a Streamlit app is started).
 Sixth batch (2026-12-27): fourteen small programs written for this repository that each follow the steps of a widely used
 getting-started tutorial (SOURCES.md links them). A web server (`-PageUrl`) prints and never ends, so its check run would wait
 for the person: the scenario opens the page during that run and then ends the server. `pageOk` needs `pageStatus` 200 and a page
-that matches `-PageExpect`, and `pageFromExe` (the process that listens on the port runs from `dist`) stands in for
-`entrySmokeExit0`. `-MakeVenv` makes a virtual environment in the program's folder before the run. With `-ReqsOnly`, `reqsOk` also
-needs `requirements.txt` to list only the packages that pattern names; `reqsExtra` holds the others.
+that matches `-PageExpect`; `pageFromExe` (the process that listens on the port runs from `dist`) and `pagePortFree` (nothing
+listens there once the server was ended) stand in for `entrySmokeExit0`. A port that is busy before the run is an error.
+`-MakeVenv` makes a virtual environment in the program's folder before the run. With `-ReqsOnly`, `reqsOk` also needs
+`requirements.txt` to list only the packages that pattern names; `reqsExtra` holds the others.
 Known issues from the sixth batch's first run (52118413946), all state `ok` but the last: `pygame_ball` (pygame has no wheel for a
 Python newer than 3.13), `pgzero_catch` (the names of Pygame Zero exist only under `pgzrun`), `flask_guestbook` (the EXE has no
 `templates` folder, so its page is an error 500), `fastapi_first_api` and `pytest_first_test` (a success that serves or tests

@@ -138,7 +138,9 @@ $onWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::
 # docs/agent-lessons-learned.md). HP_CI_LANE stays: it is what makes the optional prompts resolve without a keyboard.
 $clearVars = @(
     'HP_SKIP_ENTRY_SMOKE', 'HP_SKIP_EXE_SMOKERUN', 'HP_SKIP_PEP723_WRITEBACK', 'HP_SKIP_AUTOPEP_DISCOVERY',
-    'HP_SKIP_PIPREQS', 'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'HP_DISABLE_HEURISTICS', 'HP_CI_SKIP_ENV'
+    'HP_SKIP_PIPREQS', 'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'HP_DISABLE_HEURISTICS', 'HP_CI_SKIP_ENV',
+    # keys of the person who runs the tests: with one of these the bot would go online and the AI request would be sent
+    'BOT_TOKEN', 'OPENAI_API_KEY', 'OPENAI_ADMIN_KEY'
 )
 # and every HP_TEST_* override the caller's shell holds (CodeRabbit on PR 566; the CI step sets none)
 $clearVars += @([Environment]::GetEnvironmentVariables().Keys | ForEach-Object { [string]$_ } | Where-Object { $_ -like 'HP_TEST_*' })
@@ -184,13 +186,20 @@ function Invoke-DropStart {
     $Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) -and $Details.dropFileOk
 }
 
+function Test-PortBusy {
+    param([int]$Port)
+    return (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
 # Opens the page of a web server while the check run of its EXE is going on, the way the person does with a browser, and then
 # ends the server, as the console line "If it seems stuck: ... End Task" says, so the bootstrapper can go on: a server that
-# prints never reaches the 30 second cap. Fills the page* details; pageFromExe says that the answer came from the EXE.
+# prints never reaches the 30 second cap. Fills the page* details; pageFromExe says that the answer came from the EXE (the port
+# was free before the run started), pagePortFree that the server is gone again.
 function Invoke-PageVisit {
     param([string]$Work, [System.Diagnostics.Process]$Run, [string]$Url, [string]$PageExpect, [int]$Seconds, [System.Collections.Specialized.OrderedDictionary]$Details)
     $port = ([uri]$Url).Port
     $dist = (Join-Path $Work 'dist') + '\*'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     while ((-not $Run.HasExited) -and ($Details.pageStatus -eq 0) -and ($sw.Elapsed.TotalSeconds -lt $Seconds)) {
         Start-Sleep -Milliseconds 500
@@ -213,6 +222,7 @@ function Invoke-PageVisit {
         foreach ($lp in $left) { Stop-Process -Id $lp.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Seconds 1
     }
+    $Details.pagePortFree = -not (Test-PortBusy $port)
 }
 
 # Runs one program folder through the bootstrapper. Returns @{ pass; details }; never throws.
@@ -267,7 +277,7 @@ function Invoke-RealworldRun {
         $d.dropFileOk = $false; $d.dropOutTail = ''; $d.dropErrTail = ''; $d.dropOk = $false
     }
     if ($PageUrl -ne '') {
-        $d.pageUrl = $PageUrl; $d.pageStatus = 0; $d.pageOk = $false; $d.pageFromExe = $false
+        $d.pageUrl = $PageUrl; $d.pageStatus = 0; $d.pageOk = $false; $d.pageFromExe = $false; $d.pagePortFree = $false
     }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
@@ -303,6 +313,8 @@ function Invoke-RealworldRun {
             if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $work $MakeVenv) 'pyvenv.cfg'))) { throw ('python -m venv made no ' + $MakeVenv) }
         }
 
+        if (($PageUrl -ne '') -and (Test-PortBusy ([uri]$PageUrl).Port)) { throw ('another program already listens on the port of ' + $PageUrl) }
+
         $stdin = 'nul'
         if ($Answers -ne '') {
             [System.IO.File]::WriteAllText((Join-Path $work '~answers.txt'), $Answers, [System.Text.Encoding]::ASCII)
@@ -327,7 +339,8 @@ function Invoke-RealworldRun {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~realworld_launch.cmd') -WorkingDirectory $work -NoNewWindow -PassThru
             $null = $p.Handle   # keeps ExitCode readable after WaitForExit(ms)
             if ($PageUrl -ne '') { Invoke-PageVisit -Work $work -Run $p -Url $PageUrl -PageExpect $PageExpect -Seconds ($TimeoutSec - 60) -Details $d }
-            if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+            $leftMs = [Math]::Max(1000, $TimeoutSec * 1000 - [int]$sw.ElapsedMilliseconds)   # the visit counts as run time
+            if (-not $p.WaitForExit($leftMs)) {
                 $d.timedOut = $true
                 & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
                 $null = $p.WaitForExit(30000)
@@ -422,7 +435,7 @@ function Invoke-RealworldRun {
     }
     $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
     if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }
-    if ($PageUrl -ne '') { $exeOk = $d.pageFromExe }
+    if ($PageUrl -ne '') { $exeOk = $d.pageFromExe -and $d.pagePortFree }
     if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
     $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and $d.reqsOk -and ($PageUrl -eq '' -or $d.pageOk) -and (-not $d.error)
     $checks = [ordered]@{
