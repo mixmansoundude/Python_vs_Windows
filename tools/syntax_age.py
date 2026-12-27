@@ -26,8 +26,9 @@ PY2 = ((r'print\s+[^(=\s]', 'print "hello"', 'print("hello")'),
 def newer(line):
     # Version and name of the new syntax in a line, 0 for none. A comment says nothing about it, and of the text in quotes
     # only the f-string row needs it.
-    code = re.sub(r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|#.*''', r'\1', line)
-    bare = re.sub(r'''(["']).*?\1''', r'\1\1', code)
+    quoted = r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')'''
+    code = re.sub(quoted + '|#.*', r'\1', line)
+    bare = re.sub(quoted, lambda m: m.group()[0] * 2, code)
     for need, new, name in NEW:
         if re.match(new, code if 'f-string' in name else bare):
             return need, name
