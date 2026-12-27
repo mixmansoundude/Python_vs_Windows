@@ -4172,6 +4172,7 @@ in the file nothing extra is printed. An argparse program with one required argu
  NOTE: your program printed a usage message, so it may need launch arguments.
  To pass them, start this bootstrapper with them after your script:
    Usage: run_setup.bat "app.py" [arguments for your program]
+ If all it needs is a file, the EXE may already work: drop the file onto dist\args.exe.
  Your program printed:
    usage: args.exe [-h] infile
    args.exe: error: the following arguments are required: infile
@@ -4198,6 +4199,7 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
  To pass them, start this bootstrapper with them after your script:
    Usage: run_setup.bat "app.py" [arguments for your program]
+ If all it needs is a file, the EXE may already work: drop the file onto dist\argv.exe.
  Your program printed:
        filepath = sys.argv[1]
    IndexError: list index out of range
@@ -4212,6 +4214,23 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  Your program printed:
    xlrd.biffh.XLRDError: Excel xlsx file; not supported
  The rest of its error output is in ~run.err.txt.
+```
+
+The line about dropping a file (REQ-016.22) stands in the usage and the `sys.argv` notes when an EXE was built. Dropping a file
+onto an EXE in Explorer starts it with that file as its only argument. The first capture above is older than this line.
+
+A program can also check for its file itself and print its usage line with `print()`, so to standard output, as the
+`json_to_csv_drop` real-world program does (a downloaded `convert.py` that turns JSON into Excel). The hint then reads
+`~run.out.txt` (REQ-016.21), but only when no pattern above matched and the program did not stop on a traceback:
+
+```
+ NOTE: your program printed a usage message, so it may need launch arguments.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "convert.py" [arguments for your program]
+ If all it needs is a file, the EXE may already work: drop the file onto dist\json_to_csv_drop.exe.
+ Your program printed:
+   Usage: convert <input_file.json>
+ The rest of its output is in ~run.out.txt.
 ```
 
 The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
