@@ -1247,6 +1247,9 @@ exists, and so proves nothing (Item 82). Find the prompt's heading first and sea
 user already saw scroll past. A second Item 82 detail: `set /p` on an empty line leaves the variable
 unchanged, and `%VAR:~0,1%` of an undefined variable is not a reliable empty string in a batch file, so compare
 against the letters you accept (W, C) and let everything else mean the default.
+When another `%NAME%` follows on the same line it is worse: with the variable undefined the percent signs pair up wrongly, the
+line becomes a syntax error and cmd ends the whole run with exit code 255 (run `52075743695`, PR #609). Put `if not defined ... exit /b 0` on the
+line before.
 **Confirmed on Windows (run `42231671003`, PR #523):** the connectivity prompt and the system-Python consent gate each tested
 `"%CHOICE:~0,1%"==""` for an empty answer; with no answer (standard input closed) neither branch ever ran, both fell through to
 the decline path and logged the wrong line ("user declined" instead of "empty input; declining"). The two rows
