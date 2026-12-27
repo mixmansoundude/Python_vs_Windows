@@ -211,8 +211,10 @@ class TranslationTableTest(unittest.TestCase):
         # "chunk" on PyPI is something else, and most of the others are no package at all.
         for name in _REMOVED_MODULES:
             self.assertEqual(TRANSLATIONS[name], "audioop-lts" if name == "audioop" else "standard-" + name)
-        self.assertEqual(
-            _parse_lines(["missing module named telnetlib - imported by app (top-level)"]), ["standard-telnetlib"])
+        # Python 3.12 still has telnetlib, and the parse skips what the running Python has, so stand in for 3.13.
+        with mock.patch.object(sys, "stdlib_module_names", sys.stdlib_module_names - {"telnetlib"}):
+            self.assertEqual(
+                _parse_lines(["missing module named telnetlib - imported by app (top-level)"]), ["standard-telnetlib"])
 
     def test_dropped_modules_with_no_package_are_never_targets(self):
         for name in ("binhex", "dummy_threading", "lib2to3", "msilib"):
