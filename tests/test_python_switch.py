@@ -125,7 +125,7 @@ class Helper(unittest.TestCase):
             self.assertFalse((self.dir / "~python_switch.txt").exists())
 
     def test_a_write_that_fails_leaves_the_old_file_whole(self):
-        (self.dir / "runtime.txt").write_text("python-3.15.3\n", encoding="ascii")
+        (self.dir / "runtime.txt").write_bytes(b"python-3.15.3\n")
         (self.dir / "~runtime_new.txt").mkdir()
         for mode in "AS":
             self.assertEqual(self.run_helper(mode, "python-3.9", "log.txt").returncode, 1)
