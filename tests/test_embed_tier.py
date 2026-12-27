@@ -327,7 +327,7 @@ class EmbedVersionScenarioPins(unittest.TestCase):
         self.assertLess(extracted, ready)
         self.assertLess(ready, emit)
         block = bat[extracted:ready]
-        self.assertIn('"%HP_EMBED_PY%" "~detect_python.py" > "~py_spec.txt"', block)
+        self.assertIn('"%HP_EMBED_PY%" -I "~detect_python.py" > "~py_spec.txt"', block)
         self.assertIn("if defined PYSPEC goto :embed_pyspec_ready", block)
         self.assertIn('set "PYSPEC=%PVW_TARGET_PY%"', block)
         self.assertIn("a Python version request was found in this folder.", block)

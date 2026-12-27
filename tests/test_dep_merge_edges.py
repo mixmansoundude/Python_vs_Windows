@@ -168,7 +168,7 @@ def flow_problems(batch):
     wipe = next((ln for ln in body if ln.startswith("for %%F in (") and "~requirements.merge.tmp" in ln), None)
     if wipe is None or 'del "%%F"' not in wipe:
         found.append("no live line deletes ~requirements.merge.tmp (with del) before the helper runs, the file the helper writes its result to")
-    run = '"%HP_PY%" "~dep_merge.py" >> "%LOG%" 2>&1'
+    run = '"%HP_PY%" -I "~dep_merge.py" >> "%LOG%" 2>&1'
     order = ['set "HP_DM_RC=%ERRORLEVEL%"', 'if "%HP_DM_RC%"=="1" goto :dm_single', 'if not "%HP_DM_RC%"=="0" goto :dm_fallback']
     if run not in body:
         found.append("the helper is no longer run as %r, so its error line no longer reaches the setup log" % run)
@@ -913,7 +913,7 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertTrue(any("cannot be written" in f for f in flow_problems(bad)), flow_problems(bad))
 
     def test_the_helpers_error_line_must_reach_the_setup_log(self):
-        bad = mutate(self.batch, '"%HP_PY%" "~dep_merge.py" >> "%LOG%" 2>&1\n', '"%HP_PY%" "~dep_merge.py" >> "%LOG%" 2>nul\n')
+        bad = mutate(self.batch, '"%HP_PY%" -I "~dep_merge.py" >> "%LOG%" 2>&1\n', '"%HP_PY%" -I "~dep_merge.py" >> "%LOG%" 2>nul\n')
         self.assertTrue(any("no longer run as" in f for f in flow_problems(bad)), flow_problems(bad))
 
     def test_any_result_but_nothing_to_merge_and_success_must_go_to_the_fallback(self):

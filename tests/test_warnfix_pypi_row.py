@@ -115,7 +115,7 @@ class BatchSwap(unittest.TestCase):
         call = 'if defined HP_WARNFIX_NEEDED if /I not "%HP_ENV_MODE%"=="conda" call :warnfix_pypi_names'
         self.assertEqual(self.lines.count(call), 1, "the swap is not called once, gated on a provider other than conda")
         at = self.lines.index(call)
-        parse = self.lines.index('"%HP_PY%" ~parse_warn.py "%ENVNAME%" > "~missing_modules.txt" 2>> "%LOG%"')
+        parse = self.lines.index('"%HP_PY%" %HP_STD_LOOK% ~parse_warn.py "%ENVNAME%" > "~missing_modules.txt" 2>> "%LOG%"')
         repair = next(i for i in range(at, len(self.lines)) if self.lines[i] == "if defined HP_WARNFIX_NEEDED (")
         self.assertTrue(parse < at < repair, "the swap must sit between ~parse_warn.py and the repair dispatch")
         self.assertEqual(repair - at, 2, "only the stale-flag delete may sit between the swap and the repair dispatch")
