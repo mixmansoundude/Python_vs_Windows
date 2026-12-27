@@ -53,6 +53,8 @@ UNTRACED_SHALLS: Dict[str, str] = {
                   "row checks the program that ran, not the log line.",
     "REQ-005.7.3": "unit: tests/test_uv_tar_pip_retry.py::IndexSettingsKeepUv pins the seven uv variables, the four uv config "
                    "files, the guard before pip and its log line; no CI lane configures uv, so no behavior row shows the skip.",
+    "REQ-005.21": "unit: tests/test_req_file_check.py::Utf16::test_a_file_that_is_not_utf16_after_its_mark_is_left_alone runs the "
+                  "tool on three such files; the batch shows its lines as for REQ-005.18, which self.reqfile.utf16 reads.",
     "REQ-005.7.4": "unit: tests/test_uv_tar_pip_retry.py::PipRunsIsolatedAndChecksItsCode pins pip's --isolated flag; the "
                    "merge_pdfs_pypdf2 row runs that pip line but sets no PIP_ variable, so it does not show the isolation.",
     "REQ-005.7.5": "unit: tests/test_uv_tar_pip_retry.py::TellsTheUser pins the two window lines after a pip install; the "
