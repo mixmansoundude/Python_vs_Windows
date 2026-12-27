@@ -2583,6 +2583,22 @@ artifact.
 self.nivisa.present.noinstall, self.nivisa.present.subfolder, self.nivisa.present.control
 ```
 
+## selfapps-visa-sim NDJSON rows (selfapps_visa_sim.ps1, uv lane, GATING)
+
+README REQ-008.24 to REQ-008.27. Four real bootstraps of small programs that use, or do not use, PyVISA's simulator, each with
+`HP_SKIP_NIVISA=1` and nobody to answer a question. `details.problems` lists what was missing on the console, in `~run.out.txt` or in
+`requirements.txt`. `self.visasim.undeclared` names the simulator only by the text `"@sim"`, `self.visasim.declared` has it in
+`requirements.txt` and brings its own instrument file, `self.visasim.not_asked` has `@sim` in a comment and a docstring only, and
+`self.visasim.switched` bootstraps that folder again after the code was changed to ask for the simulator. Expected red on the commit
+that adds them, except `self.visasim.not_asked`, the control. Skips with `skip=true, reason=non-windows-host` off Windows.
+
+```
+self.visasim.undeclared
+self.visasim.declared
+self.visasim.not_asked
+self.visasim.switched
+```
+
 ## selfapps-pyvisa-subfolder NDJSON rows (selfapps_pyvisa_subfolder.ps1, real and conda-full lanes, GATING)
 
 CLAUDE.md Item 78 slice 2 (README REQ-008). An `import visa` that sits only below a subfolder (an archived
