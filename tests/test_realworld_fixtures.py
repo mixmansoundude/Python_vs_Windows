@@ -70,6 +70,20 @@ PROGRAMS = {
     "chat_paste_fences": {"bill_splitter.py.pasted"},
     "daq970a_scan_sim": {"daq970a_scan.py", "daq970a_sim.yaml", "requirements.txt"},
     "relay_34980a_sim": {"relay_test.py", "34980a_sim.yaml"},
+    # fifth batch (Item 136 follow-up, 2026-12-27): classic beginner mistakes and file-in, file-out scripts
+    "csv_to_json_prompt": {"convert.py", "requirements.txt", "contacts.csv"},
+    "json_to_yaml_args": {"json2yaml.py", "requirements.txt", "example.json"},
+    "merge_excel_prompt": {"Combine excel files into 1.py", "branches/north.xlsx", "branches/south.xlsx"},
+    "image_compressor_dialog": {"Image_Compressor.py"},
+    "watermark_utf16_reqs": {"app.py", "watermark.py", "requirements.txt", "fonts/PUT_FONTS_HERE.txt"},
+    "csv_author_path": {"reading_csv.py"},
+    "notebook_only": {"Bank Application .ipynb"},
+    "sales_report_stdlib_reqs": {"sales_report.py", "sales.csv", "requirements.txt"},
+    "csv_from_excel_ansi": {"make_name_tags.py", "guests.csv"},
+    "practice_folder_random": {"dice_game.py", "random.py"},
+    "colab_pip_line": {"student_scores.py.pasted", "scores.csv"},
+    "windows_path_escape": {"clean_contacts.py.pasted"},
+    "streamlit_dashboard": {"app.py", "requirements.txt"},
 }
 # Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
 DROP_PROGRAMS = {
@@ -80,7 +94,9 @@ DROP_PROGRAMS = {
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
 # program. These rows ask for that line and an empty stderr instead of "EXE smokerun: exited 0 (ok)".
-QUIET_GUI = {"turtle_star"}
+QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs"}
+# Programs started with launch arguments, as the usage note of the bootstrapper says: folder -> what follows run_setup.bat.
+RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
 # Item 136, agreed 2026-12-18: a program the bootstrapper cannot handle yet runs as a known issue, so the PR that
@@ -390,7 +406,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the answers come after the lines that clear every test override, or they would be cleared again
         answers = text.index("""if ($SayYes) { $lines += @('set "HP_TEST_REPAIR_ANSWER=Y"', 'set "HP_TEST_RTM_ANSWER=Y"') }""")
         self.assertGreater(answers, text.index("""foreach ($k in $clearVars) { $lines += ('set "' + $k + '="') }"""))
-        self.assertLess(answers, text.index("$lines += ('call run_setup.bat >"))
+        self.assertLess(answers, text.index("$lines += (('call run_setup.bat '"))
         self.assertIn("if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }", text)
         batch = (ROOT / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
         for needle in ("if defined HP_TEST_REPAIR_ANSWER goto", "if defined HP_TEST_RTM_ANSWER goto",
@@ -401,6 +417,41 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         lines = (FIXTURES / "chat_paste_fences" / "bill_splitter.py.pasted").read_text(encoding="ascii").splitlines()
         self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
         self.assertIn("'bill_splitter.py.pasted' = 'bill_splitter.py'", self._call("chat_paste_fences"))
+
+    def test_beginner_mistakes_are_still_in_the_files(self):
+        # each of these files is here for one mistake; a tidy-up or a line-ending rewrite must not repair it
+        reqs = (FIXTURES / "watermark_utf16_reqs" / "requirements.txt").read_bytes()
+        self.assertTrue(reqs.startswith(b"\xff\xfe"))
+        self.assertIn("customtkinter==", reqs.decode("utf-16"))
+        for name, wrong in (("csv_to_json_prompt", {"csv", "json"}), ("sales_report_stdlib_reqs", {"os", "tkinter"})):
+            lines = (FIXTURES / name / "requirements.txt").read_text(encoding="ascii").split()
+            self.assertLessEqual(wrong, set(lines), name)
+        self.assertRegex((FIXTURES / "json_to_yaml_args" / "requirements.txt").read_text(encoding="ascii"),
+                         r"(?m)^python=3\.7\.6=")
+        guests = (FIXTURES / "csv_from_excel_ansi" / "guests.csv").read_bytes()
+        self.assertIn("Jos\u00e9", guests.decode("cp1252"))
+        with self.assertRaises(UnicodeDecodeError):
+            guests.decode("utf-8")
+        for name, file in (("colab_pip_line", "student_scores.py"), ("windows_path_escape", "clean_contacts.py")):
+            code = (FIXTURES / name / (file + ".pasted")).read_text(encoding="ascii")
+            with self.assertRaises(SyntaxError):
+                compile(code, file, "exec")
+            self.assertIn("'%s.pasted' = '%s'" % (file, file), self._call(name))
+        self.assertEqual([p.name for p in (FIXTURES / "notebook_only").rglob("*.py")], [])
+        # the files git must keep byte for byte
+        attributes = (FIXTURES / ".gitattributes").read_text(encoding="ascii")
+        for path in ("csv_from_excel_ansi/*.csv", "watermark_utf16_reqs/requirements.txt"):
+            self.assertIn(path + " -text", attributes)
+
+    def test_launch_arguments_follow_the_batch_file(self):
+        text = self._script()
+        self.assertIn("(('call run_setup.bat ' + $RunArgs).TrimEnd() + ' > ~realworld_boot.log 2>&1 < ' + $stdin)", text)
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-RunArgs" in call, name in RUN_ARGS, name)
+            if name in RUN_ARGS:
+                self.assertIn("-RunArgs '%s'" % RUN_ARGS[name], call)
+                self.assertIn(RUN_ARGS[name].split()[0], PROGRAMS[name])
 
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
