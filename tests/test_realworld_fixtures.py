@@ -100,6 +100,8 @@ KNOWN_ISSUES = {"notepad_ansi",
                 "expense_tracker_json", "chat_paste_fences"}
 # Programs whose person answers yes to the repair and install questions a failed check run leads to.
 SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
+# The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
+KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -456,10 +458,23 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
 
-    def test_a_known_issue_does_not_excuse_a_broken_drop_start_or_a_missing_bootstrapper(self):
-        # CodeRabbit on PR 604: json_to_csv_drop is recorded for its missing console hint, not for a failed conversion
-        self.assertIn("$pass = $pass -and ($DropFile -eq '' -or $d.dropOk) -and ($d.batKept -or "
-                      "$d.knownIssueState -eq 'missing')", self._script())
+    def test_a_known_issue_excuses_only_the_checks_it_names(self):
+        # CodeRabbit on PR 604: a recorded failure must not hide a second one. `fails` lists the checks that failed in the
+        # recorded run, and the row needs exactly those to fail: json_to_csv_drop still has to convert the dropped file,
+        # and sort_files_alphabetically still has to move apple.txt
+        text = self._script()
+        for check in KNOWN_FAILED_CHECKS:
+            self.assertRegex(text, r"(?m)^        %s\s+= " % check, check)
+        self.assertIn("$d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '", text)
+        self.assertIn("$d.knownIssueFailsOk = ($d.failedChecks -eq $d.knownIssueFails)", text)
+        self.assertIn("$pass = $pass -and $d.knownIssueFailsOk", text)
+        for name in KNOWN_ISSUES:
+            fails = (self._ps_string(self._call(name), "fails") or "").split()
+            self.assertTrue(fails, name)
+            # in the order of the script's list, so the two strings can be compared as they are
+            self.assertEqual(fails, [c for c in KNOWN_FAILED_CHECKS if c in fails], name)
+        self.assertNotIn("dropOk", self._ps_string(self._call("json_to_csv_drop"), "fails"))
+        self.assertNotIn("fileOk", self._ps_string(self._call("sort_files_alphabetically"), "fails"))
 
     def test_a_known_hang_has_a_short_run_limit(self):
         # A known issue recorded as a timeout would otherwise hold the lane for the full 15 minutes on every run.
