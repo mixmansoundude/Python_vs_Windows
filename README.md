@@ -741,9 +741,9 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
   > unrelated package, which the program would not import, because the standard library is searched first; those lines are skipped
   > too. The names are the ones the interpreter of the run reports, so `distutils` counts on Python 3.11 and not on 3.12. The
   > comparison ignores capitals, apart from `DateTime`, which is Zope's package. A line with a marker, a URL, an extra or an
-  > option is left as it is, and no line is deleted. Only `requirements.txt` is checked, not `pyproject.toml` or a PEP 723
+  > option, or one continued with a backslash, is left as it is, and this check deletes no line. Only `requirements.txt` is checked, not `pyproject.toml` or a PEP 723
   > header. Mechanism: `:req_file_check`, `tools/req_file_check.py`, before the lists are joined and merged. Tests:
-  > `self.reqfile.utf16`, `self.reqfile.names`, `self.reqfile.nohelper` (`tests/selfapps_req_file.ps1`),
+  > `self.reqfile.utf16`, `self.reqfile.names`, `self.reqfile.nohelper`, `self.reqfile.helperfails` (`tests/selfapps_req_file.ps1`),
   > `tests/test_req_file_check.py`.
 
 ---
