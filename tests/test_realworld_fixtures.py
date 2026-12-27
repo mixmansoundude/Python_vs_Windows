@@ -84,6 +84,23 @@ PROGRAMS = {
     "colab_pip_line": {"student_scores.py.pasted", "scores.csv"},
     "windows_path_escape": {"clean_contacts.py.pasted"},
     "streamlit_dashboard": {"app.py", "requirements.txt"},
+    # sixth batch (Item 136 follow-up, 2026-12-27): the steps of widely used getting-started tutorials
+    "argparse_square": {"power.py"},
+    "plot_rainfall_window": {"plot_rainfall.py", "rainfall.csv"},
+    "contacts_pyqt": {"contacts.py", "contacts/__init__.py", "contacts/main.py", "contacts/database.py",
+                      "contacts/window.py", "requirements.txt"},
+    "discord_bot_dotenv": {"bot.py", "dotenv.txt"},
+    "pygame_ball": {"bouncing_ball.py", "ball.png"},
+    "pgzero_catch": {"catch.py", "images/apple.png", "images/basket.png"},
+    "flask_guestbook": {"app.py", "templates/guestbook.html", "static/style.css", "requirements.txt"},
+    "fastapi_first_api": {"main.py", "requirements.txt"},
+    "django_first_site": {"manage.py", "mysite/__init__.py", "mysite/settings.py", "mysite/urls.py"},
+    "openai_first_request": {"story.py"},
+    "playwright_first_page": {"page_title.py"},
+    "pytest_first_test": {"test_prices.py"},
+    "venv_tutorial_env": {"web_check.py"},
+    "src_layout_greeter": {"pyproject.toml", "src/greeter/__init__.py", "src/greeter/__main__.py",
+                           "src/greeter/cli.py"},
 }
 # Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
 DROP_PROGRAMS = {
