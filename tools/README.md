@@ -21,7 +21,7 @@ low-stakes without checking which category a given file falls into.
   `prep_requirements.py`, `collect_submodules.py`, `hidden_import_scan.py`, `dep_check.py`,
   `env_state.py`, `detect_python.py`, `detect_visa.py`, `find_entry.py`, `embed_extract.ps1`,
   `embed_pyver_check.py`, `exe_smokerun.ps1`, `failfast_probe.ps1`, `run_installer_with_timeout.ps1`,
-  `pvw_known_idempotent.py`, `autopep_merge.py`, `pep723_writeback.py`). These ship as part of the
+  `pvw_known_idempotent.py`, `autopep_merge.py`, `scan_package_names.py`, `pep723_writeback.py`). These ship as part of the
   actual deliverable (base64-embedded in `run_setup.bat`) -- arguably higher stakes than a CI
   script, not lower. Update via `tools/sync_payload.py`, never by hand-editing the embedded
   base64 (see `docs/agent-lessons-learned.md`'s "Embedded Helper Update Workflow").
