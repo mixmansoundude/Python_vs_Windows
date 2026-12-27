@@ -17,6 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 ADVICE = REPO / 'tools' / 'run_advice.py'
 STREAMLIT = REPO / 'tools' / 'streamlit_run.py'
+PGZERO = REPO / 'tools' / 'pgzero_game.py'
 BATCH = REPO / 'run_setup.bat'
 DOC = REPO / 'docs' / 'demo-bootstrapper-output.md'
 
@@ -231,6 +232,49 @@ class StreamlitApp(Base):
         self.assertEqual(self.tool(STREAMLIT, 'app.py'), (3, ''))
 
 
+class PygameZeroGame(Base):
+    GAME = 'hero = Actor("hero")\n\ndef draw():\n    screen.clear()\n    hero.draw()\n'
+
+    def run_on(self, code):
+        self.write({'app.py': code})
+        return self.tool(PGZERO, 'app.py')
+
+    def test_the_two_lines(self):
+        code, out = self.run_on(self.GAME)
+        self.assertEqual(code, 2)
+        self.assertIn('*** HINT: this is a Pygame Zero game, and app.py needs two more lines to start here. ***\n', out)
+        self.assertRegex(out, r'very top: \*\*\*\n      import pgzrun\n\*\*\* .* very end: \*\*\*\n      pgzrun\.go\(\)\n')
+
+    def test_a_game_that_would_end_without_an_error(self):
+        # Nothing at the top level uses one of the names, so a plain start defines the functions and is done.
+        self.assertEqual(self.run_on('def draw():\n    screen.fill("red")\n')[0], 2)
+        self.assertEqual(self.run_on('x = 0\ndef update(dt):\n    global x\n    if keyboard.left:\n        x -= 1\n')[0], 2)
+
+    def test_only_the_last_line_is_missing(self):
+        code, out = self.run_on('import pgzrun\n' + self.GAME)
+        self.assertEqual(code, 2)
+        self.assertIn('needs one more line', out)
+        self.assertNotIn('import pgzrun', out)
+
+    def test_the_lines_make_it_a_game_with_nothing_left_to_say(self):
+        self.assertEqual(self.run_on('import pgzrun\n' + self.GAME + '\npgzrun.go()\n'), (0, ''))
+
+    def test_other_programs(self):
+        for name, text in (
+                ('pygame', 'import pygame\nscreen = pygame.display.set_mode((9, 9))\ndef draw():\n    screen.fill((0, 0, 0))\ndraw()\n'),
+                ('screen is handed in', 'def draw(screen):\n    screen.fill((0, 0, 0))\n'),
+                ('names from another file', 'from game_tools import *\ndef draw():\n    screen.fill((0, 0, 0))\n'),
+                ('its own module', 'import keyboard\ndef update():\n    return keyboard.is_pressed("q")\n'),
+                ('its own class', 'class Actor:\n    pass\ndef update():\n    return Actor()\n'),
+                ('a class with draw', 'class Shape:\n    def draw(self):\n        return screen\n'),
+                ('no such name', 'def update():\n    return 1\nprint(update())\n')):
+            with self.subTest(name):
+                self.assertEqual(self.run_on(text), (0, ''))
+
+    def test_code_it_cannot_read(self):
+        self.assertEqual(self.run_on('print "x"\n'), (3, ''))
+
+
 class Batch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -241,7 +285,7 @@ class Batch(unittest.TestCase):
         return self.text.split('\n%s\n' % start, 1)[1].split('\n%s\n' % end, 1)[0]
 
     def test_payload_sync(self):
-        for name, tool in (('HP_RUN_ADVICE', ADVICE), ('HP_STREAMLIT_RUN', STREAMLIT)):
+        for name, tool in (('HP_RUN_ADVICE', ADVICE), ('HP_STREAMLIT_RUN', STREAMLIT), ('HP_PGZERO_GAME', PGZERO)):
             with self.subTest(name):
                 line = re.search(r'^set "%s=([A-Za-z0-9+/=]+)"$' % name, self.text, re.M)
                 self.assertIsNotNone(line, 'run_setup.bat has no %s payload' % name)
@@ -267,6 +311,28 @@ class Batch(unittest.TestCase):
             with self.subTest(start):
                 self.assertTrue(self.block(start, end).startswith('echo.\nif defined HP_ADVICE_APP goto '))
 
+    def test_a_pygame_zero_game_is_looked_for_whatever_the_error_was(self):
+        advice = self.block(':run_advice', ':run_advice_once')
+        look = advice.index('findstr /l /c:"def draw(" /c:"def update(" /c:"pgzrun" "%HP_ENTRY%"')
+        self.assertLess(advice.index('\n:run_advice_error\n'), look)
+        self.assertLess(look, advice.index('if not exist "%~1" goto :run_advice_none'))
+
+    def test_the_folders_in_the_exe_are_named_only_when_there_are_some(self):
+        # Cut from an empty variable the line would be a syntax error and end the whole run (docs/agent-lessons-learned.md).
+        flags = self.block(':compute_collect_flags', ':system_build_consent_gate')
+        self.assertIn('\nif defined HP_PYI_COLLECT call :game_folders_note\n', flags)
+        self.assertEqual(self.text.count('call :game_folders_note'), 1)
+        self.assertIn('%HP_PYI_COLLECT:--add-data=%', flags.split('\n:game_folders_note\n')[1])
+
+    def test_a_package_the_scan_just_added_is_installed_before_the_build(self):
+        # README REQ-005.23: ~dep_check.py says skip when all of pipreqs' names are there, and pipreqs does not know pgzrun.
+        merge = self.text.index('findstr /b /l /c:"added:" "~autopep_merge.txt" >nul 2>&1 && set "HP_AUTOPEP_ADDED=1"')
+        self.assertLess(self.text.index('\nset "HP_AUTOPEP_ADDED="\n'), merge)
+        use = self.text.index('\nif defined HP_AUTOPEP_ADDED set "HP_DM_CHANGED=1"\n')
+        self.assertLess(merge, use)
+        self.assertLess(use, self.text.index('if not defined HP_DM_CHANGED set "HP_DEP_SKIP=1"'))
+        self.assertIn("added: ", (REPO / 'tools' / 'autopep_merge.py').read_text(encoding='ascii'))
+
     def test_the_notebook_hint(self):
         empty = self.text.split('No Python files detected; skipping environment bootstrap."\n', 1)[1]
         self.assertTrue(empty.startswith('  call :check_hidden_ext_hint\n  call :check_notebook_hint\n'))
@@ -280,7 +346,8 @@ class Batch(unittest.TestCase):
         doc = DOC.read_text(encoding='utf-8')
         for line in ('*** HINT: your program uses a folder that is not on this computer: ***',
                      '*** HINT: guests.csv is not saved as UTF-8, the encoding your program reads it in. ***',
-                     '*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***'):
+                     '*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***',
+                     '*** HINT: this is a Pygame Zero game, and catch.py needs two more lines to start here. ***'):
             self.assertIn('\n%s\n' % line, doc)
 
 

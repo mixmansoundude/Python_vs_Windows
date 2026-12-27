@@ -863,11 +863,13 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   > detection before the build is pipreqs' own name mapping and is not checked for these names.
 
 - **REQ-005.15** [major] The bootstrapper **shall**, when its dependency scan lists an import named `docx`, `pptx`,
-  `fitz`, `skimage` or `attr` under that same name, list the package `python-docx`, `python-pptx`, `pymupdf`,
-  `scikit-image` or `attrs` respectively in its place.
+  `fitz`, `skimage`, `attr` or `pgzrun` under that same name, list the package `python-docx`, `python-pptx`, `pymupdf`,
+  `scikit-image`, `attrs` or `pgzero` respectively in its place.
 - **REQ-005.16** [minor] The bootstrapper **shall**, when it lists a package as REQ-005.15 describes and
   `requirements.txt` does not name that package yet, name the import, the package and the `pip install` command for it
   on the console.
+- **REQ-005.23** [major] The bootstrapper **shall**, when its scan adds a package to `requirements.txt` in a run that keeps the environment of
+  an earlier run, install the listed packages before it builds the EXE.
 
   > **Note (non-normative).** pipreqs and autopep723 write a name that they do not know as it is imported. PyPI's
   > `docx`, `fitz`, `skimage` and `attr` are other packages, and it has no `pptx`, so the program stopped on its first
@@ -875,6 +877,9 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   > (`tools/runtime_module_scan.py`), so the other names of that table are corrected too. Only the two scan results are
   > changed, never a line the user wrote in `requirements.txt`, `pyproject.toml` or a PEP 723 header, and never a
   > module that the program's own folder or the standard library has. pipreqs' version is dropped with the wrong name.
+  > REQ-005.23: the check that skips the install reads only
+  > pipreqs' list, and pipreqs does not list `pgzrun`, so in a second run of a folder pgzero came with the repair after the build,
+  > too late for its data files (row `self.advice.pgzero.followed`).
   > Tests: `self.scan.names` (`tests/selfapps_scan_names.ps1`), `tests/test_scan_package_names.py`.
 
 ---
@@ -1097,6 +1102,8 @@ At completion:
 - **REQ-007.19** [major] The bootstrapper **shall**, in a non-interactive run (Terms: `HP_NONINTERACTIVE` or the CI marker `HP_CI_LANE`), treat the question of REQ-007.16 as answered with no, without waiting.
 - **REQ-007.20** [minor] The bootstrapper **shall** name the artifact and the tool in plain words ("EXE", "PyInstaller", "standalone .exe") in every message about the build, the verification or the failure of the executable, so that the user can tell that the message is about the optional one-file executable and not about the environment or the dependencies, which are already installed and usable.
 - **REQ-007.21** [minor] The bootstrapper **shall**, in the general hint of REQ-007.9, say in plain words that an EXE and the interpreter often behave differently, so that the failure alone does not point to a fault of the bootstrapper or of the program.
+- **REQ-007.30** [major] The bootstrapper **shall** put into the EXE of a Pygame Zero game (a program that imports `pgzrun`) the data files of the package `pgzero` and the folders `images`, `sounds`, `music` and `fonts` next to the program.
+- **REQ-007.31** [minor] The bootstrapper **shall**, when it puts such a folder into the EXE, say that the EXE holds a copy and what to do after a change in the folder.
 
 > **Notes (non-normative).**
 > - Rationale: the EXE is the optional, convenient end product of the setup, not a condition of it. The environment and the dependencies are installed and usable before the EXE is built, so a failure of the EXE (its build, its run or its reuse) must never be what stops a beginner from getting the program running (REQ-001). The freshness test uses a content hash and not file times because a ZIP, `xcopy` or `robocopy` delivery keeps the authored time of a file, so a changed file can be older than the EXE, and a time-only test then reused a stale EXE without a word. The three dependency files are in the hash because a change there changes what the EXE has to contain.
@@ -1267,9 +1274,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   program finds its file on this computer.
 - **REQ-018.72** [major] The bootstrapper **shall**, when a run of the program ends because a text file is not UTF-8 and one
   call in the program's code reads that file, show that call as it is and as it has to be.
-- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72 or REQ-018.75, leave out the
+- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75 or REQ-018.85, leave out the
   general hint of REQ-007.9.
-- **REQ-018.74** [minor] The bootstrapper **shall** repeat the message of REQ-018.70, REQ-018.72 or REQ-018.75 after the
+- **REQ-018.74** [minor] The bootstrapper **shall** repeat the message of REQ-018.70, REQ-018.72, REQ-018.75 or REQ-018.85 after the
   briefing of REQ-016.
 - **REQ-018.75** [major] The bootstrapper **shall**, when the entry file is a Streamlit app, show the command that starts it with
   the prepared interpreter.
@@ -1338,6 +1345,11 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   command `streamlit` itself starts the app on its own and gets no message. An EXE of a Streamlit app is still built and does not
 >   work. The cached-EXE fast path has no interpreter, so nothing is said there. Tests: `self.advice.*`
 >   (`tests/selfapps_run_advice.ps1`, contract-uv lane), which follow the advice and bootstrap again, and `tests/test_run_advice.py`.
+> - REQ-018.85, REQ-007.30 and REQ-007.31 (tutorial program `pgzero_catch`, PR #617): `tools/pgzero_game.py` takes a program for such a game when it
+>   uses a name like `Actor` or `screen` that nothing in it defines and has a `draw` or an `update` function, or when it imports `pgzrun` and never
+>   calls `pgzrun.go()`. The two lines are the ones Pygame Zero's own documents give for a start without `pgzrun`. They are not enough for
+>   an EXE, where pgzero looks for its icon and the game's pictures in the unpack folder, so `tools/collect_submodules.py` adds both. A
+>   changed picture alone does not make the EXE stale (REQ-007.4). Rows `self.advice.pgzero` and `self.advice.pgzero.followed`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
 >   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where the EXE the runner started for a silent
 >   program is force-stopped about 30 seconds after it started, and a program that prints a prompt and waits is answered
@@ -1376,6 +1388,9 @@ bootstrapper should therefore run the program once per invocation and should ask
 language, so that a typo does not surface as a confusing downstream error, and should never stop a
 program that is valid.
 
+- **REQ-018.85** [major] The bootstrapper **shall**, when the entry file is a Pygame Zero game that only the command `pgzrun` can start,
+  show the lines to add to it (`import pgzrun` at the top, `pgzrun.go()` at the end) with which the EXE and a plain start with
+  Python run it.
 - **REQ-021.1** [major] Before it builds or runs the entry file, the bootstrapper **shall** determine
   whether the entry file's syntax is valid.
 - **REQ-021.2** [major] When the entry file contains a syntax error, the bootstrapper **shall** report the
@@ -2054,8 +2069,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-27;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 34 embedded `HP_*` payloads, 32 have a canonical `tools/`
-source file (25 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 35 embedded `HP_*` payloads, 33 have a canonical `tools/`
+source file (26 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely
