@@ -2866,6 +2866,21 @@ the table does not list keeps the older wording, "add X, or the package that pro
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
 
+**A Flask app** (source excerpt, before the build starts; REQ-007.25 to REQ-007.27). A one-file EXE holds only code, so
+without this the server started and the browser showed "Internal Server Error" for every page (`jinja2.exceptions.TemplateNotFound`):
+
+```
+[INFO] Your Flask app shows pages from these folders, so setup puts a copy of them in the EXE: static templates
+[INFO] After you change a file in them, run run_setup.bat again. It builds a new EXE with the change.
+[INFO] To build the EXE yourself, add this to the PyInstaller command: --add-data static;static --add-data templates;templates
+```
+
+A folder with a name like `my pages` stays out, and the console says so:
+
+```
+[WARN] A folder with pages of your Flask app has a space or a special character in its name, so it is not in the EXE. Rename it with plain letters, change the name in your code, and run run_setup.bat again.
+```
+
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 
