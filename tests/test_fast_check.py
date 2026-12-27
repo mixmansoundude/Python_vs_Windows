@@ -139,6 +139,19 @@ class FreshnessBehavior(unittest.TestCase):
         rc, out, err = _run_check(self.root)
         self.assertEqual(out, "fresh", err)
 
+    def test_change_is_seen_when_the_program_lies_below_a_folder_called_site_packages(self):
+        # The skipped folders are the ones below the program folder, not the ones above it (review of PR 618).
+        root = self.root / "site-packages" / "demo"
+        (root / "dist").mkdir(parents=True)
+        (root / "dist" / "myapp.exe").write_text("fake-exe")
+        (root / "requirements.txt").write_text("requests==2.0\n")
+        (root / "entry.py").write_text("print('one')\n")
+        _run_check(root, mode="write")
+        self.assertEqual(_run_check(root)[1], "fresh")
+        (root / "entry.py").write_text("print('two')\n")
+        rc, out, err = _run_check(root)
+        self.assertNotEqual(out, "fresh", err)
+
     def test_rewrite_after_change_is_fresh_again(self):
         _run_check(self.root, mode="write")
         (self.root / "entry.py").write_text("print('changed')\n")

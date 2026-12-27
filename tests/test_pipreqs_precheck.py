@@ -405,7 +405,7 @@ class EnvironmentsUnderAnyNameAreNotScanned(TreeCase):
     def test_a_venv_under_another_name_is_not_read(self):
         self.make_venv("tutorial-env")
         self.make_venv("backend/myenv")
-        self.assertEqual(self.t.run(self.ignore), 0)
+        self.assertEqual(self.t.run(self.ignore), 10)
         text = "\n".join(self.t.lines())
         self.assertNotIn("site-packages", text)
         self.assertIn("tutorial-env is a Python environment", text)
@@ -418,6 +418,14 @@ class EnvironmentsUnderAnyNameAreNotScanned(TreeCase):
         text = "\n".join(self.t.lines())
         self.assertIn("app.py encoding=utf-8 parsed=yes", text)
         self.assertNotIn("site-packages", text)
+
+    def test_a_folder_in_an_environment_does_not_hide_the_package_of_that_name(self):
+        # pip puts the headers of pygame and greenlet in Include/site/python3.15/<package>. pipreqs takes every folder
+        # name it walks for a module of the program, so a scan in place dropped pygame (review of PR 618).
+        self.make_venv("tutorial-env")
+        self.t.put("tutorial-env/Include/site/python3.15/pygame/_surface.h", "")
+        self.assertEqual(self.t.run(self.ignore), 10)
+        self.assertEqual([p.name for p in self.t.stage.rglob("*") if p.is_dir()], [])
 
     def test_an_environment_with_code_outside_site_packages_is_left_out_of_a_copy(self):
         # pywin32 puts .py files in Scripts, and a conda environment (the conda docs use ./envs) holds the whole
