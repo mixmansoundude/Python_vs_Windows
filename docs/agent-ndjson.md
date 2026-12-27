@@ -2419,7 +2419,7 @@ output and no advice. `.streamlit` must end with the steps that start the app, t
 `.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.notebook` is a folder with
 only `R&D report.ipynb`: six lines, the name not printed, state `no_python_files`. `.quiet` misses a file it names without a path
 and keeps the older `[HINT]` lines. `details.problems` lists what is wrong, `details.advice` the lines shown. Evidence: `~adv_<case>_*`.
-`tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/streamlit_run.py` on many more shapes of program. All rows skip with
+`tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/start_advice.py` on many more shapes of program. All rows skip with
 `skip=true` off Windows.
 
 ```
@@ -2431,6 +2431,34 @@ self.advice.streamlit
 self.advice.streamlit.command
 self.advice.notebook
 self.advice.quiet
+```
+
+## selfapps-start-advice NDJSON rows (selfapps_start_advice.ps1, contract-uv lane only)
+
+README REQ-018.73, .74, .76 and .90 to .97: programs that a plain start does not start, or that lack a key or a browser. Seven folders under
+`tests\~selftest_start_advice`. `fastapi` is bootstrapped three times: without a web server in `requirements.txt` (`.missing`), with the
+package the window named (`.fastapi`, `.fastapi.command` fetches the page), and unchanged (`.again`, the reused EXE). `.flask`, `.django` and
+`.django.exe` start the printed command and fetch the page at the printed address, `.tests` runs the printed command and wants two passed
+tests, `.noexe` is the same program with both EXE builds forced to fail. No window may claim a success (`Test-NoSuccess` in the script lists the
+texts). `self.need.key` uses the real openai package and a made-up value that the printed `setx` line stores; `.followed` also looks for that
+value in every file of the folder. `self.need.browser.followed` downloads Playwright's Chromium with the printed command (three tries), so it needs
+its server. `details.problems` lists what is wrong, `details.seen` the lines shown. Evidence: `~adv_<case>_*`. `tests/test_start_advice.py` runs
+the two helpers on many more shapes of program. All rows skip with `skip=true` off Windows.
+
+```
+self.start.missing
+self.start.fastapi
+self.start.fastapi.command
+self.start.again
+self.start.flask
+self.start.tests
+self.start.noexe
+self.start.django
+self.start.django.exe
+self.need.key
+self.need.key.followed
+self.need.browser
+self.need.browser.followed
 ```
 
 ## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
