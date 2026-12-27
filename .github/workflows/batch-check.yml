@@ -16,7 +16,23 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 30
+      - name: Red, the new tests with the scripts from before the review fixes
+        shell: pwsh
+        run: |
+          git checkout -q e2a2bc46314ea50a6f9e769d8d96a11c24a05df7 -- tools/fast_check.ps1 tools/pipreqs_precheck.py
+          $bad = 0
+          foreach ($t in 'tests.test_fast_check.FreshnessBehavior.test_change_is_seen_when_the_program_lies_below_a_folder_called_site_packages', 'tests.test_pipreqs_precheck.EnvironmentsUnderAnyNameAreNotScanned.test_a_folder_in_an_environment_does_not_hide_the_package_of_that_name') {
+            python -m unittest $t
+            Write-Host "@@@@ before the fix, exit $LASTEXITCODE (1 expected): $t"
+            if ($LASTEXITCODE -ne 1) { $bad = 1 }
+          }
+          git checkout -q HEAD -- tools
+          git status --short
+          exit $bad
       - name: Unit tests
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: python -m unittest tests.test_fast_check tests.test_fast_check_pattern tests.test_detect_visa tests.test_visa_scan tests.test_autopep_merge tests.test_pipreqs_precheck
       - name: EXE check in Windows PowerShell 5.1, long and short folder names
