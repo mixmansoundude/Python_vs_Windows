@@ -1336,14 +1336,29 @@ bootstrapper should therefore run the program once per invocation and should ask
   program finds its file on this computer.
 - **REQ-018.72** [major] The bootstrapper **shall**, when a run of the program ends because a text file is not UTF-8 and one
   call in the program's code reads that file, show that call as it is and as it has to be.
-- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75 or REQ-018.85, leave out the
-  general hint of REQ-007.9.
-- **REQ-018.74** [minor] The bootstrapper **shall** repeat the message of REQ-018.70, REQ-018.72, REQ-018.75 or REQ-018.85 after the
-  briefing of REQ-016.
+- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75, REQ-018.85, REQ-018.90 to
+  REQ-018.92, REQ-018.95 or REQ-018.97, leave out the general hint of REQ-007.9.
+- **REQ-018.74** [minor] The bootstrapper **shall** repeat a message that REQ-018.73 lists after the briefing of REQ-016.
 - **REQ-018.75** [major] The bootstrapper **shall**, when the entry file is a Streamlit app, show the command that starts it with
   the prepared interpreter.
-- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a Streamlit app, name the EXE or a plain start of the
-  entry file as the way to run it.
+- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a program that gets a message of REQ-018.75, REQ-018.90 to
+  REQ-018.92 or REQ-018.97, name the EXE or a plain start of the entry file as the way to run it.
+- **REQ-018.90** [major] The bootstrapper **shall**, when the entry file makes a FastAPI or Flask app, starts no web server and ends
+  without an error, show the command that starts the app's web server and the address of its page.
+- **REQ-018.91** [major] The bootstrapper **shall**, when the entry file is a file of pytest tests that a plain start does not run,
+  show the command that runs the tests.
+- **REQ-018.92** [major] The bootstrapper **shall**, when the entry file is the `manage.py` of a Django site and was started without a
+  command or stopped in the EXE because the web server could not restart itself, show the command that starts the web server.
+- **REQ-018.93** [critical] The bootstrapper **shall not**, when a run ends without an error and a message of REQ-018.90 to REQ-018.92
+  applies, say that the program is ready or that it ran.
+- **REQ-018.94** [minor] The bootstrapper **shall**, after a start of the reused EXE (REQ-007), show again the start command that the
+  run that built the EXE showed.
+- **REQ-018.95** [major] The bootstrapper **shall**, when a run of the program ends with an error about an environment variable that is
+  not set, name the variable and show the command that sets it.
+- **REQ-018.96** [critical] The bootstrapper **shall not**, with the message of REQ-018.95, ask for the value of the variable.
+- **REQ-018.97** [major] The bootstrapper **shall**, when a run of the program ends because Playwright did not find its browser, show
+  the command that starts the program with the prepared interpreter and, unless that browser is on the computer, the command that
+  installs it.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1435,7 +1450,7 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   or a program that exits with -1 on its own also leaves -1.
 > - REQ-018.70 to REQ-018.76 (three of the beginner mistakes in PR #612) are advice only: no file of the user is changed and nothing is
 >   started. `tools/run_advice.py` reads the last error of a run (`~run.err.txt`) and the code of the entry file and of the files next
->   to it that it imports, `tools/streamlit_run.py` the entry file. A path the user typed, one built from `__file__` and a plain file name
+>   to it that it imports, `tools/start_advice.py` the entry file. A path the user typed, one built from `__file__` and a plain file name
 >   are not in the code as a full path, so they keep the older hint. A folder that is there but lacks the file gets a word about the
 >   name and a hidden ending. For a file that is not UTF-8 the change is `encoding="cp1252"` (the code page of this Windows, or `utf-16`):
 >   Excel saves a plain CSV in that code page, and `open()` with no encoding reads UTF-8 since Python 3.15 (PEP 686). It is shown
@@ -1449,6 +1464,20 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   calls `pgzrun.go()`. The two lines are the ones Pygame Zero's own documents give for a start without `pgzrun`. They are not enough for
 >   an EXE, where pgzero looks for its icon and the game's pictures in the unpack folder, so `tools/collect_submodules.py` adds both. A
 >   changed picture alone does not make the EXE stale (REQ-007.4). Rows `self.advice.pgzero` and `self.advice.pgzero.followed`.
+> - REQ-018.90 to REQ-018.97 (the getting-started tutorials of PR #617) are advice only too. A FastAPI app, a Flask app without
+>   `app.run()` and a file of tests load and end with exit code 0, which used to read as a success. Now the briefing opens with
+>   `SETUP COMPLETE -- BUT YOUR PROGRAM IS NOT STARTED YET`, and the second start (REQ-018.8) and the optimized build are not offered.
+>   The state and the exit code of the bootstrapper stay `ok` and 0, because the environment and the EXE are fine. A program that names a
+>   web server (`uvicorn`, `waitress` and others) or calls `run` on its app starts itself and gets no message, and neither does a run
+>   that ended with another error. When `uvicorn` or `pytest` is not installed, the message says which line to add to `requirements.txt`.
+>   Django's `runserver` starts itself a second time, which an EXE cannot do; with `--noreload` the EXE serves the site, but a database
+>   next to `manage.py` is in the EXE's temporary folder and is gone afterwards, so Python is what the message puts first.
+> - REQ-018.95: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
+>   `os.environ["NAME"]`, or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in
+>   `tools/need_advice.py`. The command is `setx`, because a value set with it is there for every window opened later. The value itself
+>   is never read or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
+>   Tests: `self.start.*` and `self.need.*` (`tests/selfapps_start_advice.ps1`, contract-uv lane), which run the commands as printed, and
+>   `tests/test_start_advice.py`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
 >   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where the EXE the runner started for a silent
 >   program is force-stopped about 30 seconds after it started, and a program that prints a prompt and waits is answered
@@ -2183,8 +2212,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-27;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 39 embedded `HP_*` payloads, 37 have a canonical `tools/`
-source file (30 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 40 embedded `HP_*` payloads, 38 have a canonical `tools/`
+source file (31 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely

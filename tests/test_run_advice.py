@@ -1,7 +1,7 @@
 """README REQ-018.70 to .76 and REQ-002.40: what a person is told when the reason a program did not run can be named.
 
 tools/run_advice.py is run the way the batch file runs it, on small programs and on the error output they leave: a path of
-another computer and a file that is not UTF-8. tools/streamlit_run.py is run on programs that are Streamlit apps and on some that only
+another computer and a file that is not UTF-8. tools/start_advice.py is run on programs that are Streamlit apps and on some that only
 look like it. The advice is followed here where a Linux machine can do it; tests/selfapps_run_advice.ps1 does it on Windows.
 """
 import base64
@@ -16,7 +16,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ADVICE = REPO / 'tools' / 'run_advice.py'
-STREAMLIT = REPO / 'tools' / 'streamlit_run.py'
+START = REPO / 'tools' / 'start_advice.py'
 PGZERO = REPO / 'tools' / 'pgzero_game.py'
 BATCH = REPO / 'run_setup.bat'
 DOC = REPO / 'docs' / 'demo-bootstrapper-output.md'
@@ -211,7 +211,7 @@ class StreamlitApp(Base):
 
     def test_the_steps(self):
         self.write({'app.py': self.APP})
-        code, out = self.tool(STREAMLIT, 'app.py')
+        code, out = self.tool(START, 'app.py', '~run.err.txt')
         self.assertEqual(code, 4)
         self.assertIn('*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***\n', out)
         self.assertIn('\n      "%s" -m streamlit run "app.py"\n' % sys.executable, out)
@@ -225,11 +225,11 @@ class StreamlitApp(Base):
                 ('only if it is there', 'try:\n    import streamlit\nexcept ImportError:\n    streamlit = None\n')):
             with self.subTest(name):
                 self.write({'app.py': text})
-                self.assertEqual(self.tool(STREAMLIT, 'app.py'), (0, ''))
+                self.assertEqual(self.tool(START, 'app.py', '~run.err.txt'), (0, ''))
 
     def test_code_it_cannot_read(self):
         self.write({'app.py': 'print "x"\n'})
-        self.assertEqual(self.tool(STREAMLIT, 'app.py'), (3, ''))
+        self.assertEqual(self.tool(START, 'app.py', '~run.err.txt'), (3, ''))
 
 
 class PygameZeroGame(Base):
@@ -285,7 +285,7 @@ class Batch(unittest.TestCase):
         return self.text.split('\n%s\n' % start, 1)[1].split('\n%s\n' % end, 1)[0]
 
     def test_payload_sync(self):
-        for name, tool in (('HP_RUN_ADVICE', ADVICE), ('HP_STREAMLIT_RUN', STREAMLIT), ('HP_PGZERO_GAME', PGZERO)):
+        for name, tool in (('HP_RUN_ADVICE', ADVICE), ('HP_PGZERO_GAME', PGZERO)):
             with self.subTest(name):
                 line = re.search(r'^set "%s=([A-Za-z0-9+/=]+)"$' % name, self.text, re.M)
                 self.assertIsNotNone(line, 'run_setup.bat has no %s payload' % name)
