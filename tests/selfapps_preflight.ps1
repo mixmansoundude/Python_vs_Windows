@@ -206,7 +206,8 @@ Write-NdjsonRow ([ordered]@{
 # why and the steps that start it from the folder above, asks A, S or N, and ends the run in this folder.
 #
 # self.preflight.package          an automated run: the screen with the exact starter lines, no wait, nothing written above,
-#                                 nothing installed or built, the program not started, state error
+#                                 nothing installed or built, the program not started, state error. The gate's two error
+#                                 branches run too: a screen that fails still stops, a check that cannot run does not
 # self.preflight.package.launcher the steps work as printed: run_setup.bat one folder up, with the printed lines saved as
 #                                 run_mypkg.py, runs the package and ends ok, and the briefing says how to pass options,
 #                                 also when the entry was given with its full path
@@ -264,8 +265,8 @@ function Test-Has([string]$Text, [string]$What) { return $Text.IndexOf($What, [S
 function Invoke-BatPiece {
     param([string]$Name, [string]$From, [string]$To, [string]$Head, [string]$Tail, [string]$Var, [string[]]$Values)
     $bat = [System.IO.File]::ReadAllText($batchPath) -replace "`r`n", "`n"
-    $a = $bat.IndexOf("`n$From`n")
-    $b = if ($a -ge 0) { $bat.IndexOf("`n$To`n", $a) } else { -1 }
+    $a = $bat.IndexOf("`n$From`n", [System.StringComparison]::Ordinal)
+    $b = if ($a -ge 0) { $bat.IndexOf("`n$To`n", $a, [System.StringComparison]::Ordinal) } else { -1 }
     if ($b -lt 0) { return @('piece not found') }
     $file = Join-Path $here $Name
     [System.IO.File]::WriteAllText($file, (("@echo off`n" + $Head + $bat.Substring($a, $b - $a) + "`n" + $Tail) -replace "`n", "`r`n"))
@@ -310,7 +311,20 @@ $pkgD = [ordered]@{
     notBuiltOrRun   = -not (Test-Path (Join-Path $pkgDir 'dist')) -and -not (Test-Path (Join-Path $pkgDir '~run.out.txt'))
     filesUnchanged  = (Get-PkgFilesText $pkgDir $pkgFiles) -ceq $pkgBefore
 }
-$pkgPass = ($pkgExit -eq 1) -and $pkgD.headingShown -and $pkgD.importShown -and $pkgLauncherShown -and $pkgD.starterPath -and $pkgD.commandShown -and
+# The whole gate, cut out and run with the real check, a screen helper that always fails, and then no check at all.
+$pkgPy = @('python', 'python3') | ForEach-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue } | Select-Object -First 1
+$pkgHead = "set `"HP_PY=$($pkgPy.Source)`"`nset `"LOG=~pkggate_piece.log`"`ncall :package_gate`necho NEXT=[%HP_PKG_NEXT%]`nexit /b 0`n"
+$pkgLogStub = "`n:log`necho %~1`nexit /b 0`n"
+$pkgEmitStub = ":emit_from_base64`nif `"%~2`"==`"HP_PACKAGE_GATE`" echo raise SystemExit(3)> `"%~1`"& exit /b 0`n" +
+    "copy /y `"$(Join-Path $repo 'tools\preflight_check.py')`" `"%~1`" >nul`nexit /b 0`n"
+$pkgGate = @{ Name = '~pkggate_piece.cmd'; From = ':package_gate'; To = ':compute_collect_flags'; Head = $pkgHead; Var = 'HP_ENTRY'; Values = @('mypkg\__main__.py') }
+$pkgNoScreen = Invoke-BatPiece @pkgGate -Tail ($pkgEmitStub + $pkgLogStub)
+$pkgNoCheck = Invoke-BatPiece @pkgGate -Tail (":emit_from_base64`nexit /b 0`n" + $pkgLogStub)
+$pkgD['screenFails'] = [string]$pkgNoScreen
+$pkgD['checkFails'] = [string]$pkgNoCheck
+$pkgErrPass = (Test-Has $pkgD.screenFails 'Start it from the folder ABOVE the package') -and (Test-Has $pkgD.screenFails $pkgStopped) -and
+    (Test-Has $pkgD.screenFails 'NEXT=[stop]') -and (Test-Has $pkgD.checkFails 'continuing without it.') -and (Test-Has $pkgD.checkFails 'NEXT=[]')
+$pkgPass = $pkgErrPass -and ($pkgExit -eq 1) -and $pkgD.headingShown -and $pkgD.importShown -and $pkgLauncherShown -and $pkgD.starterPath -and $pkgD.commandShown -and
     $pkgD.choicesShown -and $pkgD.inSetupLog -and $pkgD.noQuestionAsked -and $pkgD.saidStopped -and ($pkgD.state -eq 'error') -and
     $pkgD.nothingAbove -and $pkgD.noDependencyPhase -and $pkgD.notBuiltOrRun -and $pkgD.filesUnchanged
 Write-NdjsonRow ([ordered]@{

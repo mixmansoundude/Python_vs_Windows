@@ -111,7 +111,8 @@ self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
 self.preflight.package, self.preflight.package.launcher, self.preflight.package.starter, self.preflight.package.above,
 self.preflight.package.keep (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.8 to REQ-021.14 and REQ-016.20:
 an entry file with an unguarded module-level dot import belongs to a package. First row: an automated run shows the
-steps before anything is installed, changes nothing above and stops with state error, exit 1. `.launcher` does the
+steps before anything is installed, changes nothing above and stops with state error, exit 1; the cut-out gate also runs
+with a screen helper that fails, which still stops, and with no check, which goes on. `.launcher` does the
 printed steps by hand and needs the program's output, state ok and the note about options, which it also cuts out of
 run_setup.bat and runs for an entry given with its full path. `.starter` answers S through
 `HP_TEST_PACKAGE_ANSWER`: only the starter file, with the printed lines; and it runs the cut-out answer lines with nine
