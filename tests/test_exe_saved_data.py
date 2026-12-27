@@ -120,6 +120,14 @@ LOST = {
         out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out.csv"
         open(out, "w").write("x")
         ''', 4, 3),
+    'button handler inside a function': ('''\
+        import os
+        def main():
+            path = os.path.join(os.path.dirname(__file__), "notes.txt")
+            def on_click():
+                open(path, "w").write("x")
+            return on_click
+        ''', 5, 3),
     'copy': ('''\
         import shutil
         from pathlib import Path
@@ -169,6 +177,13 @@ KEPT = {
         else:
             base = os.path.dirname(os.path.abspath(__file__))
         open(os.path.join(base, "data.txt"), "w").write("x")
+        ''',
+    'a parameter with the name of the script folder': '''\
+        from pathlib import Path
+        path = Path(__file__).parent / "names.txt"
+        def save(path):
+            open(path, "w").write("x")
+        save(input("Save as: "))
         ''',
     'the advice': '''\
         import json, os, sys

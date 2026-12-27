@@ -1,11 +1,11 @@
-"""HP_EXE_SAVED_DATA: finds where a program saves a file that its EXE does not keep. README REQ-016.25 to .29.
-exe_saved_data.py <entry>. Exit 2: place printed, 0: none, 3: undecided. Runs nothing."""
+"""HP_EXE_SAVED_DATA <entry>: finds a file its EXE does not keep. README REQ-016.25.
+Exit 2: place printed, 0: none, 3: undecided. Runs nothing."""
 import ast
 import os
 import sys
 from os.path import abspath, dirname, isfile, join, relpath
 
-# Write to their first or second argument; give a path back.
+# Write to argument 1 or 2; give a path back.
 FIRST = set('''save savefig imwrite to_csv to_excel to_json to_parquet to_pickle ExcelWriter Workbook write_html
 write_image FileHandler RotatingFileHandler basicConfig'''.split())
 SECOND = 'copy copy2 copyfile move'.split()
@@ -51,7 +51,7 @@ class Program:
         self.vals.setdefault((fn, key), []).append(value)
 
     def visit(self, n, fn, cls):
-        # Keeps each value by function, or '.' for an attribute, and name.
+        # Values by function, or '.' for an attribute, and name.
         for c in ast.iter_child_nodes(n):
             c.fn, c.file, inner = fn, self.file, fn
             if isinstance(c, (ast.Assign, ast.AnnAssign)):
@@ -64,7 +64,7 @@ class Program:
             elif isinstance(c, ast.FunctionDef):
                 inner = c
                 self.defs.setdefault(cls if c.name == '__init__' else c.name, []).append(c)
-                for p, v in zip(c.args.args[::-1], c.args.defaults[::-1]):
+                for p, v in zip(c.args.args[::-1], c.args.defaults[::-1] + [None] * 99):
                     self.put(c, p.arg, v)
             elif {name(c), getattr(c, 'value', 0)} & {'frozen', '_MEIPASS'}:
                 sys.exit(0)  # It knows about the EXE.
@@ -79,12 +79,15 @@ class Program:
         return next(filter(None, map(self.at, filter(None, nodes))), None)
 
     def at(self, n):
-        # A path in the EXE's temporary folder: folders left to go up, file, line of __file__.
+        # In the EXE's temporary folder: folders left to go up, file, line of __file__.
         s = getattr(n, 'value', None)
         if isinstance(n, ast.Name):
             if n.id == '__file__':
                 return 1 + n.file.count(os.sep), n.file, n.lineno
-            return self.get(n.fn, n.id) or self.get(None, n.id)
+            fn = n.fn
+            while fn and (fn, n.id) not in self.vals:
+                fn = fn.fn
+            return self.get(fn, n.id)
         if isinstance(n, ast.Attribute):
             return self.above(s) if n.attr == 'parent' else self.get('.', n.attr) or self.get(None, n.attr)
         if isinstance(s, str):  # A relative path, after os.chdir.

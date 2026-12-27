@@ -2004,7 +2004,7 @@ chosen: `HP_PY` is empty there, so the finder cannot run and the command line in
 stale on that path, since a changed `.py` rebuilds the EXE and the briefing of that run rewrites or deletes it. The lines of the note go
 to a file, so the demo doc ratchet does not see them; `tests/test_exe_saved_data.py` holds them to demo doc Scenario 43d instead.
 The finder is static on purpose: the check run gets no keyboard, so a menu program never reaches its save, and the temporary folder
-is gone when the run ends. Its payload line has about 15 characters left, so a new rule needs an old one shortened.
+is gone when the run ends. Its payload line has fewer than 10 characters left, so a new rule needs an old one shortened.
 
 ---
 
