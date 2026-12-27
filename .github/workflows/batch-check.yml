@@ -1684,6 +1684,14 @@ jobs:
         run: |
           & tests\selfapps_run_advice.ps1
 
+      # README REQ-018.73, .74 and .76 to .84: a web app, a Django site or a file of tests that a plain start does not start must not read as
+      # a success, and a missing key or browser is named. The script runs the commands the window shows, as printed.
+      - name: "Self-test: programs that need their own start command (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_start_advice.ps1
+
       # README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to ~run.err.txt, not
       # the window, so :pfb_args_hint reads that file and, in the caveat briefing, first shows how to pass launch arguments through the
       # bootstrapper, then quotes at most two of the program's own lines. Three default bootstraps: argparse with a required
@@ -3251,6 +3259,7 @@ jobs:
             tests/~selftest_tilde_root/~tilde_work/~setup.log
             tests/~selftest_tilde_root/~tilde_work/~bootstrap.status.json
             tests/~selftest_run_advice/~adv_*
+            tests/~selftest_start_advice/~adv_*
             tests/~selftest_caveat/~cv_*
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
