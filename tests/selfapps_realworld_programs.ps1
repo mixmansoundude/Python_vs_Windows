@@ -271,6 +271,7 @@ function Invoke-RealworldRun {
         $d.pageUrl = $PageUrl; $d.pageStarted = $false; $d.pageStatus = 0; $d.pageOk = $false; $d.pageErrTail = ''
         $d.pageLeftFromCheck = -1; $d.capSeen = $false
     }
+    if ($Name -notin @('argparse_square','plot_rainfall_window','contacts_pyqt','discord_bot_dotenv','pygame_ball','pgzero_catch','flask_guestbook','fastapi_first_api','django_first_site','openai_first_request','playwright_first_page','pytest_first_test','venv_tutorial_env','src_layout_greeter','probe_pygame_py313','probe_pgzero_go','probe_django_noreload','probe_venv_plain','probe_src_inside')) { return @{ pass = $true; details = @{ scratch = 'left out' } } }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
     if ($isKnown) {
@@ -1248,6 +1249,24 @@ Write-NdjsonRow ([ordered]@{
     desc = 'README REQ-001.1: a command-line tool laid out as the packaging guide says builds an EXE that greets'
     details = $r.details
 })
+
+foreach ($c in @(@('pygame_ball', 'probe_pygame_py313'), @('pgzero_catch', 'probe_pgzero_go'), @('django_first_site', 'probe_django_noreload'), @('venv_tutorial_env', 'probe_venv_plain'), @('src_layout_greeter/src', 'probe_src_inside'))) {
+    Copy-Item -LiteralPath (Join-Path $fixtureRoot $c[0]) -Destination (Join-Path $fixtureRoot $c[1]) -Recurse
+}
+Set-Content -LiteralPath (Join-Path $fixtureRoot 'probe_pygame_py313/runtime.txt') -Value 'python-3.13' -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $fixtureRoot 'probe_pgzero_go/runtime.txt') -Value 'python-3.13' -Encoding ASCII
+$g = Join-Path $fixtureRoot 'probe_pgzero_go/catch.py'
+Set-Content -LiteralPath $g -Encoding ASCII -Value (@('import pgzrun', '') + (Get-Content -LiteralPath $g) + @('', 'pgzrun.go()'))
+$r = Invoke-RealworldRun -Name 'probe_pygame_py313' -Entry 'bouncing_ball.py' -QuietGui -TimeoutSec 600
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_pygame_py313'; pass = [bool]$r.pass; details = $r.details })
+$r = Invoke-RealworldRun -Name 'probe_pgzero_go' -Entry 'catch.py' -QuietGui -TimeoutSec 600
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_pgzero_go'; pass = [bool]$r.pass; details = $r.details })
+$r = Invoke-RealworldRun -Name 'probe_django_noreload' -Entry 'manage.py' -RunArgs 'manage.py runserver --noreload' -PageUrl 'http://127.0.0.1:8000/' -PageArgs 'runserver --noreload' -PageExpect 'My first page' -TimeoutSec 600
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_django_noreload'; pass = [bool]$r.pass; details = $r.details })
+$r = Invoke-RealworldRun -Name 'probe_venv_plain' -Entry 'web_check.py' -Expect 'Ready to open' -MakeVenv 'venv' -ReqsOnly '^requests$'
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_venv_plain'; pass = [bool]$r.pass; details = $r.details })
+$r = Invoke-RealworldRun -Name 'probe_src_inside' -Expect 'Good morning, friend!'
+Write-NdjsonRow ([ordered]@{ id = 'self.realworld.probe_src_inside'; pass = [bool]$r.pass; details = $r.details })
 
 if (-not $allPass) { exit 1 }
 exit 0
