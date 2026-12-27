@@ -17,7 +17,7 @@ BATCH = ROOT / "run_setup.bat"
 
 
 class Rename(unittest.TestCase):
-    def run_tool(self, scan, requirements=None, local=()):
+    def run_tool(self, scan, requirements=None, local=(), fails=False):
         """(the scan file afterwards, the printed lines); the tool runs from the app folder, as the batch runs it."""
         with tempfile.TemporaryDirectory() as d:
             app = Path(d)
@@ -27,10 +27,11 @@ class Rename(unittest.TestCase):
             if requirements is not None:
                 (app / "requirements.txt").write_text(requirements, encoding="utf-8")
             for name in local:
+                (app / name).parent.mkdir(parents=True, exist_ok=True)
                 (app / name).write_text("", encoding="ascii")
             p = subprocess.run([sys.executable, "~scan_package_names.py", "scan.txt", "~table.py", "requirements.txt"],
                                cwd=d, capture_output=True, text=True, timeout=60)
-            self.assertEqual((p.returncode, p.stderr), (0, ""))
+            self.assertEqual((p.returncode, bool(p.stderr)), (0, fails), p.stderr)
             return (app / "scan.txt").read_text(encoding="utf-8"), p.stdout.splitlines()
 
     def test_the_five_names_of_the_requirement(self):
@@ -55,6 +56,14 @@ class Rename(unittest.TestCase):
         self.assertEqual(text, "python-docx\npymupdf\n")
         self.assertEqual(said, ["fitz pymupdf"])
 
+    def test_a_byte_order_mark_does_not_hide_the_first_requirement(self):
+        self.assertEqual(self.run_tool("docx~=0.2.4\n", requirements="\ufeffpython-docx==1.1.2\n"), ("python-docx\n", []))
+
+    def test_a_write_that_fails_leaves_the_scan_whole(self):
+        # CodeRabbit, PR 608: a scan cut short would be copied to requirements.txt. A folder in the way makes the write fail.
+        text, said = self.run_tool("docx~=0.2.4\nopenpyxl~=3.1.5\n", local=("~scan_package_names.tmp/x",), fails=True)
+        self.assertEqual((text, said), ("docx~=0.2.4\nopenpyxl~=3.1.5\n", []))
+
     def test_two_modules_of_one_package_make_one_line(self):
         text, said = self.run_tool("win32api\nwin32con\nrequests\n")
         self.assertEqual(text, "pywin32\nrequests\n")
@@ -62,6 +71,9 @@ class Rename(unittest.TestCase):
 
     def test_the_program_s_own_module_and_the_standard_library_keep_their_names(self):
         text, said = self.run_tool("docx\ngit\n", local=("docx.py",))
+        self.assertEqual((text, said), ("docx\ngitpython\n", ["git gitpython"]))
+        # a deeper one too, as autopep_merge.py reads it, but not one in a folder that is not the program's (CodeRabbit, PR 608)
+        text, said = self.run_tool("docx\ngit\n", local=("src/lib/docx.py", "venv/git.py", ".uv_env/git.py", "~x/git.py"))
         self.assertEqual((text, said), ("docx\ngitpython\n", ["git gitpython"]))
         if sys.version_info < (3, 13):  # 3.13 dropped cgi
             self.assertEqual(self.run_tool("cgi\n"), ("cgi\n", []))
@@ -85,7 +97,7 @@ class Batch(unittest.TestCase):
 
     def test_each_scan_is_corrected_before_it_is_used(self):
         order = [self.text.index(x) for x in (
-            'if not defined HP_PIPREQS_AUTO_UNTRUSTED call :scan_package_names "requirements.auto.txt"',
+            'if "%HP_PIPREQS_PHASE_RESULT%"=="ok" if not defined HP_PIPREQS_AUTO_UNTRUSTED call :scan_package_names "requirements.auto.txt"',
             'copy /y "requirements.auto.txt" "requirements.txt"',
             'autopep723 check "%HP_ENTRY%" > "~requirements.autopep.txt"',
             'call :scan_package_names "~requirements.autopep.txt"',

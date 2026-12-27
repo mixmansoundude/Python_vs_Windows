@@ -1790,7 +1790,8 @@ jobs:
 
       # README REQ-005.15 and .16: the dependency scan lists a package under the name it is installed by. Found by the real-world
       # program mail_merge_letters (PR 604): "import docx" installed PyPI's docx, an old Python 2 package, not python-docx.
-      # One default bootstrap of a program that imports docx and pptx. contract-uv only, gating from its first run.
+      # Three default bootstraps of a program that imports docx and pptx, two of them with a helper that could not be written.
+      # contract-uv only, gating from its first run.
       - name: "Self-test: the dependency scan lists docx as python-docx (contract-uv only)"
         if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
         shell: pwsh
@@ -3320,6 +3321,18 @@ jobs:
             tests\~selftest_scan_names\~run.err.txt
             tests/~selftest_scan_names/~bootstrap.status.json
             tests\~selftest_scan_names\~bootstrap.status.json
+            tests/~selftest_scan_names_hp_runtime_module_scan/~setup.log
+            tests\~selftest_scan_names_hp_runtime_module_scan\~setup.log
+            tests/~selftest_scan_names_hp_runtime_module_scan/requirements.auto.txt
+            tests\~selftest_scan_names_hp_runtime_module_scan\requirements.auto.txt
+            tests/~selftest_scan_names_hp_runtime_module_scan/~requirements.autopep.txt
+            tests\~selftest_scan_names_hp_runtime_module_scan\~requirements.autopep.txt
+            tests/~selftest_scan_names_hp_scan_package_names/~setup.log
+            tests\~selftest_scan_names_hp_scan_package_names\~setup.log
+            tests/~selftest_scan_names_hp_scan_package_names/requirements.auto.txt
+            tests\~selftest_scan_names_hp_scan_package_names\requirements.auto.txt
+            tests/~selftest_scan_names_hp_scan_package_names/~requirements.autopep.txt
+            tests\~selftest_scan_names_hp_scan_package_names\~requirements.autopep.txt
             tests/~selftest_unused/~unused_console.log
             tests/~selftest_unused/~setup.log
             tests/~selftest_unused/~dependency_installed.txt

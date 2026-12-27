@@ -3,23 +3,25 @@
 pipreqs and autopep723 write a name they do not know as it is imported: docx, where the package is python-docx. This puts
 the package in its place in a scan result, never in a file the user wrote, and prints "import package" for each package that
 requirements.txt does not name yet. The names are the table of tools/runtime_module_scan.py. The version goes with the wrong
-name. A module the app folder or the standard library has keeps its name.
+name. A module the program's own folders or the standard library have keeps its name, as in autopep_merge.py.
 
 Usage: scan_package_names.py <scan file> <runtime_module_scan.py> <requirements.txt>. Always exits 0.
 """
 import importlib.util
+import os
 import re
 import runpy
 import sys
 
 # 'docx~=0.2.4' (requirements.auto.txt) or '#     "docx",' (autopep723)
 LINE = re.compile(r'(#\s+")?([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.-])[^"]*("?,?)\s*\Z')
+NOT_OWN = ("venv", "env", "build", "dist", "__pycache__", "tests")
 
 
 def _read(path):
     try:
         with open(path, "rb") as f:
-            return f.read().decode("utf-8", "replace").splitlines()
+            return f.read().decode("utf-8-sig", "replace").splitlines()
     except OSError:
         return []
 
@@ -30,6 +32,10 @@ def _norm(line):
 
 
 def _is_own_or_stdlib(name):
+    for _, dirs, files in os.walk("."):
+        dirs[:] = [d for d in dirs if d not in NOT_OWN and d[0] not in "~."]
+        if name.lower() in [d.lower() for d in dirs] or name.lower() + ".py" in [f.lower() for f in files]:
+            return True
     try:
         spec = importlib.util.find_spec(name)
     except (ImportError, ValueError):
@@ -58,8 +64,9 @@ def main(argv):
         scan, table, requirements = argv[1:4]
         lines, done = rename(_read(scan), runpy.run_path(table)["_PIP"])
         if done:
-            with open(scan, "wb") as f:
+            with open("~scan_package_names.tmp", "wb") as f:  # whole or not at all: this list is what gets installed
                 f.write("".join(x + "\n" for x in lines).encode("utf-8"))
+            os.replace("~scan_package_names.tmp", scan)
         listed = set(map(_norm, _read(requirements)))
         for name, package in done:
             if _norm(package) not in listed:
