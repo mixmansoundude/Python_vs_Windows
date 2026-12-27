@@ -2423,7 +2423,7 @@ which is filled from text that a run already printed:
   `conda-meta`. Both delete `~environment.lock.txt`, or the dependency check would skip the install into the new environment.
 - `_NO_PACKAGE` in `tools/runtime_module_scan.py` keeps names out of the missing-package advice that only `old_python.py`
   can explain; a name there without an entry in `old_python.py` would go silent (`tests/test_old_python.py`).
-- `HP_OLD_PYTHON` has 11 characters left under the 8191 limit: a new entry needs an old one shortened.
+- `HP_OLD_PYTHON` has 7 characters left under the 8191 limit: a new entry needs an old one shortened.
 - `pin()` stands in `tools/syntax_age.py` too, because each payload is one file; a test holds the two equal.
 
 ## The `--hidden-import` repair loop asks before it starts the program again (`:hidden_import_consent`, Item 97)

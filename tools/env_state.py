@@ -68,7 +68,8 @@ def _other_python(env_path):
     except OSError:
         return False
     installed = [n for n in names if n.startswith("python-") and n[7:8].isdigit()]
-    return bool(installed) and not any(n.startswith("python-" + spec[1] + ".") for n in installed)
+    minor = ".".join(spec[1].split(".")[:2])
+    return bool(installed) and not any(n.startswith("python-" + minor + ".") for n in installed)
 
 
 def check_state():

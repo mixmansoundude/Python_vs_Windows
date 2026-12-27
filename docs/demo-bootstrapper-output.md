@@ -937,7 +937,7 @@ change had no effect:
 ```
 
 ```
-[WARN] uv: runtime.txt asks for another Python than .uv_env has, but .uv_env is in use and stays as it is. Close the programs that use it and run this batch again.
+[WARN] uv: runtime.txt asks for another Python than .uv_env has, but a file in this folder is in use, so .uv_env stays as it is. Close the programs that use it and run this batch again.
 [INFO] uv: reusing existing .uv_env
 ```
 

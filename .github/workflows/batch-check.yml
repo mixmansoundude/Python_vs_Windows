@@ -3201,6 +3201,17 @@ jobs:
             tests/~selftest_offers_*/~offers_ledger.jsonl
             tests/~selftest_offers_*/~setup.log
             tests/~selftest_offers_*/~bootstrap.status.json
+            tests/~selftest_oldpy_*/~oldpy*.log
+            tests/~selftest_oldpy_*/~setup.log
+            tests/~selftest_oldpy_*/~run.out.txt
+            tests/~selftest_oldpy_*/~run.err.txt
+            tests/~selftest_oldpy_*/runtime.txt
+            tests/~selftest_oldpy_*/requirements.txt
+            tests/~selftest_removed_module/~oldpy.log
+            tests/~selftest_removed_module/~setup.log
+            tests/~selftest_removed_module/~run.out.txt
+            tests/~selftest_removed_module/~run.err.txt
+            tests/~selftest_removed_module/requirements.txt
             tests/~selftest_hint_*/~hint_*.log
             tests/~selftest_hint_*/~hint_ledger.jsonl
             tests/~selftest_hint_*/~setup.log
