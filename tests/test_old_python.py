@@ -213,7 +213,7 @@ class SyntaxAge(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(mod.newer(line)[0], need)
         for line in ('print(f"{name")', "match = {", "print(f\"{d['a']}\")", "type(x) = 3", 'first"a"', 'x = 1 +  # t"a"',
-                     """x = 'say t"a"' +""", """x = "it's" 't"a"'""", "def f(a=1/2:", 'def f(p="/"', "x = 1 # (n := 3)", 'x = 1 # f"{d["a"]}"'):
+                     """x = 'say t"a"' +""", """x = 1 + * "not \\" t'a'\"""", """x = 'it\\'s t"a"' +""", """x = "it's" 't"a"'""", "def f(a=1/2:", 'def f(p="/"', "x = 1 # (n := 3)", 'x = 1 # f"{d["a"]}"'):
             with self.subTest(line=line):
                 self.assertEqual(mod.newer(line)[0], 0)
 
@@ -297,6 +297,11 @@ class Batch(unittest.TestCase):
                 r = subprocess.run([sys.executable, str(TOOLS / "runtime_module_scan.py"), "--packages", "m.txt", "uv"], cwd=d,
                                    capture_output=True, text=True)
                 self.assertEqual(r.stdout.strip(), expected)
+
+    def test_only_a_module_name_is_taken_from_the_error_of_the_exe(self):
+        i = self.bat.index("\n:hint_hidden_import\n")
+        line = self.bat[i:].splitlines()[2]
+        self.assertIn("No module named ''([\\w.]+)''", line)
 
     def test_code_for_a_newer_python_is_not_called_a_syntax_error(self):
         body = self.bat[self.bat.index("\n:preflight_compile\n"):self.bat.index("\n:preflight_not_utf8\n")]
