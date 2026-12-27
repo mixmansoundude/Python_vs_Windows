@@ -118,6 +118,8 @@ self.preflight.syntax.pasted_pip, self.preflight.syntax.pasted_path, self.prefli
 selfapps_preflight.ps1; REQ-021.18 and .19: one program with a pasted `!pip install` line and a "C:\Users" string is
 bootstrapped three times; the first two runs must stop with a hint that names the line and prints the changed line, on
 the console and in the setup log, and the third, with only those two lines put in, must run and have the package),
+self.preflight.syntax.hint_emit_fail (same lanes and script; REQ-021.2: with HP_TEST_FORCE_EMIT_FAIL=HP_SYNTAX_HINT the report
+stays whole and has no hint; green before and after by design),
 self.entrysmoke.no_interpreter_guard,
 self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,

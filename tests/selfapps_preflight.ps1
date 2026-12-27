@@ -16,6 +16,7 @@
 #                            hint that names the line, says why it fails and prints the changed line; with only those two
 #                            lines put in, the program runs and finds its package (real-world programs colab_pip_line and
 #                            windows_path_escape, PR #612)
+# self.preflight.syntax.hint_emit_fail the report stays whole, without a hint, when the hint helper cannot be written
 #
 # Lane: real and conda-full only.
 param()
@@ -69,15 +70,34 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
             details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
         })
     }
-    foreach ($skipRow in @(@('self.preflight.syntax.pasted_pip', 'REQ-021.18'), @('self.preflight.syntax.pasted_path', 'REQ-021.19'), @('self.preflight.syntax.pasted_fixed', 'REQ-021.18, REQ-021.19'))) {
-        Write-NdjsonRow ([ordered]@{
-            id      = $skipRow[0]
-            req     = $skipRow[1]
-            pass    = $true
-            desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
-            details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
-        })
-    }
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.preflight.syntax.hint_emit_fail'
+        req     = 'REQ-021.2'
+        pass    = $true
+        desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+    })
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.preflight.syntax.pasted_pip'
+        req     = 'REQ-021.18'
+        pass    = $true
+        desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+    })
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.preflight.syntax.pasted_path'
+        req     = 'REQ-021.19'
+        pass    = $true
+        desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+    })
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.preflight.syntax.pasted_fixed'
+        req     = 'REQ-021.18, REQ-021.19'
+        pass    = $true
+        desc    = 'REQ-021 pre-flight: hint for a pasted line (skipped on non-Windows)'
+        details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
+    })
     exit 0
 }
 
@@ -327,9 +347,9 @@ Write-NdjsonRow ([ordered]@{
     details = $lnDetails
 })
 
-# REQ-021.18 and .19: one program with both pasted lines, bootstrapped three times by default (no skip hook, so the claim
-# that setup installs the package is tested too). Python stops at the pip line first. After each of the first two runs the
-# line that the hint names is replaced by the line it prints, and nothing else is touched; the third run has to work.
+# REQ-021.18 and .19: one program with both pasted lines, bootstrapped by default (no skip hook, so the claim
+# that setup installs the package is tested too). Python stops at the pip line first. After each of the next two runs the
+# line that the hint names is replaced by the line it prints, and nothing else is touched; the last run has to work.
 $pasteDir = Join-Path $here '~selftest_pasted'
 if (Test-Path $pasteDir) { Remove-Item -Recurse -Force $pasteDir }
 New-Item -ItemType Directory -Force -Path $pasteDir | Out-Null
@@ -367,6 +387,24 @@ function Set-PasteLine([hashtable]$Run) {
     $text[$Run.line - 1] = $Run.newText
     Set-Content -LiteralPath $pasteEntry -Value $text -Encoding ASCII
 }
+
+# First with a hint helper that cannot be written: the report must stay whole, without a hint.
+$prevEmit = $env:HP_TEST_FORCE_EMIT_FAIL
+$env:HP_TEST_FORCE_EMIT_FAIL = 'HP_SYNTAX_HINT'
+try { $noHelper = Invoke-PasteRun '~paste0_bootstrap.log' } finally { $env:HP_TEST_FORCE_EMIT_FAIL = $prevEmit }
+$emitFailed = $noHelper.console.Contains('HP_TEST_FORCE_EMIT_FAIL=HP_SYNTAX_HINT: simulating')
+$emitSaysFix = $noHelper.console.Contains('Fix the syntax error shown above, then run this batch again.')
+$emitNoHint = -not $noHelper.console.Contains('*** HINT: ')
+$emitPass = $emitFailed -and $emitSaysFix -and $emitNoHint -and $noHelper.ownError -and ($noHelper.state -eq 'error')
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.syntax.hint_emit_fail'
+    req     = 'REQ-021.2'
+    pass    = [bool]$emitPass
+    desc    = 'REQ-021 pre-flight: the syntax error report stays whole when the hint helper cannot be written'
+    details = [ordered]@{
+        state = $noHelper.state; syntaxErrorReported = $noHelper.ownError; emitFailed = $emitFailed; saysFix = $emitSaysFix; noHint = $emitNoHint
+    }
+})
 
 $pip = Invoke-PasteRun '~paste1_bootstrap.log'
 $pipSaysNotNeeded = $pip.hint -match [regex]::Escape('run_setup.bat installs the packages')
@@ -464,5 +502,5 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass -and $pipPass -and $pathPass -and $fixPass)) { exit 1 }
+if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass -and $emitPass -and $pipPass -and $pathPass -and $fixPass)) { exit 1 }
 exit 0

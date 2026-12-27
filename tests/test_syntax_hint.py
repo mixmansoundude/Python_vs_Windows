@@ -79,6 +79,19 @@ class PastedPip(Hint):
         self.assertTrue(compiles(fixed))
         self.assertNotIn("Delete line", self.run_hint(text))
 
+    def test_line_is_found_the_way_python_counts_lines(self):
+        # U+2028 and a form feed end a line for str.splitlines(), not for Python.
+        for mark in ("\u2028", "\x0c", "\x85"):
+            with self.subTest(mark):
+                self.assertIn("\n# !pip install pandas\n",
+                              self.run_hint("# a%sb\n!pip install pandas\n" % mark))
+        self.assertIn("HINT: line 2 ", self.run_hint(b"x = 1\r!pip install pandas\r"))
+
+    def test_declared_encoding_is_honored(self):
+        head = b"# coding: cp1252\n# caf\xe9\n"
+        self.assertIn("\n# !pip install pandas\n", self.run_hint(head + b"!pip install pandas\n"))
+        self.assertIn('\np = r"C:\\Users\\a"\n', self.run_hint(head + b'p = "C:\\Users\\a"\n'))
+
     def test_other_errors_get_no_hint(self):
         for text in ("def f(:\n    pass\n", "print('a'\n", "!ls\n", "x = 1\n",
                      "s = 'pip install pandas'\ny = = 2\n", ""):
@@ -100,6 +113,7 @@ class PastedPath(Hint):
         for old, new in (("p = 'C:\\xampp\\htdocs'", "p = r'C:\\xampp\\htdocs'"),
                          ('p = "D:\\New folder\\a"', 'p = r"D:\\New folder\\a"'),
                          ('p = f"C:\\Users\\{n}\\a"', 'p = rf"C:\\Users\\{n}\\a"'),
+                         ('p = b"C:\\xampp"', 'p = rb"C:\\xampp"'),
                          ('p = u"C:\\Users\\a"', 'p = r"C:\\Users\\a"'),
                          ('copy("C:\\Users\\a", "ok\\n", "C:\\Users\\b")', 'copy(r"C:\\Users\\a", "ok\\n", r"C:\\Users\\b")'),
                          ('p = "C:\\Users\\a\\\\"  # it\'s mine', 'p = r"C:\\Users\\a\\\\"  # it\'s mine')):
@@ -122,6 +136,9 @@ class PastedPath(Hint):
 
     def test_text_over_several_lines_gets_the_advice_only(self):
         self.assert_advice_without_a_changed_line('"""Reads files.\n\nUsage: C:\\Users\\me\n"""\nx = 1\n')
+
+    def test_changed_line_that_would_not_run_is_not_shown(self):
+        self.assert_advice_without_a_changed_line('p = """Path C:\\Users\\a "quoted" text"""\n')
 
     def test_accents_get_the_advice_only(self):
         # The console could show the accent as another character, and the line is there to be copied.
@@ -147,7 +164,8 @@ class CallSite(unittest.TestCase):
         body = self.bat[self.bat.index("\n:syntax_hint\n"):]
         body = body[:body.index("\nexit /b 0\n", body.index('"%HP_PY%"'))]
         self.assertIn('call :emit_from_base64 "~syntax_hint.py" HP_SYNTAX_HINT', body)
-        self.assertIn('if not exist "~syntax_hint.py" exit /b 0', body)
+        # Only a helper that this run has written is started, not a file left there by something else.
+        self.assertIn('HP_SYNTAX_HINT\nif errorlevel 1 exit /b 0\n', body)
         self.assertIn('"%HP_PY%" -I "~syntax_hint.py" "%HP_ENTRY%" > "~syntax_hint.txt" 2>nul', body)
         self.assertIn('type "~syntax_hint.txt"\n', body)
         self.assertIn('type "~syntax_hint.txt" >> "%LOG%"', body)
