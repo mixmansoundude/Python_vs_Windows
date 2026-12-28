@@ -3040,6 +3040,11 @@ if exist "pyproject.toml" echo      Copy pyproject.toml there too. It lists what
 if exist "pyproject.toml" >> "%LOG%" echo      Copy pyproject.toml there too. It lists what the program needs.
 if exist "requirements.txt" echo      Copy requirements.txt there too. It lists what the program needs.
 if exist "requirements.txt" >> "%LOG%" echo      Copy requirements.txt there too. It lists what the program needs.
+rem A path after -r or -c starts at the folder of requirements.txt, so the copy needs the other file beside it too. A web address does not.
+set "HP_SRC_REFS="
+if exist "requirements.txt" findstr /r /b /c:" *-[rc]" /c:" *--requirement" /c:" *--constraint" "requirements.txt" 2>nul | findstr /v /l /c:"://" >nul && set "HP_SRC_REFS=1"
+if defined HP_SRC_REFS echo      It points to other files, in lines with -r or -c. Copy those too, into the same subfolders of src.
+if defined HP_SRC_REFS >> "%LOG%" echo      It points to other files, in lines with -r or -c. Copy those too, into the same subfolders of src.
 if exist "runtime.txt" echo      Copy runtime.txt there too. It names the Python version.
 if exist "runtime.txt" >> "%LOG%" echo      Copy runtime.txt there too. It names the Python version.
 echo   2. Open the folder src and start run_setup.bat there.

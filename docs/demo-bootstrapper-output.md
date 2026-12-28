@@ -4726,7 +4726,7 @@ and the run ends with the hints above.
 **46a, a program in a `src` folder (REQ-002.41).** The Python Packaging User Guide puts the package into `src`, next to `pyproject.toml`. Before, the
 window named the package folder itself (`src\greeter`) or a `tests` folder, and the program cannot start from either. When setup could start it from
 `src`, these lines take the place of the hints above (rows `self.srchint.*` in `tests/selfapps_src_hint.ps1`; source excerpt of `:check_src_hint`). A
-line about `requirements.txt` or `runtime.txt` shows only when that file is there:
+line about `requirements.txt` or `runtime.txt` shows only when that file is there, the one about other files only when `requirements.txt` names one:
 
 ```
 No Python files detected; skipping environment bootstrap.
@@ -4735,6 +4735,7 @@ Hint: your program is in the folder src, and this script only starts a program i
   1. Copy run_setup.bat into the folder src.
      Copy pyproject.toml there too. It lists what the program needs.
      Copy requirements.txt there too. It lists what the program needs.
+     It points to other files, in lines with -r or -c. Copy those too, into the same subfolders of src.
      Copy runtime.txt there too. It names the Python version.
   2. Open the folder src and start run_setup.bat there.
 [INFO] REQ-002: found a package in the folder src that this script can start from there.
