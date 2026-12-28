@@ -378,7 +378,12 @@ try {
         }
     }
 } catch { [void]$all.key.Add([string]$_.Exception.Message); [void]$all.keyFollowed.Add([string]$_.Exception.Message) }
-finally { [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $before, 'User') }
+finally {
+    # $null reaches .NET as an empty text here, and .NET 9 and later then keep an empty value in place of removing it.
+    if ($null -eq $before) { Remove-ItemProperty -LiteralPath 'HKCU:\Environment' -Name 'OPENAI_API_KEY' -ErrorAction SilentlyContinue }
+    else { [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $before, 'User') }
+}
+if ($null -eq $before -and (Get-Item -LiteralPath 'HKCU:\Environment').GetValueNames() -contains 'OPENAI_API_KEY') { [void]$all.keyFollowed.Add('this test left a value behind in the registry') }
 
 # --- browser: the install command downloads from Playwright's own server, so it is tried up to three times
 $dir = New-Case 'browser' @{ 'page_title.py' = $browserApp; 'requirements.txt' = "playwright`n" }
