@@ -448,9 +448,9 @@ class Batch(unittest.TestCase):
         files = self.block(':pgzero_build_files', ':system_build_consent_gate')
         self.assertIn('do set "HP_GAME_%%A=%%B"\n', files)
         self.assertIn('\nif defined HP_GAME_F call :log "[INFO] The standalone EXE gets a copy of the folders', files)
-        builds = re.findall(r'"%HP_PY%" -m (PyInstaller|nuitka) .*', self.text)
+        builds = re.findall(r'"%HP_PY%" (?:%HP_STD_\w+% )?-m (PyInstaller|nuitka) .*', self.text)
         self.assertEqual((builds.count('PyInstaller'), builds.count('nuitka')), (5, 2))
-        for m in re.finditer(r'"%HP_PY%" -m (PyInstaller|nuitka) .*', self.text):
+        for m in re.finditer(r'"%HP_PY%" (?:%HP_STD_\w+% )?-m (PyInstaller|nuitka) .*', self.text):
             self.assertIn('%HP_PYI_COLLECT%' if m[1] == 'PyInstaller' else ' %HP_GAME_N% ', m[0])
 
     def test_a_package_the_scan_just_added_is_installed_before_the_build(self):

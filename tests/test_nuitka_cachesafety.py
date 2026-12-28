@@ -22,7 +22,7 @@ PROD_FLAGS = "-m nuitka --onefile --assume-yes-for-downloads --remove-output --o
 # The whole line, not only its start: an option inserted after --output-dir=dist (or after the output name) changes
 # the build the safety script is supposed to be measuring.
 # HP_GAME_N is empty except for a Pygame Zero game, whose files it adds (README REQ-007.30), so other programs keep the measured shape.
-PROD_LINE = re.compile(r'^\s*"%HP_PY%" ' + re.escape(PROD_FLAGS) + r'(?: %HP_GAME_N%)? -o "[^"]+" "%HP_ENTRY%" >> "%LOG%" 2>&1\s*$')
+PROD_LINE = re.compile(r'^\s*"%HP_PY%" (?:%HP_STD_BUILD% )?' + re.escape(PROD_FLAGS) + r'(?: %HP_GAME_N%)? -o "[^"]+" "%HP_ENTRY%" >> "%LOG%" 2>&1\s*$')
 
 
 def lines_of(text):
@@ -30,7 +30,7 @@ def lines_of(text):
 
 
 def nuitka_command_lines(batch_text):
-    return [ln for ln in lines_of(batch_text) if re.match(r'^\s*"%HP_PY%" -m nuitka ', ln)]
+    return [ln for ln in lines_of(batch_text) if re.match(r'^\s*"%HP_PY%" (?:%HP_STD_BUILD% )?-m nuitka ', ln)]
 
 
 def batch_problems(batch_text):

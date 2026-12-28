@@ -31,7 +31,7 @@ NOREAD_TEXT = "names no installed package"
 
 EVIDENCE = '"dist\\~exe_out.txt"'
 DEL_EVIDENCE = 'if exist "dist\\~exe_out.txt" del "dist\\~exe_out.txt" >nul 2>&1'
-SCAN_LINE = '"%HP_PY%" ~hidden_import_scan.py "dist\\~exe_out.txt" > "~next_hidden.txt" 2>> "%LOG%"'
+SCAN_LINE = '"%HP_PY%" %HP_STD_LOOK% ~hidden_import_scan.py "dist\\~exe_out.txt" > "~next_hidden.txt" 2>> "%LOG%"'
 FOR_LINE = 'for /f "usebackq delims=" %%M in ("~next_hidden.txt") do set "HP_NEXT_HIDDEN=%%M"'
 
 # The pre-read in the order it runs; every step after the first must come after the one before it.

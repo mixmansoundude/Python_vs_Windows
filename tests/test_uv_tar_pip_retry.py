@@ -60,7 +60,7 @@ class RetryOnlyOnTheTarError(unittest.TestCase):
         self.assertIn("|| exit /b 0", code[0])
 
     def test_pip_of_the_environment_installs_requirements(self):
-        self.assertIn('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
+        self.assertIn('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
 
     def test_success_clears_the_failure_and_logs(self):
         self.assertIn('set "HP_UV_DEP_FAIL="', self.body)
@@ -93,7 +93,7 @@ class IndexSettingsKeepUv(unittest.TestCase):
         self.assertIsNotNone(m, "the retry must look at uv's index settings")
         self.assertEqual(tuple(m.group(1).split()), self.NAMES)
         guard = self.body.find("if defined HP_UV_IDX exit /b 0")
-        pip = self.body.find('"%HP_PY%" -m pip --isolated install')
+        pip = self.body.find('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install')
         self.assertGreaterEqual(guard, 0)
         self.assertLess(guard, pip, "the index guard must come before pip")
 
@@ -122,13 +122,13 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
         self.assertIsNotNone(self.body)
 
     def test_pip_is_isolated(self):
-        self.assertIn('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
+        self.assertIn('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
         run = "\n".join(l for l in self.body.splitlines() if not re.search(r"(?i)\becho\b", l))
         self.assertNotIn('"%HP_PY%" -m pip install', run)  # the echo lines show the command; they do not run it
 
     def test_only_code_zero_clears_the_failure(self):
         lines = [l.strip() for l in self.body.splitlines()]
-        i = lines.index('"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1')
+        i = lines.index('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1')
         self.assertEqual(lines[i + 1], 'set "HP_PIP_RC=%ERRORLEVEL%"')
         self.assertEqual(lines[i + 2], 'if not "%HP_PIP_RC%"=="0" (')
         self.assertNotIn("if errorlevel 1 (", self.body)
