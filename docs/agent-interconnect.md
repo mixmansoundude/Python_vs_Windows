@@ -1308,6 +1308,13 @@ Warnfix's per-module repair loop uses `uv pip install --python "%HP_PY%" %%M` un
 `HP_ENV_MODE=uv`, `conda install -y -n "%ENVNAME%"` under conda -- `selfapps_warnfix.ps1` needs no
 guard, the bootstrapper handles the split internally.
 
+### Import names in the two scans (REQ-005.15)
+
+`:scan_package_names` corrects `requirements.auto.txt` before it is copied to `requirements.txt` and `~requirements.autopep.txt`
+before the merge. Both calls are needed: with only the first, the merge would add the wrong `docx` back beside `python-docx`.
+`tools/scan_package_names.py` reads the table `_PIP` out of the emitted `~runtime_module_scan.py`, so an entry added there
+changes what the first install asks for, and renaming `_PIP` breaks it (`tests/test_scan_package_names.py` uses the real table).
+
 ### autopep723 discovery merge (REQ-005.12, Tier 1)
 
 `:after_pipreqs_run` is inserted immediately after the REQ-005.5 diff-computation log line and
