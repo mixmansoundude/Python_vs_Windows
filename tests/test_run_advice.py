@@ -443,7 +443,7 @@ class Batch(unittest.TestCase):
         for name in 'PNF':
             self.assertLess(flags.index('\nset "HP_GAME_%s="\n' % name), flags.index('exit /b 0'))
         look = flags.index('\nfindstr /l /c:"pgzrun" "%HP_ENTRY%" >nul 2>&1\nif not errorlevel 1 call :pgzero_build_files\nset "HP_PYI_COLLECT=%HP_GAME_P%"\n')
-        self.assertLess(look, flags.index('if "%HP_ENV_MODE%"=="system" exit /b 0'))
+        self.assertLess(look, flags.index('if "%HP_ENV_MODE%"=="system" goto :visa_sim_flags'))
         self.assertIn('do set "HP_PYI_COLLECT=%%F %HP_GAME_P%"\n', flags)
         files = self.block(':pgzero_build_files', ':system_build_consent_gate')
         self.assertIn('do set "HP_GAME_%%A=%%B"\n', files)

@@ -1709,6 +1709,12 @@ pins the single clear before the scanner). The `accepted` scenario runs last in 
 because it may really install NI-VISA on the runner, after which every later scenario would see `[VISA] present`.
 A top-folder match (`1`) never prompts and installs exactly as before. Regression: `tests/test_detect_visa.py` and `tests/selfapps_pyvisa_subfolder.ps1`.
 
+**The same helper finds PyVISA's simulator (README REQ-008.24 to REQ-008.27).** `:visa_sim_add` (right after `:dep_check_done`) runs
+`~visa_sim.py --sim-add requirements.txt` (the same payload under another name) and clears `HP_DEP_SKIP` when a package was added, because the dependency check has already
+compared the list without it. `:visa_sim_flags` (the end of `:compute_collect_flags`) appends the `--sim-flags` output to `HP_PYI_COLLECT`,
+which every PyInstaller command line of the file carries, rebuilds too. A system Python build goes there directly. Neither touches `NEED_VISA`. `HP_DETECT_VISA` has 74
+characters left under the 8191 limit.
+
 **What the scan reads and what it does not take for an import is two rows (Item 124, README REQ-008.5 and REQ-008.6).**
 `tests/test_detect_visa.py` runs the scanner on files; nothing showed that the bootstrapper runs it, or reads its answer, on a folder with
 skipped names and lookalikes (a scanner never run or an answer read wrongly would have shown nothing). `self.nivisa.scan.skips` and
