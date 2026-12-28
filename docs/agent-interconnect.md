@@ -1996,17 +1996,28 @@ state `ok` and exit code 0. Both read the console text with whitespace flattened
 several `echo` lines), so a reworded or re-wrapped sentence only needs the test string updated, but a changed
 heading or log line breaks the rows by design.
 
-## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76) is worked out twice and shown twice
+## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76 and .90 to .97) is worked out twice and shown twice
 
-**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py`, `tools/streamlit_run.py` or `tools/pgzero_game.py`, must understand these.**
-- `:run_advice <error output>` sets `HP_ADVICE` and, for a Streamlit app, `HP_ADVICE_APP`, and leaves the lines in `~run_advice.txt`. It runs after
-  each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `:pfb_not_started`, `:noexe_not_started`, `tools/run_advice.py`,
+`tools/start_advice.py`, `tools/need_advice.py` or `tools/pgzero_game.py`, must understand these.**
+- `:run_advice <error output>` sets `HP_ADVICE` and, when neither the EXE nor a plain start starts the program, `HP_ADVICE_APP`, and leaves the
+  lines in `~run_advice.txt`. It asks `need_advice.py` (a key, Playwright's browser) first, then `start_advice.py` (a web app, a Django site, tests),
+  then `run_advice.py`, because a web app that stops on a missing key needs the key. It runs after each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
 - After a failed run `:run_advice_last` keeps what is there: the repair loop and the second run have their own output files, not `~run.err.txt`.
-- The helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
-  the log. The saved error output is ASCII with `?` for other letters, so `low()` compares paths with `?` for those.
-- `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
+- The three helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
+  the log. The saved error output is ASCII with `?` for other letters, so `low()` in `run_advice.py` compares paths with `?` for those.
+- `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
+  word there too (`tests/test_start_advice.py` holds the known errors and programs against those lines).
+- `start_advice.py` reads `HP_SMOKE_RC` from the environment: argparse and `sys.exit('...')` fail without a traceback. A run of the EXE leaves it
+  empty, and hands its error file over only when it failed. A run that ended well is handed over with a file name that does not exist, or with 0.
+- With the environment in the program's folder the printed lines start with `.uv_env\...`, without that folder. A copied or moved folder can reuse
+  its EXE and then shows `~start_steps.txt` again, so a full path would name the old place (`self.start.again` runs in such a copy).
+- A check run that ends with 0 calls `:run_advice` too (`:smokerun_ok`), with a file name that does not exist. With `HP_ADVICE_APP` and exit code 0 the
+  checkpoint and the optimized build are skipped, and the two briefings open with their `not_started` heading. `~bootstrap.status.json` stays ok.
+- `~start_steps.txt` keeps the lines for `HP_ADVICE_APP`. The cached-EXE fast path has no interpreter, so `:run_advice_last` shows that file. A run that
+  has an interpreter deletes it first, so it cannot outlive a change of the program.
 - A Pygame Zero game (REQ-018.85) is found by its text and not by its error, because one whose names are used only inside `draw` ends with
   exit code 0 and an empty screen. After the two lines are added, three other places have to agree: `pgzrun` is `pgzero` in the tables of
   `tools/runtime_module_scan.py` (also used by `:scan_package_names`) and `tools/parse_warn.py`, and `:pgzero_build_files` puts the
@@ -2015,7 +2026,7 @@ heading or log line breaks the rows by design.
   same options and both tools only warn about a package that is missing.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 25, `HP_NEED_ADVICE` 18. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---
