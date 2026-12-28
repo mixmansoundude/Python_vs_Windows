@@ -832,12 +832,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a downloaded JSON-to-Excel converter: it wants its file as an argument, prints Usage: to standard output and stops when
 # there is none, then asks a menu question; the person drops orders.json on the EXE and types 1
-$r = Invoke-RealworldRun -Name 'json_to_csv_drop' -Entry 'convert.py' -NeedsFile -DropFile 'orders.json' -DropAnswers "1`n" -DropExpectFile 'orders.xlsx' -ExpectConsole 'NOTE: your program printed a usage message' -KnownIssue @{
-    fix   = 'message: the argument hint after a failed check run (PR 574) reads only standard error, and this program prints its usage line to standard output, so the console never says that it needs a file; read ~run.out.txt too, and say that a file can be dropped on the finished EXE (the EXE itself works: dropOk is true)'
-    state = 'ok'
-    fails = 'consoleOk'
-    match = '(?m)^Usage: convert <input_file\.json>'
-}
+$r = Invoke-RealworldRun -Name 'json_to_csv_drop' -Entry 'convert.py' -NeedsFile -DropFile 'orders.json' -DropAnswers "1`n" -DropExpectFile 'orders.xlsx' -ExpectConsole 'NOTE: your program printed a usage message'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.json_to_csv_drop'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -895,12 +890,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- Word letters from an Excel list (python-docx is imported as docx and needs its own template file inside the EXE)
-$r = Invoke-RealworldRun -Name 'mail_merge_letters' -Entry 'mail_merge.py' -Expect 'Done! 3 letters created' -ExpectFile 'letters\letter_Ana_Lopez.docx' -KnownIssue @{
-    fix   = 'fix: the import name docx is installed as the PyPI package docx, an old Python 2 package, instead of python-docx; apply the import-name table the repair already has (tools/runtime_module_scan.py, docx to python-docx, fitz to pymupdf) to the discovered list before the first install'
-    state = 'ok'
-    fails = 'exeOk outputOk fileOk'
-    match = 'No module named ''exceptions'''
-}
+$r = Invoke-RealworldRun -Name 'mail_merge_letters' -Entry 'mail_merge.py' -Expect 'Done! 3 letters created' -ExpectFile 'letters\letter_Ana_Lopez.docx'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.mail_merge_letters'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -909,16 +899,11 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a menu program that saves its data next to its script (Path(__file__).parent), the way chat assistants write it
-$r = Invoke-RealworldRun -Name 'expense_tracker_json' -Entry 'expense_tracker.py' -Expect 'Coffee' -ExpectFile 'expenses.json' -Answers "1`nCoffee`n3.50`n2`n3`n" -KnownIssue @{
-    fix   = 'message: Path(__file__).parent is a temporary folder inside a one-file EXE, so the saved file is deleted when the program ends and the run still reads as a success; warn when a file is written there, with the sys.argv[0] line the data-file hint already gives'
-    state = 'ok'
-    fails = 'fileOk'
-    match = 'Saved to .*\\_MEI[^\\]+\\expenses\.json'
-}
+$r = Invoke-RealworldRun -Name 'expense_tracker_json' -Entry 'expense_tracker.py' -Expect 'Coffee' -Answers "1`nCoffee`n3.50`n2`n3`n" -ExpectConsole 'NOTE: the \.exe does not keep what your program saves'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.expense_tracker_json'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a chat-style expense tracker builds an EXE that keeps expenses.json for the next run'
+    desc = 'README REQ-001.1: a chat-style expense tracker builds an EXE, and the console says that the EXE does not keep what the program saves'
     details = $r.details
 })
 
@@ -938,22 +923,22 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Keysight DAQ970A scan logged to CSV, run against PyVISA-sim (requirements.txt names pyvisa and pyvisa-sim; pyvisa
-# loads the simulator by name at run time, so the first EXE lacks it; the person says yes to the repair)
-$r = Invoke-RealworldRun -Name 'daq970a_scan_sim' -Entry 'daq970a_scan.py' -ExpectFile 'scan_log.csv' -SayYes
+# loads the simulator by name at run time, and setup finds it by the text "@sim")
+$r = Invoke-RealworldRun -Name 'daq970a_scan_sim' -Entry 'daq970a_scan.py' -ExpectFile 'scan_log.csv'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.daq970a_scan_sim'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a DAQ970A logging script with a simulated instrument builds an EXE that writes scan_log.csv once the person says yes to the repair'
+    desc = 'README REQ-001.1: a DAQ970A logging script with a simulated instrument builds an EXE that writes scan_log.csv'
     details = $r.details
 })
 
 # ---------------------------------------------------------------- a Keysight 34980A relay test against PyVISA-sim, with no requirements.txt: only the text "@sim" and the docstring name
-# the second package; the person says yes to installing it
-$r = Invoke-RealworldRun -Name 'relay_34980a_sim' -Entry 'relay_test.py' -Expect 'All 4 relays passed' -SayYes
+# the second package
+$r = Invoke-RealworldRun -Name 'relay_34980a_sim' -Entry 'relay_test.py' -Expect 'All 4 relays passed'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.relay_34980a_sim'; req = 'REQ-001.1'; pass = [bool]$r.pass
-    desc = 'README REQ-001.1: a 34980A relay script with a simulated instrument and no requirements.txt builds an EXE that cycles four relays once the person says yes to installing pyvisa-sim'
+    desc = 'README REQ-001.1: a 34980A relay script with a simulated instrument and no requirements.txt builds an EXE that cycles four relays'
     details = $r.details
 })
 
@@ -998,12 +983,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a customtkinter window in two files; its requirements.txt is UTF-16, what pip freeze > requirements.txt writes in Windows PowerShell,
 # and pins versions from 2024
-$r = Invoke-RealworldRun -Name 'watermark_utf16_reqs' -Entry 'app.py' -QuietGui -TimeoutSec 600 -KnownIssue @{
-    fix   = 'fix, small: setup adds the packages its own scan found to requirements.txt as plain ASCII, also when the file is UTF-16, so uv can no longer read the file it could read before (the pins are lost and the person''s file is damaged); read and write the file in the encoding its first bytes name, or turn it into UTF-8 first'
-    state = 'ok'
-    fails = 'reqsOk'
-    match = 'expected ''-c'', ''-e'', ''-r'' or the start of a requirement'
-}
+$r = Invoke-RealworldRun -Name 'watermark_utf16_reqs' -Entry 'app.py' -QuietGui -TimeoutSec 600
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.watermark_utf16_reqs'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1041,12 +1021,7 @@ Write-NdjsonRow ([ordered]@{
 
 # ---------------------------------------------------------------- a chat-style pandas report to a formatted workbook with a chart; requirements.txt mixes real packages with os, datetime, pathlib
 # and tkinter
-$r = Invoke-RealworldRun -Name 'sales_report_stdlib_reqs' -Entry 'sales_report.py' -Expect 'North' -ExpectFile 'sales_report.xlsx' -KnownIssue @{
-    fix   = 'fix, small: os, datetime, pathlib and tkinter are part of Python and on no package index, so uv refuses the whole list and none of the real packages are installed; leave standard library names out of the list handed to uv and say so (today the last line asks for xlsxwriter in requirements.txt, where it already is)'
-    state = 'ok'
-    fails = 'exeOk outputOk fileOk'
-    match = 'No module named ''xlsxwriter'''
-}
+$r = Invoke-RealworldRun -Name 'sales_report_stdlib_reqs' -Entry 'sales_report.py' -Expect 'North' -ExpectFile 'sales_report.xlsx'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.sales_report_stdlib_reqs'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1070,12 +1045,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a homework folder: the dice game imports random, and last week's exercise next to it is called random.py
-$r = Invoke-RealworldRun -Name 'practice_folder_random' -Entry 'dice_game.py' -Expect 'Final score' -Answers "3`n" -KnownIssue @{
-    fix   = 'fix, small: python -m looks in the program''s folder first, so pipreqs, PyInstaller and Nuitka all import (and so run) the person''s random.py and stop; start those tools with PYTHONSAFEPATH=1, which builds a working EXE, and name the file to rename when the program is run with Python'
-    state = 'error'
-    fails = 'exeFiles exeOk outputOk'
-    match = 'module ''random'' has no attribute ''randint'''
-}
+$r = Invoke-RealworldRun -Name 'practice_folder_random' -Entry 'dice_game.py' -Expect 'Final score' -Answers "3`n"
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.practice_folder_random'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1116,7 +1086,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'streamlit_dashboard' -Entry 'app.py' -ExpectConsole 'streamlit run' -KnownIssue @{
     fix   = 'message: a Streamlit app is not started like a script; say so before the build and show the command that works here, python -m streamlit run app.py with the environment''s Python (the EXE also lacks Streamlit''s package metadata, and with it the EXE would only print Streamlit''s own warning)'
     state = 'ok'
-    fails = 'exeOk consoleOk'
+    fails = 'exeOk'
     match = 'No package metadata was found for streamlit'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -1168,7 +1138,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'pygame_ball' -Entry 'bouncing_ball.py' -QuietGui -ExpectConsole 'python-3\.13' -TimeoutSec 600 -KnownIssue @{
     fix   = 'message, and a question like the one of PR 609: pygame has no ready-made build for a Python newer than 3.13, so uv tries to build it and stops, and the advice to add pygame to requirements.txt cannot help; name the last Python that has a build (python-3.13 in runtime.txt, which a trial run showed to work) and offer the switch'
     state = 'ok'
-    fails = 'exeOk consoleOk'
+    fails = 'exeOk'
     match = 'No module named ''pygame'''
 }
 if (-not $r.pass) { $allPass = $false }
@@ -1182,7 +1152,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'pgzero_catch' -Entry 'catch.py' -ExpectConsole '(?i)pgzrun' -TimeoutSec 600 -KnownIssue @{
     fix   = 'message: a file that uses Actor, screen or keyboard without importing them is a Pygame Zero game; say to put import pgzrun at the top and pgzrun.go() at the end, and that it needs the package pgzero and Python 3.13 (pgzero needs pygame); the scan also has to list pgzero for import pgzrun, today it adds pgzrun, which is on no package index, and that stops the install of the whole list'
     state = 'ok'
-    fails = 'exeOk consoleOk'
+    fails = 'exeOk'
     match = 'name ''Actor'' is not defined'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -1193,12 +1163,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a Flask app with a templates folder and app.run(debug=True)
-$r = Invoke-RealworldRun -Name 'flask_guestbook' -Entry 'app.py' -PageUrl 'http://127.0.0.1:5000/' -PageExpect 'Guestbook' -TimeoutSec 300 -KnownIssue @{
-    fix   = 'fix, small: the one-file EXE holds only code, so a Flask app loses its templates and static folders and every page is an error 500; add the two folders with --add-data when the program imports flask and they are there, and say so'
-    state = 'ok'
-    fails = 'pageOk'
-    match = 'TemplateNotFound: guestbook\.html'
-}
+$r = Invoke-RealworldRun -Name 'flask_guestbook' -Entry 'app.py' -PageUrl 'http://127.0.0.1:5000/' -PageExpect 'Guestbook' -TimeoutSec 300
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.flask_guestbook'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1207,12 +1172,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- a FastAPI app as its tutorial writes it: started like a script it ends at once and serves nothing; fastapi dev main.py starts it
-$r = Invoke-RealworldRun -Name 'fastapi_first_api' -Entry 'main.py' -ExpectConsole '(?i)-m (fastapi (dev|run)|uvicorn)' -KnownIssue @{
-    fix   = 'message: a FastAPI app started like a script defines its pages and ends, so setup reports a success that serves nothing; say that this is a web app and show the command, python -m fastapi dev main.py with the environment''s Python, as PR 614 does for Streamlit'
-    state = 'ok'
-    fails = 'consoleOk'
-    match = 'EXE smokerun: exited 0 \(ok\)'
-}
+$r = Invoke-RealworldRun -Name 'fastapi_first_api' -Entry 'main.py' -ExpectConsole '(?i)-m (fastapi (dev|run)|uvicorn)'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.fastapi_first_api'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1238,7 +1198,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'openai_first_request' -Entry 'story.py' -ExpectConsole '(?i)setx OPENAI_API_KEY' -KnownIssue @{
     fix   = 'message: the program needs a key that only the person has; when a run ends on an error that names an environment variable, say what that is and show the two commands, setx NAME "value" and a new window'
     state = 'ok'
-    fails = 'exeOk consoleOk'
+    fails = 'exeOk'
     match = 'OpenAIError: Missing credentials'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -1252,7 +1212,7 @@ Write-NdjsonRow ([ordered]@{
 $r = Invoke-RealworldRun -Name 'playwright_first_page' -Entry 'page_title.py' -ExpectConsole '(?i)-m playwright install' -TimeoutSec 600 -KnownIssue @{
     fix   = 'message: Playwright says to run playwright install, which is not a command in this window; show it with the environment''s Python, python -m playwright install, and say to start the program with Python, because the EXE looks for the browser inside itself'
     state = 'ok'
-    fails = 'exeOk consoleOk'
+    fails = 'exeOk'
     match = 'playwright install'
 }
 if (-not $r.pass) { $allPass = $false }
@@ -1263,12 +1223,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- pytest's first test file: started like a script it defines two tests, runs none and ends well
-$r = Invoke-RealworldRun -Name 'pytest_first_test' -Entry 'test_prices.py' -ExpectConsole '(?i)-m pytest' -KnownIssue @{
-    fix   = 'message: a folder that holds only pytest files ends as a success with nothing on the screen; say that these are tests and show python -m pytest with the environment''s Python'
-    state = 'ok'
-    fails = 'consoleOk'
-    match = 'EXE smokerun: exited 0 \(ok\)'
-}
+$r = Invoke-RealworldRun -Name 'pytest_first_test' -Entry 'test_prices.py' -ExpectConsole '(?i)-m pytest'
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.pytest_first_test'; req = 'REQ-001.1'; pass = [bool]$r.pass
@@ -1277,12 +1232,7 @@ Write-NdjsonRow ([ordered]@{
 })
 
 # ---------------------------------------------------------------- the virtual environment of the Python tutorial, tutorial-env, sits in the program's folder
-$r = Invoke-RealworldRun -Name 'venv_tutorial_env' -Entry 'web_check.py' -Expect 'Ready to open https://example\.com/search\?q=python' -MakeVenv 'tutorial-env' -ReqsOnly '^(requests|certifi)$' -TimeoutSec 900 -KnownIssue @{
-    fix   = 'fix, small: pipreqs skips a virtual environment only when it is called venv, env or .venv, so it reads the packages inside tutorial-env, writes about twenty unrelated ones to requirements.txt and leaves out the one the program imports; add every folder that holds a pyvenv.cfg to the folders the scans skip'
-    state = 'ok'
-    fails = 'reqsOk'
-    match = 'jnius|HTMLParser'
-}
+$r = Invoke-RealworldRun -Name 'venv_tutorial_env' -Entry 'web_check.py' -Expect 'Ready to open https://example\.com/search\?q=python' -MakeVenv 'tutorial-env' -ReqsOnly '^(requests|certifi)$' -TimeoutSec 900
 if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.venv_tutorial_env'; req = 'REQ-001.1'; pass = [bool]$r.pass
