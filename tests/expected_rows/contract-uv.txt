@@ -127,8 +127,10 @@ self.parse_warn.pytest
 self.parse_warn.table
 self.parse_warn.table.v6
 self.pathchars.ampersand
+self.pathchars.caret
 self.pathchars.drag
 self.pathchars.folder
+self.pathchars.semicolon
 self.pathchars.summary
 self.postflight.argshint
 self.prime.bootstrap
@@ -194,6 +196,7 @@ self.tilde.deletable
 self.tilde.keepfiles
 self.tilde.workfolder
 self.typedkeys.checkpoint
+self.typedkeys.conda
 self.typedkeys.control
 self.typedkeys.lastchance
 self.typedkeys.optbuild
