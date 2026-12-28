@@ -383,11 +383,13 @@ finally { [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $before, 'User
 # --- browser: the install command downloads from Playwright's own server, so it is tried up to three times
 $dir = New-Case 'browser' @{ 'page_title.py' = $browserApp; 'requirements.txt' = "playwright`n" }
 $localBefore = $env:LOCALAPPDATA
+$browsersBefore = $env:PLAYWRIGHT_BROWSERS_PATH
 $local = Join-Path $root 'local'
 New-Item -ItemType Directory -Force -Path $local | Out-Null
 $cache = Join-Path $local 'ms-playwright'
 try {
     $env:LOCALAPPDATA = $local
+    $env:PLAYWRIGHT_BROWSERS_PATH = $null
     $console = Invoke-Bootstrap $dir '~adv_console.log'
     $seen.browser = @(Get-LastAdvice $console 'Playwright needs a browser of its own' $all.browser)
     if ($console.Contains('Double-click dist\')) { [void]$all.browser.Add('the briefing still says to double-click the EXE') }
@@ -405,7 +407,7 @@ try {
         if ($text -notmatch 'TITLE My first page') { [void]$all.browserFollowed.Add('the program did not print the title: ' + $text) }
     }
 } catch { [void]$all.browser.Add([string]$_.Exception.Message); [void]$all.browserFollowed.Add([string]$_.Exception.Message) }
-finally { $env:LOCALAPPDATA = $localBefore }
+finally { $env:LOCALAPPDATA = $localBefore; $env:PLAYWRIGHT_BROWSERS_PATH = $browsersBefore }
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
 foreach ($case in @('fastapi', 'fastapi_moved', 'flask', 'tests', 'noexe', 'django', 'key', 'browser')) {
