@@ -1981,9 +1981,10 @@ heading or log line breaks the rows by design.
 - `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
 - A Pygame Zero game (REQ-018.85) is found by its text and not by its error, because one whose names are used only inside `draw` ends with
   exit code 0 and an empty screen. After the two lines are added, three other places have to agree: `pgzrun` is `pgzero` in the tables of
-  `tools/runtime_module_scan.py` (also used by `:scan_package_names`) and `tools/parse_warn.py`, and `tools/collect_submodules.py` adds the
-  data of pgzero and the game's folders to the EXE. That helper runs before the build, so a pgzero that only the repair installs
-  is too late for it: the name has to be right in the first install.
+  `tools/runtime_module_scan.py` (also used by `:scan_package_names`) and `tools/parse_warn.py`, and `:pgzero_build_files` puts the
+  data of pgzero and the game's folders into the EXE: `HP_GAME_P` for PyInstaller (in `HP_PYI_COLLECT`), `HP_GAME_N` for the two Nuitka builds.
+  A new build command needs one of them. It does not look whether pgzero is installed, because the rebuild after a repair uses the
+  same options and both tools only warn about a package that is missing.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
 - `HP_RUN_ADVICE` has 15 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
