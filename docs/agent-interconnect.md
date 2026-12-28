@@ -1974,14 +1974,18 @@ heading or log line breaks the rows by design.
 - The three helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
   the log. The saved error output is ASCII with `?` for other letters, so `low()` in `run_advice.py` compares paths with `?` for those.
 - `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
-  word there too (`tests/test_start_advice.py` holds the known errors against that line).
+  word there too (`tests/test_start_advice.py` holds the known errors and programs against those lines).
+- `start_advice.py` reads `HP_SMOKE_RC` from the environment: argparse and `sys.exit('...')` fail without a traceback. A run of the EXE leaves it
+  empty, and hands its error file over only when it failed. A run that ended well is handed over with a file name that does not exist, or with 0.
+- With the environment in the program's folder the printed lines start with `.uv_env\...`, without that folder. A copied or moved folder can reuse
+  its EXE and then shows `~start_steps.txt` again, so a full path would name the old place (`self.start.again` runs in such a copy).
 - A check run that ends with 0 calls `:run_advice` too (`:smokerun_ok`), with a file name that does not exist. With `HP_ADVICE_APP` and exit code 0 the
   checkpoint and the optimized build are skipped, and the two briefings open with their `not_started` heading. `~bootstrap.status.json` stays ok.
 - `~start_steps.txt` keeps the lines for `HP_ADVICE_APP`. The cached-EXE fast path has no interpreter, so `:run_advice_last` shows that file. A run that
   has an interpreter deletes it first, so it cannot outlive a change of the program.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 13. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 25, `HP_NEED_ADVICE` 18. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---

@@ -2914,7 +2914,7 @@ found for streamlit`, and before, nothing said how to start the app:
 *** Neither the .exe nor a plain start with Python shows the page. To open it: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m streamlit run "app.py"
+      ".uv_env\Scripts\python.exe" -m streamlit run "app.py"
 *** 3. If it asks for an email address, just press Enter. The page then opens in your browser. ***
 *** To stop the app, close that window. ***
 *** Keep the folder .uv_env, because the line uses it. ***
@@ -2947,7 +2947,7 @@ differently, and the same steps are the last lines of the window. A start of the
 *** The .exe and a plain start with Python only load it and end. To start it: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m uvicorn "main:app"
+      ".uv_env\Scripts\python.exe" -m uvicorn "main:app"
 *** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000/docs ***
 *** To stop the app, close that window. ***
 *** Keep the folder .uv_env, because the line uses it. ***
@@ -2982,7 +2982,7 @@ not installed (`requirements.txt` says `fastapi` and no more):
 *** Only pytest runs them, not the .exe and not a plain start with Python. To run them: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m pytest "test_prices.py"
+      ".uv_env\Scripts\python.exe" -m pytest "test_prices.py"
 *** 3. The last line then says how many tests passed. ***
 *** To set up your program instead of its tests, type its name after run_setup.bat there, for example: ***
       run_setup.bat "prices.py"
@@ -3009,7 +3009,7 @@ read as a success. With `runserver` it stopped in the EXE with `RuntimeError: Sc
 *** Started without a command, manage.py only lists what it can do. To open the site: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" "manage.py" runserver
+      ".uv_env\Scripts\python.exe" "manage.py" runserver
 *** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000 ***
 *** If it reports unapplied migrations, press Ctrl+C, use the same line once with migrate in place of runserver, then start it again. ***
 *** To stop the site, close that window. ***
@@ -3032,6 +3032,13 @@ only the package's own `Missing credentials` line and the `RUNTIME_MISMATCH` lin
 *** Treat the key like a password: do not write it into the program or send it to anyone. ***
 ```
 
+After `setx`, a window that was open before still lacks the value. A start from there says so instead of asking for the key again:
+
+```
+*** HINT: Windows already keeps a value for OPENAI_API_KEY, but this window was opened before that. ***
+*** Close this window and start run_setup.bat again. If it is the terminal of an editor such as VS Code, close the editor too. ***
+```
+
 For a program that calls `load_dotenv`, two lines follow step 2:
 
 ```
@@ -3047,9 +3054,9 @@ Playwright's own box with `playwright install`, which is not a command there. On
 *** The .exe looks for it inside itself, so start this program with Python instead: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter. It downloads the browser, which you need once: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m playwright install chromium
+      ".uv_env\Scripts\python.exe" -m playwright install chromium
 *** 3. When that is done, paste this line. It starts your program: ***
-      "C:\proj\.uv_env\Scripts\python.exe" "page_title.py"
+      ".uv_env\Scripts\python.exe" "page_title.py"
 *** Keep the folder .uv_env, because the lines use it. ***
 ```
 

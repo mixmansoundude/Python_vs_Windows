@@ -1270,7 +1270,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.94** [minor] The bootstrapper **shall**, after a start of the reused EXE (REQ-007), show again the start command that the
   run that built the EXE showed.
 - **REQ-018.95** [major] The bootstrapper **shall**, when a run of the program ends with an error about an environment variable that is
-  not set, name the variable and show the command that sets it.
+  not set, name the variable and show the command that sets it, or, when Windows already keeps a value under that name for the user,
+  say that a window opened from now on knows it.
 - **REQ-018.96** [critical] The bootstrapper **shall not**, with the message of REQ-018.95, ask for the value of the variable.
 - **REQ-018.97** [major] The bootstrapper **shall**, when a run of the program ends because Playwright did not find its browser, show
   the command that starts the program with the prepared interpreter and, unless that browser is on the computer, the command that
@@ -1349,7 +1350,7 @@ bootstrapper should therefore run the program once per invocation and should ask
 > - REQ-018.95: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
 >   `os.environ["NAME"]`, or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in
 >   `tools/need_advice.py`. The command is `setx`, because a value set with it is there for every window opened later. The value itself
->   is never read or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
+>   is never looked at or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
 >   Tests: `self.start.*` and `self.need.*` (`tests/selfapps_start_advice.ps1`, contract-uv lane), which run the commands as printed, and
 >   `tests/test_start_advice.py`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`

@@ -1,5 +1,5 @@
-"""HP_START_ADVICE <entry> <error output> [arguments]: how to start a program that neither its EXE nor a plain start with Python
-starts. README REQ-018.75, .90 to .92. Exit 4: the steps are printed, 0: another program, 3: undecided. Starts nothing."""
+"""HP_START_ADVICE <entry> <error output> [arguments]: how to start a web app, a site or tests. README REQ-018.75, .90 to .92.
+Exit 4: printed, 0: another program, 3: undecided. Starts nothing."""
 import ast
 import glob
 import importlib.util
@@ -12,21 +12,20 @@ LEAVE = '3. Leave that window open, and open this address in your browser: http:
 OWN = r"'(uvicorn|hypercorn|granian|gunicorn|waitress|cheroot|gevent|wsgiref|webview|flask_socketio)[.']|serving|test_?client"
 
 
-def show(lines):  # Indents of 2 save room.
-  # For the command type.
+def show(lines):  # UTF-16 for type.
   sys.stdout.reconfigure(encoding='utf-16-le', errors='backslashreplace')
   print('\ufeff' + '\n'.join(x if x[:2] == '  ' else '*** %s ***' % x for x in lines))
   return 4
 
 
 def say(head, why, command, *after):
-  lines = [head, why, '1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter.',
-           '2. Paste this line into the window that opens, and press Enter:', '      "%s" %s' % (sys.executable, command)]
-  lines += after
   env = os.path.relpath(sys.prefix) if sys.prefix[:1].lower() == os.getcwd()[:1].lower() else '..'
-  if env[:2] != '..':
-    lines.append('Keep the folder %s, because the line uses it.' % env)
-  return show(lines)
+  here = env[:2] != '..'
+  return show([
+      head, why, '1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter.',
+      '2. Paste this line into the window that opens, and press Enter:',
+      '      "%s" %s' % (os.path.relpath(sys.executable) if here else sys.executable, command), *after,
+      *['Keep the folder %s, because the line uses it.' % env] * here])
 
 
 def lacks(head, package, what):
@@ -61,11 +60,11 @@ def main(entry, errors, args):
   code = ast.dump(tree)
   mods = [a.name for n in tree.body if isinstance(n, ast.Import) for a in n.names]
   mods += [getattr(n, 'module', 0) for n in tree.body]
-  err = ''
+  err = failed = ''
   if os.path.isfile(errors):
     with open(errors, 'rb') as f:
       err = f.read().decode('utf-8', 'replace')
-  failed = 'Traceback (most recent' in err
+    failed = 'Traceback (most recent' in err or os.environ.get('HP_SMOKE_RC') != '0'
 
   # streamlit.web or the command streamlit in the code: it starts itself.
   if 'streamlit' in mods and not re.search(r"streamlit\.web|web\.(cli|bootstrap)|'streamlit(\.exe)?'\)?, .*'run'", code):

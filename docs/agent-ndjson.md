@@ -2439,14 +2439,16 @@ self.advice.quiet
 
 README REQ-018.73, .74, .76 and .90 to .97: programs that a plain start does not start, or that lack a key or a browser. Seven folders under
 `tests\~selftest_start_advice`. `fastapi` is bootstrapped three times: without a web server in `requirements.txt` (`.missing`), with the
-package the window named (`.fastapi`, `.fastapi.command` fetches the page), and unchanged (`.again`, the reused EXE). `.flask`, `.django` and
+package the window named (`.fastapi`, `.fastapi.command` fetches the page), and as a copy in another place (`.again`, the reused EXE and the page again). `.flask`, `.django` and
 `.django.exe` start the printed command and fetch the page at the printed address, `.tests` runs the printed command and wants two passed
 tests, `.noexe` is the same program with both EXE builds forced to fail. No window may claim a success (`Test-NoSuccess` in the script lists the
 texts). `self.need.key` uses the real openai package and a made-up value that the printed `setx` line stores; `.followed` also looks for that
 value in every file of the folder. `self.need.browser.followed` downloads Playwright's Chromium with the printed command (three tries), so it needs
 its server. `details.problems` lists what is wrong, `details.seen` the lines shown. Evidence: `~adv_<case>_*`. `tests/test_start_advice.py` runs
 the two helpers on many more shapes of program. All rows skip with `skip=true` off Windows.
-The folder of `.flask` has an accent in its name, which the printed command and `~start_steps.txt` must show as it is.
+The folder of `.flask` has an accent in its name, and the printed command must do without that folder. Before the value of
+`self.need.key.followed` reaches the program, a run without it has to say that Windows already keeps one. `self.need.browser` has a
+`LOCALAPPDATA` of its own, so a browser of the computer is neither used nor added to.
 
 ```
 self.start.missing
