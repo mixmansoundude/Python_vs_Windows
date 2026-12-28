@@ -28,7 +28,8 @@
 #   self.oldpy.switch.conda   REQ-018.61 under Miniconda.
 #   self.oldpy.no_build       REQ-018.80 and .81: runtime.txt asks for Python 3.14 and the program imports pygame, whose last ready-made
 #                             build is for 3.13. The hint names both, nothing advises to add pygame to requirements.txt or to try Miniconda, and
-#                             after answer A the same start runs the program on 3.13.
+#                             after answer A the same start runs the program on 3.13. A program that only prints that it needs pygame gets the
+#                             same question (answer S).
 # HP_TEST_PYSWITCH_ANSWER stands in for the typed letter, because a CI run has no keyboard.
 #
 # Lane: OLDPY_SCENARIO=uv in the real lane, OLDPY_SCENARIO=conda in the justme-test lane, the shortest lane with Miniconda.
@@ -379,6 +380,13 @@ if ($newer) {
     if ($r.out -notmatch 'NO_BUILD_RAN 3\.13 2\.') { $bad += 'the program did not run with pygame on Python 3.13' }
     if ($r.runtime.Trim() -ne 'python-3.13') { $bad += 'runtime.txt does not hold python-3.13' }
     if ($r.state -ne 'ok' -or $r.exitCode -ne 0) { $bad += 'the run did not end in success' }
+    # Nothing on the error output here, which is read once more on its own after a failed run.
+    $dir = New-AppFolder -Name '~selftest_oldpy_no_build_said' -Runtime 'python-3.14' -Code @(
+        'import sys', 'try:', '    import pygame', 'except ImportError:', '    print("Please install pygame first.")', '    sys.exit(1)')
+    $said = Invoke-Bootstrap -Dir $dir -Console '~oldpy.log' -Answer 'S'
+    $bad += @(Get-ConsoleProblems -Run $said -Has @('there is no ready-made pygame for Python 3.14.', $asks, 'runtime.txt now says python-3.13. Run this batch again') |
+        ForEach-Object { 'a program that only prints a message: ' + $_ })
+    if ($said.runtime.Trim() -ne 'python-3.13') { $bad += 'a program that only prints a message: runtime.txt does not hold python-3.13' }
     if ($bad.Count) { $failed = $true }
     Write-NdjsonRow ([ordered]@{
         id = 'self.oldpy.no_build'; req = 'REQ-018.80, REQ-018.81, REQ-018.83'; pass = ($bad.Count -eq 0)

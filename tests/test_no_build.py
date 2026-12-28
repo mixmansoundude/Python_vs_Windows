@@ -36,7 +36,7 @@ def load():
 
 
 class Hint(unittest.TestCase):
-    def hint(self, said=BUILD, err=MISSING % "pygame", builds=(ME - 2, ME - 3), code="import pygame\n", have=()):
+    def hint(self, said=BUILD, err=MISSING % "pygame", builds=(ME - 2, ME - 3), code="import pygame\n", have=(), broken=(), without=(), me=ME):
         self.asked = []
 
         def run(cmd, **kw):
@@ -44,11 +44,15 @@ class Hint(unittest.TestCase):
             self.assertEqual(cmd[:3], ["uv.exe", "pip", "compile"])
             self.assertEqual(cmd[-1], "requirements.txt")
             minor = int(cmd[cmd.index("--python-version") + 1][2:])
-            self.asked.append((cmd[cmd.index("--only-binary") + 1], minor))
-            return types.SimpleNamespace(returncode=0 if minor in builds else 1)
+            name = cmd[cmd.index("--only-binary") + 1]
+            self.asked.append((name, minor))
+            # uv ends with 1 when nothing fits and with 2 when it could not find out. It prints the packages it chose.
+            chosen = b"numpy==2.4.0\n" + (b"" if minor in without else name.encode() + b"==2.6.1\n")
+            return types.SimpleNamespace(returncode=2 if minor in broken else 0 if minor in builds else 1, stdout=chosen)
 
         mod = load()
-        mod.subprocess = types.SimpleNamespace(run=run, DEVNULL=None)
+        mod.ME = me
+        mod.subprocess = types.SimpleNamespace(run=run, DEVNULL=None, PIPE=None)
         mod.installed = lambda name: name in have
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -102,6 +106,21 @@ class Hint(unittest.TestCase):
         self.assertEqual(self.hint(builds=(9,), code=code), "")
         self.assertEqual(self.asked[-1], ("pygame", 10))
 
+    def test_never_a_python_without_a_module_the_program_uses(self):
+        for code in ("import annotationlib\n", "import compression.zstd\n", "from string import templatelib\n", "from concurrent import interpreters\n"):
+            with self.subTest(code=code):
+                self.assertEqual(self.hint(code=code + "import pygame\n", me=15, builds=(13, 12)), "")
+                self.assertIn("is Python 3.14.", self.hint(code=code + "import pygame\n", me=15, builds=(14, 13)))
+
+    def test_undecided_when_uv_could_not_find_out(self):
+        for broken in (ME, ME - 1):
+            with self.subTest(broken=broken), self.assertRaises(Exception):
+                self.hint(broken=(broken,))
+
+    def test_a_python_for_which_the_list_leaves_the_package_out_does_not_count(self):
+        # pygame ; python_version >= "3.x"
+        self.assertIn("is Python 3.%d." % (ME - 2), self.hint(builds=(ME - 1, ME - 2), without=(ME - 1,)))
+
     def test_before_a_run_there_is_no_error_output_to_look_at(self):
         self.assertIn("no ready-made pygame", self.hint(err=None))
 
@@ -142,8 +161,16 @@ class Batch(unittest.TestCase):
 
     def test_the_advice_to_add_the_module_is_left_out(self):
         scan = block(":scan_runtime_missing_module", ":report_runtime_missing_module")
-        self.assertIn('\ncall :old_python_hint "%~2"\n', scan)
-        self.assertLess(scan.index("\nif defined HP_NO_BUILD exit /b 0\n"), scan.index("~runtime_missing_modules.txt"))
+        leave = scan.index("\nif defined HP_NO_BUILD if not defined HP_RTI_VERIFYING exit /b 0\n")
+        self.assertLess(scan.index('call :old_python_hint "%~2"\n'), leave)
+        self.assertLess(leave, scan.index("~runtime_missing_modules.txt"))
+
+    def test_a_hint_from_the_whole_output_of_a_run_is_not_lost_to_its_error_output(self):
+        # A failed EXE is read twice: first all it printed, then only its error output, which can be empty.
+        hints = block(":exe_smokerun_hints", ":old_python_hint")
+        self.assertIn('\ncall :old_python_hint "%HP_HINT_FILE%"\nset "HP_OLDPY_THIS_RUN=%HP_OLDPY_FOUND%"\n', hints)
+        scan = block(":scan_runtime_missing_module", ":report_runtime_missing_module")
+        self.assertIn('\nif not defined HP_OLDPY_THIS_RUN call :old_python_hint "%~2"\nset "HP_OLDPY_THIS_RUN="\n', scan)
 
     def test_the_next_provider_is_not_offered(self):
         detect = block(":warnfix_cascade_detect", ":pep723_writeback")
