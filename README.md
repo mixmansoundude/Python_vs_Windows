@@ -1102,7 +1102,7 @@ At completion:
 - **REQ-007.19** [major] The bootstrapper **shall**, in a non-interactive run (Terms: `HP_NONINTERACTIVE` or the CI marker `HP_CI_LANE`), treat the question of REQ-007.16 as answered with no, without waiting.
 - **REQ-007.20** [minor] The bootstrapper **shall** name the artifact and the tool in plain words ("EXE", "PyInstaller", "standalone .exe") in every message about the build, the verification or the failure of the executable, so that the user can tell that the message is about the optional one-file executable and not about the environment or the dependencies, which are already installed and usable.
 - **REQ-007.21** [minor] The bootstrapper **shall**, in the general hint of REQ-007.9, say in plain words that an EXE and the interpreter often behave differently, so that the failure alone does not point to a fault of the bootstrapper or of the program.
-- **REQ-007.30** [major] The bootstrapper **shall** put into the EXE of a Pygame Zero game (a program that imports `pgzrun`) the data files of the package `pgzero` and the folders `images`, `sounds`, `music` and `fonts` next to the program.
+- **REQ-007.30** [major] The bootstrapper **shall** put into the EXE of a Pygame Zero game (a program that imports `pgzrun`) the data files of the package `pgzero` and the folders `images`, `sounds`, `music` and `fonts` next to the program, whichever tool builds the EXE.
 - **REQ-007.31** [minor] The bootstrapper **shall**, when it puts such a folder into the EXE, say that the EXE holds a copy and what to do after a change in the folder.
 
 > **Notes (non-normative).**
@@ -1348,8 +1348,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 > - REQ-018.85, REQ-007.30 and REQ-007.31 (tutorial program `pgzero_catch`, PR #617): `tools/pgzero_game.py` takes a program for such a game when it
 >   uses a name like `Actor` or `screen` that nothing in it defines and has a `draw` or an `update` function, or when it imports `pgzrun` and never
 >   calls `pgzrun.go()`. The two lines are the ones Pygame Zero's own documents give for a start without `pgzrun`. They are not enough for
->   an EXE, where pgzero looks for its icon and the game's pictures in the unpack folder, so `tools/collect_submodules.py` adds both. A
->   changed picture alone does not make the EXE stale (REQ-007.4). Rows `self.advice.pgzero` and `self.advice.pgzero.followed`.
+>   an EXE, where pgzero looks for its icon and the game's pictures in the unpack folder, so the same helper gives the options for both, for PyInstaller and
+>   for Nuitka, when the program itself imports `pgzrun`. A changed picture alone does not make the EXE stale (REQ-007.4). Rows `self.advice.pgzero` and `self.advice.pgzero.followed`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
 >   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where the EXE the runner started for a silent
 >   program is force-stopped about 30 seconds after it started, and a program that prints a prompt and waits is answered

@@ -7,7 +7,6 @@ flag ordering, and the base64 HP_COLLECT_SUBMODULES payload sync (byte-equality
 of the embedded payload vs this source -- mirrors ParseWarnPayloadSync).
 """
 import base64
-import os
 import re
 import tempfile
 import unittest
@@ -66,14 +65,6 @@ class GatingMatrix(unittest.TestCase):
     def test_used_and_installed_emits_flag(self):
         flags = _flags({"app.py": "import sklearn\n"}, ALL_INSTALLED)
         self.assertEqual(flags, ["--collect-submodules=sklearn"])
-
-    def test_a_pygame_zero_game_takes_its_folders_along(self):
-        # README REQ-007.30. An empty folder would make PyInstaller stop.
-        files = {"game.py": "import pgzrun\npgzrun.go()\n", "images/hero.png": "x", "sounds/deep/hit.wav": "x", "other/a.png": "x"}
-        with_data = ["--collect-data=pgzero", "--add-data=images%simages" % os.pathsep, "--add-data=sounds%ssounds" % os.pathsep]
-        self.assertEqual(_flags(files, ALL_INSTALLED), with_data)
-        self.assertEqual(_flags(files, NONE_INSTALLED), [])
-        self.assertEqual(_flags({"app.py": "import pygame\n", "images/hero.png": "x"}, ALL_INSTALLED), [])
 
     def test_used_but_not_installed_emits_nothing(self):
         # Imported but absent -> a flag would make PyInstaller error out.
