@@ -1,0 +1,9 @@
+!pip install pandas openpyxl
+import pandas as pd
+
+df = pd.read_csv("scores.csv")
+df["average"] = df[["math", "science", "history"]].mean(axis=1).round(1)
+df = df.sort_values("average", ascending=False)
+df.to_excel("scores_ranked.xlsx", index=False)
+print(df)
+print("Saved scores_ranked.xlsx")
