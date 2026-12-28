@@ -246,9 +246,10 @@ class Need(Base):
                 return root, path
 
             def QueryValueEx(key, name):
-                if (*key, name) != (1, 'Environment', 'OPENAI_API_KEY'):
+                values = {'OPENAI_API_KEY': 'sk-secret', 'GEMINI_API_KEY': ''}
+                if key != (1, 'Environment') or name not in values:
                     raise FileNotFoundError(name)
-                return 'sk-secret', 1
+                return values[name], 1
             '''))
         self.flags = lambda: ['-S']
         code, out = self.need(OPENAI, PYTHONPATH=stub)
@@ -257,6 +258,8 @@ class Need(Base):
             '*** HINT: Windows already keeps a value for OPENAI_API_KEY, but this window was opened before that. ***',
             '*** Close this window and start run_setup.bat again. If it is the terminal of an editor such as VS Code, close the editor too. ***'])
         self.assertIn('setx ANTHROPIC_API_KEY', self.need(ANTHROPIC, PYTHONPATH=stub)[1])
+        # An empty value (setx NAME "") is no key: a new window would not have one either.
+        self.assertIn('setx GEMINI_API_KEY', self.need(GEMINI, PYTHONPATH=stub)[1])
 
     def test_a_name_the_program_reads_itself(self):
         error = TRACE % "  File \"os.py\", line 717, in __getitem__\nKeyError: 'WEATHER_CITY'"
