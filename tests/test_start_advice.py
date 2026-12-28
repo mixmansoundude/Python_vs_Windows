@@ -1,4 +1,4 @@
-"""README REQ-018.75 to .84: what a person is told when a plain start does not start the program, or when this computer lacks a key or a
+"""README REQ-018.75 and .90 to .97: what a person is told when a plain start does not start the program, or when this computer lacks a key or a
 browser the program needs.
 
 tools/start_advice.py and tools/need_advice.py are run the way the batch file runs them, on small programs and on the error text that the
@@ -69,7 +69,9 @@ class Base(unittest.TestCase):
         done = subprocess.run([sys.executable, *self.flags(), str(tool), *args], cwd=str(self.dir), capture_output=True, timeout=60,
                               env={**{k: v for k, v in os.environ.items() if not k.endswith('_KEY')}, **env})
         self.assertEqual(done.stderr, b'')
-        return done.returncode, done.stdout.decode('ascii').replace('\r\n', '\n')
+        # UTF-16 with its mark is what the command type shows right on every console, whatever code page it has.
+        text = done.stdout.decode('utf-16' if done.stdout[:2] == b'\xff\xfe' else 'ascii')
+        return done.returncode, text.replace('\r\n', '\n')
 
     def flags(self):
         return ['-I']
@@ -83,7 +85,7 @@ class Start(Base):
         # -I would hide PYTHONPATH too. What -I is for, a user file named like a module, is pinned in Batch below.
         return ['-S']
 
-    def start(self, files, entry='app.py', error='', args=(), packages=PACKAGES):
+    def start(self, files, entry='app.py', error='', args=(), packages=PACKAGES, code='0'):
         self.write(files)
         self.write({'~run.err.txt': error})
         stub = tempfile.mkdtemp()
@@ -91,7 +93,7 @@ class Start(Base):
         for name in packages:
             (Path(stub) / name).mkdir()
             (Path(stub) / name / '__init__.py').write_text('')
-        return self.tool(START, entry, '~run.err.txt', *args, PYTHONPATH=stub)
+        return self.tool(START, entry, '~run.err.txt', *args, PYTHONPATH=stub, HP_SMOKE_RC=code)
 
     def command(self, out):
         return re.search(r'^      "%s" (.*)$' % re.escape(sys.executable), out, re.M).group(1)
@@ -168,6 +170,7 @@ class Start(Base):
                 ('by its name', 'prices_test.py', plain, 4),
                 ('by its import', 'checks.py', TESTS, 4),
                 ('a class', 'test_a.py', 'class TestA:\n    def test_x(self):\n        assert 1\n', 4),
+                ('its first lines are calls', 'test_a.py', 'import sys\nsys.path.insert(0, "..")\n' + plain, 4),
                 ('neither', 'checks.py', plain, 0),
                 ('it runs them itself', 'test_a.py', TESTS + '\nif __name__ == "__main__":\n    pytest.main()\n', 0),
                 ('it calls them', 'test_a.py', TESTS + '\ntest_add()\nprint("ok")\n', 0),
@@ -180,6 +183,27 @@ class Start(Base):
         error = TRACE % "ModuleNotFoundError: No module named 'sqlalchemy'"
         for entry, text in (('app.py', FASTAPI), ('app.py', FLASK), ('test_a.py', TESTS)):
             self.assertEqual(self.start({entry: text}, entry, error), (0, ''))
+
+    def test_an_accent_in_a_name(self):
+        # Shown as \xe9 the line would name a file that is not there.
+        for files, entry, shown in (({'Jos\u00e9.py': FASTAPI}, 'Jos\u00e9.py', '-m uvicorn "Jos\u00e9:api"'),
+                                    ({'Jos\u00e9.py': FLASK}, 'Jos\u00e9.py', '-m flask --app "Jos\u00e9.py:app" run'),
+                                    ({'test_a.py': TESTS, 'Jos\u00e9.py': 'print(1)\n'}, 'test_a.py', '\n      run_setup.bat "Jos\u00e9.py"\n')):
+            with self.subTest(shown):
+                code, out = self.start(files, entry)
+                self.assertEqual(code, 4)
+                self.assertIn(shown, out)
+                (self.dir / 'Jos\u00e9.py').unlink()
+
+    def test_a_run_that_failed_without_a_traceback(self):
+        # argparse and sys.exit('...') print a line and end with a code. That line is what the person has to read.
+        usage = 'usage: app.exe [-h] --config CONFIG\napp.exe: error: the following arguments are required: --config\n'
+        for code in ('2', ''):  # The run of an EXE leaves HP_SMOKE_RC empty, and an error file is only handed over when it failed.
+            with self.subTest(code):
+                self.assertEqual(self.start({'app.py': FASTAPI}, error=usage, code=code), (0, ''))
+        self.assertEqual(self.start({'app.py': FASTAPI}, error='a warning\n')[0], 4)
+        (self.dir / '~run.err.txt').unlink()
+        self.assertEqual(self.tool(START, 'app.py', '~run.err.txt', PYTHONPATH='')[0], 4)
 
     def test_code_it_cannot_read(self):
         self.assertEqual(self.start({'app.py': 'import flask\nprint "x"\n'}), (3, ''))
@@ -210,6 +234,30 @@ class Need(Base):
                 self.assertEqual(code, 2)
                 self.assertIn('      setx %s "YOUR-KEY"\n' % name, out)
 
+    @unittest.skipIf(os.name == 'nt', 'winreg is built in there; self.need.key.followed looks at the real registry')
+    def test_a_key_that_windows_already_keeps(self):
+        # After setx a window that was open before still lacks the value. Another setx would only replace it.
+        stub = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, stub, True)
+        (Path(stub) / 'winreg.py').write_text(textwrap.dedent('''\
+            HKEY_CURRENT_USER = 1
+
+            def OpenKey(root, path):
+                return root, path
+
+            def QueryValueEx(key, name):
+                if (*key, name) != (1, 'Environment', 'OPENAI_API_KEY'):
+                    raise FileNotFoundError(name)
+                return 'sk-secret', 1
+            '''))
+        self.flags = lambda: ['-S']
+        code, out = self.need(OPENAI, PYTHONPATH=stub)
+        self.assertEqual(code, 2)
+        self.assertEqual(out.splitlines(), [
+            '*** HINT: Windows already keeps a value for OPENAI_API_KEY, but this window was opened before that. ***',
+            '*** Close this window and start run_setup.bat again. If it is the terminal of an editor such as VS Code, close the editor too. ***'])
+        self.assertIn('setx ANTHROPIC_API_KEY', self.need(ANTHROPIC, PYTHONPATH=stub)[1])
+
     def test_a_name_the_program_reads_itself(self):
         error = TRACE % "  File \"os.py\", line 717, in __getitem__\nKeyError: 'WEATHER_CITY'"
         code, out = self.need(error, {'app.py': 'import config\n', 'config.py': 'import os\nCITY = os.environ["WEATHER_CITY"]\n'})
@@ -217,6 +265,12 @@ class Need(Base):
         self.assertIn('needs a value that is not on this computer yet: WEATHER_CITY ***', out)
         self.assertIn('      setx WEATHER_CITY "YOUR-VALUE"\n', out)
         self.assertNotIn('password', out)
+
+    def test_a_program_that_reads_a_dotenv_file(self):
+        code, out = self.need(OPENAI, {'app.py': 'from dotenv import load_dotenv\nload_dotenv()\n'})
+        self.assertEqual(code, 2)
+        self.assertIn('"YOUR-KEY"\n*** Your program also reads a file named .env. In place of step 2, this line in that file, next to your program, '
+                      'works too: ***\n      OPENAI_API_KEY=YOUR-KEY\n*** 3. ', out)
 
     def test_nothing_for_another_error(self):
         for name, error, files in (
@@ -245,12 +299,50 @@ class Need(Base):
             '*** 3. When that is done, paste this line. It starts your program: ***',
             '      "%s" "app.py"' % sys.executable])
 
+    def test_an_accent_in_a_name(self):
+        self.write({'Jos\u00e9.py': 'print(1)\n', '~run.err.txt': PLAYWRIGHT})
+        code, out = self.tool(NEED, 'Jos\u00e9.py', '~run.err.txt', LOCALAPPDATA=str(self.dir))
+        self.assertEqual(code, 4)
+        self.assertTrue(out.endswith('\n      "%s" "Jos\u00e9.py"\n' % sys.executable), out)
+
     def test_playwright_when_the_browser_is_there(self):
-        (self.dir / 'ms-playwright' / 'chromium_headless_shell-1260').mkdir(parents=True)
+        folder = self.dir / 'ms-playwright' / 'chromium_headless_shell-1260' / 'chrome-headless-shell-win64'
+        folder.mkdir(parents=True)
+        # A folder that a stopped download or a clean-up left behind is not a browser.
+        self.assertIn(' -m playwright install chromium\n', self.need(PLAYWRIGHT, LOCALAPPDATA=str(self.dir))[1])
+        (folder / 'chrome-headless-shell.exe').write_text('')
         code, out = self.need(PLAYWRIGHT, LOCALAPPDATA=str(self.dir))
         self.assertEqual(code, 4)
         self.assertNotIn('install', out)
         self.assertTrue(out.endswith('It starts your program: ***\n      "%s" "app.py"\n' % sys.executable))
+
+
+    def test_playwright_with_arguments(self):
+        self.write({'app.py': 'print(1)\n', '~run.err.txt': PLAYWRIGHT})
+        for args, shown in ((('--url', 'https://example.com/a'), ' --url https://example.com/a'),
+                            (('--name', 'two words', 'a&b'), ' --name "two words" "a&b"')):
+            with self.subTest(args):
+                out = self.tool(NEED, 'app.py', '~run.err.txt', *args)[1]
+                self.assertIn('\n      "%s" "app.py"%s\n' % (sys.executable, shown), out)
+                self.assertIn(' -m playwright install chromium\n', out)
+
+
+@unittest.skipIf(os.name == 'nt', 'needs a link; the rows self.start.* have such a folder on Windows')
+class EnvironmentInTheFolder(Base):
+    """The steps of the last build are shown again for a reused EXE, also after the folder was moved. So no line holds the old place."""
+
+    def test_the_command_has_no_folder_in_front(self):
+        subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(self.dir / '.uv_env')], check=True, timeout=120)
+        python = self.dir / '.uv_env' / 'bin' / 'python'
+        self.write({'app.py': 'import streamlit\n', '~run.err.txt': PLAYWRIGHT})
+        for tool, line in ((START, '-m streamlit run "app.py"'), (NEED, '"app.py"')):
+            with self.subTest(tool.name):
+                done = subprocess.run([str(python), '-I', str(tool), 'app.py', '~run.err.txt'], cwd=str(self.dir), capture_output=True, timeout=60)
+                out = done.stdout.decode('utf-16')
+                self.assertEqual(done.returncode, 4)
+                self.assertIn('\n      "%s" %s\n' % (os.path.join('.uv_env', 'bin', 'python'), line), out)
+                self.assertNotIn(str(self.dir), out)
+                self.assertIn('*** Keep the folder .uv_env, because the line', out)
 
 
 class Batch(unittest.TestCase):
@@ -280,6 +372,23 @@ class Batch(unittest.TestCase):
         words = [w.lower() for w in re.findall(r'/c:"([^"]*)"', words)]
         for error in (OPENAI, ANTHROPIC, GEMINI, PLAYWRIGHT, "KeyError: 'X'"):
             self.assertTrue(any(w in error.lower() for w in words), error)
+
+    def test_findstr_lets_every_kind_of_program_through(self):
+        words = re.search(r'^findstr /i /l (/c:"streamlit".*?) "%HP_ENTRY%"', self.block(':run_advice', ':run_advice_once'), re.M).group(1)
+        words = [w.lower() for w in re.findall(r'/c:"([^"]*)"', words)]
+        for text in (FASTAPI, FLASK, MANAGE, TESTS, 'def  test_x():\n    assert 1\n'):
+            self.assertTrue(any(w in text.lower() for w in words), text)
+
+    def test_the_arguments_reach_the_helpers(self):
+        block = self.block(':run_advice', ':run_advice_once')
+        for name in ('need_advice', 'start_advice'):
+            self.assertIn('"%%HP_PY%%" -I "~%s.py" "%%HP_ENTRY%%" "%%~1"%%HP_APP_ARGS%% > ' % name, block)
+
+    def test_the_note_about_a_reused_exe_does_not_contradict_the_steps(self):
+        note = self.text.split('\n:print_fastpath_ambiguous_note\n', 1)[1][:3000]
+        self.assertLess(note.index('if defined HP_ADVICE goto :fan_again\n'), note.index('Double-click dist'))
+        self.assertLess(note.index('Double-click dist'), note.index('\n:fan_again\n'))
+        self.assertLess(note.index('\n:fan_again\n'), note.index('WANT TO TRY AGAIN?'))
 
     def test_no_success_is_claimed_for_a_program_that_is_not_started(self):
         for start, end, away in ((':print_postflight_briefing', ':pfb_not_started', 'Your standalone application is ready'),
