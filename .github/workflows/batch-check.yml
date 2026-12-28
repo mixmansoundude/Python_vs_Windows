@@ -1,41 +1,19 @@
-# scratch branch only: runs two self-tests in the contract-uv lane's environment. Never merged.
+# scratch branch only: runs one unit test file on Windows. Never merged.
 name: Batch syntax/run check
 on:
-  workflow_dispatch: null
   push:
     branches:
       - claude/scratch-start-advice-fix
 permissions:
   contents: read
-concurrency:
-  group: batch-check-${{ github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  selftest:
-    name: Start advice and src hint (scratch)
+  unit:
+    name: Unit tests of the helpers (scratch)
     runs-on: windows-latest
-    timeout-minutes: 90
-    env:
-      HP_CI_LANE: contract-uv
-      HP_CI_TEST_CONDA_DL: "1"
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Start advice
-        if: ${{ !cancelled() }}
-        shell: pwsh
+      - shell: pwsh
         run: |
-          & tests\selfapps_start_advice.ps1
-      - name: Older advice
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          & tests\selfapps_run_advice.ps1
-      - name: Show the logs
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          Get-Content 'tests\~test-results.ndjson'
-          foreach ($f in Get-ChildItem -Path 'tests\~selftest_start_advice\~adv_*', 'tests\~selftest_src_hint\~src_*' -File) {
-            Write-Host "@@@@ $($f.Name)"
-            Get-Content -LiteralPath $f.FullName -Tail 400
-          }
+          python -m pip install pytest
+          python -m pytest -v tests/test_start_advice.py

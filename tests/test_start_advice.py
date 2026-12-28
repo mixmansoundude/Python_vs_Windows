@@ -325,6 +325,10 @@ class Need(Base):
                 out = self.tool(NEED, 'app.py', '~run.err.txt', *args)[1]
                 self.assertIn('\n      "%s" "app.py"%s\n' % (sys.executable, shown), out)
                 self.assertIn(' -m playwright install chromium\n', out)
+                # Pasted into a window: cmd.exe on Windows, sh elsewhere.
+                self.write({'app.py': 'import sys\nprint(sys.argv[1:])\n'})
+                done = subprocess.run(out.splitlines()[-1].strip(), shell=True, cwd=str(self.dir), capture_output=True, timeout=60)
+                self.assertEqual(done.stdout.decode().strip(), str(list(args)))
 
 
 @unittest.skipIf(os.name == 'nt', 'needs a link; the rows self.start.* have such a folder on Windows')
