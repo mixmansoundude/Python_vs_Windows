@@ -290,6 +290,19 @@ Move run_setup.bat next to your scripts, or move your scripts up into this folde
 [INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
 ```
 
+**A folder with a Jupyter notebook and no `.py` file** (source excerpt of `:check_notebook_hint`, README REQ-002.40). Before, the
+lines above were all a person with a notebook got to see. These follow them now, and nothing else changes:
+
+```
+Hint: found a Jupyter notebook, a file ending in .ipynb. This script runs .py files, so save the notebook as one first:
+  In Jupyter: File, Save and Export Notebook As, Executable Script.
+  In VS Code: Export, at the top of the notebook, then Python Script.
+  With neither: open it at colab.research.google.com, which needs a Google account, then File, Download, Download .py.
+Put the .py file in this folder. Lines in it that start with ! or get_ipython work only in a notebook, so delete them:
+this script installs the packages itself. Then run it again.
+[INFO] REQ-002: found a *.ipynb file and no .py file; said how to save a notebook as a .py file.
+```
+
 ### Scenario 2: Pre-flight guards, lock acquisition, and entry detection on a clean run
 
 **What's tested:** no single dedicated test asserts the CLEAN (non-firing) pass of these checks --
@@ -3401,6 +3414,61 @@ the table does not list keeps the older wording, "add X, or the package that pro
 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A path of the computer the program was written on** (the lines `tools/run_advice.py` prints for the real-world program `csv_author_path`
+of PR #612, README REQ-018.70). They stand in place of the `--add-data` and `RUNTIME_MISMATCH` lines, before the questions about the run,
+and once more as the last lines in the window. Before, the advice was to put a copy of `c:\\PROJECT\\...` next to the EXE:
+
+```
+[HINT][DATA_FILE] Missing data file detected: c:\\PROJECT\\Drug_Recommendation_System\\drug_recommendation_system\\Drugs_Review_Datasets.csv
+
+*** HINT: your program uses a folder that is not on this computer: ***
+      c:\PROJECT\Drug_Recommendation_System\drug_recommendation_system
+*** The path is in line 12 of reading_csv.py. It is probably from the computer of the person who wrote the program. ***
+*** 1. Put your copy of Drugs_Review_Datasets.csv in the folder of your program. Skip this if the program makes it itself. ***
+*** 2. In line 12 of reading_csv.py, put just "Drugs_Review_Datasets.csv" in place of the whole path, then run this batch again. ***
+*** To start the .exe in the dist folder yourself, put a copy of Drugs_Review_Datasets.csv there too. ***
+```
+
+**A CSV that Excel saved, with accented names** (the same helper, the real-world program `csv_from_excel_ansi`, README REQ-018.72). Before, only
+the `RUNTIME_MISMATCH` lines followed `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9`:
+
+```
+*** HINT: guests.csv is not saved as UTF-8, the encoding your program reads it in. ***
+*** Excel saves a plain CSV that way, and so do some older Windows programs. The file is fine as it is. ***
+*** Python 3.14 and older read such a file on Windows by themselves. This run used Python 3.15, which does not. ***
+*** Change line 7 of make_name_tags.py, then run this batch again: ***
+      now:  open("guests.csv")
+      new:  open("guests.csv", encoding="cp1252")
+```
+
+**A Streamlit app** (the lines `tools/streamlit_run.py` prints, README REQ-018.75). The EXE of such an app stops with `No package metadata was
+found for streamlit`, and before, nothing said how to start the app:
+
+```
+*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***
+*** Neither the .exe nor a plain start with Python shows the page. To open it: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter: ***
+      "C:\proj\.uv_env\Scripts\python.exe" -m streamlit run "app.py"
+*** 3. If it asks for an email address, just press Enter. The page then opens in your browser. ***
+*** To stop the app, close that window. ***
+*** Keep the folder .uv_env, because the line uses it. ***
+```
+
+The briefing before it no longer says to double-click the EXE or to start the file with Python (README REQ-018.76). With an EXE, and when none
+could be built:
+
+```
+ RUNNING YOUR APP
+   This is a Streamlit app, so a double-click on dist\proj.exe does not start it.
+   The last lines in this window say how to start it.
+```
+
+```
+ RUNNING YOUR APP (without an .exe)
+   This is a Streamlit app. The last lines in this window say how to start it.
 ```
 
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that

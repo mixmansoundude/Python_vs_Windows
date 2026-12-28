@@ -1696,6 +1696,14 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
+      # README REQ-018.70 to .76 and REQ-002.40: a path of another computer, a CSV that Excel saved, a Streamlit app and a folder with
+      # only a notebook each get a message that says what to do. The script does what the message says and bootstraps again.
+      - name: "Self-test: advice for a program that could not run (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_run_advice.ps1
+
       # README REQ-016.10: the argument hint after a failed check run. The check run sends the program's output to ~run.err.txt, not
       # the window, so :pfb_args_hint reads that file and, in the caveat briefing, first shows how to pass launch arguments through the
       # bootstrapper, then quotes at most two of the program's own lines. Three default bootstraps: argparse with a required
@@ -3305,6 +3313,7 @@ jobs:
             tests/~selftest_tilde_root/~tilde_work/~tl_console2.log
             tests/~selftest_tilde_root/~tilde_work/~setup.log
             tests/~selftest_tilde_root/~tilde_work/~bootstrap.status.json
+            tests/~selftest_run_advice/~adv_*
             tests/~selftest_caveat/~cv_*
             tests/~selftest_caveat/~setup.log
             tests/~selftest_caveat/~bootstrap.status.json
