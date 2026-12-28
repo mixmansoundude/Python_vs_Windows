@@ -2436,7 +2436,12 @@ which is filled from text that a run already printed:
   (written by the uv install, also read by `:uv_pip_tar_retry`), so a change of that file's name or of uv's words `Failed to build` and
   `only found wheels for` silences it (`tests/test_no_build.py` holds the texts of uv 0.11 and 0.14). It loads `~old_python.py` for `uses()` and
   `pin()`, writes `~old_python_hint.txt` and sets `HP_OLDPY_FOUND`, so the question follows as for that hint. `HP_NO_BUILD` makes
-  `:scan_runtime_missing_module` return early, which leaves out the advice and the install offer (`HP_RTM_FOUND` stays empty).
+  `:scan_runtime_missing_module` return early, which leaves out the advice and the install offer: this scan adds no finding, one from an
+  earlier run stays. Not in the check run after an install (`HP_RTI_VERIFYING`), because `:rti_verify` reads the result of that scan.
+- **A failed EXE run is read twice**, by `:exe_smokerun_hints` (all output) and by `:scan_runtime_missing_module` (error output only).
+  `HP_OLDPY_THIS_RUN` keeps a hint of the first look, and with it the question, from being cleared by the second; the scan takes it back.
+- uv's exit code counts: 1 is "nothing fits", 2 is "could not find out", and then nothing is said. `LATER` in `tools/no_build.py` holds the modules
+  Python got after 3.13, because `HP_OLD_PYTHON` is full: add those of a new Python there.
   `:no_build_cascade` runs the same check before the question about the next provider and clears `HP_CASCADE_CANDIDATE`.
 - `:syntax_age_early` runs `~syntax_age.py` before anything is installed; `:preflight_compile` runs it again for the verdicts
   it passes on, and for every provider after a cascade.

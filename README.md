@@ -1347,7 +1347,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   REQ-018.80 to REQ-018.83 (`:no_build_hint`, `:no_build_cascade`, `tools/no_build.py`; found by the tutorial program `pygame_ball`, PR #617): pygame 2.6.1
 >   has ready-made builds up to Python 3.13, so on a newer one uv tries to build it from source and stops. The package is read
 >   from uv's own message, and uv is then asked (`uv pip compile --only-binary <package>`, which installs nothing) for this Python
->   and for each older one, so the pins of `requirements.txt` count and no list of packages has to be kept. Nothing is said when the
+>   and for each older one, so the pins of `requirements.txt` count and no list of packages has to be kept. For another package that comes only as
+>   source uv can run that package's build to read what it needs, as the install before it did. Nothing is said when the
 >   repair after the build installed another version. REQ-018.83: conda-forge had no pygame, kivy or open3d for Python 3.15 either
 >   (2026-12-27), and Miniconda would first be downloaded to find that out. Not covered: conda, venv and the embedded Python. Row `self.oldpy.no_build`.
 > - REQ-018.57: `imp` is in `zombie-imp`, `audioop` in `audioop-lts`, `cgi` in `legacy-cgi`, `distutils` in `setuptools`,

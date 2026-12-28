@@ -2051,7 +2051,8 @@ says, so they fail when the advice does not work. `self.removed.module` needs `i
 `standard-chunk` (the PyPI package `chunk` is something else). The `self.oldpy.switch*` rows (README REQ-018.59 to REQ-018.65,
 REQ-021.17) answer the question that follows the hint through `HP_TEST_PYSWITCH_ANSWER`: A (`self.oldpy.switch`, `.conda`) is one start
 that ends with the program on the other Python, S (`.file`), N and a run without answers (`.declined`), and no question (`.once`). `self.oldpy.no_build`
-(README REQ-018.80, .81) is the same start for pygame on Python 3.14, which has no ready-made build there; it skips itself with
+(README REQ-018.80, .81) is the same start for pygame on Python 3.14, which has no ready-made build there, and a second program that only prints
+that it needs pygame and gets the same question (answer S); it skips itself with
 `reason=package-has-a-build` once PyPI has one. Skips with `skip=true, reason=non-windows-host` off Windows.
 
 ```

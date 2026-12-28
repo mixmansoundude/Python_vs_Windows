@@ -17,6 +17,8 @@ ME = sys.version_info[1]
 # "Failed to build `pygame==2.6.1`", or for a package that comes with no source "we only found wheels for `tensorflow`".
 FAILED = re.compile(r'Failed to (?:download and )?build `([\w.-]+)|only found wheels for `([\w.-]+)`')
 END = time.time() + 60
+# Modules of Python itself that came after 3.13. ~old_python.py has no room for them.
+LATER = {'annotationlib': 14, 'compression': 14, 'concurrent.interpreters': 14, 'pathlib.types': 14, 'string.templatelib': 14, 'profiling': 15}
 
 
 def text(path):
@@ -32,11 +34,15 @@ def installed(name):
 
 
 def fits(uv, name, minor):
-    # Would requirements.txt install on Python 3.<minor> with a ready-made build of this package?
-    return not subprocess.run(
-        [uv, 'pip', 'compile', '-q', '--python', sys.executable, '--python-version', '3.%d' % minor, '--only-binary', name,
-         'requirements.txt'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        timeout=max(1, END - time.time())).returncode
+    # Would requirements.txt install on Python 3.<minor> with a ready-made build of this package? A line like "pygame; python_version >= '3.14'"
+    # can leave the package out there, so look for it in the answer.
+    done = subprocess.run(
+        [uv, 'pip', 'compile', '-q', '--no-header', '--no-annotate', '--python', sys.executable, '--python-version', '3.%d' % minor, '--only-binary', name,
+         'requirements.txt'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        timeout=max(1, END - time.time()))
+    if done.returncode > 1:
+        raise OSError  # 1: nothing fits. 2: uv could not find out, for example without a connection.
+    return not done.returncode and re.search(r'(?m)^%s\b(?!-)' % re.escape(name), done.stdout.decode('utf-8', 'replace'))
 
 
 def hint(entry, mode, err, uv):
@@ -48,7 +54,8 @@ def hint(entry, mode, err, uv):
         return ()
     name = failed[0]
     old = runpy.run_path('~old_python.py')
-    floor = old['uses'](entry)[1]
+    keys, floor, _ = old['uses'](entry)
+    floor = max([floor] + [LATER[m] for m in LATER for k in keys if (k + '.').startswith(m + '.')])
     if fits(uv, name, ME):
         return ()  # There is a build, so the install failed for another reason.
     for minor in range(ME - 1, floor - 1, -1):
