@@ -1572,6 +1572,10 @@ program that is valid.
   statement in the form of Python 2, state that the program looks like Python 2 code.
 - **REQ-021.17** [major] The bootstrapper **shall** give the report under REQ-021.15 before it installs a package that the
   program uses.
+- **REQ-021.18** [minor] The report under REQ-021.2 **shall**, when Python stops at a `pip install` command
+  in the entry file, name the line, the reason and the changed line.
+- **REQ-021.19** [minor] The report under REQ-021.2 **shall**, when Python stops at a `\` in quotes that it cannot
+  read as a special character, name the line, the reason and the letter `r` that goes in front of the opening quote.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1629,6 +1633,13 @@ program that is valid.
 >   was set up there. After the choice of all steps the exit code is the one of the new run, whose log and status file are
 >   in the folder above.
 > - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
+> - REQ-021.18 and REQ-021.19 (`tools/syntax_hint.py`, run only after exit 1): two lines that beginners paste. A
+>   `!pip install` line comes from a notebook or a chatbot answer; `"C:\Users\..."` holds `\U`, which opens a character
+>   code. Python's own words stay on top, the hint follows them, and the program is never edited. The changed path
+>   line is shown only when it is plain ASCII and a compile in memory shows that it removes the error; a text over
+>   several lines gets the advice alone. A path that ends in `\` before the closing quote is another error
+>   (`unterminated string literal`) that an `r` does not solve, so it gets no hint. Found by the real-world programs
+>   `colab_pip_line` and `windows_path_escape` (PR #612).
 
 ---
 
@@ -2277,8 +2288,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-27;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 42 embedded `HP_*` payloads, 40 have a canonical `tools/`
-source file (33 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 43 embedded `HP_*` payloads, 41 have a canonical `tools/`
+source file (34 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely

@@ -277,6 +277,10 @@ self.preflight.pycache.litter
 self.preflight.pycache.unwritable
 self.preflight.syntax
 self.preflight.syntax.compiler
+self.preflight.syntax.hint_emit_fail
+self.preflight.syntax.pasted_fixed
+self.preflight.syntax.pasted_path
+self.preflight.syntax.pasted_pip
 self.prime.bootstrap
 self.prime.exe.build
 self.prime.exe.run
