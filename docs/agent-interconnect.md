@@ -2220,7 +2220,9 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   `opencv-python`). Any other name is installed as is, which is why the prompt lists every package first.
   `:scan_runtime_missing_module` also runs `--packages` over the modules it found (to `~runtime_module_scan.pkg.txt`,
   deleted at its end), so the REQ-018.11 warning and the end reminder name the package when it differs (`cgi` ->
-  `legacy-cgi`). Touch the table, touch both payloads: `HP_PARSE_WARN` is within about 25 characters of the CMD
+  `legacy-cgi`). The modules that Python 3.12 and 3.13 removed stand in three tables, here, in `parse_warn.py` and in
+  `autopep_merge.py` (autopep723 lists the module name, and one name that PyPI does not have fails the whole install);
+  `tests/test_old_python.py` holds them equal. Touch the table, touch all three payloads: `HP_PARSE_WARN` is within about 40 characters of the CMD
   8191-character line limit, so a longer `TRANSLATIONS` needs the table shortened elsewhere first.
 - **Install** (`:rti_install_one`): `uv pip install --python`, `conda install --override-channels -c
   conda-forge`, or `python -m pip install`, the same dispatch the warnfix repair uses. Successes are written
@@ -2277,7 +2279,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   fails without breaking any other build; absence changes nothing (README REQ-019). The driver never runs the real `choice`
   (`tests/selfapps_choice_cancel.ps1`, Item 105, answers 0 and 255 as well), and the status of a bootstrap after a failed rebuild
   is recorded in the row's details, not asserted.
-- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 198 characters left under the 8191 limit. Item 82's
+- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 10 characters left under the 8191 limit. Item 82's
   last-error-line extraction does not fit; give it its own payload or shrink this one first.
 - **Not covered**: a native DLL a newly installed conda package needs is not bundled (`:dll_bundle_recover`
   does not run again), and with a `pyproject.toml` or PEP 723 dependency source the package stays installed
@@ -2451,6 +2453,20 @@ which is filled from text that a run already printed:
   that line (`:warn_user_code_launch`) or be counted as an unannounced start. Rows: `self.launch.count.failed_run`,
   `self.launch.count.repaired_run`, `self.hint.datafile.capture`, `self.hint.final_failure` (`tests/selfapps_hint_norerun.ps1`,
   real and conda-full lanes, gating); `tests/test_hint_norerun.py` pins the batch side.
+
+## The hint about another Python (`:old_python_hint`, `:syntax_age`, `:uv_env_other_python`, README REQ-018.53, REQ-021.15, REQ-004.13)
+
+**Touch the table of `tools/old_python.py`, the reuse of an environment, or a place that captures a run's stderr, must understand these.**
+- `:old_python_hint <stderr-file>` runs at `:hint_check_mod` (a failed EXE run; a hit skips the general advice) and at the top of
+  `:scan_runtime_missing_module` (every run). It prints once per bootstrap (`HP_OLDPY_SHOWN`); `HP_OLDPY_FOUND` follows the newest run and
+  makes `:success` repeat `~old_python_hint.txt`, so a provider cascade that then works ends without the hint.
+- **The advice is "change runtime.txt and run again", so an environment must not be reused with another minor version.** uv:
+  `:uv_env_other_python`, before the reuse check. conda: `_other_python` in `tools/env_state.py`, which reads the version from
+  `conda-meta`. Both delete `~environment.lock.txt`, or the dependency check would skip the install into the new environment.
+- `_NO_PACKAGE` in `tools/runtime_module_scan.py` keeps names out of the missing-package advice that only `old_python.py`
+  can explain; a name there without an entry in `old_python.py` would go silent (`tests/test_old_python.py`).
+- `HP_OLD_PYTHON` has 7 characters left under the 8191 limit: a new entry needs an old one shortened.
+- `pin()` stands in `tools/syntax_age.py` too, because each payload is one file; a test holds the two equal.
 
 ## The `--hidden-import` repair loop asks before it starts the program again (`:hidden_import_consent`, Item 97)
 

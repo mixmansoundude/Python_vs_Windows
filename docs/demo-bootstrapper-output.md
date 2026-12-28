@@ -979,6 +979,20 @@ succeeds, so venv creation is skipped -- the gate just above `:uv_venv_ready`):
 [BOOT] REQ-009: Selected Python provider: UV.
 ```
 
+**`runtime.txt` was changed since the environment was made** (source excerpt of `:uv_env_other_python`, README REQ-004.13; the
+second line is for a `.uv_env` that another program holds open). Until this rule the old environment was reused and the
+change had no effect:
+
+```
+[INFO] uv: runtime.txt asks for another Python than .uv_env has, so .uv_env is set up again.
+[INFO] uv: creating venv at .uv_env with Python 3.9...
+```
+
+```
+[WARN] uv: runtime.txt asks for another Python than .uv_env has, but a file in this folder is in use, so .uv_env stays as it is. Close the programs that use it and run this batch again.
+[INFO] uv: reusing existing .uv_env
+```
+
 **conda-full lane** (`~env.state.json` is valid and the conda env's `python.exe` is present --
 `:env_state_fast_path`; this mechanism is explicitly bypassed in uv mode, since it exists purely
 for the conda-specific case):
@@ -2974,6 +2988,26 @@ dependencies or with building the EXE. ***`.) `~bootstrap.status.json` correctly
 environment creation that ran BEFORE this check are left intact (nothing is torn down), so a fixed
 file on the next run reuses them.
 
+**Python 2 code** (README REQ-021.16, the lines `tools/syntax_age.py` prints for `print "hello"`). They follow the
+`Fix the syntax error shown above` line; the panel above them is unchanged. Before, the panel was all the user saw:
+
+```
+*** Fix the syntax error shown above, then run this batch again. ***
+*** HINT: this looks like Python 2 code, and run_setup.bat runs programs with Python 3. ***
+*** Look for a version of the program for Python 3. ***
+*** You can change a small program yourself: print "hello" is print("hello") in Python 3. ***
+```
+
+**Code for a newer Python than this run uses** (README REQ-021.15, for a `match` statement in a folder whose `runtime.txt`
+says `python-3.9`). It stands in place of the whole panel, which used to say that the program has a syntax error:
+
+```
+*** [ERROR] REQ-021: Your program needs Python 3.10 or newer, and this run uses Python 3.9. ***
+*** File: "app.py", line 2 has a match statement, which came with Python 3.10. ***
+*** That is not a mistake in your program. This Python is too old to read it. ***
+*** Put python-3.10 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+```
+
 A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
 
 ```
@@ -3231,6 +3265,24 @@ taken from the captures above; `data.csv` is illustrative):
 [HINT][HIDDEN_IMPORT] If your program needs absent_dynmod_xyz, add it to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A missing module that is in a package with another name** (source excerpt; `telnetlib`, which Python 3.13 removed):
+
+```
+[HINT][HIDDEN_IMPORT] Hidden import likely missing: telnetlib
+[HINT][HIDDEN_IMPORT] If your program needs telnetlib, add the package standard-telnetlib, which provides it, to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes.
+```
+
+**A program made for an older Python** (the lines `tools/old_python.py` prints for `from collections import Mapping`, README
+REQ-018.53). They stand in place of the `RUNTIME_MISMATCH` lines and are repeated at the end of the run. Before, the user saw
+only the `RUNTIME_MISMATCH` lines:
+
+```
+*** HINT: your program was made for an older Python. ***
+*** It uses collections.Mapping, which works only up to Python 3.9, and this run used Python 3.14. ***
+*** Put python-3.9 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+*** Or change your program: use collections.abc.Mapping instead of collections.Mapping. ***
 ```
 
 **A missing data file that the program opens from the current folder** (source excerpt):
