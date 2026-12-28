@@ -198,9 +198,6 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
-- **REQ-002.41** [major] The bootstrapper **shall**, when the folder holds no `.py` file and REQ-002.29 or REQ-002.31 would write a
-  launcher file in its folder `src` if the `pyproject.toml` file were there too, name the folder `src` and the files to copy into it.
-- **REQ-002.42** [minor] The bootstrapper **shall not**, with the message of REQ-002.41, name another folder to run from.
 - **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
   launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
   ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
@@ -276,16 +273,11 @@ choice should never come out empty. A person who names a file should get that fi
 >   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
 >   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
 >   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
->   package one folder further down (a `src` layout) gets the message of REQ-002.41 and no launcher. The launcher relies on `runpy`, which a
+>   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
 >   PyInstaller EXE supports. It does not work in a Nuitka build (`PVW_BUILDER`, REQ-009.17, or the fallback when the
 >   PyInstaller build fails): Nuitka compiles modules to machine code, and the EXE stops at start with
 >   `'nuitka_module_loader' object has no attribute 'get_code'` (seen with Nuitka 4.4.4 on Linux; no Windows row shows
 >   it).
-> - REQ-002.41 and REQ-002.42 (the tutorial program `src_layout_greeter` of PR #617): the Python Packaging User Guide puts a program in
->   `src\<package>` next to `pyproject.toml`. The older hints named the package folder itself, or a `tests` folder that happens to hold a
->   `.py` file, and the program cannot start from either. The two launcher subroutines answer whether they could start it from `src`
->   (`HP_LOOK_IN`), so nothing is said when they could not. `pyproject.toml`, `requirements.txt` and `runtime.txt` are named when they are
->   there, because setup reads them only in its own folder. Rows `self.srchint.*` (`tests/selfapps_src_hint.ps1`, contract-uv lane).
 > - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
 >   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
@@ -1260,27 +1252,28 @@ bootstrapper should therefore run the program once per invocation and should ask
   program finds its file on this computer.
 - **REQ-018.72** [major] The bootstrapper **shall**, when a run of the program ends because a text file is not UTF-8 and one
   call in the program's code reads that file, show that call as it is and as it has to be.
-- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75, REQ-018.77 to REQ-018.79,
-  REQ-018.82 or REQ-018.84, leave out the general hint of REQ-007.9.
+- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75, REQ-018.90 to REQ-018.92,
+  REQ-018.95 or REQ-018.97, leave out the general hint of REQ-007.9.
 - **REQ-018.74** [minor] The bootstrapper **shall** repeat a message that REQ-018.73 lists after the briefing of REQ-016.
 - **REQ-018.75** [major] The bootstrapper **shall**, when the entry file is a Streamlit app, show the command that starts it with
   the prepared interpreter.
-- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a program that gets a message of REQ-018.75, REQ-018.77 to
-  REQ-018.79 or REQ-018.84, name the EXE or a plain start of the entry file as the way to run it.
-- **REQ-018.77** [major] The bootstrapper **shall**, when the entry file makes a FastAPI or Flask app, starts no web server and ends
+- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a program that gets a message of REQ-018.75, REQ-018.90 to
+  REQ-018.92 or REQ-018.97, name the EXE or a plain start of the entry file as the way to run it.
+- **REQ-018.90** [major] The bootstrapper **shall**, when the entry file makes a FastAPI or Flask app, starts no web server and ends
   without an error, show the command that starts the app's web server and the address of its page.
-- **REQ-018.78** [major] The bootstrapper **shall**, when the entry file is a file of pytest tests that a plain start does not run,
+- **REQ-018.91** [major] The bootstrapper **shall**, when the entry file is a file of pytest tests that a plain start does not run,
   show the command that runs the tests.
-- **REQ-018.79** [major] The bootstrapper **shall**, when the entry file is the `manage.py` of a Django site and was started without a
+- **REQ-018.92** [major] The bootstrapper **shall**, when the entry file is the `manage.py` of a Django site and was started without a
   command or stopped in the EXE because the web server could not restart itself, show the command that starts the web server.
-- **REQ-018.80** [critical] The bootstrapper **shall not**, when a run ends without an error and a message of REQ-018.77 to REQ-018.79
+- **REQ-018.93** [critical] The bootstrapper **shall not**, when a run ends without an error and a message of REQ-018.90 to REQ-018.92
   applies, say that the program is ready or that it ran.
-- **REQ-018.81** [minor] The bootstrapper **shall**, after a start of the reused EXE (REQ-007), show again the start command that the
+- **REQ-018.94** [minor] The bootstrapper **shall**, after a start of the reused EXE (REQ-007), show again the start command that the
   run that built the EXE showed.
-- **REQ-018.82** [major] The bootstrapper **shall**, when a run of the program ends with an error about an environment variable that is
-  not set, name the variable and show the command that sets it.
-- **REQ-018.83** [critical] The bootstrapper **shall not**, with the message of REQ-018.82, ask for the value of the variable.
-- **REQ-018.84** [major] The bootstrapper **shall**, when a run of the program ends because Playwright did not find its browser, show
+- **REQ-018.95** [major] The bootstrapper **shall**, when a run of the program ends with an error about an environment variable that is
+  not set, name the variable and show the command that sets it, or, when Windows already keeps a value under that name for the user,
+  say that a window opened from now on knows it.
+- **REQ-018.96** [critical] The bootstrapper **shall not**, with the message of REQ-018.95, ask for the value of the variable.
+- **REQ-018.97** [major] The bootstrapper **shall**, when a run of the program ends because Playwright did not find its browser, show
   the command that starts the program with the prepared interpreter and, unless that browser is on the computer, the command that
   installs it.
 
@@ -1346,7 +1339,7 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   command `streamlit` itself starts the app on its own and gets no message. An EXE of a Streamlit app is still built and does not
 >   work. The cached-EXE fast path has no interpreter, so nothing is said there. Tests: `self.advice.*`
 >   (`tests/selfapps_run_advice.ps1`, contract-uv lane), which follow the advice and bootstrap again, and `tests/test_run_advice.py`.
-> - REQ-018.77 to REQ-018.84 (the getting-started tutorials of PR #617) are advice only too. A FastAPI app, a Flask app without
+> - REQ-018.90 to REQ-018.97 (the getting-started tutorials of PR #617) are advice only too. A FastAPI app, a Flask app without
 >   `app.run()` and a file of tests load and end with exit code 0, which used to read as a success. Now the briefing opens with
 >   `SETUP COMPLETE -- BUT YOUR PROGRAM IS NOT STARTED YET`, and the second start (REQ-018.8) and the optimized build are not offered.
 >   The state and the exit code of the bootstrapper stay `ok` and 0, because the environment and the EXE are fine. A program that names a
@@ -1354,10 +1347,10 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   that ended with another error. When `uvicorn` or `pytest` is not installed, the message says which line to add to `requirements.txt`.
 >   Django's `runserver` starts itself a second time, which an EXE cannot do; with `--noreload` the EXE serves the site, but a database
 >   next to `manage.py` is in the EXE's temporary folder and is gone afterwards, so Python is what the message puts first.
-> - REQ-018.82: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
+> - REQ-018.95: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
 >   `os.environ["NAME"]`, or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in
 >   `tools/need_advice.py`. The command is `setx`, because a value set with it is there for every window opened later. The value itself
->   is never read or printed. REQ-018.84: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
+>   is never looked at or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
 >   Tests: `self.start.*` and `self.need.*` (`tests/selfapps_start_advice.ps1`, contract-uv lane), which run the commands as printed, and
 >   `tests/test_start_advice.py`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`

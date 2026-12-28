@@ -2914,7 +2914,7 @@ found for streamlit`, and before, nothing said how to start the app:
 *** Neither the .exe nor a plain start with Python shows the page. To open it: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m streamlit run "app.py"
+      ".uv_env\Scripts\python.exe" -m streamlit run "app.py"
 *** 3. If it asks for an email address, just press Enter. The page then opens in your browser. ***
 *** To stop the app, close that window. ***
 *** Keep the folder .uv_env, because the line uses it. ***
@@ -2935,10 +2935,10 @@ could be built:
    The last lines in this window say how to start it.
 ```
 
-**A FastAPI app** (the same helper, the tutorial program `fastapi_first_api` of PR #617, README REQ-018.77 and REQ-018.80). Such a file only
+**A FastAPI app** (the same helper, the tutorial program `fastapi_first_api` of PR #617, README REQ-018.90 and REQ-018.93). Such a file only
 makes the app; a web server has to run it. Before, the run ended with `SETUP COMPLETE` and `Your standalone application is ready`, and nothing was
 served. Now these lines follow the run status, the questions about a second start and an optimized EXE are left out, the briefing opens
-differently, and the same steps are the last lines of the window. A start of the reused EXE ends with them too (README REQ-018.81):
+differently, and the same steps are the last lines of the window. A start of the reused EXE ends with them too (README REQ-018.94):
 
 ```
 [STATUS] Run Status: SUCCESS (Exit Code: 0)
@@ -2947,7 +2947,7 @@ differently, and the same steps are the last lines of the window. A start of the
 *** The .exe and a plain start with Python only load it and end. To start it: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m uvicorn "main:app"
+      ".uv_env\Scripts\python.exe" -m uvicorn "main:app"
 *** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000/docs ***
 *** To stop the app, close that window. ***
 *** Keep the folder .uv_env, because the line uses it. ***
@@ -2974,7 +2974,7 @@ not installed (`requirements.txt` says `fastapi` and no more):
 *** 2. Save it and run this batch again. The last lines then say how to start it. ***
 ```
 
-**A file of pytest tests** (the tutorial program `pytest_first_test`, README REQ-018.78), with the same briefing. The last two lines appear when another
+**A file of pytest tests** (the tutorial program `pytest_first_test`, README REQ-018.91), with the same briefing. The last two lines appear when another
 `.py` file is in the folder:
 
 ```
@@ -2982,7 +2982,7 @@ not installed (`requirements.txt` says `fastapi` and no more):
 *** Only pytest runs them, not the .exe and not a plain start with Python. To run them: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m pytest "test_prices.py"
+      ".uv_env\Scripts\python.exe" -m pytest "test_prices.py"
 *** 3. The last line then says how many tests passed. ***
 *** To set up your program instead of its tests, type its name after run_setup.bat there, for example: ***
       run_setup.bat "prices.py"
@@ -3000,7 +3000,7 @@ When no EXE could be built for such a program, the briefing opens with:
  one, and everything setup had to install for it is there.
 ```
 
-**A Django site** (the tutorial program `django_first_site`, README REQ-018.79). Started with a double-click, `manage.py` lists its commands and ends, which
+**A Django site** (the tutorial program `django_first_site`, README REQ-018.92). Started with a double-click, `manage.py` lists its commands and ends, which
 read as a success. With `runserver` it stopped in the EXE with `RuntimeError: Script runserver does not exist.`; then the second line reads
 `It starts itself a second time, which an .exe cannot do. Python can:`:
 
@@ -3009,16 +3009,16 @@ read as a success. With `runserver` it stopped in the EXE with `RuntimeError: Sc
 *** Started without a command, manage.py only lists what it can do. To open the site: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter: ***
-      "C:\proj\.uv_env\Scripts\python.exe" "manage.py" runserver
+      ".uv_env\Scripts\python.exe" "manage.py" runserver
 *** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000 ***
-*** If that window says that you have unapplied migrations: press Ctrl+C, use the same line once with migrate in place of runserver, then start it again. ***
+*** If it reports unapplied migrations, press Ctrl+C, use the same line once with migrate in place of runserver, then start it again. ***
 *** To stop the site, close that window. ***
 *** The .exe can show the site only with --noreload, and it can lose what the site saves: ***
       dist\proj.exe runserver --noreload
 *** Keep the folder .uv_env, because the line uses it. ***
 ```
 
-**A key that is not on this computer** (the lines `tools/need_advice.py` prints, the tutorial program `openai_first_request`, README REQ-018.82). Before,
+**A key that is not on this computer** (the lines `tools/need_advice.py` prints, the tutorial program `openai_first_request`, README REQ-018.95). Before,
 only the package's own `Missing credentials` line and the `RUNTIME_MISMATCH` lines were shown. Setup never asks for the key:
 
 ```
@@ -3032,7 +3032,21 @@ only the package's own `Missing credentials` line and the `RUNTIME_MISMATCH` lin
 *** Treat the key like a password: do not write it into the program or send it to anyone. ***
 ```
 
-**Playwright without its browser** (the same helper, the tutorial program `playwright_first_page`, README REQ-018.84). Before, the window showed
+After `setx`, a window that was open before still lacks the value. A start from there says so instead of asking for the key again:
+
+```
+*** HINT: Windows already keeps a value for OPENAI_API_KEY, but this window was opened before that. ***
+*** Close this window and start run_setup.bat again. If it is the terminal of an editor such as VS Code, close the editor too. ***
+```
+
+For a program that calls `load_dotenv`, two lines follow step 2:
+
+```
+*** Your program also reads a file named .env. In place of step 2, this line in that file, next to your program, works too: ***
+      OPENAI_API_KEY=YOUR-KEY
+```
+
+**Playwright without its browser** (the same helper, the tutorial program `playwright_first_page`, README REQ-018.97). Before, the window showed
 Playwright's own box with `playwright install`, which is not a command there. Once the browser is installed, step 2 is left out:
 
 ```
@@ -3040,9 +3054,9 @@ Playwright's own box with `playwright install`, which is not a command there. On
 *** The .exe looks for it inside itself, so start this program with Python instead: ***
 *** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
 *** 2. Paste this line into the window that opens, and press Enter. It downloads the browser, which you need once: ***
-      "C:\proj\.uv_env\Scripts\python.exe" -m playwright install chromium
+      ".uv_env\Scripts\python.exe" -m playwright install chromium
 *** 3. When that is done, paste this line. It starts your program: ***
-      "C:\proj\.uv_env\Scripts\python.exe" "page_title.py"
+      ".uv_env\Scripts\python.exe" "page_title.py"
 *** Keep the folder .uv_env, because the lines use it. ***
 ```
 
@@ -4900,25 +4914,8 @@ excerpt of `:pyproject_launcher`):
 ```
 
 The file stays in the folder, so the next run uses it like any other `.py` file. With two different targets, a
-command line in another spelling (single quotes, for example) or an inline table, nothing is written
+command line in another spelling (single quotes, for example), a `src` layout or an inline table, nothing is written
 and the run ends with the hints above.
-
-**46a, a program in a `src` folder (REQ-002.41).** The Python Packaging User Guide puts the package into `src`, next to `pyproject.toml`. Before, the
-window named the package folder itself (`src\greeter`) or a `tests` folder, and the program cannot start from either. When setup could start it from
-`src`, these lines take the place of the hints above (rows `self.srchint.*` in `tests/selfapps_src_hint.ps1`; source excerpt of `:check_src_hint`). A
-line about `requirements.txt` or `runtime.txt` shows only when that file is there:
-
-```
-No Python files detected; skipping environment bootstrap.
-[INFO] No Python files detected; skipping environment bootstrap.
-Hint: your program is in the folder src, and this script only starts a program in its own folder.
-  1. Copy run_setup.bat into the folder src.
-     Copy pyproject.toml there too. It lists what the program needs.
-     Copy requirements.txt there too. It lists what the program needs.
-     Copy runtime.txt there too. It names the Python version.
-  2. Open the folder src and start run_setup.bat there.
-[INFO] REQ-002: found a package in the folder src that this script can start from there.
-```
 
 **46a, third case: a package started with `python -m` (REQ-002.31).** Real Python's site checker (`site_checker_pkg`)
 has no `.py` file at the top and no `pyproject.toml`: its program is the `rpchecker` package, whose `__main__.py`

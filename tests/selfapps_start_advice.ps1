@@ -1,16 +1,18 @@
 # ASCII only
-# selfapps_start_advice.ps1 - README REQ-018.73, .74 and .76 to .84: a program that a plain start does not start (a web app, a Django
+# selfapps_start_advice.ps1 - README REQ-018.73, .74, .76 and .90 to .97: a program that a plain start does not start (a web app, a Django
 # site, a file of tests) or that needs something this computer lacks (a key, Playwright's browser). Setup must not claim a success for
 # it, and has to say what to do. Every case then does what the window said, word for word, and checks that it works.
 #
 #   fastapi     requirements.txt lacks the web server. 1: the window names the package (self.start.missing). 2: with it added, the window
-#               ends with the start command (self.start.fastapi), which is run (.command). 3: the reused EXE (self.start.again)
-#   flask       a Flask app without app.run (self.start.flask)
+#               ends with the start command (self.start.fastapi), which is run (.command). 3: the folder is copied to another place, which
+#               reuses the EXE; the steps are the same and work there (self.start.again)
+#   flask       a Flask app without app.run, in a folder with an accent in its name (self.start.flask)
 #   tests       a file of pytest tests (self.start.tests), and the same when no EXE could be built (self.start.noexe)
 #   django      manage.py with no command (self.start.django) and with runserver (self.start.django.exe)
 #   key         the openai package without OPENAI_API_KEY. The value set here is made up, and nothing is sent: the program only makes
-#               the client (self.need.key and .followed)
-#   browser     a Playwright page before "playwright install" (self.need.browser and .followed)
+#               the client (self.need.key and .followed). In between a run in a window that was open before is told to close it
+#   browser     a Playwright page before "playwright install", with a LOCALAPPDATA of its own, so that a browser of this computer is
+#               neither used nor added to (self.need.browser and .followed)
 #
 # tests/test_start_advice.py runs the two helpers on many more shapes of program.
 #
@@ -42,19 +44,19 @@ function Write-NdjsonRow {
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     $skip = [ordered]@{ skip = $true; reason = 'non-windows-host' }
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.missing'; req = 'REQ-018.77, REQ-018.78'; pass = $true; desc = 'A FastAPI app without a web server in requirements.txt (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.fastapi'; req = 'REQ-018.74, REQ-018.76, REQ-018.77, REQ-018.80'; pass = $true; desc = 'With that package added, the window claims no success, asks no more questions and ends with the command that starts the app (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.fastapi.command'; req = 'REQ-018.77'; pass = $true; desc = 'That command, run as printed, serves the page it names (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.again'; req = 'REQ-018.81'; pass = $true; desc = 'A second start of the unchanged folder reuses the EXE and ends with the same steps (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.flask'; req = 'REQ-018.77, REQ-018.80'; pass = $true; desc = 'A Flask app that only makes its pages (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.tests'; req = 'REQ-018.78, REQ-018.80'; pass = $true; desc = 'A file of pytest tests (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.noexe'; req = 'REQ-018.76, REQ-018.80'; pass = $true; desc = 'The same when no EXE could be built (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.django'; req = 'REQ-018.79, REQ-018.80'; pass = $true; desc = 'A Django site started without a command (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.start.django.exe'; req = 'REQ-018.79'; pass = $true; desc = 'A Django site started with runserver, which stops in the EXE (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.need.key'; req = 'REQ-018.73, REQ-018.74, REQ-018.82, REQ-018.83'; pass = $true; desc = 'A program without its OpenAI key (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.need.key.followed'; req = 'REQ-018.82'; pass = $true; desc = 'After the setx line the second bootstrap is a full success, and the value is in no file or window of setup (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.need.browser'; req = 'REQ-018.76, REQ-018.84'; pass = $true; desc = 'A Playwright program without its browser (skipped on non-Windows)'; details = $skip })
-    Write-NdjsonRow ([ordered]@{ id = 'self.need.browser.followed'; req = 'REQ-018.84'; pass = $true; desc = 'After the two commands, run as printed, the program prints the title of its page (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.missing'; req = 'REQ-018.90, REQ-018.91'; pass = $true; desc = 'A FastAPI app without a web server in requirements.txt (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.fastapi'; req = 'REQ-018.74, REQ-018.76, REQ-018.90, REQ-018.93'; pass = $true; desc = 'With that package added, the window claims no success, asks no more questions and ends with the command that starts the app (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.fastapi.command'; req = 'REQ-018.90'; pass = $true; desc = 'That command, run as printed, serves the page it names (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.again'; req = 'REQ-018.94'; pass = $true; desc = 'A second start after the folder was copied to another place reuses the EXE and ends with the same steps, which work there (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.flask'; req = 'REQ-018.90, REQ-018.93'; pass = $true; desc = 'A Flask app that only makes its pages (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.tests'; req = 'REQ-018.91, REQ-018.93'; pass = $true; desc = 'A file of pytest tests (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.noexe'; req = 'REQ-018.76, REQ-018.93'; pass = $true; desc = 'The same when no EXE could be built (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.django'; req = 'REQ-018.92, REQ-018.93'; pass = $true; desc = 'A Django site started without a command (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.start.django.exe'; req = 'REQ-018.92'; pass = $true; desc = 'A Django site started with runserver, which stops in the EXE (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.need.key'; req = 'REQ-018.73, REQ-018.74, REQ-018.95, REQ-018.96'; pass = $true; desc = 'A program without its OpenAI key (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.need.key.followed'; req = 'REQ-018.95'; pass = $true; desc = 'After the setx line the second bootstrap is a full success, and the value is in no file or window of setup (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.need.browser'; req = 'REQ-018.76, REQ-018.97'; pass = $true; desc = 'A Playwright program without its browser (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.need.browser.followed'; req = 'REQ-018.97'; pass = $true; desc = 'After the two commands, run as printed, the program prints the title of its page (skipped on non-Windows)'; details = $skip })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
@@ -205,7 +207,7 @@ function Get-LastAdvice {
     return $out
 }
 
-# README REQ-018.76 and .80: nothing in the window may read as if the program were running or as if the EXE were the way to run it.
+# README REQ-018.76 and .93: nothing in the window may read as if the program were running or as if the EXE were the way to run it.
 function Test-NoSuccess {
     param([string]$Console, [System.Collections.ArrayList]$Problems, [string]$Heading = 'SETUP COMPLETE -- BUT YOUR PROGRAM IS NOT STARTED YET')
     if (-not $Console.Contains($Heading)) { [void]$Problems.Add('the briefing does not open with: ' + $Heading) }
@@ -285,19 +287,27 @@ try {
     $line = Get-Line $seen.fastapi '^ +"[^"]+python\.exe" -m uvicorn "main:app"$' $all.fastapi
     if (-not $line) { [void]$all.fastapiCommand.Add('not reached') }
     [void](Get-Page $dir $line '~adv_line.txt' $seen.fastapi 'swagger' $all.fastapiCommand)
+    $dir = Join-Path $root 'fastapi_moved\fastapi'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dir) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'fastapi') -Destination $dir -Recurse -Force
+    Rename-Item -LiteralPath (Join-Path $root 'fastapi\.uv_env') -NewName '.uv_env_old'
     $console = Invoke-Bootstrap $dir '~adv_console3.log'
     if ($console -notmatch 'Fast path: skipping PyInstaller rebuild') { [void]$all.again.Add('premise: the EXE was not reused') }
     $seen.again = @(Get-LastAdvice $console 'this is a FastAPI app' $all.again)
     if (($seen.again -join "`n") -ne ($seen.fastapi -join "`n")) { [void]$all.again.Add('the steps are not the same') }
+    $line = Get-Line $seen.again '^ +"[^"]+python\.exe" -m uvicorn "main:app"$' $all.again
+    [void](Get-Page $dir $line '~adv_line3.txt' $seen.again 'swagger' $all.again)
 } catch { foreach ($k in @('missing', 'fastapi', 'fastapiCommand', 'again')) { [void]$all[$k].Add([string]$_.Exception.Message) } }
 
 # --- flask
-$dir = New-Case 'flask' @{ 'app.py' = $flaskApp; 'requirements.txt' = "flask`n" }
+$accented = 'Jos' + [char]0xE9
+$dir = New-Case "flask\$accented" @{ 'app.py' = $flaskApp; 'requirements.txt' = "flask`n" }
 try {
     $console = Invoke-Bootstrap $dir '~adv_console.log'
     $seen.flask = @(Get-LastAdvice $console 'this is a Flask app' $all.flask)
     Test-NoSuccess $console $all.flask
-    $line = Get-Line $seen.flask '^ +"[^"]+python\.exe" -m flask --app "app\.py:app" run$' $all.flask
+    # The environment is in the folder of the program, so the line needs neither that folder nor its accent.
+    $line = Get-Line $seen.flask '^ +"\.uv_env\\[^"]+python\.exe" -m flask --app "app\.py:app" run$' $all.flask
     [void](Get-Page $dir $line '~adv_line.txt' $seen.flask 'MY FLASK PAGE' $all.flask)
 } catch { [void]$all.flask.Add([string]$_.Exception.Message) }
 
@@ -354,9 +364,13 @@ try {
         [void](Invoke-Line $dir $line.Replace('YOUR-KEY', $made) '~adv_line.txt')
         $value = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'User')
         if ($value -ne $made) { [void]$all.keyFollowed.Add('the line did not set the value') }
-        $console = Invoke-Bootstrap $dir '~adv_console2.log' '' @('set "OPENAI_API_KEY=' + $value + '"')
+        # Invoke-Bootstrap clears the value for its run, which is how it looks in a window that was open before.
+        $console = Invoke-Bootstrap $dir '~adv_console2.log'
+        $again = @(Get-LastAdvice $console 'Windows already keeps a value for OPENAI_API_KEY' $all.keyFollowed)
+        if (($again -join "`n") -match 'setx') { [void]$all.keyFollowed.Add('a value that is there would be replaced') }
+        $console = Invoke-Bootstrap $dir '~adv_console3.log' '' @('set "OPENAI_API_KEY=' + $value + '"')
         if ($console -notmatch 'SETUP COMPLETE *\r?\n' -and $console -notmatch 'Fast path: skipping PyInstaller rebuild') { [void]$all.keyFollowed.Add('the second run did not end as a full success') }
-        if ($console -notmatch 'CLIENT READY') { [void]$all.keyFollowed.Add('the program did not get past the key') }
+        if (($console + (Read-Text (Join-Path $dir '~run.out.txt'))) -notmatch 'CLIENT READY') { [void]$all.keyFollowed.Add('the program did not get past the key') }
         if ($console.Contains($hintHead)) { [void]$all.keyFollowed.Add('the second run still shows advice') }
         Remove-Item -LiteralPath (Join-Path $dir '~adv_launch.cmd'), (Join-Path $dir '~adv_line.cmd') -Force -ErrorAction SilentlyContinue
         foreach ($f in Get-ChildItem -LiteralPath $dir -File) {
@@ -368,9 +382,12 @@ finally { [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $before, 'User
 
 # --- browser: the install command downloads from Playwright's own server, so it is tried up to three times
 $dir = New-Case 'browser' @{ 'page_title.py' = $browserApp; 'requirements.txt' = "playwright`n" }
-$cache = Join-Path $env:LOCALAPPDATA 'ms-playwright'
-if (Test-Path -LiteralPath $cache) { [void]$all.browser.Add('premise: a browser of Playwright is already there: ' + $cache) }
+$localBefore = $env:LOCALAPPDATA
+$local = Join-Path $root 'local'
+New-Item -ItemType Directory -Force -Path $local | Out-Null
+$cache = Join-Path $local 'ms-playwright'
 try {
+    $env:LOCALAPPDATA = $local
     $console = Invoke-Bootstrap $dir '~adv_console.log'
     $seen.browser = @(Get-LastAdvice $console 'Playwright needs a browser of its own' $all.browser)
     if ($console.Contains('Double-click dist\')) { [void]$all.browser.Add('the briefing still says to double-click the EXE') }
@@ -388,11 +405,12 @@ try {
         if ($text -notmatch 'TITLE My first page') { [void]$all.browserFollowed.Add('the program did not print the title: ' + $text) }
     }
 } catch { [void]$all.browser.Add([string]$_.Exception.Message); [void]$all.browserFollowed.Add([string]$_.Exception.Message) }
+finally { $env:LOCALAPPDATA = $localBefore }
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
-foreach ($case in @('fastapi', 'flask', 'tests', 'noexe', 'django', 'key', 'browser')) {
-    foreach ($f in @('~adv_console.log', '~adv_console2.log', '~adv_console3.log', '~adv_line.txt', '~adv_line2.txt', '~setup.log', '~run.err.txt')) {
-        $src = Join-Path (Join-Path $root $case) $f
+foreach ($case in @('fastapi', 'fastapi_moved', 'flask', 'tests', 'noexe', 'django', 'key', 'browser')) {
+    foreach ($f in @('~adv_console.log', '~adv_console2.log', '~adv_console3.log', '~adv_line.txt', '~adv_line2.txt', '~adv_line3.txt', '~setup.log', '~run.err.txt')) {
+        $src = Join-Path (Join-Path $root $case.Replace('flask', "flask\$accented").Replace('fastapi_moved', 'fastapi_moved\fastapi')) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~adv_' + $case + '_' + $f.TrimStart('~'))) -Force }
     }
 }
@@ -405,67 +423,67 @@ foreach ($k in $names) {
 }
 
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.missing'; req = 'REQ-018.77, REQ-018.78'; pass = ($all.missing.Count -eq 0)
+    id = 'self.start.missing'; req = 'REQ-018.90, REQ-018.91'; pass = ($all.missing.Count -eq 0)
     desc = 'A FastAPI app without a web server in requirements.txt: the window names the package and says how to add it'
     details = [ordered]@{ problems = @($all.missing); seen = @($seen.missing) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.fastapi'; req = 'REQ-018.74, REQ-018.76, REQ-018.77, REQ-018.80'; pass = ($all.fastapi.Count -eq 0)
+    id = 'self.start.fastapi'; req = 'REQ-018.74, REQ-018.76, REQ-018.90, REQ-018.93'; pass = ($all.fastapi.Count -eq 0)
     desc = 'With that package added, the window claims no success, asks no more questions and ends with the command that starts the app'
     details = [ordered]@{ problems = @($all.fastapi); seen = @($seen.fastapi) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.fastapi.command'; req = 'REQ-018.77'; pass = ($all.fastapiCommand.Count -eq 0)
+    id = 'self.start.fastapi.command'; req = 'REQ-018.90'; pass = ($all.fastapiCommand.Count -eq 0)
     desc = 'That command, run as printed, serves the page it names'
     details = [ordered]@{ problems = @($all.fastapiCommand); seen = @($seen.fastapiCommand) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.again'; req = 'REQ-018.81'; pass = ($all.again.Count -eq 0)
-    desc = 'A second start of the unchanged folder reuses the EXE and ends with the same steps'
+    id = 'self.start.again'; req = 'REQ-018.94'; pass = ($all.again.Count -eq 0)
+    desc = 'A second start after the folder was copied to another place reuses the EXE and ends with the same steps, which work there'
     details = [ordered]@{ problems = @($all.again); seen = @($seen.again) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.flask'; req = 'REQ-018.77, REQ-018.80'; pass = ($all.flask.Count -eq 0)
+    id = 'self.start.flask'; req = 'REQ-018.90, REQ-018.93'; pass = ($all.flask.Count -eq 0)
     desc = 'A Flask app that only makes its pages: the command from the window serves the page'
     details = [ordered]@{ problems = @($all.flask); seen = @($seen.flask) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.tests'; req = 'REQ-018.78, REQ-018.80'; pass = ($all.tests.Count -eq 0)
+    id = 'self.start.tests'; req = 'REQ-018.91, REQ-018.93'; pass = ($all.tests.Count -eq 0)
     desc = 'A file of pytest tests: the command from the window runs them'
     details = [ordered]@{ problems = @($all.tests); seen = @($seen.tests) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.noexe'; req = 'REQ-018.76, REQ-018.80'; pass = ($all.noexe.Count -eq 0)
+    id = 'self.start.noexe'; req = 'REQ-018.76, REQ-018.93'; pass = ($all.noexe.Count -eq 0)
     desc = 'The same when no EXE could be built: the window does not say that the code ran'
     details = [ordered]@{ problems = @($all.noexe); seen = @($seen.noexe) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.django'; req = 'REQ-018.79, REQ-018.80'; pass = ($all.django.Count -eq 0)
+    id = 'self.start.django'; req = 'REQ-018.92, REQ-018.93'; pass = ($all.django.Count -eq 0)
     desc = 'A Django site started without a command: the command from the window serves the page'
     details = [ordered]@{ problems = @($all.django); seen = @($seen.django) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.start.django.exe'; req = 'REQ-018.79'; pass = ($all.djangoExe.Count -eq 0)
+    id = 'self.start.django.exe'; req = 'REQ-018.92'; pass = ($all.djangoExe.Count -eq 0)
     desc = 'A Django site started with runserver, which stops in the EXE: the window says why, and its --noreload command makes the EXE serve the page'
     details = [ordered]@{ problems = @($all.djangoExe); seen = @($seen.djangoExe) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.need.key'; req = 'REQ-018.73, REQ-018.74, REQ-018.82, REQ-018.83'; pass = ($all.key.Count -eq 0)
+    id = 'self.need.key'; req = 'REQ-018.73, REQ-018.74, REQ-018.95, REQ-018.96'; pass = ($all.key.Count -eq 0)
     desc = 'A program without its OpenAI key: the window names the variable and the setx line, before the questions and at the very end'
     details = [ordered]@{ problems = @($all.key); seen = @($seen.key) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.need.key.followed'; req = 'REQ-018.82'; pass = ($all.keyFollowed.Count -eq 0)
+    id = 'self.need.key.followed'; req = 'REQ-018.95'; pass = ($all.keyFollowed.Count -eq 0)
     desc = 'After the setx line the second bootstrap is a full success, and the value is in no file or window of setup'
     details = [ordered]@{ problems = @($all.keyFollowed); seen = @($seen.keyFollowed) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.need.browser'; req = 'REQ-018.76, REQ-018.84'; pass = ($all.browser.Count -eq 0)
+    id = 'self.need.browser'; req = 'REQ-018.76, REQ-018.97'; pass = ($all.browser.Count -eq 0)
     desc = 'A Playwright program without its browser: the window shows the install command and a start with Python, not the EXE'
     details = [ordered]@{ problems = @($all.browser); seen = @($seen.browser) }
 })
 Write-NdjsonRow ([ordered]@{
-    id = 'self.need.browser.followed'; req = 'REQ-018.84'; pass = ($all.browserFollowed.Count -eq 0)
+    id = 'self.need.browser.followed'; req = 'REQ-018.97'; pass = ($all.browserFollowed.Count -eq 0)
     desc = 'After the two commands, run as printed, the program prints the title of its page'
     details = [ordered]@{ problems = @($all.browserFollowed); seen = @($seen.browserFollowed) }
 })

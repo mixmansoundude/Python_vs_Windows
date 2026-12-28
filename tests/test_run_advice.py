@@ -4,6 +4,7 @@ tools/run_advice.py is run the way the batch file runs it, on small programs and
 another computer and a file that is not UTF-8. tools/start_advice.py is run on programs that are Streamlit apps and on some that only
 look like it. The advice is followed here where a Linux machine can do it; tests/selfapps_run_advice.ps1 does it on Windows.
 """
+import ast
 import base64
 import re
 import shutil
@@ -51,7 +52,9 @@ class Base(unittest.TestCase):
     def tool(self, tool, *args):
         done = subprocess.run([sys.executable, '-I', str(tool), *args], cwd=str(self.dir), capture_output=True, timeout=60)
         self.assertEqual(done.stderr, b'')
-        return done.returncode, done.stdout.decode('ascii').replace('\r\n', '\n')
+        # UTF-16 with its mark is what the command type shows right on every console, whatever code page it has.
+        text = done.stdout.decode('utf-16' if done.stdout[:2] == b'\xff\xfe' else 'ascii')
+        return done.returncode, text.replace('\r\n', '\n')
 
     def advice(self, files, error):
         self.write(files)
@@ -108,6 +111,29 @@ class PathOfAnotherComputer(Base):
         self.assertEqual(code, 2)
         self.assertIn('put just "report.xlsx" in place of the whole path', out)
 
+    def test_two_files_in_the_folder_that_pandas_names(self):
+        error = "OSError: Cannot save file into a non-existent directory: 'C:\\Users\\bob\\out'\n"
+        text = 'a.to_excel(r"C:\\Users\\bob\\out\\first.xlsx")\nb.to_excel(r"C:\\Users\\bob\\out\\second.xlsx")\n'
+        self.assertEqual(self.advice({'app.py': text}, error), (0, ''))
+
+    def test_the_path_itself_before_a_longer_one(self):
+        # Q:, because the machines that run these tests on Windows have a D:.
+        text = 'import os\nfor name in os.listdir(r"Q:\\Photos"):\n    print(name)\nopen(r"Q:\\Photos\\index.html")\n'
+        code, out = self.advice({'app.py': text}, "FileNotFoundError: [WinError 3] The path: 'Q:\\\\Photos'\n")
+        self.assertEqual(code, 2)
+        self.assertIn('In line 2 of app.py, put just "Photos"', out)
+
+    def test_an_accent_in_the_path(self):
+        # The saved error output is ASCII, so each byte of the letter is a question mark there: one or two of them.
+        text = 'open("C:/Users/Jos\u00e9/a.csv")\n'
+        for saved in ('Jos?', 'Jos??', 'Jos\u00e9'):
+            with self.subTest(saved):
+                code, out = self.advice({'app.py': text}, MISSING % ('C:/Users/%s/a.csv' % saved))
+                self.assertEqual(code, 2)
+                self.assertIn('\n      C:/Users/Jos\u00e9\n', out)
+        # Here the end of the path comes from the error output, so a letter of it is not known.
+        self.assertEqual(self.advice({'app.py': 'BASE = "D:/data"\n'}, MISSING % 'D:/data/Jos?.csv'), (0, ''))
+
     def test_other_wordings_of_windows(self):
         text = 'import os\nprint(os.listdir(r"D:\\Photos"))\n'
         for words in ('[WinError 3] The system cannot find the path specified', '[WinError 3] Das System kann den Pfad nicht finden'):
@@ -159,7 +185,11 @@ class NotUtf8(Base):
                  'open("guests.csv", "r", newline="", encoding="cp1252")'),
                 ('a name for the file', 'FILE = "guests.csv"\nprint(open(FILE).read())\n', 'open(FILE, encoding="cp1252")'),
                 ('pathlib', 'from pathlib import Path\nprint(Path("guests.csv").read_text())\n',
-                 'Path("guests.csv").read_text(encoding="cp1252")')):
+                 'Path("guests.csv").read_text(encoding="cp1252")'),
+                ('pathlib, by place', 'from pathlib import Path\nprint(Path("guests.csv").read_text("utf-8"))\n',
+                 'Path("guests.csv").read_text("cp1252")'),
+                ('all by place', 'f = open("guests.csv", "r", -1, "utf-8")\nf.read()\n', 'open("guests.csv", "r", -1, "cp1252")'),
+                ('all by place, None', 'f = open("guests.csv", "r", -1, None)\nf.read()\n', 'open("guests.csv", "r", -1, "cp1252")')):
             with self.subTest(name):
                 text, out = self.changed(program)
                 self.assertIn('      new:  %s\n' % new, out)
@@ -183,10 +213,21 @@ class NotUtf8(Base):
         self.assertIn('      new:  open(sys.argv[1], encoding="cp1252")\n', out)
 
     def test_a_call_on_several_lines(self):
-        program = 'import pandas as pd\ndf = pd.read_csv(\n    "guests.csv",\n    sep=",",\n)\n'
-        code, out = self.advice({'app.py': program, 'guests.csv': CSV_1252}, PANDAS_ERROR % ('e9', 20))
-        self.assertEqual(code, 2)
-        self.assertIn('*** In line 2 of app.py, put encoding="cp1252" inside the brackets of the call, then run this batch again. ***', out)
+        for name, program, new in (
+                ('no encoding', 'import pandas as pd\ndf = pd.read_csv(\n    "guests.csv",\n    sep=",",  # a comment\n)\n',
+                 '    sep=",", encoding="cp1252"  # a comment\n'),
+                ('utf-8', 'import pandas as pd\ndf = pd.read_csv("guests.csv",\n                 encoding="utf-8",\n                 sep=",")\n',
+                 '                 encoding="cp1252",\n')):
+            with self.subTest(name):
+                code, out = self.advice({'app.py': program, 'guests.csv': CSV_1252}, PANDAS_ERROR % ('e9', 20))
+                self.assertEqual(code, 2)
+                self.assertIn('*** Change line 2 of app.py, then run this batch again: ***', out)
+                now, after = re.search(r'^      now:  (.*?)\n      new:  (.*)\n$', out, re.M | re.S).groups()
+                now, after = now.replace('\n      ', '\n'), after.replace('\n      ', '\n')
+                self.assertEqual(program.count(now), 1)
+                self.assertIn(new, after)
+                calls = [n for n in ast.walk(ast.parse(program.replace(now, after))) if isinstance(n, ast.Call)]
+                self.assertEqual({k.arg: k.value.value for k in calls[0].keywords}, {'sep': ',', 'encoding': 'cp1252'})
 
     def test_a_utf16_file(self):
         text, out = self.changed(self.PROGRAM, {'guests.csv': CSV_1252.decode('cp1252').encode('utf-16')}, UTF8_ERROR % ('ff', 0))
@@ -200,6 +241,7 @@ class NotUtf8(Base):
                 ('an encoding the program chose', {'app.py': 'open("a.txt", encoding="cp1250")\n', 'a.txt': b'\xe9'}, UTF8_ERROR % ('e9', 0)),
                 ('an open of something else', {'app.py': 'from PIL import Image\nImage.open("a.txt")\n', 'a.txt': b'\xe9'}, UTF8_ERROR % ('e9', 0)),
                 ('another error came last', {'app.py': 'open("a.txt")\n', 'a.txt': b'\xe9'}, UTF8_ERROR % ('e9', 0) + 'KeyError: 1\n'),
+                ('the one file it names is UTF-8', {'app.py': 'open("a.txt")\n', 'a.txt': 'Jos\u00e9'.encode('utf-8')}, UTF8_ERROR % ('e9', 0)),
                 ('no error', {'app.py': 'print(1)\n'}, '')):
             with self.subTest(name):
                 self.assertEqual(self.advice(files, error), (0, ''))
@@ -214,6 +256,12 @@ class StreamlitApp(Base):
         self.assertEqual(code, 4)
         self.assertIn('*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***\n', out)
         self.assertIn('\n      "%s" -m streamlit run "app.py"\n' % sys.executable, out)
+
+    def test_an_accent_in_the_path(self):
+        self.write({'Jos\u00e9.py': self.APP})
+        code, out = self.tool(START, 'Jos\u00e9.py', '~run.err.txt')
+        self.assertEqual(code, 4)
+        self.assertIn(' -m streamlit run "Jos\u00e9.py"\n', out)
 
     def test_other_programs(self):
         for name, text in (
@@ -255,12 +303,23 @@ class Batch(unittest.TestCase):
         self.assertLess(advised, hints.index('[HINT][RUNTIME_MISMATCH]'))
         # The line that names the missing file stays, the advice that cannot work for such a path does not follow it.
         after = hints.split('Missing data file detected: %HP_HINT_FILE_NAME%"\n', 1)[1]
-        self.assertTrue(after.startswith('if defined HP_ADVICE goto :hint_advised\n'))
+        self.assertTrue(after.startswith("if defined HINT_JSON powershell ") and 'if defined HP_ADVICE goto :hint_advised\n' in after)
+        self.assertEqual(hints.count("hint_type='DATA_FILE'"), 1)
+        self.assertLess(after.index("hint_type='DATA_FILE'"), after.index('if defined HP_ADVICE goto :hint_advised\n'))
 
     def test_shown_again_at_the_end(self):
         success = self.block(':success', ':provider_memory_read')
         steps = ['call :run_advice_last\n', 'call :print_no_exe_briefing\n', 'if defined HP_ADVICE call :run_advice_show\n', '  pause\n']
         self.assertEqual(sorted(steps, key=success.index), steps)
+
+    def test_the_last_advice_is_that_of_the_last_run(self):
+        # ~run.err.txt is the first run of the EXE. The repair loop and the second run keep their output in other files, and what was
+        # worked out from those stays. ~run.err.txt is read when there is nothing from them.
+        last = self.block(':run_advice_last', ':pfb_streamlit')
+        keep = 'if defined HP_ADVICE if "%HP_ADVICE_ERR%"=="~run.err.txt" exit /b 0\n'
+        self.assertIn(keep, last)
+        self.assertLess(last.index('set "HP_ADVICE_ERR=~no_failed_run.txt"'), last.index(keep))
+        self.assertLess(last.index(keep), last.index('call :run_advice '))
 
     def test_the_briefings_do_not_send_a_streamlit_app_to_the_exe(self):
         for start, end in ((':pfb_runapp', ':pfb_dll_hint'), (':noexe_runapp', ':print_fastpath_ambiguous_note')):

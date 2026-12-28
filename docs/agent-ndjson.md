@@ -2419,6 +2419,8 @@ output and no advice. `.streamlit` must end with the steps that start the app, t
 `.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.notebook` is a folder with
 only `R&D report.ipynb`: six lines, the name not printed, state `no_python_files`. `.quiet` misses a file it names without a path
 and keeps the older `[HINT]` lines. `details.problems` lists what is wrong, `details.advice` the lines shown. Evidence: `~adv_<case>_*`.
+The path in `.path` has an accent. `.streamlit.command` asks for the page over the connection a browser opens, because Streamlit runs
+`app.py` only then: the title that it sets must come back.
 `tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/start_advice.py` on many more shapes of program. All rows skip with
 `skip=true` off Windows.
 
@@ -2435,15 +2437,18 @@ self.advice.quiet
 
 ## selfapps-start-advice NDJSON rows (selfapps_start_advice.ps1, contract-uv lane only)
 
-README REQ-018.73, .74 and .76 to .84: programs that a plain start does not start, or that lack a key or a browser. Seven folders under
+README REQ-018.73, .74, .76 and .90 to .97: programs that a plain start does not start, or that lack a key or a browser. Seven folders under
 `tests\~selftest_start_advice`. `fastapi` is bootstrapped three times: without a web server in `requirements.txt` (`.missing`), with the
-package the window named (`.fastapi`, `.fastapi.command` fetches the page), and unchanged (`.again`, the reused EXE). `.flask`, `.django` and
+package the window named (`.fastapi`, `.fastapi.command` fetches the page), and as a copy in another place (`.again`, the reused EXE and the page again). `.flask`, `.django` and
 `.django.exe` start the printed command and fetch the page at the printed address, `.tests` runs the printed command and wants two passed
 tests, `.noexe` is the same program with both EXE builds forced to fail. No window may claim a success (`Test-NoSuccess` in the script lists the
 texts). `self.need.key` uses the real openai package and a made-up value that the printed `setx` line stores; `.followed` also looks for that
 value in every file of the folder. `self.need.browser.followed` downloads Playwright's Chromium with the printed command (three tries), so it needs
 its server. `details.problems` lists what is wrong, `details.seen` the lines shown. Evidence: `~adv_<case>_*`. `tests/test_start_advice.py` runs
 the two helpers on many more shapes of program. All rows skip with `skip=true` off Windows.
+The folder of `.flask` has an accent in its name, and the printed command must do without that folder. Before the value of
+`self.need.key.followed` reaches the program, a run without it has to say that Windows already keeps one. `self.need.browser` has a
+`LOCALAPPDATA` of its own, so a browser of the computer is neither used nor added to.
 
 ```
 self.start.missing
@@ -2505,20 +2510,6 @@ Windows.
 ```
 self.nivisa.signals.nonint
 self.nivisa.signals.control
-```
-
-## selfapps-src-hint NDJSON rows (selfapps_src_hint.ps1, contract-uv lane only)
-
-README REQ-002.41 and REQ-002.42: `run_setup.bat` next to a `src` folder that holds the program as a package. `.scripts` has its command in
-`pyproject.toml` and a decoy `tests` folder, `.followed` copies the files the window names into `src` and bootstraps there (`run_greet.py`, an EXE that
-greets), `.main` has a `__main__.py` and a `requirements.txt`, `.quiet` has two commands, which setup could not start from `src` either, so only the
-older hint shows. `details.hint` holds the lines. All rows skip with `skip=true` off Windows.
-
-```
-self.srchint.scripts
-self.srchint.followed
-self.srchint.main
-self.srchint.quiet
 ```
 
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
