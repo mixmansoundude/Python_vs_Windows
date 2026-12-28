@@ -74,6 +74,20 @@ check could not run` and goes on. The `helper.find_entry.syntax` row says which 
 at top level first (`if errorlevel N` is signed, so a negative code would read as 0).
 The `HP_CI_SKIP_ENV` path still runs one `py_compile` on `~find_entry.py` and discards the result.
 
+**A third caller: `:package_gate`** (README REQ-021.8 to REQ-021.14), right after `:determine_entry` on the main line and
+before any package is installed. `~preflight_check.py --package` (exit 2) writes the facts to `~package_facts.json`,
+`~package_gate.py` (`HP_PACKAGE_GATE`) prints the screen from them and does the writing for A and S. **It is the one
+place where an entry file with valid syntax stops the run**, so what `--package` reports has to be a file that can never
+start as a script: a new exception belongs in `package_facts` (as a file that sets `__package__` does), not in the
+batch file. After exit 2 the run stops whatever happens next: a screen that fails goes to `:pg_no_screen`, not to
+`:pg_undecided`. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
+`HP_NONINTERACTIVE` (both: nothing), then `set /p` after the pending keys are discarded. After A the main line runs
+`endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
+**without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
+sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
+folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name and the folder
+next to it, so it also shows for the starter files of REQ-002.29 and REQ-002.31.
+
 ---
 
 ## `run_tests.bat`, the "Run tests (run_tests.bat)" CI step and the two NDJSON snapshots (Item 84)

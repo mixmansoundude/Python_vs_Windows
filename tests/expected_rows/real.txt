@@ -9,6 +9,7 @@
 # Field feedback of 2026-12-03's self.checkpoint.reason, self.hint.runtime_mismatch and self.lastchance.choices (lane 2, PR #552, merged as 16ad2f4): true in 47536468364 and 47563583927, full green runs of that PR with no red row anywhere; the gate report of the second names exactly these as not listed (real 3, conda-full 2)
 # PR #578's 4 rows (self.entryarg.noarg_reuses/other_entry_rebuilds/same_entry_reuses/no_record_rebuilds_once), README REQ-002.3, listed with the follow-up commit: the step that writes them failed on the red commit 28e1d61 (run 50914698846) and passed on the fix 537146d (run 50925477779, real lane)
 # Item 146's self.embed.sdist.build (PR #601): the red test-first row of run 51901640616 (head 381b274, pass false); the next run is the second observation
+# PR #605's self.preflight.package.starter, .above and .keep (README REQ-021.8 to REQ-021.14): true in 52022626611 (head 9fd498c), a full green run of that PR; the aggregate gate report names exactly these as not listed (3 in each of real and conda-full)
 diag.conda.available
 diag.conda.available.gate
 pyproject.dep.detect
@@ -266,7 +267,10 @@ self.preflight.encoding
 self.preflight.lf_only
 self.preflight.no_powershell
 self.preflight.package
+self.preflight.package.above
+self.preflight.package.keep
 self.preflight.package.launcher
+self.preflight.package.starter
 self.preflight.ps_capability_fail
 self.preflight.ps_check_fail
 self.preflight.pycache.litter
