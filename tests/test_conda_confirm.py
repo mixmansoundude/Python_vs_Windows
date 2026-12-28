@@ -25,7 +25,7 @@ WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 STOPPED = "*** Your program stopped with an error under Miniconda, exit code %HP_LC_EXIT%. ***"
 QUESTION = "*** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***"
 ROUTE = ('if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED '
-         'if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda')
+         'if not defined HP_PYSW_TO if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda')
 FLUSH = ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
          '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
 BLOCK = [
