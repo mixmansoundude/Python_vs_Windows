@@ -8725,3 +8725,29 @@ The DLL-bundling row first fired in real CI with PR #452. Its promotion needed n
 `tests/expected_rows/cache.txt` (Item 98) and the aggregate gate fails any `pass:false` row in any lane (Item 35), so a
 missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
 run 51343022834.
+
+
+### Item 141 (filed 2026-12-25, PR #601; a failed `uv venv` never reached Miniconda)
+
+Found by reading the code. A uv-first run skips the Miniconda download, so when `uv venv` failed and the retry did not
+help (a `runtime.txt` that asks for a Python uv has no build of, such as 3.7 on Windows), `:uv_venv_fail` went to
+`:try_conda_create` with no `conda.bat`, no conda was tried and the program ran on the embedded Python. README "Provider
+fallback trigger" promises the next provider. Red row `self.uv.venvfail.conda` (contract-uv), run 51871184660. Fix:
+`call :cascade_acquire_conda` there when the run is uv-first and no `CONDA_BAT` is set, so `PVW_CONDA_EXE` stands.
+`self.pvw.workspace.invalid` got a `PUBLIC` of its own, because that path now installs Miniconda.
+
+### Item 142 (filed 2026-12-25, PR #601; the start file was picked differently under Python 3.7)
+
+`tools/find_entry.py` runs under the target interpreter, which a `runtime.txt` can make 3.7 (conda). There `ast.parse`
+yields `Str` and `Num` nodes and `ast.Module` takes one argument, so a `__name__ == "__main__"` guard was not recognized
+and a file that did not parse crashed the helper, and no program ran. Red rows `self.entry.py37.guard` and
+`.unparseable` (conda-full), run 51871184660. Fix: compare node class names and use `ast.Pass()`.
+
+### Item 146 (filed 2026-12-26, PR #601; no package without a wheel could be built on the embedded Python)
+
+The embedded Python tier installed pip with `get-pip.py` alone, which brings `setuptools` and `wheel` only below Python
+3.12, and pip's separate build folder reaches the interpreter through `PYTHONPATH`, which the embeddable `._pth`
+ignores. So `docopt`, which pipreqs needs, could not build (`No module named 'setuptools'`), and the console blamed the
+Python version. Red row `self.embed.sdist.build` (real lane), run 51901640616. Fix: `:try_embed_fallback` installs
+`setuptools` and `wheel` right after pip and warns if that fails; the pipreqs failure line names `~setup.log` instead of
+a cause.
