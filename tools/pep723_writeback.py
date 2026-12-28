@@ -8,6 +8,7 @@ __version__ = "pep723_writeback v1 (2026-07-18)"
 __all__ = ["read_packages", "strip_pep723_block", "main"]
 
 import os
+import re
 import subprocess
 import sys
 
@@ -18,7 +19,7 @@ def read_packages(path):
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as fh:
             for line in fh:
-                line = line.strip()
+                line = re.split(r"\s#", line)[0].strip()  # uv add refuses a comment
                 if not line or line.startswith("#"):
                     continue
                 # pip directives (-e, -r, --hash) make uv exit 2, like bad TOML;
