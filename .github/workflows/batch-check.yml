@@ -1,7 +1,6 @@
-# scratch branch only: runs tests/selfapps_std_names.ps1 with main's run_setup.bat and with the fix. Never merged.
+# scratch branch only: the unit tests of PR 616 on the test-only commit (has to fail) and on the fix (has to pass). Never merged.
 name: Batch syntax/run check
 on:
-  workflow_dispatch: null
   push:
     branches:
       - claude/scratch-std-names
@@ -11,65 +10,25 @@ concurrency:
   group: batch-check-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
-  selftest:
-    name: Names of modules (${{ matrix.kind }}, scratch)
+  unit:
+    name: test_std_names on ${{ matrix.kind }} (scratch)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        kind: [after]
-    env:
-      HP_CI_LANE: contract-uv
+        include:
+          - kind: 18a89fb, tests only
+            ref: 18a89fbf056fdbc74bc972f65a092e3bf49f1cb5
+          - kind: eae6cfc, with the fix
+            ref: eae6cfcf43f2754738ed00a2e382245bb1742499
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      - name: Take the run_setup.bat of main
-        if: ${{ matrix.kind == 'before' }}
-        shell: bash
-        run: |
-          git checkout origin/main -- run_setup.bat
-      - name: Run the four folders
+          ref: ${{ matrix.ref }}
+      - name: Run the tests
         shell: pwsh
         run: |
-          & tests\selfapps_std_names.ps1
-      - name: Run the static tests
-        if: ${{ !cancelled() }}
-        shell: cmd
-        run: |
-          call run_tests.bat
-          exit /b 0
-      - name: Probe a folder with enum.py and re.py
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $d = 'tests\~selftest_stdnames\probe'
-          New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item run_setup.bat $d
-          Set-Content "$d\app.py" "import enum`nimport re`nimport colorama`nclass C(enum.Enum):`n    A = 1`nprint('PROBE', C.A.value, bool(re.match('a', 'abc')), colorama.Fore.RED is not None)" -Encoding ascii
-          Set-Content "$d\enum.py" "from enum import Enum`nprint('PRACTICE_RAN enum')`nclass Color(Enum):`n    RED = 1" -Encoding ascii
-          Set-Content "$d\re.py" "import re`nprint('PRACTICE_RAN re')`nprint(re.findall('a', 'banana'))" -Encoding ascii
-          cmd /c "cd $d && set HP_SKIP_NIVISA=1&& call run_setup.bat app.py > ~sn_console.log 2>&1 < nul"
-          Write-Host "probe exit $LASTEXITCODE"
-          if (Test-Path "$d\dist\probe.exe") { & "$d\dist\probe.exe" }
-          $d = 'tests\~selftest_stdnames\nuitka'
-          New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item run_setup.bat $d
-          Set-Content "$d\app.py" "import random`nprint('NUITKA', random.randint(1, 1))" -Encoding ascii
-          Set-Content "$d\random.py" "import random`nprint('PRACTICE_RAN')`nprint(random.randint(1, 10))" -Encoding ascii
-          cmd /c "cd $d && set HP_SKIP_NIVISA=1&& set PVW_BUILDER=nuitka&& call run_setup.bat app.py > ~sn_console.log 2>&1 < nul"
-          if (Test-Path "$d\dist\nuitka.exe") { & "$d\dist\nuitka.exe" }
-          exit 0
-      - name: Show the logs
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          Get-Content 'tests\~test-results.ndjson' | Where-Object { $_ -match '"pass":false|stdnames|second_pass' }
-          foreach ($d in Get-ChildItem 'tests\~selftest_stdnames' -Directory) {
-            foreach ($f in '~sn_console.log', '~setup.log', '~run.out.txt', '~run.err.txt', '~bootstrap.status.json', 'requirements.txt') {
-              $p = Join-Path $d.FullName $f
-              Write-Host "@@@@ $($d.Name) $f"
-              if (Test-Path -LiteralPath $p) { Get-Content -LiteralPath $p -Tail 400 }
-            }
-          }
+          python -V
+          python -m unittest tests.test_std_names 2>&1 | ForEach-Object { "$_" }
+          exit $LASTEXITCODE
