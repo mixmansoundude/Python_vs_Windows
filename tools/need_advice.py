@@ -43,8 +43,7 @@ def stored(name):
   """Whether setx was used for it before. The value is not looked at."""
   try:
     import winreg
-    winreg.QueryValueEx(winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment'), name)
-    return True
+    return winreg.QueryValueEx(winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment'), name)[0] != ''
   except (ImportError, OSError):
     return False
 
