@@ -15,7 +15,7 @@ import sys
 
 # 'docx~=0.2.4' (requirements.auto.txt) or '#     "docx",' (autopep723)
 LINE = re.compile(r'(#\s+")?([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.-])[^"]*("?,?)\s*\Z')
-NOT_OWN = ("venv", "env", "site-packages", "build", "dist", "__pycache__", "tests")
+NOT_OWN = ("venv", "env", "site-packages", "build", "dist", "__pycache__", "tests", "site-packages")
 
 
 def _read(path):
