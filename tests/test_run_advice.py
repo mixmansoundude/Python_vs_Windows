@@ -6,6 +6,7 @@ look like it. The advice is followed here where a Linux machine can do it; tests
 """
 import ast
 import base64
+import os
 import re
 import shutil
 import subprocess
@@ -48,6 +49,7 @@ class Base(unittest.TestCase):
     def write(self, files):
         for name, content in files.items():
             path = self.dir / name
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content if isinstance(content, bytes) else textwrap.dedent(content).encode('utf-8'))
 
     def tool(self, tool, *args):
@@ -313,6 +315,58 @@ class PygameZeroGame(Base):
     def test_the_lines_make_it_a_game_with_nothing_left_to_say(self):
         self.assertEqual(self.run_on('import pgzrun\n' + self.GAME + '\npgzrun.go()\n'), (0, ''))
 
+    def test_go_under_another_name(self):
+        for start, line in (('import pgzrun as runner\n', 'runner.go()'), ('from pgzrun import go\n', 'go()'), ('from pgzrun import go as run\n', 'run()')):
+            with self.subTest(start):
+                code, out = self.run_on(start + self.GAME)
+                self.assertEqual(code, 2)
+                self.assertIn('needs one more line', out)
+                self.assertIn('very end: ***\n      %s\n' % line, out)
+                self.assertEqual(self.run_on(start + self.GAME + line + '\n'), (0, ''))
+
+    def test_another_go_does_not_start_the_game(self):
+        for text in ('\nlight.go()\n', '\nstart = pgzrun.go\n'):
+            with self.subTest(text):
+                self.assertEqual(self.run_on('import pgzrun\n' + self.GAME + text)[0], 2)
+
+    def test_a_name_that_only_another_function_has(self):
+        for text in ('def helper(screen):\n    return screen\n', 'def helper():\n    screen = 1\n    return screen\n'):
+            with self.subTest(text):
+                self.assertEqual(self.run_on(text + 'def draw():\n    screen.clear()\n')[0], 2)
+
+    def test_the_import_goes_below_the_imports_from_future(self):
+        # Python wants those before every other import. Followed to the letter the file has to compile.
+        text = '"""A game."""\nfrom __future__ import (\n    annotations)\n' + self.GAME
+        code, out = self.run_on(text)
+        self.assertEqual(code, 2)
+        self.assertIn('*** Put this line right below line 3, the line with "from __future__ import": ***\n      import pgzrun\n', out)
+        lines = text.split('\n')
+        compile('\n'.join(lines[:3] + ['import pgzrun'] + lines[3:] + ['pgzrun.go()']), 'app.py', 'exec')
+
+    def build(self, files):
+        self.write(files)
+        code, out = self.tool(PGZERO, 'app.py', '--build')
+        self.assertEqual(code, 0)
+        return out.strip().split('\n')
+
+    def test_the_exe_takes_the_folders_of_the_game_along(self):
+        # README REQ-007.30. An empty folder would make PyInstaller stop.
+        (self.dir / 'music').mkdir()
+        files = {'app.py': 'import pgzrun\npgzrun.go()\n', 'images/hero.png': 'x', 'sounds/deep/hit.wav': 'x', 'other/a.png': 'x'}
+        self.assertEqual(self.build(files), [
+            'P --collect-data=pgzero --add-data=images%simages --add-data=sounds%ssounds' % (os.pathsep, os.pathsep),
+            'N --include-package-data=pgzero --include-data-dir=images=images --include-data-dir=sounds=sounds', 'F images sounds'])
+
+    def test_a_game_without_folders_needs_the_data_of_pgzero_only(self):
+        self.assertEqual(self.build({'app.py': 'import pgzrun\npgzrun.go()\n'}), ['P --collect-data=pgzero', 'N --include-package-data=pgzero'])
+
+    def test_a_game_next_to_the_program_changes_nothing(self):
+        self.assertEqual(self.build({'app.py': 'print(1)\n', 'game.py': 'import pgzrun\npgzrun.go()\n', 'images/hero.png': 'x'}), [''])
+
+    def test_a_game_in_another_encoding(self):
+        game = '# coding: cp1252\nimport pgzrun\n\u00e9 = 1\npgzrun.go()\n'.encode('cp1252')
+        self.assertEqual(self.build({'app.py': game})[0], 'P --collect-data=pgzero')
+
     def test_other_programs(self):
         for name, text in (
                 ('pygame', 'import pygame\nscreen = pygame.display.set_mode((9, 9))\ndef draw():\n    screen.fill((0, 0, 0))\ndraw()\n'),
@@ -378,16 +432,25 @@ class Batch(unittest.TestCase):
 
     def test_a_pygame_zero_game_is_looked_for_whatever_the_error_was(self):
         advice = self.block(':run_advice', ':run_advice_once')
-        look = advice.index('findstr /l /c:"def draw(" /c:"def update(" /c:"pgzrun" "%HP_ENTRY%"')
+        look = advice.index('findstr /r /c:"def  *draw *(" /c:"def  *update *(" /c:"pgzrun" "%HP_ENTRY%"')
         self.assertLess(advice.index('\n:run_advice_error\n'), look)
         self.assertLess(look, advice.index('if not exist "%~1" goto :run_advice_none'))
 
-    def test_the_folders_in_the_exe_are_named_only_when_there_are_some(self):
-        # Cut from an empty variable the line would be a syntax error and end the whole run (docs/agent-lessons-learned.md).
-        flags = self.block(':compute_collect_flags', ':system_build_consent_gate')
-        self.assertIn('\nif defined HP_PYI_COLLECT call :game_folders_note\n', flags)
-        self.assertEqual(self.text.count('call :game_folders_note'), 1)
-        self.assertIn('%HP_PYI_COLLECT:--add-data=%', flags.split('\n:game_folders_note\n')[1])
+    def test_the_files_of_a_pygame_zero_game_reach_every_build(self):
+        # README REQ-007.30: all PyInstaller commands and both Nuitka ones. The first two lines clear what another provider left.
+        flags = self.block(':compute_collect_flags', ':pgzero_build_files')
+        for name in 'PNF':
+            self.assertLess(flags.index('\nset "HP_GAME_%s="\n' % name), flags.index('exit /b 0'))
+        look = flags.index('\nfindstr /l /c:"pgzrun" "%HP_ENTRY%" >nul 2>&1\nif not errorlevel 1 call :pgzero_build_files\nset "HP_PYI_COLLECT=%HP_GAME_P%"\n')
+        self.assertLess(look, flags.index('if "%HP_ENV_MODE%"=="system" exit /b 0'))
+        self.assertIn('do set "HP_PYI_COLLECT=%%F %HP_GAME_P%"\n', flags)
+        files = self.block(':pgzero_build_files', ':system_build_consent_gate')
+        self.assertIn('do set "HP_GAME_%%A=%%B"\n', files)
+        self.assertIn('\nif defined HP_GAME_F call :log "[INFO] The standalone EXE gets a copy of the folders', files)
+        builds = re.findall(r'"%HP_PY%" -m (PyInstaller|nuitka) .*', self.text)
+        self.assertEqual((builds.count('PyInstaller'), builds.count('nuitka')), (5, 2))
+        for m in re.finditer(r'"%HP_PY%" -m (PyInstaller|nuitka) .*', self.text):
+            self.assertIn('%HP_PYI_COLLECT%' if m[1] == 'PyInstaller' else ' %HP_GAME_N% ', m[0])
 
     def test_a_package_the_scan_just_added_is_installed_before_the_build(self):
         # README REQ-005.23: ~dep_check.py says skip when all of pipreqs' names are there, and pipreqs does not know pgzrun.
