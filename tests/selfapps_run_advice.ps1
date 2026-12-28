@@ -86,7 +86,8 @@ import streamlit as st
 st.title("Monthly Budget")
 st.write("Total:", 1200 + 430)
 '@ -replace "`r", ''
-# It ends by itself after some frames, so that the verification run of the EXE has an exit code.
+# It ends by itself after some frames, so that the verification run of the EXE has an exit code. The spaces before the brackets
+# are for the first look with findstr, which has to find a game written like that too.
 $game = @'
 import sys
 
@@ -96,12 +97,12 @@ apple = Actor("apple")
 frames = 0
 
 
-def draw():
+def draw ():
     screen.fill((180, 220, 250))
     apple.draw()
 
 
-def update():
+def update ():
     global frames
     frames += 1
     if frames == 30:

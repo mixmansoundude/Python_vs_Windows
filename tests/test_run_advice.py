@@ -304,6 +304,7 @@ class PygameZeroGame(Base):
     def test_a_game_that_would_end_without_an_error(self):
         # Nothing at the top level uses one of the names, so a plain start defines the functions and is done.
         self.assertEqual(self.run_on('def draw():\n    screen.fill("red")\n')[0], 2)
+        self.assertEqual(self.run_on('def draw ():\n    screen.fill("red")\n')[0], 2)
         self.assertEqual(self.run_on('x = 0\ndef update(dt):\n    global x\n    if keyboard.left:\n        x -= 1\n')[0], 2)
 
     def test_only_the_last_line_is_missing(self):
