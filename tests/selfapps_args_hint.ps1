@@ -5,7 +5,7 @@
 # who double-clicked run_setup.bat never sees the program's own "usage:" line or the EOFError of an input() that got no
 # keyboard. :pfb_args_hint reads the saved ~run.err.txt (the pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat
 # briefing, says first how to pass launch arguments through the bootstrapper and then quotes at most two of the program's own
-# lines. Six default bootstraps, each in its own folder, of a program that fails its check run:
+# lines. Seven default bootstraps, each in its own folder, of a program that fails its check run:
 #
 #   args     argparse with one required argument, started with none: the hint opens with the usage message NOTE, shows the
 #            reminder 'Usage: run_setup.bat "app.py" [arguments for your program]' before the program's lines, and quotes
@@ -21,12 +21,18 @@
 #   xlrd     writes a minimal .xlsx with zipfile and opens it with xlrd (requirements.txt names xlrd; REQ-016.15 to .18, the
 #            excel_read_xlrd program of Item 136): the hint says xlrd 2.0 and later read only .xls, quotes the
 #            XLRDError line, names xlrd==1.2.0, openpyxl and the defusedxml caveat, and shows no launch-argument reminder
+#   printed  checks sys.argv itself and prints "Usage: convert <input_file.json>" to standard output (REQ-016.21, the
+#            json_to_csv_drop program of PR #604): the usage message NOTE, the reminder, its usage line, and ~run.out.txt for the rest
+#
+# args, argv and printed must also say that a file can be dropped onto dist\<name>.exe (REQ-016.22), and the other cases must
+# not: noexe has no EXE, input and xlrd are about something else. For printed the advice is tried: the EXE is started once more
+# with the full path of orders.json as its only argument, the way Explorer starts it, and must write orders.txt next to it.
 #
 # Each case also needs its briefing on the console (SETUP COMPLETE -- WITH A CAVEAT, or for noexe NO STANDALONE .EXE -- AND
 # WE CAN'T CONFIRM YOUR CODE RAN CLEANLY), so a run that never reached the briefing cannot pass, and the hint cases need the
 # setup log line that names the kind. Each program writes a line to ~ah_starts.txt at an absolute path before anything else,
 # and every case needs exactly one start: the hint reads the saved file and starts nothing (REQ-016.12). One row,
-# self.postflight.argshint, passes only when all six cases have no problem. tests/test_args_hint.py replays the real lines
+# self.postflight.argshint, passes only when all seven cases have no problem. tests/test_args_hint.py replays the real lines
 # of :pfb_args_hint on the stderr of the same programs.
 #
 # derived requirement: ids and req tags stay literal at each Write-NdjsonRow call site (tools/check_ndjson_registry.py and the
@@ -54,12 +60,12 @@ function Write-NdjsonRow {
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19, REQ-016.21, REQ-016.22'; pass = $true; desc = 'Argument hint after a failed check run (skipped on non-Windows)'; details = [ordered]@{ skip = $true; reason = 'non-windows-host' } })
     exit 0
 }
 $batchPath = Join-Path $repo 'run_setup.bat'
 if (-not (Test-Path $batchPath)) {
-    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
+    Write-NdjsonRow ([ordered]@{ id = 'self.postflight.argshint'; req = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19, REQ-016.21, REQ-016.22'; pass = $false; desc = 'Argument hint after a failed check run: run_setup.bat not found'; details = [ordered]@{ error = 'run_setup.bat not found at ' + $batchPath } })
     exit 1
 }
 
@@ -75,6 +81,7 @@ $programs = [ordered]@{
     noexe   = $argsProgram
     argv    = "import sys`nfilepath = sys.argv[1]`nprint('ARGSHINT_ARGV', filepath)`n"
     xlrd    = "import zipfile`nimport xlrd`nzipfile.ZipFile('book.xlsx', 'w').writestr('xl/workbook.xml', '<x/>')`nwb = xlrd.open_workbook('book.xlsx')`nprint('ARGSHINT_XLRD', wb.nsheets)`n"
+    printed = "import sys`nif len(sys.argv) < 2:`n    print('Usage: convert <input_file.json>')`n    sys.exit(1)`nopen(sys.argv[1][:-5] + '.txt', 'w').write(open(sys.argv[1]).read())`n"
 }
 # Files a case needs beside app.py.
 $caseFiles = @{
@@ -154,7 +161,7 @@ function Invoke-Run {
     return [pscustomobject]$res
 }
 
-# What is wrong with the hint of one case. $Case is args, input, nomatch, noexe, argv or xlrd; $Starts is the number of lines in the
+# What is wrong with the hint of one case. $Case is args, input, nomatch, noexe, argv, xlrd or printed; $Starts is the number of lines in the
 # program's ledger. Returns a list of problems (empty when right).
 function Get-ArgsHintProblems {
     param([string]$Case, $Run, [int]$Starts)
@@ -166,7 +173,8 @@ function Get-ArgsHintProblems {
         return @('the briefing heading (' + $heading + ') is not on the console, so the run never reached the state under test')
     }
     if ($Starts -ne 1) { [void]$out.Add(('the program was started {0} times; the hint must start nothing, so a failed check run is one start' -f $Starts)) }
-    $kind = if ($Case -eq 'noexe') { 'args' } else { $Case }
+    $kind = if ($Case -eq 'noexe' -or $Case -eq 'printed') { 'args' } else { $Case }
+    $restName = if ($Case -eq 'printed') { 'rest of its output is in ~run.out.txt' } else { 'rest of its error output is in ~run.err.txt' }
     $wantReminder = ($kind -ne 'xlrd')
     $all = @($console -split "`r?`n")
     $note = -1
@@ -187,6 +195,11 @@ function Get-ArgsHintProblems {
     if ($wantReminder -and $rem -lt 0) { [void]$out.Add('the reminder of how to pass arguments does not follow the NOTE line within two lines') }
     if (-not $wantReminder -and $console -match 'Usage: run_setup\.bat "[^"]*app\.py"') { [void]$out.Add('the ' + $kind + ' hint shows the launch-argument reminder, which does not apply to it') }
     if ($kind -eq 'xlrd' -and ($console -notmatch 'or have the program read \.xlsx with openpyxl or pandas' -or $console -notmatch 'make xlrd==1\.2\.0 the only xlrd line in requirements\.txt' -or $console -notmatch 'xlrd 1\.2\.0 fails on Python 3\.9 and later when the defusedxml package is installed')) { [void]$out.Add('the xlrd hint does not name xlrd==1.2.0 in requirements.txt, openpyxl and pandas for .xlsx files, or the defusedxml caveat') }
+    # The work folder is named like the case, so the EXE is dist\<case>.exe.
+    $dropSeen = $console.Contains('the EXE may already work: drop the file onto dist\' + $Case + '.exe.')
+    $wantDrop = @('args', 'argv', 'printed') -contains $Case
+    if ($wantDrop -and -not $dropSeen) { [void]$out.Add('the hint does not say that a file can be dropped onto dist\' + $Case + '.exe') }
+    if (-not $wantDrop -and $console -match 'drop the file onto') { [void]$out.Add('the hint speaks of dropping a file onto the EXE, which does not apply to ' + $Case) }
     if ($intro -lt 0) {
         [void]$out.Add('the hint does not introduce the program''s lines with "Your program printed:"')
         return $out.ToArray()
@@ -194,7 +207,7 @@ function Get-ArgsHintProblems {
     if ($rem -ge 0 -and $rem -gt $intro) { [void]$out.Add('the reminder comes after the program''s lines') }
     $quoted = New-Object System.Collections.ArrayList
     for ($i = $intro + 1; $i -lt $all.Count; $i++) {
-        if ($all[$i] -match 'rest of its error output is in ~run\.err\.txt') { break }
+        if ($all[$i].Contains($restName)) { break }
         [void]$quoted.Add([string]$all[$i])
         if ($quoted.Count -gt 3) { break }
     }
@@ -202,7 +215,9 @@ function Get-ArgsHintProblems {
     $joined = (@($quoted.ToArray()) -join "`n")
     if ($kind -eq 'args') {
         if ($joined -notmatch '(?m)^\s+usage: ') { [void]$out.Add('the program''s usage: line was not quoted') }
-        if ($joined -notmatch 'error: the following arguments are required: infile') { [void]$out.Add('the program''s error line was not quoted') }
+        if ($Case -eq 'printed') {
+            if (-not $joined.Contains('Usage: convert <input_file.json>')) { [void]$out.Add('the usage line of standard output was not quoted as it is') }
+        } elseif ($joined -notmatch 'error: the following arguments are required: infile') { [void]$out.Add('the program''s error line was not quoted') }
     } elseif ($kind -eq 'input') {
         if ($joined -notmatch '(?m)^\s+EOFError: EOF when reading a line') { [void]$out.Add('the EOFError line was not quoted') }
     } elseif ($kind -eq 'argv') {
@@ -211,11 +226,36 @@ function Get-ArgsHintProblems {
     } else {
         if ($joined -notmatch 'XLRDError: Excel xlsx file; not supported') { [void]$out.Add('the XLRDError line was not quoted') }
     }
-    if ($console -notmatch 'rest of its error output is in ~run\.err\.txt') { [void]$out.Add('the hint does not name ~run.err.txt for the rest') }
+    if (-not $console.Contains($restName)) { [void]$out.Add('the hint does not end with: ' + $restName) }
     if ($Run.Setup -notmatch [regex]::Escape('[INFO] REQ-016: argument hint printed after the failed check run (' + $kind + ')')) {
         [void]$out.Add('the setup log does not have the argument hint line for ' + $kind)
     }
     return $out.ToArray()
+}
+
+# Starts the finished EXE the way Explorer does when a file is dropped on it: the full path is the only argument. The file sits
+# in a folder with a space in its name. Returns a list of problems.
+function Get-DropProblems {
+    param([string]$Dir)
+    try {
+        $exe = Join-Path $Dir 'dist\printed.exe'
+        if (-not (Test-Path -LiteralPath $exe)) { return @('dist\printed.exe does not exist, so no file could be dropped on it') }
+        $files = Join-Path $Dir 'my files'
+        New-Item -ItemType Directory -Force -Path $files | Out-Null
+        $data = Join-Path $files 'orders.json'
+        [System.IO.File]::WriteAllText($data, '[1, 2]', $utf8)
+        $p = Start-Process -FilePath $exe -ArgumentList ('"' + $data + '"') -WorkingDirectory $files -NoNewWindow -PassThru
+        $null = $p.Handle
+        if (-not $p.WaitForExit(120000)) {
+            & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
+            return @('the EXE did not end after a file was dropped on it')
+        }
+        if ($p.ExitCode -ne 0) { return @('the EXE exited with ' + $p.ExitCode + ' when a file was dropped on it') }
+        if ((Read-Text (Join-Path $files 'orders.txt')) -ne '[1, 2]') { return @('the EXE did not write orders.txt from the dropped orders.json') }
+    } catch {
+        return @('dropping a file on the EXE failed: ' + $_.Exception.Message)
+    }
+    return @()
 }
 
 $root = Join-Path $here '~selftest_argshint'
@@ -237,12 +277,14 @@ foreach ($case in @($programs.Keys)) {
     }
     $run = Invoke-Run -Dir $dir -Extra $caseVars[$case]
     $starts = @((Read-Text $ledger) -split "`r?`n" | Where-Object { $_ -eq 'start' }).Count
-    # The work files go up one folder under one name pattern, so the upload step needs one line for all three cases.
-    foreach ($pair in @(@('~ah_console.log', 'console.log'), @('~setup.log', 'setup.log'), @('~run.err.txt', 'run.err.txt'), @('~ah_starts.txt', 'starts.txt'))) {
+    # The work files go up one folder under one name pattern, so the upload step needs one line for all cases.
+    foreach ($pair in @(@('~ah_console.log', 'console.log'), @('~setup.log', 'setup.log'), @('~run.err.txt', 'run.err.txt'), @('~run.out.txt', 'run.out.txt'), @('~ah_starts.txt', 'starts.txt'))) {
         $src = Join-Path $dir $pair[0]
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~ah_' + $case + '_' + $pair[1])) -Force }
     }
     $problems = @(Get-ArgsHintProblems -Case $case -Run $run -Starts $starts)
+    # after the count above, because this start is the test's own
+    if ($case -eq 'printed') { $problems = @($problems) + @(Get-DropProblems -Dir $dir) }
     Write-Host ("=== argument hint, case {0}: finished={1} exit={2} starts={3} problems={4} ===" -f $case, $run.Finished, $run.Exit, $starts, $problems.Count)
     foreach ($p in $problems) { Write-Host ('problem: ' + $p); [void]$allProblems.Add($case + ': ' + $p) }
     if ($run.Error) { Write-Host ('error: ' + $run.Error) }
@@ -255,7 +297,7 @@ foreach ($case in @($programs.Keys)) {
 $pass = ($allProblems.Count -eq 0)
 Write-NdjsonRow ([ordered]@{
     id      = 'self.postflight.argshint'
-    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19'
+    req     = 'REQ-016.10, REQ-016.11, REQ-016.12, REQ-016.13, REQ-016.14, REQ-016.15, REQ-016.16, REQ-016.17, REQ-016.18, REQ-016.19, REQ-016.21, REQ-016.22'
     pass    = $pass
     desc    = 'After a failed check run, the caveat and no-EXE briefings remind how to pass launch arguments and quote the program''s own usage or EOFError line, start nothing, and print nothing extra otherwise'
     details = [ordered]@{ problems = @($allProblems.ToArray()); cases = $details }
