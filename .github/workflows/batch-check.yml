@@ -1,4 +1,4 @@
-# scratch branch only: runs one unit test file on Windows. Never merged.
+# scratch branch only: the src hint with and without the fix, on Windows. Never merged.
 name: Batch syntax/run check
 on:
   push:
@@ -7,13 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
-  unit:
-    name: Unit tests of the helpers (scratch)
+  hint:
+    name: Src hint, ${{ matrix.code }} (scratch)
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [with the fix, without the fix]
+    env:
+      HP_CI_LANE: contract-uv
+      HP_CI_TEST_CONDA_DL: "1"
     steps:
       - uses: actions/checkout@v7
+      - if: matrix.code == 'without the fix'
+        shell: pwsh
+        run: Copy-Item red_setup.bat run_setup.bat -Force
       - shell: pwsh
         run: |
-          python -m pip install pytest
-          python -m pytest -v tests/test_start_advice.py
+          & tests\selfapps_src_hint.ps1

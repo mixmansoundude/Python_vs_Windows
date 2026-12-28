@@ -41,7 +41,7 @@ SITES_PER_ID = 3  # the non-Windows skip, the missing batch file and the verdict
 
 BRIEF_START = ":print_postflight_briefing"
 BRIEF_END = ":pfb_dll_hint"
-BRIEF_LABELS = [":print_postflight_briefing", ":pfb_caveat", ":pfb_runapp", ":pfb_runapp_noninterp", ":pfb_keep", ":pfb_log_caveat"]
+BRIEF_LABELS = [":print_postflight_briefing", ":pfb_caveat", ":pfb_runapp", ":pfb_runapp_noninterp", ":pfb_log_caveat"]
 DISPATCH_LINE = "if defined HP_EXE_VERIFY_FAILED goto :pfb_caveat"
 SUCCESS_HEADING = "echo  SETUP COMPLETE"
 CAVEAT_HEADING = "echo  SETUP COMPLETE -- WITH A CAVEAT"
