@@ -281,7 +281,7 @@ class Batch(unittest.TestCase):
                 self.assertEqual(base64.b64decode(line.split("=", 1)[1].rstrip('"')), (TOOLS / (name + ".py")).read_bytes())
 
     def test_the_hint_reads_every_run_and_comes_before_the_general_advice(self):
-        self.assertIn('\ncall :old_python_hint "%~2"\n', self._sub("scan_runtime_missing_module"))
+        self.assertIn('\nif not defined HP_OLDPY_THIS_RUN call :old_python_hint "%~2"\n', self._sub("scan_runtime_missing_module"))
         i = self.bat.index("\n:hint_check_mod\n")
         block = self.bat[i:self.bat.index("\n:hint_cleanup\n", i)]
         self.assertLess(block.index("call :old_python_hint"), block.index("goto :hint_cleanup"))
