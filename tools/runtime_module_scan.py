@@ -25,7 +25,7 @@ _PKG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 # so warnfix and this offer cannot disagree about what a name means.
 _PIP = {
     "cv2": "opencv-python", "PIL": "pillow", "sklearn": "scikit-learn", "bs4": "beautifulsoup4",
-    "serial": "pyserial", "yaml": "pyyaml", "git": "gitpython", "wx": "wxpython",
+    "serial": "pyserial", "yaml": "pyyaml", "git": "gitpython", "wx": "wxpython", "pgzrun": "pgzero",
     "dateutil": "python-dateutil", "dotenv": "python-dotenv", "Crypto": "pycryptodome",
     "OpenSSL": "pyopenssl", "jwt": "pyjwt", "usb": "pyusb", "attr": "attrs", "fitz": "pymupdf",
     "docx": "python-docx", "pptx": "python-pptx", "skimage": "scikit-image", "zmq": "pyzmq",
@@ -44,7 +44,7 @@ _CONDA = {"cv2": "opencv"}  # conda-forge calls it opencv; opencv-python is a Py
 
 
 def _have(top):
-    # Local modules count as present: this file sits in the app folder, so sys.path[0] finds them.
+    # A module file next to the program counts as present.
     try:
         return importlib.util.find_spec(top) is not None
     except (ImportError, ValueError, AttributeError):

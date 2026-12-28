@@ -22,7 +22,7 @@ TRANSLATIONS = {
     "Crypto": "pycryptodome",
     "OpenSSL": "pyopenssl",
     "jwt": "pyjwt",
-    "usb": "pyusb",
+    "usb": "pyusb", "pgzrun": "pgzero",
     "attr": "attrs",
     "fitz": "pymupdf",
     "docx": "python-docx",
@@ -60,7 +60,7 @@ SKIP = frozenset((
 
 
 def _spec(name):
-    # find_spec on a top-level name never imports it; any failure means "not found".
+    # find_spec imports nothing here; a failure means "not found".
     try:
         return importlib.util.find_spec(name)
     except Exception:

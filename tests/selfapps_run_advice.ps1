@@ -1,5 +1,5 @@
 # ASCII only
-# selfapps_run_advice.ps1 - README REQ-018.70 to REQ-018.76 and REQ-002.40: what a person is told when the reason a program did not
+# selfapps_run_advice.ps1 - README REQ-018.70 to REQ-018.76, REQ-018.85, REQ-007.30, REQ-007.31 and REQ-002.40: what a person is told when the reason a program did not
 # run is known, and that the advice works when it is followed to the letter.
 #
 #   path       opens a file by a full path of another computer, with an accent in it. The advice names the line and the change; the file is then put in the
@@ -9,6 +9,9 @@
 #              in and a second bootstrap has to read the names right (rows self.advice.encoding and .encoding.followed)
 #   streamlit  a Streamlit app. The window has to end with the command that starts it and must not send the person to the EXE; the
 #              command is run as printed, with a free port, and has to serve the page (rows self.advice.streamlit and .streamlit.command)
+#   pgzero     a Pygame Zero game with a picture, written for the command pgzrun, on Python 3.13 (pygame has no newer build). The two
+#              lines are put where the advice says and a second bootstrap has to end as a full success: requirements.txt lists pgzero,
+#              not pgzrun, it is installed before the build, and the EXE loads the picture (rows self.advice.pgzero and self.advice.pgzero.followed)
 #   notebook   a folder that holds a notebook and no .py file: how to save it as one (row self.advice.notebook)
 #   quiet      a plain missing file name: the older advice about the file, none of the new one (row self.advice.quiet)
 #
@@ -19,7 +22,8 @@
 #
 # Lane: contract-uv only (the lane with the most wall-clock headroom).
 # Emits: self.advice.path, self.advice.path.followed, self.advice.encoding, self.advice.encoding.followed,
-#        self.advice.streamlit, self.advice.streamlit.command, self.advice.notebook, self.advice.quiet
+#        self.advice.streamlit, self.advice.streamlit.command, self.advice.pgzero, self.advice.pgzero.followed,
+#        self.advice.notebook, self.advice.quiet
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -46,6 +50,8 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     Write-NdjsonRow ([ordered]@{ id = 'self.advice.encoding.followed'; req = 'REQ-018.72'; pass = $true; desc = 'That advice works (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.advice.streamlit'; req = 'REQ-018.74, REQ-018.75, REQ-018.76'; pass = $true; desc = 'How to start a Streamlit app (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.advice.streamlit.command'; req = 'REQ-018.75'; pass = $true; desc = 'The command serves the page (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.advice.pgzero'; req = 'REQ-018.85, REQ-018.73, REQ-018.74'; pass = $true; desc = 'The lines a Pygame Zero game needs (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.advice.pgzero.followed'; req = 'REQ-018.85, REQ-007.30, REQ-007.31, REQ-005.15'; pass = $true; desc = 'That advice works (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.advice.notebook'; req = 'REQ-002.40'; pass = $true; desc = 'How to save a notebook as a .py file (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.advice.quiet'; req = 'REQ-018.73'; pass = $true; desc = 'No new advice for another error (skipped on non-Windows)'; details = $skip })
     exit 0
@@ -80,6 +86,30 @@ import streamlit as st
 st.title("Monthly Budget")
 st.write("Total:", 1200 + 430)
 '@ -replace "`r", ''
+# It ends by itself after some frames, so that the verification run of the EXE has an exit code. The spaces before the brackets
+# are for the first look with findstr, which has to find a game written like that too.
+$game = @'
+import sys
+
+WIDTH = 200
+HEIGHT = 100
+apple = Actor("apple")
+frames = 0
+
+
+def draw ():
+    screen.fill((180, 220, 250))
+    apple.draw()
+
+
+def update ():
+    global frames
+    frames += 1
+    if frames == 30:
+        print("GAME", apple.width, apple.height)
+        sys.exit()
+'@ -replace "`r", ''
+$apple = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAkElEQVR42u2Xuw3AIAxE8U1Dlf3nSMU2SR8RwI5/UnCLuHcYBEcpu/5exJ1w1nqNxo/WyMTADCw1QtpgrhFYwlc0YAlf0YI1fKYJD/hIG9H3ALxW/8bI0wGP1fdYuc7ANrANhBrgBgmtJzrXFnh04cnIdwgtu9DThkay/ZINoRWvpcEUmhlfopH/X2D9MwqvGy+ARDJoi/xeAAAAAElFTkSuQmCC'
 $notebook = '{"cells": [{"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["print(1)"]}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}'
 
 function Read-Text {
@@ -161,8 +191,8 @@ function Read-StreamlitPage {
 $root = Join-Path $here '~selftest_run_advice'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 $all = @{}
-foreach ($k in @('path', 'pathFollowed', 'encoding', 'encodingFollowed', 'streamlit', 'command', 'notebook', 'quiet')) { $all[$k] = New-Object System.Collections.ArrayList }
-$seen = @{ path = @(); encoding = @(); streamlit = @(); notebook = @(); commandOut = '' }
+foreach ($k in @('path', 'pathFollowed', 'encoding', 'encodingFollowed', 'streamlit', 'command', 'pgzero', 'pgzeroFollowed', 'notebook', 'quiet')) { $all[$k] = New-Object System.Collections.ArrayList }
+$seen = @{ path = @(); encoding = @(); streamlit = @(); pgzero = @(); notebook = @(); commandOut = '' }
 
 # --- path
 $dir = New-Case 'path' @{ 'budget.py' = $pathApp }
@@ -250,6 +280,31 @@ try {
     }
 } catch { [void]$all.streamlit.Add([string]$_.Exception.Message); [void]$all.command.Add('not reached') }
 
+# --- pgzero
+$dir = New-Case 'pgzero' @{ 'game.py' = $game; 'runtime.txt' = "python-3.13`n" }
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $dir 'images') | Out-Null
+    [System.IO.File]::WriteAllBytes((Join-Path $dir 'images\apple.png'), [Convert]::FromBase64String($apple))
+    $console = Invoke-Bootstrap $dir '~adv_console.log'
+    if ((Read-Text (Join-Path $dir '~run.err.txt')) -notmatch "name 'Actor' is not defined") { [void]$all.pgzero.Add('premise: the program did not stop on Actor') }
+    $seen.pgzero = @(Get-Advice $console 'this is a Pygame Zero game' $all.pgzero)
+    $text = $seen.pgzero -join "`n"
+    if ($text -notmatch 'at the very top: \*\*\*\n +(.+)\n\*\*\* .*at the very end: \*\*\*\n +(.+)\n') {
+        [void]$all.pgzero.Add('the advice does not show the two lines')
+        [void]$all.pgzeroFollowed.Add('not reached')
+    } else {
+        $file = Join-Path $dir 'game.py'
+        [System.IO.File]::WriteAllText($file, ($Matches[1] + "`n" + [System.IO.File]::ReadAllText($file) + "`n" + $Matches[2] + "`n"), $utf8)
+        $console = Invoke-Bootstrap $dir '~adv_console2.log'
+        if ($console -notmatch 'SETUP COMPLETE *\r?\n') { [void]$all.pgzeroFollowed.Add('the second run did not end as a full success') }
+        if ((Read-Text (Join-Path $dir '~run.out.txt')) -notmatch 'GAME [1-9]\d* [1-9]') { [void]$all.pgzeroFollowed.Add('the EXE did not run the game with its picture') }
+        $reqs = Read-Text (Join-Path $dir 'requirements.txt')
+        if ($reqs -notmatch '(?m)^pgzero' -or $reqs -match 'pgzrun') { [void]$all.pgzeroFollowed.Add('requirements.txt does not list pgzero alone: ' + $reqs) }
+        if ($console -notmatch 'delete the folder dist and run this batch again') { [void]$all.pgzeroFollowed.Add('nothing says that the EXE holds a copy of the pictures') }
+        if ($console.Contains($hintHead)) { [void]$all.pgzeroFollowed.Add('the second run still shows advice') }
+    }
+} catch { [void]$all.pgzero.Add([string]$_.Exception.Message); [void]$all.pgzeroFollowed.Add('not reached') }
+
 # --- notebook: the name holds a character that cmd would act on, so it must not be printed
 $dir = New-Case 'notebook' @{ 'R&D report.ipynb' = $notebook }
 try {
@@ -272,19 +327,19 @@ try {
 } catch { [void]$all.quiet.Add([string]$_.Exception.Message) }
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
-foreach ($case in @('path', 'encoding', 'streamlit', 'notebook', 'quiet')) {
+foreach ($case in @('path', 'encoding', 'streamlit', 'pgzero', 'notebook', 'quiet')) {
     foreach ($f in @('~adv_console.log', '~adv_console2.log', '~adv_line.txt', '~setup.log', '~run.err.txt')) {
         $src = Join-Path (Join-Path $root $case) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~adv_' + $case + '_' + $f.TrimStart('~'))) -Force }
     }
 }
 $bad = 0
-foreach ($k in @('path', 'pathFollowed', 'encoding', 'encodingFollowed', 'streamlit', 'command', 'notebook', 'quiet')) {
+foreach ($k in @('path', 'pathFollowed', 'encoding', 'encodingFollowed', 'streamlit', 'command', 'pgzero', 'pgzeroFollowed', 'notebook', 'quiet')) {
     $bad += $all[$k].Count
     Write-Host ('=== advice, {0}: {1} problem(s) ===' -f $k, $all[$k].Count)
     foreach ($p in $all[$k]) { Write-Host ('problem: ' + $p) }
 }
-foreach ($k in @('path', 'encoding', 'streamlit', 'notebook')) { Write-Host "--- $k"; $seen[$k] | ForEach-Object { Write-Host $_ } }
+foreach ($k in @('path', 'encoding', 'streamlit', 'pgzero', 'notebook')) { Write-Host "--- $k"; $seen[$k] | ForEach-Object { Write-Host $_ } }
 
 Write-NdjsonRow ([ordered]@{
     id = 'self.advice.path'; req = 'REQ-018.70, REQ-018.73, REQ-018.74'; pass = ($all.path.Count -eq 0)
@@ -315,6 +370,16 @@ Write-NdjsonRow ([ordered]@{
     id = 'self.advice.streamlit.command'; req = 'REQ-018.75'; pass = ($all.command.Count -eq 0)
     desc = 'The command from those steps, run as printed, runs app.py for a visitor and shows its title'
     details = [ordered]@{ problems = @($all.command); output = [string]$seen.commandOut }
+})
+Write-NdjsonRow ([ordered]@{
+    id = 'self.advice.pgzero'; req = 'REQ-018.85, REQ-018.73, REQ-018.74'; pass = ($all.pgzero.Count -eq 0)
+    desc = 'A Pygame Zero game written for the command pgzrun: the window shows the two lines to add, before the questions and at the very end'
+    details = [ordered]@{ problems = @($all.pgzero); advice = @($seen.pgzero) }
+})
+Write-NdjsonRow ([ordered]@{
+    id = 'self.advice.pgzero.followed'; req = 'REQ-018.85, REQ-007.30, REQ-007.31, REQ-005.15, REQ-005.23'; pass = ($all.pgzeroFollowed.Count -eq 0)
+    desc = 'With the two lines the second bootstrap is a full success and the EXE runs the game with its picture'
+    details = [ordered]@{ problems = @($all.pgzeroFollowed) }
 })
 Write-NdjsonRow ([ordered]@{
     id = 'self.advice.notebook'; req = 'REQ-002.40'; pass = ($all.notebook.Count -eq 0)

@@ -676,7 +676,7 @@ no `:nuitka_cache_arg` anywhere in the batch) and also pins `tests/selfapps_nuit
 to the same text, so the safety build stays the production build. `tests/selfapps_nuitka_launchcache.ps1` pins its
 own `$prodFlags` the same way, so a change to the shared flag text is made in `run_setup.bat` and in both scripts
 together. The test pins the whole command line (`-o "<name>" "%HP_ENTRY%" >> "%LOG%" 2>&1` after the flags), so an
-option added after `--output-dir=dist` is caught too.
+option added after `--output-dir=dist` is caught too. The one exception is `%HP_GAME_N%`, empty except for a Pygame Zero game.
 
 ---
 
@@ -1998,7 +1998,7 @@ heading or log line breaks the rows by design.
 
 ## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76) is worked out twice and shown twice
 
-**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py` or `tools/streamlit_run.py`, must understand these.**
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `tools/run_advice.py`, `tools/streamlit_run.py` or `tools/pgzero_game.py`, must understand these.**
 - `:run_advice <error output>` sets `HP_ADVICE` and, for a Streamlit app, `HP_ADVICE_APP`, and leaves the lines in `~run_advice.txt`. It runs after
   each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
   before the questions, `:run_advice_show` always, after the briefing.
@@ -2007,6 +2007,12 @@ heading or log line breaks the rows by design.
 - The helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
   the log. The saved error output is ASCII with `?` for other letters, so `low()` compares paths with `?` for those.
 - `findstr` looks for `streamlit` and for the three error names before a helper is written, so a run with nothing to say costs nothing.
+- A Pygame Zero game (REQ-018.85) is found by its text and not by its error, because one whose names are used only inside `draw` ends with
+  exit code 0 and an empty screen. After the two lines are added, three other places have to agree: `pgzrun` is `pgzero` in the tables of
+  `tools/runtime_module_scan.py` (also used by `:scan_package_names`) and `tools/parse_warn.py`, and `:pgzero_build_files` puts the
+  data of pgzero and the game's folders into the EXE: `HP_GAME_P` for PyInstaller (in `HP_PYI_COLLECT`), `HP_GAME_N` for the two Nuitka builds.
+  A new build command needs one of them. It does not look whether pgzero is installed, because the rebuild after a repair uses the
+  same options and both tools only warn about a package that is missing.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
 - `HP_RUN_ADVICE` has 15 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see
