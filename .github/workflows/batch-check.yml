@@ -12,22 +12,27 @@ concurrency:
   cancel-in-progress: true
 jobs:
   selftest:
-    name: Pygame Zero with Nuitka (scratch)
+    name: Red runs of two test-only commits (scratch, ends red on purpose)
     runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      HP_CI_LANE: contract-uv
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: "after, nuitka only"
+        with:
+          fetch-depth: 0
+      - run: python -m pip install -q pytest
+      - name: "PR 620, tests only (3ec7eb4): has to fail"
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: '& tests\scratch_n.ps1 -Bat scratch\after.bat -Builder nuitka -Name after_nuitka; exit $LASTEXITCODE'
-      - name: "after, both builders"
+        run: 'git checkout -q -f 3ec7eb4; python -m pytest -q -rf --tb=line tests/test_no_build.py; exit $LASTEXITCODE'
+      - name: "PR 620, with the fix (cc44e60): has to pass"
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: '& tests\scratch_n.ps1 -Bat scratch\after.bat -Builder both -Name after_both; exit $LASTEXITCODE'
-      - name: "before, nuitka only"
+        run: 'git checkout -q -f cc44e60; python -m pytest -q -rf --tb=line tests/test_no_build.py; exit $LASTEXITCODE'
+      - name: "PR 621, tests only (f5f5e5a): has to fail"
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: '& tests\scratch_n.ps1 -Bat scratch\before.bat -Builder nuitka -Name before_nuitka; exit $LASTEXITCODE'
+        run: 'git checkout -q -f f5f5e5a; python -m pytest -q -rf --tb=line tests/test_run_advice.py; exit $LASTEXITCODE'
+      - name: "PR 621, with the fix (be6694d): has to pass"
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: 'git checkout -q -f be6694d; python -m pytest -q -rf --tb=line tests/test_run_advice.py; exit $LASTEXITCODE'
