@@ -1905,6 +1905,15 @@ jobs:
         run: |
           & tests\selfapps_unused_pkg.ps1
 
+      # README REQ-007.25 to .28, found by PR 617: a Flask app in a one-file EXE started its server and answered every page with
+      # error 500, because the EXE held no templates. Pages are fetched from the running EXE, so a server that merely starts does
+      # not pass. Three default bootstraps of one folder (first run, a page changed, nothing changed). contract-uv only, gating.
+      - name: "Self-test: the EXE of a Flask app shows its pages (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_flask_pages.ps1
+
       # Item 136 (README REQ-001.1): programs from outside this repository (a GitHub repository dropped as downloaded, mini
       # projects and beginner scripts from public collections, two programs written in forum and classroom style), vendored
       # under tests/fixtures/realworld with their sources and licenses in SOURCES.md, each run through the bootstrapper with no
@@ -3533,6 +3542,8 @@ jobs:
             tests/~selftest_unused/~unused_exe.err.txt
             tests/~selftest_unused/~unused_control_build.log
             tests/~selftest_unused/~unused_control_build.err.txt
+            tests/~selftest_flaskpages/~*.log
+            tests/~selftest_flaskpages/~fp_*.txt
             tests/~selftest_unused/~unused_control_listing.txt
             tests/~selftest_unused/~unused_control_listing.err.txt
             tests/~selftest_unused/~unused_control_exe.out.txt
