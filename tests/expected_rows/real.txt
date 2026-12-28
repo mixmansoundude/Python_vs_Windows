@@ -259,6 +259,7 @@ self.pipreqs.encoding.never_no_imports
 self.pipreqs.output.embed_folder
 self.pipreqs.output.locked_crash
 self.pipreqs.output.locked_named
+self.pipreqs.output.named_env
 self.pipreqs.output.readonly_replaced
 self.pipreqs.output.temp_isolated
 self.preflight.attribution
