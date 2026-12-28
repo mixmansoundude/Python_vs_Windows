@@ -9027,6 +9027,8 @@ rem and prints one line that names the place, exit 2, or nothing. The note goes 
 rem before a cached EXE starts, when no interpreter is chosen yet and HP_PY is empty.
 rem A run that built no EXE (a typing error, say) keeps the note: the last EXE is still in dist and can be the cached one again.
 if defined HP_FRESH_BUILD_OK if exist "~exe_saved_data.txt" del "~exe_saved_data.txt" >nul 2>&1
+rem README REQ-018.76: a web app has a start command of its own, so the advice of this note (the EXE, plain Python) would mislead.
+if defined HP_ADVICE_APP exit /b 0
 if not defined HP_PY exit /b 0
 if not defined HP_ENTRY exit /b 0
 call :emit_from_base64 "~exe_saved_data.py" HP_EXE_SAVED_DATA
