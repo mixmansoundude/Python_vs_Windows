@@ -16,6 +16,7 @@
 # Item 136's third batch, eight more self.realworld.* rows (PR #579, four known issues included): true in the contract-uv lane of 50943251211 (head e7165af), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Item 136's fourth batch, ten more self.realworld.* rows (PR #604, six known issues included): true in the contract-uv lane of 52033081806 (head 34075ec), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Item 136's fifth batch, thirteen more self.realworld.* rows (nine known issues included): true in run 52107642060, one contract-uv job that ran these programs alone (scratch branch, head c57cd62); the first full run of the head that lists them is the second observation
+# Item 136's sixth batch, fourteen more self.realworld.* rows (ten known issues included): true in run 52124198233, one contract-uv job that ran these programs alone (scratch branch, head 66adbdb); the first full run of the head that lists them is the second observation
 # Items 139 and 140's 4 rows (self.pathchars.ampersand/drag/folder/summary, PR #597): pass true in run 51797748542
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
 # REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
@@ -154,19 +155,25 @@ self.prime.exe.run
 self.prime.run
 self.prime.spaced-path
 self.pytest.unit
+self.realworld.argparse_square
 self.realworld.ascii_art_opencv
 self.realworld.chat_paste_fences
 self.realworld.cli_todo_click
 self.realworld.colab_pip_line
+self.realworld.contacts_pyqt
 self.realworld.csv_author_path
 self.realworld.csv_from_excel_ansi
 self.realworld.csv_to_excel_snippet
 self.realworld.csv_to_json_prompt
 self.realworld.daq970a_scan_sim
+self.realworld.discord_bot_dotenv
+self.realworld.django_first_site
 self.realworld.excel_read_xlrd
 self.realworld.excel_reviews_openpyxl
 self.realworld.excel_write_xlwt
 self.realworld.expense_tracker_json
+self.realworld.fastapi_first_api
+self.realworld.flask_guestbook
 self.realworld.gradebook_pandas
 self.realworld.guessing_game_input
 self.realworld.heic_to_jpg_drop
@@ -182,13 +189,19 @@ self.realworld.merge_excel_prompt
 self.realworld.merge_pdfs_pypdf2
 self.realworld.notebook_only
 self.realworld.notepad_ansi
+self.realworld.openai_first_request
 self.realworld.pandas_excel_tutorial
 self.realworld.pdf_tables_to_excel_drop
 self.realworld.pdf_to_text_prompt
+self.realworld.pgzero_catch
+self.realworld.playwright_first_page
+self.realworld.plot_rainfall_window
 self.realworld.png_to_ico_pillow
 self.realworld.practice_folder_random
 self.realworld.progress_bar_unicode
+self.realworld.pygame_ball
 self.realworld.pyjokes_repo
+self.realworld.pytest_first_test
 self.realworld.qrcode_shadow
 self.realworld.qrcode_shadow_from
 self.realworld.random_digit_spaces
@@ -196,8 +209,10 @@ self.realworld.relay_34980a_sim
 self.realworld.sales_report_stdlib_reqs
 self.realworld.site_checker_pkg
 self.realworld.sort_files_alphabetically
+self.realworld.src_layout_greeter
 self.realworld.streamlit_dashboard
 self.realworld.turtle_star
+self.realworld.venv_tutorial_env
 self.realworld.watermark_utf16_reqs
 self.realworld.web_scraper_bs4
 self.realworld.windows_path_escape

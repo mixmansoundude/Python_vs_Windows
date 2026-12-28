@@ -24,6 +24,10 @@
 #   batKept       run_setup.bat is still in the folder after the run (a program may move or delete files around it)
 #   reqsOk        requirements.txt, when there is one after the run, is still readable text: decoded the way its first bytes
 #                 say (UTF-8, or UTF-16 with a byte order mark), it holds only ASCII characters
+#   reqsOnly      for -ReqsOnly, the packages in requirements.txt after the run are the ones that pattern names and no others
+#   page          for -PageUrl (a web server), that address answers during the check run with a page that matches
+#                 -PageExpect. A server never ends by itself, so the scenario ends it once the page was read, and "the EXE
+#                 answered" replaces "exe built"'s "EXE smokerun: exited 0 (ok)"
 #   console       when a row names one (-ExpectConsole), that pattern is in the console log of the bootstrapper
 #   drop          for -DropFile, the EXE started with that file exits 0 and writes -DropExpectFile next to it
 #   quiet GUI     for a program with a window and no console output (-QuietGui), the verification run is force-stopped
@@ -75,8 +79,14 @@
 # them have a requirements.txt as people really write it: standard library names, a conda package list, UTF-16 from a
 # Windows PowerShell redirect. -RunArgs starts run_setup.bat with the script and its arguments.
 #
+# Sixth batch (2026-12-27): fourteen small programs written for this repository that each follow the steps of a widely used
+# getting-started tutorial (SOURCES.md links each one): launch arguments, a chart window, a PyQt window in a package next to a
+# script of the same name, a bot with its token in .env, pygame, Pygame Zero, Flask, FastAPI, Django, an API key in an environment
+# variable, a tool with a second install command, a pytest file, a venv in the program's folder, a src folder. -MakeVenv makes
+# that venv with the machine's own Python, as the tutorial does. No row needs an account, a key or a server elsewhere.
+#
 # Lane: contract-uv (the lane with the most wall-clock headroom; the default path is the same on every uv lane). Gating
-# from its first run (AGENTS.md "New tests gate immediately"). Forty-eight programs.
+# from its first run (AGENTS.md "New tests gate immediately"). Sixty-two programs.
 # Emits: self.realworld.pyjokes_repo, self.realworld.xml_to_json, self.realworld.ascii_art_opencv,
 #        self.realworld.cli_todo_click, self.realworld.guessing_game_input, self.realworld.random_digit_spaces,
 #        self.realworld.progress_bar_unicode, self.realworld.notepad_ansi, self.realworld.web_scraper_bs4,
@@ -95,7 +105,12 @@
 #        self.realworld.image_compressor_dialog, self.realworld.watermark_utf16_reqs,
 #        self.realworld.csv_author_path, self.realworld.notebook_only, self.realworld.sales_report_stdlib_reqs,
 #        self.realworld.csv_from_excel_ansi, self.realworld.practice_folder_random, self.realworld.colab_pip_line,
-#        self.realworld.windows_path_escape, self.realworld.streamlit_dashboard
+#        self.realworld.windows_path_escape, self.realworld.streamlit_dashboard,
+#        self.realworld.argparse_square, self.realworld.plot_rainfall_window, self.realworld.contacts_pyqt,
+#        self.realworld.discord_bot_dotenv, self.realworld.pygame_ball, self.realworld.pgzero_catch,
+#        self.realworld.flask_guestbook, self.realworld.fastapi_first_api, self.realworld.django_first_site,
+#        self.realworld.openai_first_request, self.realworld.playwright_first_page, self.realworld.pytest_first_test,
+#        self.realworld.venv_tutorial_env, self.realworld.src_layout_greeter
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -123,7 +138,9 @@ $onWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::
 # docs/agent-lessons-learned.md). HP_CI_LANE stays: it is what makes the optional prompts resolve without a keyboard.
 $clearVars = @(
     'HP_SKIP_ENTRY_SMOKE', 'HP_SKIP_EXE_SMOKERUN', 'HP_SKIP_PEP723_WRITEBACK', 'HP_SKIP_AUTOPEP_DISCOVERY',
-    'HP_SKIP_PIPREQS', 'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'HP_DISABLE_HEURISTICS', 'HP_CI_SKIP_ENV'
+    'HP_SKIP_PIPREQS', 'HP_FORCE_CONDA_ONLY', 'PVW_PROVIDER', 'HP_DISABLE_HEURISTICS', 'HP_CI_SKIP_ENV',
+    # keys of the person who runs the tests: with one of these the bot would go online and the AI request would be sent
+    'BOT_TOKEN', 'OPENAI_API_KEY', 'OPENAI_ADMIN_KEY'
 )
 # and every HP_TEST_* override the caller's shell holds (CodeRabbit on PR 566; the CI step sets none)
 $clearVars += @([Environment]::GetEnvironmentVariables().Keys | ForEach-Object { [string]$_ } | Where-Object { $_ -like 'HP_TEST_*' })
@@ -169,6 +186,45 @@ function Invoke-DropStart {
     $Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) -and $Details.dropFileOk
 }
 
+function Test-PortBusy {
+    param([int]$Port)
+    return (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
+# Opens the page of a web server while the check run of its EXE is going on, the way the person does with a browser, and then
+# ends the server, as the console line "If it seems stuck: ... End Task" says, so the bootstrapper can go on: a server that
+# prints never reaches the 30 second cap. Fills the page* details; pageFromExe says that the answer came from the EXE (the port
+# was free before the run started), pagePortFree that the server is gone again.
+function Invoke-PageVisit {
+    param([string]$Work, [System.Diagnostics.Process]$Run, [string]$Url, [string]$PageExpect, [int]$Seconds, [System.Collections.Specialized.OrderedDictionary]$Details)
+    $port = ([uri]$Url).Port
+    $dist = (Join-Path $Work 'dist') + '\*'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ((-not $Run.HasExited) -and ($Details.pageStatus -eq 0) -and ($sw.Elapsed.TotalSeconds -lt $Seconds)) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5 -SkipHttpErrorCheck
+            $Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)
+            $Details.pageStatus = [int]$resp.StatusCode
+        } catch {}
+    }
+    if ($Details.pageStatus -eq 0) { return }
+    try {
+        $ids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | ForEach-Object { $_.OwningProcess })
+        $servers = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { ($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist) })
+        $Details.pageFromExe = ($servers.Count -gt 0)
+    } catch {}
+    # the reloader of Flask starts the server as a second copy of the EXE, so stop every copy
+    for ($i = 0; $i -lt 5; $i++) {
+        $left = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -like $dist) })
+        if ($left.Count -eq 0) { break }
+        foreach ($lp in $left) { Stop-Process -Id $lp.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 1
+    }
+    $Details.pagePortFree = -not (Test-PortBusy $port)
+}
+
 # Runs one program folder through the bootstrapper. Returns @{ pass; details }; never throws.
 #   Entry       expected chosen entry (bare file name or a path ending in it); '' = not asserted
 #   Expect      regex that must match ~run.out.txt; '' = not asserted
@@ -194,13 +250,20 @@ function Invoke-DropStart {
 #               row asks for the TIMED OUT line and an empty stderr in place of the EXE's exit 0 line
 #   RunArgs     what follows run_setup.bat on the command line: the script and its arguments, the way the usage note says
 #               (run_setup.bat your_script.py [arguments for your program]); '' = started with nothing, like a double-click
+#   ReqsOnly    regex; every package that requirements.txt lists after the run must match it ("only what the program
+#               imports"); '' = not asserted
+#   MakeVenv    name of a virtual environment made in the program's folder before the run, with the python on PATH
+#               (python -m venv <name>); '' = none
+#   PageUrl     the program is a web server: this address is opened while its EXE is checked, the page must match
+#               PageExpect, and the server is then ended
 function Invoke-RealworldRun {
     param(
         [string]$Name, [string]$Entry = '', [string]$Expect = '', [string]$ExpectFile = '',
         [string[]]$Remove = @(), [hashtable]$Rename = @{}, [string]$Answers = '', [hashtable]$KnownIssue = @{},
         [switch]$QuietGui, [int]$TimeoutSec = 900,
         [string]$ExpectConsole = '', [string]$DropFile = '', [string]$DropAnswers = '', [string]$DropExpectFile = '',
-        [switch]$NeedsFile, [switch]$SayYes, [string]$RunArgs = ''
+        [switch]$NeedsFile, [switch]$SayYes, [string]$RunArgs = '',
+        [string]$ReqsOnly = '', [string]$MakeVenv = '', [string]$PageUrl = '', [string]$PageExpect = ''
     )
     $d = [ordered]@{
         fixtureFound = $false; timedOut = $false; exitCode = -1; statusState = ''; durationSec = 0
@@ -212,6 +275,9 @@ function Invoke-RealworldRun {
     if ($DropFile -ne '') {
         $d.dropFile = $DropFile; $d.dropStarted = $false; $d.dropTimedOut = $false; $d.dropExitCode = -1
         $d.dropFileOk = $false; $d.dropOutTail = ''; $d.dropErrTail = ''; $d.dropOk = $false
+    }
+    if ($PageUrl -ne '') {
+        $d.pageUrl = $PageUrl; $d.pageStatus = 0; $d.pageOk = $false; $d.pageFromExe = $false; $d.pagePortFree = $false
     }
     if ($QuietGui) { $d.quietGui = $true; $d.quietStopSeen = $false; $d.quietStopOk = $false }
     $isKnown = ($KnownIssue.Count -gt 0)
@@ -242,6 +308,12 @@ function Invoke-RealworldRun {
             if (Test-Path -LiteralPath $rp) { Remove-Item -LiteralPath $rp -Force }
         }
         Copy-Item -LiteralPath $batchPath -Destination $work -Force
+        if ($MakeVenv -ne '') {
+            & python -m venv (Join-Path $work $MakeVenv) 2>&1 | Out-Null
+            if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $work $MakeVenv) 'pyvenv.cfg'))) { throw ('python -m venv made no ' + $MakeVenv) }
+        }
+
+        if (($PageUrl -ne '') -and (Test-PortBusy ([uri]$PageUrl).Port)) { throw ('another program already listens on the port of ' + $PageUrl) }
 
         $stdin = 'nul'
         if ($Answers -ne '') {
@@ -266,7 +338,9 @@ function Invoke-RealworldRun {
         try {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~realworld_launch.cmd') -WorkingDirectory $work -NoNewWindow -PassThru
             $null = $p.Handle   # keeps ExitCode readable after WaitForExit(ms)
-            if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+            if ($PageUrl -ne '') { Invoke-PageVisit -Work $work -Run $p -Url $PageUrl -PageExpect $PageExpect -Seconds ($TimeoutSec - 60) -Details $d }
+            $leftMs = [Math]::Max(1000, $TimeoutSec * 1000 - [int]$sw.ElapsedMilliseconds)   # the visit counts as run time
+            if (-not $p.WaitForExit($leftMs)) {
                 $d.timedOut = $true
                 & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
                 $null = $p.WaitForExit(30000)
@@ -299,6 +373,11 @@ function Invoke-RealworldRun {
         $d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')
         $reqs = Join-Path $work 'requirements.txt'
         if (Test-Path -LiteralPath $reqs) { $d.reqsOk = ([System.IO.File]::ReadAllText($reqs) -notmatch '[^\t\r\n\x20-\x7E]') }
+        if ($ReqsOnly -ne '') {
+            $listed = @((Read-Text $reqs) -split "`r?`n" | ForEach-Object { ($_ -split '[<>=~!;\[ #]')[0].Trim() } | Where-Object { $_ -ne '' })
+            $d.reqsExtra = @($listed | Where-Object { $_ -notmatch $ReqsOnly }) -join ' '
+            $d.reqsOk = $d.reqsOk -and ($listed.Count -gt 0) -and ($d.reqsExtra -eq '')
+        }
         if ($ExpectConsole -ne '') { $d.consoleOk = [bool]($boot -match $ExpectConsole) }
         if ($DropFile -ne '' -and $d.dropStarted) {
             # the drop start's whole output joins the console log, which the workflow uploads and prints; added after $boot
@@ -356,8 +435,9 @@ function Invoke-RealworldRun {
     }
     $exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }
     if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }
+    if ($PageUrl -ne '') { $exeOk = $d.pageFromExe -and $d.pagePortFree }
     if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }
-    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and $d.reqsOk -and (-not $d.error)
+    $fullPass = $d.fixtureFound -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'ok') -and ($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk -and $d.outputOk -and $d.fileOk -and $d.batKept -and $d.consoleOk -and $d.reqsOk -and ($PageUrl -eq '' -or $d.pageOk) -and (-not $d.error)
     $checks = [ordered]@{
         exitCode  = ($d.exitCode -eq 0)
         exeFiles  = ($d.exeFiles.Count -ge 1)
@@ -369,6 +449,7 @@ function Invoke-RealworldRun {
         consoleOk = $d.consoleOk
         dropOk    = ($DropFile -eq '' -or $d.dropOk)
         reqsOk    = $d.reqsOk
+        pageOk    = ($PageUrl -eq '' -or $d.pageOk)
     }
     $d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '
     $pass = $fullPass
@@ -435,7 +516,21 @@ function Write-Skip {
         [ordered]@{ id = 'self.realworld.practice_folder_random'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.colab_pip_line'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
         [ordered]@{ id = 'self.realworld.windows_path_escape'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
-        [ordered]@{ id = 'self.realworld.streamlit_dashboard'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
+        [ordered]@{ id = 'self.realworld.streamlit_dashboard'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.argparse_square'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.plot_rainfall_window'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.contacts_pyqt'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.discord_bot_dotenv'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pygame_ball'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pgzero_catch'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.flask_guestbook'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.fastapi_first_api'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.django_first_site'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.openai_first_request'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.playwright_first_page'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.pytest_first_test'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.venv_tutorial_env'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } },
+        [ordered]@{ id = 'self.realworld.src_layout_greeter'; req = 'REQ-001.1'; pass = $true; desc = 'Real-world program run (skipped)'; details = [ordered]@{ skip = $true; reason = $Reason } }
     )
     foreach ($r in $rows) { Write-NdjsonRow $r }
 }
@@ -1028,6 +1123,184 @@ if (-not $r.pass) { $allPass = $false }
 Write-NdjsonRow ([ordered]@{
     id = 'self.realworld.streamlit_dashboard'; req = 'REQ-001.1'; pass = [bool]$r.pass
     desc = 'README REQ-001.1: a chat-style Streamlit dashboard builds an EXE that starts, and the console says how such an app is run'
+    details = $r.details
+})
+
+# ================================================================ sixth batch (2026-12-27): the steps of widely used getting-started tutorials
+
+# ---------------------------------------------------------------- launch arguments with dashes, the argparse tutorial's own way of starting a script
+$r = Invoke-RealworldRun -Name 'argparse_square' -Entry 'power.py' -RunArgs 'power.py 4 --power 3 -v' -Expect '4 to the power of 3 is 64'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.argparse_square'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a script whose number and options come from the command line builds an EXE that gets them all'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a matplotlib chart of a CSV: plt.show() opens a window and waits; no requirements.txt
+$r = Invoke-RealworldRun -Name 'plot_rainfall_window' -Entry 'plot_rainfall.py' -QuietGui -TimeoutSec 600
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.plot_rainfall_window'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a chart script with no requirements.txt builds an EXE whose chart window stays open, with nothing on stderr'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a PyQt5 window: contacts.py starts the package contacts next to it, and requirements.txt pins the PyQt5 of the tutorial (2020)
+$r = Invoke-RealworldRun -Name 'contacts_pyqt' -Entry 'contacts.py' -QuietGui -TimeoutSec 600 -ExpectFile 'contacts.sqlite'
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.contacts_pyqt'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a PyQt5 app in a package named like its start script builds an EXE that opens its window and makes its database'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Discord bot that reads its token from .env (kept in the repository as dotenv.txt); with the tutorial's placeholder as token it does not go online
+$r = Invoke-RealworldRun -Name 'discord_bot_dotenv' -Entry 'bot.py' -Expect 'The \.env file was read' -Rename @{ 'dotenv.txt' = '.env' }
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.discord_bot_dotenv'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a bot script builds an EXE that finds discord.py and python-dotenv and reads the .env file next to it'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a pygame window with a picture next to the script
+$r = Invoke-RealworldRun -Name 'pygame_ball' -Entry 'bouncing_ball.py' -QuietGui -ExpectConsole 'python-3\.13' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message, and a question like the one of PR 609: pygame has no ready-made build for a Python newer than 3.13, so uv tries to build it and stops, and the advice to add pygame to requirements.txt cannot help; name the last Python that has a build (python-3.13 in runtime.txt, which a trial run showed to work) and offer the switch'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'No module named ''pygame'''
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pygame_ball'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a first pygame game builds an EXE whose window stays open, with nothing on stderr'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Pygame Zero game: no import at all, started with pgzrun catch.py
+$r = Invoke-RealworldRun -Name 'pgzero_catch' -Entry 'catch.py' -ExpectConsole '(?i)pgzrun' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message: a file that uses Actor, screen or keyboard without importing them is a Pygame Zero game; say to put import pgzrun at the top and pgzrun.go() at the end, and that it needs the package pgzero and Python 3.13 (pgzero needs pygame); the scan also has to list pgzero for import pgzrun, today it adds pgzrun, which is on no package index, and that stops the install of the whole list'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'name ''Actor'' is not defined'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pgzero_catch'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a Pygame Zero game, which only pgzrun can start: the console says so'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Flask app with a templates folder and app.run(debug=True)
+$r = Invoke-RealworldRun -Name 'flask_guestbook' -Entry 'app.py' -PageUrl 'http://127.0.0.1:5000/' -PageExpect 'Guestbook' -TimeoutSec 300 -KnownIssue @{
+    fix   = 'fix, small: the one-file EXE holds only code, so a Flask app loses its templates and static folders and every page is an error 500; add the two folders with --add-data when the program imports flask and they are there, and say so'
+    state = 'ok'
+    fails = 'pageOk'
+    match = 'TemplateNotFound: guestbook\.html'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.flask_guestbook'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a Flask app with a templates folder builds an EXE that serves its page'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a FastAPI app as its tutorial writes it: started like a script it ends at once and serves nothing; fastapi dev main.py starts it
+$r = Invoke-RealworldRun -Name 'fastapi_first_api' -Entry 'main.py' -ExpectConsole '(?i)-m (fastapi (dev|run)|uvicorn)' -KnownIssue @{
+    fix   = 'message: a FastAPI app started like a script defines its pages and ends, so setup reports a success that serves nothing; say that this is a web app and show the command, python -m fastapi dev main.py with the environment''s Python, as PR 614 does for Streamlit'
+    state = 'ok'
+    fails = 'consoleOk'
+    match = 'EXE smokerun: exited 0 \(ok\)'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.fastapi_first_api'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a FastAPI app builds, and the console says how such an app is started'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Django project started the tutorial's way, manage.py runserver; no requirements.txt
+$r = Invoke-RealworldRun -Name 'django_first_site' -Entry 'manage.py' -RunArgs 'manage.py runserver' -PageUrl 'http://127.0.0.1:8000/' -PageExpect 'My first page' -TimeoutSec 300 -KnownIssue @{
+    fix   = 'message: inside an EXE Django cannot restart itself, so runserver needs --noreload there (a trial run with it served the page); for a manage.py say so and show python manage.py runserver with the environment''s Python'
+    state = 'ok'
+    fails = 'exeOk pageOk'
+    match = 'RuntimeError: Script runserver does not exist'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.django_first_site'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a Django project with its runserver argument builds an EXE that serves its first page'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a first request to an AI service: the library wants the key in an environment variable and stops before it uses the network
+$r = Invoke-RealworldRun -Name 'openai_first_request' -Entry 'story.py' -ExpectConsole '(?i)setx OPENAI_API_KEY' -KnownIssue @{
+    fix   = 'message: the program needs a key that only the person has; when a run ends on an error that names an environment variable, say what that is and show the two commands, setx NAME "value" and a new window'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'OpenAIError: Missing credentials'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.openai_first_request'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a script that needs an API key: the console names the environment variable it asks for'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- a Playwright script: pip install is not enough, the tutorial's second command (playwright install) downloads the browser
+$r = Invoke-RealworldRun -Name 'playwright_first_page' -Entry 'page_title.py' -ExpectConsole '(?i)-m playwright install' -TimeoutSec 600 -KnownIssue @{
+    fix   = 'message: Playwright says to run playwright install, which is not a command in this window; show it with the environment''s Python, python -m playwright install, and say to start the program with Python, because the EXE looks for the browser inside itself'
+    state = 'ok'
+    fails = 'exeOk consoleOk'
+    match = 'playwright install'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.playwright_first_page'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a script whose package needs a second install command: the console shows a command that works here'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- pytest's first test file: started like a script it defines two tests, runs none and ends well
+$r = Invoke-RealworldRun -Name 'pytest_first_test' -Entry 'test_prices.py' -ExpectConsole '(?i)-m pytest' -KnownIssue @{
+    fix   = 'message: a folder that holds only pytest files ends as a success with nothing on the screen; say that these are tests and show python -m pytest with the environment''s Python'
+    state = 'ok'
+    fails = 'consoleOk'
+    match = 'EXE smokerun: exited 0 \(ok\)'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.pytest_first_test'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a folder with only a pytest file: the console says how the tests are run'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- the virtual environment of the Python tutorial, tutorial-env, sits in the program's folder
+$r = Invoke-RealworldRun -Name 'venv_tutorial_env' -Entry 'web_check.py' -Expect 'Ready to open https://example\.com/search\?q=python' -MakeVenv 'tutorial-env' -ReqsOnly '^(requests|certifi)$' -TimeoutSec 900 -KnownIssue @{
+    fix   = 'fix, small: pipreqs skips a virtual environment only when it is called venv, env or .venv, so it reads the packages inside tutorial-env, writes about twenty unrelated ones to requirements.txt and leaves out the one the program imports; add every folder that holds a pyvenv.cfg to the folders the scans skip'
+    state = 'ok'
+    fails = 'reqsOk'
+    match = 'jnius|HTMLParser'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.venv_tutorial_env'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a script next to a virtual environment named as in the Python tutorial gets only its own package'
+    details = $r.details
+})
+
+# ---------------------------------------------------------------- the src layout of the Python packaging guide: pyproject.toml, src/greeter and no .py file at the top
+$r = Invoke-RealworldRun -Name 'src_layout_greeter' -Expect 'Good morning, friend!' -KnownIssue @{
+    fix   = 'message in PR 603, a fix here would be the next step: the hint names the package folder, where the program cannot start; started from the folder src it works (a trial run built a working EXE), so look one level into src for the package REQ-002.31 looks for'
+    state = 'no_python_files'
+    fails = 'exeFiles exeOk outputOk'
+    match = 'No Python files detected; skipping environment bootstrap'
+}
+if (-not $r.pass) { $allPass = $false }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.realworld.src_layout_greeter'; req = 'REQ-001.1'; pass = [bool]$r.pass
+    desc = 'README REQ-001.1: a command-line tool laid out as the packaging guide says builds an EXE that greets'
     details = $r.details
 })
 
