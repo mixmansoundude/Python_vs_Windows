@@ -3,9 +3,9 @@
 # of the Python Packaging User Guide. Setup finds no .py file of its own there, so the window has to name the folder src and the files
 # to copy, and no folder where the program cannot start.
 #
-#   scripts   src\greeter without __main__.py, its command in pyproject.toml, and a tests folder with a .py file. The steps of the
+#   scripts   src\greeter without __main__.py, its command in pyproject.toml, a requirements.txt, and a tests folder with a .py file. The steps of the
 #             window are then done as written and the second run has to build an EXE that greets (self.srchint.scripts and .followed)
-#   main      src\tool with __main__.py and a requirements.txt, no pyproject.toml (self.srchint.main)
+#   main      src\tool with __main__.py and a requirements.txt that points to another file, no pyproject.toml (self.srchint.main)
 #   quiet     src\greeter with two commands in pyproject.toml, which setup could not start from src either: the older hint about the
 #             tests folder stays, and nothing is said about src (self.srchint.quiet)
 #
@@ -107,7 +107,7 @@ function New-Case {
 
 function Get-Hint {
     param([string]$Console)
-    return @($Console -split "`r?`n" | Where-Object { $_ -match '^(Hint: |  \d\. |     Copy |Move run_setup|A __main__)' })
+    return @($Console -split "`r?`n" | Where-Object { $_ -match '^(Hint: |  \d\. |     Copy |     It points |Move run_setup|A __main__)' })
 }
 
 $root = Join-Path $here '~selftest_src_hint'
@@ -117,7 +117,7 @@ $seen = @{}
 $names = @('scripts', 'followed', 'main', 'quiet')
 foreach ($k in $names) { $all[$k] = New-Object System.Collections.ArrayList; $seen[$k] = @() }
 
-$files = @{ 'pyproject.toml' = $project; 'src\greeter\__init__.py' = ''; 'src\greeter\cli.py' = $cli; 'tests\test_cli.py' = "import greeter`n" }
+$files = @{ 'pyproject.toml' = $project; 'requirements.txt' = "typer`n"; 'src\greeter\__init__.py' = ''; 'src\greeter\cli.py' = $cli; 'tests\test_cli.py' = "import greeter`n" }
 
 # --- scripts
 $dir = New-Case 'scripts' $files
@@ -127,8 +127,9 @@ try {
     $want = @('Hint: your program is in the folder src, and this script only starts a program in its own folder.',
               '  1. Copy run_setup.bat into the folder src.',
               '     Copy pyproject.toml there too. It lists what the program needs.',
+              '     Copy requirements.txt there too. It lists what the program needs.',
               '  2. Open the folder src and start run_setup.bat there.')
-    if (($seen.scripts -join "`n") -ne ($want -join "`n")) { [void]$all.scripts.Add('the hint is not the four lines about src') }
+    if (($seen.scripts -join "`n") -ne ($want -join "`n")) { [void]$all.scripts.Add('the hint is not the five lines about src') }
     $status = (Read-Text (Join-Path $dir '~bootstrap.status.json')) | ConvertFrom-Json
     if ($status.state -ne 'no_python_files' -or $status.exitCode -ne 0) { [void]$all.scripts.Add('the run no longer ends as no_python_files with 0') }
     if (Test-Path -Path (Join-Path $dir 'run_*.py')) { [void]$all.scripts.Add('a start file was made for a program that cannot start here') }
@@ -153,14 +154,15 @@ try {
 } catch { [void]$all.scripts.Add([string]$_.Exception.Message); [void]$all.followed.Add([string]$_.Exception.Message) }
 
 # --- main
-$dir = New-Case 'main' @{ 'requirements.txt' = "rich`n"; 'src\tool\__init__.py' = ''; 'src\tool\__main__.py' = "print('hi')`n"; 'docs\conf.py' = "x = 1`n" }
+$dir = New-Case 'main' @{ 'requirements.txt' = "-r deps/base.txt`n"; 'deps\base.txt' = "rich`n"; 'src\tool\__init__.py' = ''; 'src\tool\__main__.py' = "print('hi')`n"; 'docs\conf.py' = "x = 1`n" }
 try {
     $seen.main = Get-Hint (Invoke-Bootstrap $dir)
     $want = @('Hint: your program is in the folder src, and this script only starts a program in its own folder.',
               '  1. Copy run_setup.bat into the folder src.',
               '     Copy requirements.txt there too. It lists what the program needs.',
+              '     It points to other files, in lines with -r or -c. Copy those too, into the same subfolders of src.',
               '  2. Open the folder src and start run_setup.bat there.')
-    if (($seen.main -join "`n") -ne ($want -join "`n")) { [void]$all.main.Add('the hint is not the four lines about src') }
+    if (($seen.main -join "`n") -ne ($want -join "`n")) { [void]$all.main.Add('the hint is not the five lines about src') }
 } catch { [void]$all.main.Add([string]$_.Exception.Message) }
 
 # --- quiet

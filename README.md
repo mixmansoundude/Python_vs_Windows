@@ -283,7 +283,8 @@ choice should never come out empty. A person who names a file should get that fi
 >   `src\<package>` next to `pyproject.toml`. The older hints named the package folder itself, or a `tests` folder that happens to hold a
 >   `.py` file, and the program cannot start from either. The two launcher subroutines answer whether they could start it from `src`
 >   (`HP_LOOK_IN`), so nothing is said when they could not. `pyproject.toml`, `requirements.txt` and `runtime.txt` are named when they are
->   there, because setup reads them only in its own folder. Rows `self.srchint.*` (`tests/selfapps_src_hint.ps1`, contract-uv lane).
+>   there, because setup reads them only in its own folder. A `requirements.txt` with a `-r` or `-c` line gets one more line, because such a
+>   path starts at the folder of `requirements.txt`. Rows `self.srchint.*` (`tests/selfapps_src_hint.ps1`, contract-uv lane).
 > - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
 >   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
