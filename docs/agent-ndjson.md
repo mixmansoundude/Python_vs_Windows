@@ -1495,8 +1495,8 @@ self.examples.gui_exits
 
 ## selfapps-realworld-programs NDJSON rows (selfapps_realworld_programs.ps1, contract-uv lane only, gating)
 
-CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds twenty-four programs nobody wrote for the bootstrapper:
-twenty copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and four written in forum and classroom style;
+CLAUDE.md Item 136 (README REQ-001.1). `tests/fixtures/realworld/` holds thirty-five programs run as a beginner would run them:
+twenty-three copied from public repositories (BSD-3-Clause and MIT, pinned to a commit) and twelve written in forum, classroom and chat-assistant style;
 `tests/fixtures/realworld/SOURCES.md` names each source, commit and license. The script copies one folder at a time into
 `tests\~selftest_realworld_<name>` with a copy of the bootstrapper and starts it with no argument and no skip hook (the skip
 variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `guessing_game_input` gets its answers from
@@ -1507,9 +1507,10 @@ variables a leaked environment could carry are cleared, `HP_CI_LANE` stays); `gu
 `dist`). `chosenEntry`, `pythonFileCountLine`, `durationSec`, `uvUsed`, `errorLines`, `runOutTail`, `runErrTail` and
 `bootTail` are information for a red row. A red row is a finding about the bootstrapper on real code, not fixed by changing
 the program. Known issues (agreed 2026-12-18): a program the bootstrapper cannot run yet, or stops on purpose, is called
-with `-KnownIssue @{ fix; state; match }` and passes only while the run fails the recorded way: the full verdict
+with `-KnownIssue @{ fix; state; fails; match }` and passes only while the run fails the recorded way: the full verdict
 above is false, `statusState` is the recorded `state` (`knownIssueStateOk`) and the `match` regex is found in the boot log,
-`~setup.log` or `~run.err.txt` (`knownIssueSeen`). A run that succeeds is red with `knownIssueFixed` true, and one that
+`~setup.log` or `~run.err.txt` (`knownIssueSeen`). `failedChecks` lists the checks of the verdict that failed, and must be
+exactly the recorded `fails` (`knownIssueFailsOk`), so a known issue never hides a second failure. A run that succeeds is red with `knownIssueFixed` true, and one that
 fails another way is red too. `knownIssue` names the fix PR; its fix PR flips the row by deleting the `-KnownIssue`
 argument (and the name in `tests/test_realworld_fixtures.py`'s `KNOWN_ISSUES`). From the first batch `pyjokes_repo`
 (a launcher written from `pyproject.toml`, REQ-002.29), `ascii_art_opencv` (the repair installs `opencv-python`) and
@@ -1539,6 +1540,22 @@ since README REQ-002.33 skips a file another candidate imports), `merge_pdfs_pyp
 (uv cannot unpack the PyPDF2 1.26.0 source archive and the repair installed the newest PyPDF2, which removed
 `PdfFileMerger`; a must-pass row since README REQ-005.7.1 installs `requirements.txt` with pip after uv's `Invalid tar file`),
 `image_to_pdf_argv` (`IndexError` on `sys.argv[1]` with no argument) and `excel_read_xlrd` (xlrd 2 refuses `.xlsx`).
+Fourth batch (2026-12-26): ten more, three copied (merkksgit/json-to-csv and Python-World, MIT) and seven written in the style
+chat assistants use, two of them instrument scripts run against PyVISA-sim. A drag-and-drop program (`-DropFile`) is started a
+second time after the bootstrap, the finished EXE with the full path of a data file as its only argument, the way Explorer
+starts it: `dropOk` needs `dropExitCode` 0 and `dropFileOk` (the output next to the dropped file), and `dropStarted`,
+`dropTimedOut` (two minutes), `dropOutTail` and `dropErrTail` are information. With `-NeedsFile` (the program stops with an error
+code when it gets no file) the check run need not exit 0, but `-ExpectConsole` (`consoleOk`) then asks for a console line that
+says why. Every row also needs `batKept`: `run_setup.bat` is still in the folder after the run. With `-SayYes` (the two
+instrument rows) the person answers yes to the repair and install questions a failed check run leads to
+(`HP_TEST_REPAIR_ANSWER`, `HP_TEST_RTM_ANSWER`), and `repairVerified` (the repair's own check of its rebuilt EXE) counts like
+`entrySmokeExit0`; `installVerified` is information. A folder with no status file after the run reads `statusState` `missing`.
+Known issues from the fourth batch's first run (52018457605): `json_to_csv_drop` (state `ok`, the dropped file is converted, but
+the usage line goes to standard output, which the argument hint does not read), `pdf_to_text_prompt` (state `ok`: the newest
+PyPDF2 no longer has `PdfFileReader`), `sort_files_alphabetically` (state `missing`: the program moves `run_setup.bat` and the
+run ends with `The batch file cannot be found.`), `mail_merge_letters` (state `ok`: `import docx` installs the package `docx`, not
+`python-docx`), `expense_tracker_json` (state `ok` and a success on the console, but `expenses.json` is written to the EXE's
+temporary folder and lost) and `chat_paste_fences` (state `error`, stopped on purpose at the syntax check).
 Skips on non-Windows.
 
 ```
@@ -1567,6 +1584,16 @@ self.realworld.merge_pdfs_pypdf2
 self.realworld.image_to_pdf_argv
 self.realworld.excel_read_xlrd
 self.realworld.excel_write_xlwt
+self.realworld.json_to_csv_drop
+self.realworld.pdf_to_text_prompt
+self.realworld.sort_files_alphabetically
+self.realworld.heic_to_jpg_drop
+self.realworld.pdf_tables_to_excel_drop
+self.realworld.mail_merge_letters
+self.realworld.expense_tracker_json
+self.realworld.chat_paste_fences
+self.realworld.daq970a_scan_sim
+self.realworld.relay_34980a_sim
 ```
 
 ## selfapps-unlaunchable-exe NDJSON rows (selfapps_unlaunchable_exe.ps1, real lane only, gating)
