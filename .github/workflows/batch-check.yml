@@ -1,4 +1,4 @@
-# scratch branch only: the src hint with and without the fix, on Windows. Never merged.
+# scratch branch only: what the key test leaves in the registry, and the unit tests after it. Never merged.
 name: Batch syntax/run check
 on:
   push:
@@ -7,22 +7,28 @@ on:
 permissions:
   contents: read
 jobs:
-  hint:
-    name: Src hint, ${{ matrix.code }} (scratch)
+  key:
+    name: Stored key (scratch)
     runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        code: [with the fix, without the fix]
-    env:
-      HP_CI_LANE: contract-uv
-      HP_CI_TEST_CONDA_DL: "1"
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - if: matrix.code == 'without the fix'
-        shell: pwsh
-        run: Copy-Item red_setup.bat run_setup.bat -Force
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pytest
       - shell: pwsh
         run: |
-          & tests\selfapps_src_hint.ps1
+          $PSVersionTable.PSVersion.ToString()
+          setx OPENAI_API_KEY made-up
+          $before = $null
+          [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $before, 'User')
+          $k = Get-Item 'HKCU:\Environment'
+          'old clean-up leaves: names=[' + ($k.GetValueNames() -join ',') + '] value=[' + $k.GetValue('OPENAI_API_KEY') + ']'
+          Copy-Item tools\need_advice.py new.py; Copy-Item red_need.py tools\need_advice.py -Force
+          python -m pytest tests/test_start_advice.py -q -k Need 2>&1 | Select-Object -Last 4
+          Copy-Item new.py tools\need_advice.py -Force
+          python -m pytest tests/test_start_advice.py -q 2>&1 | Select-Object -Last 4
+          Remove-ItemProperty -LiteralPath 'HKCU:\Environment' -Name 'OPENAI_API_KEY' -ErrorAction SilentlyContinue
+          'new clean-up leaves: names=[' + ((Get-Item 'HKCU:\Environment').GetValueNames() -join ',') + ']'
+          exit 0
