@@ -2049,6 +2049,19 @@ name, or `:visa_subfolder_gate`, must understand these.**
 - `tests/selfapps_pyvisa_subfolder.ps1` still runs the real bootstraps of the same gate and stays the proof that the main flow calls it; the
   new script proves the gate alone.
 
+## The note about saved files (`:pfb_saved_data`, REQ-016.25 to .29) is written once and shown twice
+
+**Touch `:pfb_saved_data`, `:pfb_saved_data_note`, `~exe_saved_data.txt`, the fast path's launch or `tools/exe_saved_data.py`, must understand the others.**
+The briefing writes `~exe_saved_data.txt` and `:try_fast_exe` only types it, because the cached EXE starts before an interpreter is
+chosen: `HP_PY` is empty there, so the finder cannot run and the command line in the note could not be printed. The file cannot go
+stale on that path, since a changed `.py` rebuilds the EXE and the briefing of that run rewrites or deletes it. A run without
+`HP_FRESH_BUILD_OK` must not delete it: after a typing error that is undone, the EXE in `dist` is the cached one again. The lines of the note go
+to a file, so the demo doc ratchet does not see them; `tests/test_exe_saved_data.py` holds them to demo doc Scenario 43d instead.
+The finder is static on purpose: the check run gets no keyboard, so a menu program never reaches its save, and the temporary folder
+is gone when the run ends. Its payload line has about 190 characters left (some 140 bytes of source), so a larger rule needs an old one shortened.
+
+---
+
 ## Two more blocks are cut out and run against stubs: the conda eviction and the NI-VISA install (Item 122)
 
 **Touch `:evict_and_rebuild` (up to `:conda_bulk_install`), `:select_conda_bat` (up to `:download_miniconda_exe`), the NI-VISA block
