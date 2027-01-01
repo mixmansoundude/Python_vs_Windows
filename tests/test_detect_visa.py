@@ -13,6 +13,8 @@ skip rules, recursive nesting, and the base64 HP_DETECT_VISA payload sync
 CollectSubmodules/HiddenImportScan/DetectPython/PyprojDeps PayloadSync).
 """
 import base64
+import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -233,6 +235,137 @@ class GateStateIsPerRun(unittest.TestCase):
         gate = self.bat.index(":visa_subfolder_gate\n")
         self.assertLess(self.bat.index(clear), scan, "the clear must come before the scanner runs")
         self.assertLess(self.bat.index(clear), gate)
+
+
+ASKS = 'import pyvisa\nrm = pyvisa.ResourceManager("@sim")\n'
+
+
+def _sim(args, files, path=None):
+    """Write files into a temp project dir, run detect_visa.py with args there, return (stdout, bytes of requirements.txt)."""
+    with tempfile.TemporaryDirectory() as d:
+        for rel, content in files.items():
+            p = Path(d) / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+        proc = subprocess.run([sys.executable, str(SOURCE)] + args, cwd=d, capture_output=True, text=True,
+                              env=dict(os.environ, PYTHONPATH=path or ""))
+        assert proc.returncode == 0, proc.stderr
+        req = Path(d) / "requirements.txt"
+        return proc.stdout.strip(), req.read_bytes() if req.exists() else None
+
+
+class SimulatorAdded(unittest.TestCase):
+    """README REQ-008.24 and REQ-008.27: `--sim-add requirements.txt` adds pyvisa-sim when the code asks for the simulator."""
+
+    def _add(self, code, reqs="pyvisa==1.16.2\n", name="app.py"):
+        return _sim(["--sim-add", "requirements.txt"], {name: code, "requirements.txt": reqs})
+
+    def test_a_program_that_asks_gets_the_package(self):
+        self.assertEqual(self._add(ASKS), ("pyvisa-sim", b"pyvisa==1.16.2\npyvisa-sim\n"))
+
+    def test_the_ways_to_ask(self):
+        for expr in ('"@sim"', '"bench.yaml@sim"', "r'C:\\lab\\my bench.yaml@sim'", 'str(path) + "@sim"', 'f"{path}@sim"',
+                     '"%s@sim" % path', '"@sim" if SIMULATE else ""'):
+            with self.subTest(expr=expr):
+                self.assertEqual(self._add("import pyvisa\nrm = pyvisa.ResourceManager(%s)\n" % expr)[0], "pyvisa-sim")
+
+    def test_what_does_not_ask(self):
+        for code in ('rm = pyvisa.ResourceManager()\n', '# rm = pyvisa.ResourceManager("@sim")\n', '"""To try it, use @sim"""\n',
+                     '"""To try it:\n@sim\n"""\n', 'x = "@simple"\n', 'x = "@sim1"\n', 'x = "@py"\n', 'x = "(@101)"\n'):
+            with self.subTest(code=code):
+                self.assertEqual(self._add("import pyvisa\n" + code), ("", b"pyvisa==1.16.2\n"))
+
+    def test_without_pyvisa_in_the_list_nothing_is_added(self):
+        self.assertEqual(self._add('x = "me@sim"\n', "requests\n# pyvisa\n"), ("", b"requests\n# pyvisa\n"))
+        self.assertEqual(_sim(["--sim-add", "requirements.txt"], {"app.py": ASKS}), ("", None))
+
+    def test_a_list_that_has_the_package_is_left_alone(self):
+        for line in ("pyvisa-sim", "PyVISA_sim==0.7.1", "pyvisa-sim[all]>=0.5  # simulator"):
+            reqs = "pyvisa\n" + line + "\n"
+            with self.subTest(line=line):
+                self.assertEqual(self._add(ASKS, reqs), ("", reqs.encode()))
+
+    def test_spelling_line_ends_and_a_missing_last_line_end(self):
+        self.assertEqual(self._add(ASKS, "numpy\r\nPyVISA>=1.13")[1], b"numpy\r\nPyVISA>=1.13\r\npyvisa-sim\r\n")
+
+    def test_folders_that_hold_no_program_code_are_skipped(self):
+        for name in ("venv/Lib/site-packages/pyvisa/x.py", "lab_env/Lib/site-packages/pyvisa/x.py", "tests/test_app.py",
+                     "build/x.py", ".uv_env/x.py", "~embed_python/x.py", "~old.py", "notes.txt"):
+            with self.subTest(name=name):
+                self.assertEqual(self._add(ASKS, name=name)[0], "")
+
+    def test_a_module_in_a_subfolder_counts(self):
+        self.assertEqual(self._add(ASKS, name="lab/instruments.py")[0], "pyvisa-sim")
+
+    def test_a_file_python_cannot_read_is_skipped(self):
+        out = _sim(["--sim-add", "requirements.txt"], {"a.py": 'print "@sim"\n', "b.py": b"\xff\xfe'@sim'\n", "c.py": b"\x00 '@sim'\n",
+                                                       "d.py": "\ufeff" + ASKS, "requirements.txt": "pyvisa\n"})
+        self.assertEqual(out[0], "pyvisa-sim")
+
+    def test_the_scan_for_the_driver_is_the_same(self):
+        self.assertEqual(_run({"app.py": ASKS}), "1")
+
+    def test_a_program_file_named_like_a_standard_module_is_not_imported(self):
+        # The helper runs in the program's folder, where Python looks for modules first.
+        own = {"ast.py": "def broken(:\n", "importlib.py": "raise SystemExit(5)\n", "app.py": ASKS, "requirements.txt": "pyvisa\n"}
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in own.items():
+                (Path(d) / name).write_text(text, encoding="ascii")
+            helper = Path(d) / "~visa_sim.py"
+            helper.write_bytes(SOURCE.read_bytes())
+            for args, want in (([], "1"), (["--sim-add", "requirements.txt"], "pyvisa-sim")):
+                proc = subprocess.run([sys.executable, helper.name] + args, cwd=d, capture_output=True, text=True)
+                self.assertEqual((proc.returncode, proc.stdout.strip()), (0, want), proc.stderr)
+
+
+class SimulatorBundled(unittest.TestCase):
+    """README REQ-008.25: `--sim-flags` prints the PyInstaller options, only when the package is there and the code asks for it."""
+
+    FLAGS = "--hidden-import=pyvisa_sim --collect-data=pyvisa_sim"
+
+    def _flags(self, code, installed=True):
+        with tempfile.TemporaryDirectory() as lib:
+            if installed:
+                (Path(lib) / "pyvisa_sim.py").write_text("", encoding="ascii")
+            return _sim(["--sim-flags"], {"app.py": code}, path=lib)[0]
+
+    def test_asked_and_installed(self):
+        self.assertEqual(self._flags(ASKS), self.FLAGS)
+
+    def test_installed_but_not_asked(self):
+        self.assertEqual(self._flags("import pyvisa\npyvisa.ResourceManager()\n"), "")
+
+    @unittest.skipIf(importlib.util.find_spec("pyvisa_sim"), "this machine has pyvisa_sim")
+    def test_asked_but_not_installed(self):
+        self.assertEqual(self._flags(ASKS, installed=False), "")
+
+
+class SimulatorWiring(unittest.TestCase):
+    """The two places of run_setup.bat that use the simulator scan."""
+
+    def setUp(self):
+        self.bat = (REPO / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+
+    def _sub(self, label):
+        return self.bat.split("\n:%s\n" % label, 1)[1].split("\nexit /b 0\n:", 1)[0]
+
+    def test_the_package_is_added_before_the_list_is_recorded_and_installed(self):
+        call = self.bat.index("\ncall :visa_sim_add\n")
+        self.assertLess(self.bat.index("\n:dep_check_done\n"), call)
+        self.assertLess(call, self.bat.index('copy /y "requirements.txt" "~dependency_resolved.txt"'))
+
+    def test_an_added_package_is_installed_into_an_environment_that_has_all_the_others(self):
+        self.assertIn('set "HP_DEP_SKIP="', self._sub("visa_sim_add"))
+
+    def test_a_system_python_build_gets_the_options_too(self):
+        # REQ-008.25 has no exception for the system Python: nothing is installed there, but its pyvisa-sim is bundled.
+        self.assertIn('\nif "%HP_ENV_MODE%"=="system" goto :visa_sim_flags\n', self._sub("compute_collect_flags"))
+        scan = self._sub("visa_sim_scan")
+        self.assertIn('if "%NEED_VISA%"=="0" exit /b 0', scan, "that run may have no requirements.txt, so the import counts too")
+
+    def test_the_options_join_the_ones_every_pyinstaller_build_gets(self):
+        self.assertIn('set "HP_PYI_COLLECT=%HP_PYI_COLLECT% %HP_VISA_SIM%"', self._sub("visa_sim_flags"))
+        self.assertTrue(self._sub("compute_collect_flags").endswith("\ncall :visa_sim_flags"))
 
 
 class PayloadSync(unittest.TestCase):
