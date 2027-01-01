@@ -199,8 +199,8 @@ def briefing_problems(batch):
         found.append("the caveat variant's log section no longer is the WARN line of the log contract followed by exit /b 0")
 
     calls = sorted(set(re.findall(r"(?i)\bcall\s+(:[A-Za-z_][A-Za-z0-9_]*)", "\n".join(body))))
-    if calls != [":log", ":pfb_args_hint", ":pfb_dll_hint", ":pfb_gui_hint"]:
-        found.append("the block calls %r; the simulation in tests/test_caveat_briefing.py knows :log and the three hint subroutines" % (calls,))
+    if calls != [":log", ":pfb_args_hint", ":pfb_dll_hint", ":pfb_gui_hint", ":pfb_package_help"]:
+        found.append("the block calls %r; the simulation in tests/test_caveat_briefing.py knows :log and the four hint subroutines" % (calls,))
     return found
 
 
