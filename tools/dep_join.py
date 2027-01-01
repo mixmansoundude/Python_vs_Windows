@@ -17,7 +17,7 @@ LISTS = (("requirements.txt", "requirements.txt"), ("~requirements.pyproject.txt
 BOM = "\xef\xbb\xbf"
 # name, extras, version clauses, an optional comment; anything else on the line means it is left alone
 SPEC = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[([^\]]*)\]\s*)?(?:\(\s*)?"
-                  r"((?:(?:[<>=!~]=|[<>])\s*[^,;@()<>=!~#\s]+\s*(?:,\s*)?)*)(?:\)\s*)?(?:#.*)?$")
+                  r"((?:(?:[<>=!~]=|[<>])\s*[^,;@()<>=!~#\s]+\s*(?:,\s*)?)*)(?:\)\s*)?(#.*)?$")
 
 
 def logical(lines):
@@ -26,8 +26,11 @@ def logical(lines):
     for i, raw in enumerate(lines):
         body = raw.rstrip("\r\n")
         comment = body.lstrip().startswith("#")
+        if comment and held:  # a comment line stays a line of its own
+            yield held, text
+            held, text = [], ""
         held.append(i)
-        text += " " + body if comment else body
+        text += body
         if body.endswith("\\") and not comment:
             text = text[:-1]
             continue
@@ -41,7 +44,7 @@ def join(lines, label):
     """lines keep their line endings. Return (lines, report lines)."""
     groups = {}
     for indices, text in logical(lines):
-        found = SPEC.match(text.strip())
+        found = SPEC.match(text.lstrip())  # keep the end of a comment
         if found:
             groups.setdefault(re.sub(r"[-_.]+", "-", found.group(1)).lower(), []).append((indices, found))
     out, report = list(lines), []
@@ -64,7 +67,10 @@ def join(lines, label):
         for indices, _ in hits:
             for i in indices:
                 out[i] = ""
-        out[first] = one + lines[first][len(lines[first].rstrip("\r\n")):]
+        notes = "".join("  " + m.group(4) for _, m in hits if m.group(4))
+        if notes.endswith("\\"):
+            notes += " "  # without it pip reads the next line into the comment
+        out[first] = one + notes + lines[first][len(lines[first].rstrip("\r\n")):]
     return out, report
 
 

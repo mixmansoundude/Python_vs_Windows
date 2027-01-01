@@ -15,10 +15,13 @@ Two files per lane are covered, one stage each (--stage):
         selftests.ps1 append (Item 104). harness.ps1 deletes and rewrites that file, so these rows are not in the
         pre-harness snapshot and the first list cannot see them.
 
+The post stage also fails on a row with pass:false, listed or not. The lane verdict the aggregate step reads is taken
+before run_tests.bat, and a lane with continue-on-error hides its own red step, so nothing else gates those rows.
+
   check    --results DIR --baseline DIR [--stage pre|post] [--report FILE]
            DIR holds one sub-folder per downloaded artifact, named like the stage's artifact above
            (actions/download-artifact without merge-multiple). Exit 0 = every lane complete, 1 = a lane or a row is
-           missing, 2 = unusable input. Rows in a lane that are not listed are fine (see `unlisted` in the report).
+           missing (post stage: or a row failed), 2 = unusable input. Rows in a lane that are not listed are fine (see `unlisted` in the report).
   generate --results DIR [DIR ...] --baseline DIR [--stage pre|post]
            Writes one file per lane with the ids present in every given run (each DIR is one run's artifacts).
 
@@ -54,8 +57,10 @@ def lane_of(dirname, stage="pre"):
     return m.group("lane") if m else None
 
 
-def read_ids(folder):
-    """Row ids written in every .ndjson file below folder (lines that are not a JSON object are skipped)."""
+def read_ids(folder, failed=None):
+    """Row ids written in every .ndjson file below folder (lines that are not a JSON object are skipped).
+
+    When `failed` is a set, the ids of rows with pass:false are added to it."""
     ids = set()
     for root, _dirs, files in os.walk(folder):
         for name in files:
@@ -71,13 +76,17 @@ def read_ids(folder):
                     except ValueError:
                         continue
                     rid = row.get("id") if isinstance(row, dict) else None
+                    if failed is not None and isinstance(row, dict) and row.get("pass") is False:
+                        failed.add(rid if isinstance(rid, str) and rid else "(no id)")
                     if isinstance(rid, str) and rid:
                         ids.add(rid)
     return ids
 
 
-def read_run(results, stage="pre"):
-    """{lane: set(ids)} for one results folder; two artifacts of one lane are united."""
+def read_run(results, stage="pre", failed=None):
+    """{lane: set(ids)} for one results folder; two artifacts of one lane are united.
+
+    When `failed` is a dict, it gets {lane: set(ids of rows with pass:false)}."""
     lanes = {}
     if not os.path.isdir(results):
         return lanes
@@ -86,7 +95,8 @@ def read_run(results, stage="pre"):
         lane = lane_of(entry, stage)
         if lane is None or not os.path.isdir(path):
             continue
-        lanes.setdefault(lane, set()).update(read_ids(path))
+        bad = None if failed is None else failed.setdefault(lane, set())
+        lanes.setdefault(lane, set()).update(read_ids(path, bad))
     return lanes
 
 
@@ -120,7 +130,8 @@ def check(results, baseline_dir, stage="pre"):
     baseline = read_baseline(baseline_dir)
     if not baseline:
         raise ValueError("no baseline files in %s" % baseline_dir)
-    observed = read_run(results, stage)
+    failed = {} if stage == "post" else None
+    observed = read_run(results, stage, failed)
     report = {"stage": stage, "has_failures": False, "lanes": {},
               "unexpected_lanes": sorted(set(observed) - set(baseline) - {"gate"})}
     for lane in sorted(baseline):
@@ -135,6 +146,9 @@ def check(results, baseline_dir, stage="pre"):
         have = observed[lane]
         entry["observed"] = len(have)
         entry["unlisted"] = len(have - set(want))
+        if failed and failed.get(lane):
+            entry["failed"] = sorted(failed[lane])
+            report["has_failures"] = True
         if waived(lane, have):
             entry["waived"] = True
             continue
@@ -147,6 +161,10 @@ def check(results, baseline_dir, stage="pre"):
 def print_report(report):
     tag = STAGES[report.get("stage", "pre")]["prefix"]
     for lane, e in report["lanes"].items():
+        for rid in e.get("failed", [])[:SHOW]:
+            print("%s: FAILED ROW lane=%s id=%s" % (tag, lane, rid))
+        if len(e.get("failed", [])) > SHOW:
+            print("%s: ... and %d more failed in lane %s" % (tag, len(e["failed"]) - SHOW, lane))
         if e["no_results"]:
             print("%s: lane %s: NO %s artifact (%d rows expected)"
                   % (tag, lane, STAGES[report.get("stage", "pre")]["short"], e["expected"]))
