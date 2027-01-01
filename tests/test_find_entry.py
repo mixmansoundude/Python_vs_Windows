@@ -5,13 +5,16 @@ Covers the deterministic selection order, the tightened __main__ detection
 the previously-silent empty-entry gap, and that the base64 HP_FIND_ENTRY payload
 embedded in run_setup.bat matches this source.
 """
+import ast
 import base64
+import importlib.util
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 FIND_ENTRY = REPO / "tools" / "find_entry.py"
@@ -174,6 +177,51 @@ class FindEntrySelection(unittest.TestCase):
             "real.py": "if __name__ == '__main__':\n    print('real')\n",
         })
         self.assertEqual(out, "real.py")
+
+
+class FindEntryPython37Nodes(unittest.TestCase):
+    """Item 142: Python 3.7 and older parse a string as ast.Str and ... as ast.Ellipsis, not as ast.Constant, and take one
+    argument in ast.Module. The parser of this host cannot make those nodes, so they are built by hand; the Windows rows
+    self.entry.py37.* run the real 3.7."""
+
+    @staticmethod
+    def _load():
+        spec = importlib.util.spec_from_file_location("find_entry_under_test", str(FIND_ENTRY))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def _old_node(name, **fields):
+        node = type(name, (), {})()
+        node.__dict__.update(fields)
+        return node
+
+    def test_a_guard_whose_string_is_an_old_str_node_is_a_guard(self):
+        test = ast.Compare(left=ast.Name(id="__name__", ctx=ast.Load()), ops=[ast.Eq()],
+                           comparators=[self._old_node("Str", s="__main__")])
+        self.assertTrue(self._load()._is_main_guard(test))
+
+    def test_a_docstring_or_ellipsis_of_an_old_node_shape_does_no_work(self):
+        module = self._load()
+        for name in ("Str", "Ellipsis"):
+            self.assertFalse(module._is_substantive(ast.Expr(value=self._old_node(name))), name)
+        call = ast.Call(func=ast.Name(id="f", ctx=ast.Load()), args=[], keywords=[])
+        self.assertTrue(module._is_substantive(ast.Expr(value=call)))
+
+    def test_an_unparseable_file_has_no_imports_with_the_constructor_of_3_7(self):
+        module = self._load()
+
+        def module_of_37(*args):
+            if len(args) > 1:
+                raise TypeError("Module constructor takes at most 1 positional argument")
+            return ast.Pass()
+
+        with tempfile.TemporaryDirectory() as d:
+            broken = Path(d) / "old_py2_tool.py"
+            _write(broken, 'print "leftover"\n')
+            with mock.patch.object(module.ast, "Module", module_of_37):
+                self.assertEqual(module._roots(str(broken)), set())
 
 
 UNITTEST_RUNNER = (

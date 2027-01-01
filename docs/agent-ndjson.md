@@ -198,6 +198,20 @@ find the file specified." and the running line was written into a file named `30
 self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
 ```
 
+## contract-uv lane rows: a `uv venv` that fails reaches Miniconda (`selfapps_uv_venv_fail.ps1`, gating, Item 141)
+
+README REQ-009 (an environment creation that fails cascades to the next provider tier) for the uv tier. One real
+bootstrap of a folder whose `runtime.txt` names `python-3.7`: uv has no Python 3.7 for Windows, so `uv venv` fails.
+The bootstrapper then has to install Miniconda, which the uv-first start had not downloaded, and run the program under
+Python 3.7. The row requires the uv-first line, the `UV_FALLBACK reason=venv_create_failed` line, Miniconda installed
+into the run's own empty `PUBLIC` (the launch file records it with `set PUBLIC>`), the conda provider line, the
+interpreter under that Miniconda's environment, the program's `VENVFAIL_APP_RAN 3.7` line in `~run.out.txt`, state `ok`
+with exit code 0 and `runtime.txt` unchanged. It is skipped (pass, `skip`) under `HP_FORCE_CONDA_ONLY` and off Windows.
+
+```
+self.uv.venvfail.conda
+```
+
 ## contract-uv lane rows (flag-triggered)
 
 ```
@@ -1294,6 +1308,32 @@ self.workdir.fastpath
 self.workdir.interpreter
 self.workdir.repair
 self.workdir.optbuild
+```
+
+## selfapps-py37-entry NDJSON rows (selfapps_py37_entry.ps1, conda-full lane only, gating, Item 142)
+
+README REQ-002.11 (a single substantive `__main__` guard decides), REQ-002.12 (the alphabetical fallback) and REQ-004.1
+(`runtime.txt` picks the interpreter). `~find_entry.py` runs under the environment's own interpreter, so a `runtime.txt`
+of `python-3.7` makes it run under 3.7, which uv has no Windows build of and conda provides. Two real bootstraps with
+conda forced, each in its own folder: `.guard` holds a helper file that sorts before the program and a program whose
+work sits under `if __name__ == "__main__":`, and the program must be chosen and run; `.unparseable` holds a plain script
+and a file that does not parse (a Python 2 `print` statement), and the run must reach the alphabetical fallback log line
+and run the script instead of stopping at "No entry script detected". Each row requires the console's `Interpreter:` line,
+the `Chosen entry:` line, the program's marker in `~run.out.txt`, `python 3.7` from the program itself, state `ok` with
+exit code 0 and `runtime.txt` unchanged. Details carry finished, seconds, exit code, state and, only when something is
+wrong, `problems` and a console excerpt. Each bootstrap has a 30 minute limit. Skips on non-Windows.
+
+```
+self.entry.py37.guard
+self.entry.py37.unparseable
+```
+
+## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
+
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+
+```
+self.embed.sdist.build
 ```
 
 ## selfapps-dep-source-matrix NDJSON rows (selfapps_dep_source_matrix.ps1, real lane only, gating)

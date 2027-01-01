@@ -422,6 +422,17 @@ only":
 
 ---
 
+### A helper that runs under the target interpreter has to run on 3.7 too (Item 142)
+
+`find_entry.py` runs under `%HP_PY%`, and conda can give 3.7 for a `runtime.txt` that asks for it. There `ast.parse` makes
+`Str`, `Ellipsis`, `Num`, `Bytes` and `NameConstant` nodes where 3.8 and newer make `Constant`, and `ast.Module` takes one
+argument. So `isinstance(x, ast.Constant)` silently missed every `"__main__"` guard and `ast.Module([], [])` raised on the
+first file that did not parse. The 3.9-grammar test reads syntax only and never calls a library. Compare a node by its
+class name (`type(node).__name__`), never by `ast.Str` (deprecated in 3.12, gone in 3.14). Rows `self.entry.py37.*`, and
+hand-built 3.7 nodes in `tests/test_find_entry.py`.
+
+---
+
 ## REQ-013 connectivity check needed a bounded retry, split into two techniques by nesting depth
 
 A single dropped ICMP echo plus a curl connect exceeding 5s (plausible under shared-runner network
