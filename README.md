@@ -198,6 +198,9 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.41** [major] The bootstrapper **shall**, when the folder holds no `.py` file and REQ-002.29 or REQ-002.31 would write a
+  launcher file in its folder `src` if the `pyproject.toml` file were there too, name the folder `src` and the files to copy into it.
+- **REQ-002.42** [minor] The bootstrapper **shall not**, with the message of REQ-002.41, name another folder to run from.
 - **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
   launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
   ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
@@ -271,11 +274,17 @@ choice should never come out empty. A person who names a file should get that fi
 >   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
 >   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
 >   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
->   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
+>   package one folder further down (a `src` layout) gets the message of REQ-002.41 and no launcher. The launcher relies on `runpy`, which a
 >   PyInstaller EXE supports. It does not work in a Nuitka build (`PVW_BUILDER`, REQ-009.17, or the fallback when the
 >   PyInstaller build fails): Nuitka compiles modules to machine code, and the EXE stops at start with
 >   `'nuitka_module_loader' object has no attribute 'get_code'` (seen with Nuitka 4.4.4 on Linux; no Windows row shows
 >   it).
+> - REQ-002.41 and REQ-002.42 (the tutorial program `src_layout_greeter` of PR #617): the Python Packaging User Guide puts a program in
+>   `src\<package>` next to `pyproject.toml`. The older hints named the package folder itself, or a `tests` folder that happens to hold a
+>   `.py` file, and the program cannot start from either. The two launcher subroutines answer whether they could start it from `src`
+>   (`HP_LOOK_IN`), so nothing is said when they could not. `pyproject.toml`, `requirements.txt` and `runtime.txt` are named when they are
+>   there, because setup reads them only in its own folder. A `requirements.txt` with a `-r` or `-c` line gets one more line, because such a
+>   path starts at the folder of `requirements.txt`. Rows `self.srchint.*` (`tests/selfapps_src_hint.ps1`, contract-uv lane).
 > - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
 >   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a

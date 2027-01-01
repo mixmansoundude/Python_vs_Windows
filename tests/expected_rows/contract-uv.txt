@@ -15,6 +15,7 @@
 # Item 136's third batch, eight more self.realworld.* rows (PR #579, four known issues included): true in the contract-uv lane of 50943251211 (head e7165af), with no pass:false row in that lane; the first run of the head that lists them is the second observation
 # Items 139 and 140's 4 rows (self.pathchars.ampersand/drag/folder/summary, PR #597): pass true in run 51797748542
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
+# PR #623's self.srchint.* (4 rows): true with details problems [] in 52136225605 (head 113c6ab), a full green run
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -179,6 +180,10 @@ self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
 self.size.tripwire
+self.srchint.followed
+self.srchint.main
+self.srchint.quiet
+self.srchint.scripts
 self.stoppause.die
 self.stoppause.marker
 self.stoppause.nonint
