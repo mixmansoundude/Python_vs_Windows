@@ -4723,7 +4723,8 @@ To run it with setup, save a .py file that starts it, and a copy of run_setup.ba
 Then run there: run_setup.bat followed by that file's name.
 ```
 
-and a package directly below this folder whose name cannot be imported (`my-tool`):
+and a package directly below this folder whose name setup's launcher does not take (`my-tool`: with a hyphen it is
+not a Python identifier):
 
 ```
 Hint: found a Python package that can be run, at:

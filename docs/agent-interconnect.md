@@ -1892,14 +1892,15 @@ line and runs the line's text through `pwsh` against a stand-in that prints its 
 without, and the first version of the line as the control that drops them). The two lines share one
 stop text AND one argument clause: a change to either is a change to both lines and both unit tests.
 
-### The `__main__.py` hint mirrors the REQ-002.31 launcher test (Item 150, REQ-002.35 and .36)
+### The `__main__.py` hint mirrors the REQ-002.31 launcher test (Item 150, REQ-002.35 to .37)
 
 **Touch `:package_main_launcher`, `:pml_candidate` or `:count_python`, must understand `:check_deep_main_hint`.** For a
 package the hint names the folder above the top package and says to copy `run_setup.bat` there only where the launcher
 would be written there: no `.py` file of its own (the `:count_python` rule, `~` names left out) and `:pml_candidate`
 over that folder's subfolders finding exactly this package, one level down. A change to what the launcher accepts
 changes what the hint promises, and the other way round. The hint runs `:pml_candidate` after a `pushd`, then clears
-`HP_PML_*` in `:dmh_clear`.
+`HP_PML_*` in `:dmh_clear`. It does not read that folder's `pyproject.toml`: a command declared there (REQ-002.29) comes
+before the REQ-002.31 launcher when setup runs.
 
 ### First-argument check (Item 67): runs before the fast path, hands `:determine_entry` a normalized name
 
