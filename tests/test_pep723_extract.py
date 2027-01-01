@@ -242,7 +242,7 @@ class BatchCallSite(unittest.TestCase):
             r'if not "%HP_PEP723_RC%"=="0" if exist "%HP_PEP723_OUT%" del "%HP_PEP723_OUT%"',
         )
         # The delete must come after the helper ran, before the subroutine returns its result.
-        self.assertLess(body.index('"%HP_PY%" "~pep723_extract.py"'), body.index('if not "%HP_PEP723_RC%"=="0"'))
+        self.assertLess(body.index('"%HP_PY%" -I "~pep723_extract.py"'), body.index('if not "%HP_PEP723_RC%"=="0"'))
         self.assertLess(body.index('if not "%HP_PEP723_RC%"=="0"'), body.index("exit /b %HP_PEP723_RC%"))
 
 

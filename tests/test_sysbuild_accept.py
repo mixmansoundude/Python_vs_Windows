@@ -208,7 +208,7 @@ def batch_problems(batch, script_text):
         found.append("the conda tier no longer fails by HP_TEST_FORCE_CONDA_FAIL on one line")
     if count('if "%HP_TEST_FORCE_VENV_FAIL%"=="1" (') != 1:
         found.append("the venv tier no longer fails by HP_TEST_FORCE_VENV_FAIL on one line")
-    if count('"%HP_PY%" -m pip install -q pyinstaller >> "%LOG%" 2>&1') != 1:
+    if count('"%HP_PY%" %HP_STD_SAFE% -m pip install -q pyinstaller >> "%LOG%" 2>&1') != 1:
         found.append("PyInstaller is no longer installed by exactly one pip line that the system tier reaches")
     derive = [ln for ln in live if "-replace '[^A-Za-z0-9_-]', '_'" in ln]
     if len(derive) != 1:
@@ -1032,7 +1032,7 @@ class BatchRulesCanFail(unittest.TestCase):
         self.assertTrue(any("HP_TEST_FORCE_VENV_FAIL" in f for f in self.problems(bad)), self.problems(bad))
 
     def test_a_pyinstaller_install_that_moves_or_a_name_derivation_that_changes_is_reported(self):
-        bad = mutate(self.batch, '"%HP_PY%" -m pip install -q pyinstaller >> "%LOG%" 2>&1\n', '"%HP_PY%" -m pip install -q pyinstaller==6 >> "%LOG%" 2>&1\n')
+        bad = mutate(self.batch, '"%HP_PY%" %HP_STD_SAFE% -m pip install -q pyinstaller >> "%LOG%" 2>&1\n', '"%HP_PY%" %HP_STD_SAFE% -m pip install -q pyinstaller==6 >> "%LOG%" 2>&1\n')
         self.assertTrue(any("pip line" in f for f in self.problems(bad)), self.problems(bad))
         bad = mutate(self.batch, "-replace '[^A-Za-z0-9_-]', '_'", "-replace '[^A-Za-z0-9_]', '_'")
         self.assertTrue(any("derived from the folder name" in f for f in self.problems(bad)), self.problems(bad))

@@ -1027,9 +1027,12 @@ rem HP_FORCE_CONDA_ONLY already cleared HP_UV_EXE above, so no extra check neede
 if not defined HP_UV_EXE goto :uv_first_skip
 set "HP_RUNTIME_TXT_PREEXIST="
 if exist "runtime.txt" set "HP_RUNTIME_TXT_PREEXIST=1"
+rem -I for this helper and the others: they lie in the program's folder, so a file called re.py there was imported and run in place
+rem of Python's re, and what it printed was taken for the Python version, REQ-007.22. The helpers that look for the program's own
+rem files get HP_STD_LOOK instead, see :std_names_check.
 call :emit_from_base64 "~detect_python.py" HP_DETECT_PY
 if errorlevel 1 goto :uv_first_skip
-"%HP_UV_EXE%" run --no-project python "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
+"%HP_UV_EXE%" run --no-project python -I "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
 if errorlevel 1 (
   call :log "[WARN] uv-first: detect_python via uv run failed; will download Miniconda."
   goto :uv_first_skip
@@ -1189,9 +1192,9 @@ if defined HP_UV_PROVIDING_PYTHON goto :detect_python_done
 call :emit_from_base64 "~detect_python.py" HP_DETECT_PY
 if errorlevel 1 goto :detect_python_unwritten
 if exist "%CONDA_BASE_PY%" (
-  "%CONDA_BASE_PY%" "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
+  "%CONDA_BASE_PY%" -I "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
 ) else (
-  call "%CONDA_BAT%" run -n base python "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
+  call "%CONDA_BAT%" run -n base python -I "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
 )
 set "PYSPEC="
 for /f "usebackq delims=" %%A in ("~py_spec.txt") do set "PYSPEC=%%A"
@@ -1215,9 +1218,9 @@ set "HP_ENV_STATE_RESULT="
 call :emit_from_base64 "~env_state.py" HP_ENV_STATE
 if errorlevel 1 goto :env_state_check_done
 if exist "%CONDA_BASE_PY%" (
-  "%CONDA_BASE_PY%" "~env_state.py" --check > "~env_state.txt" 2>> "%LOG%"
+  "%CONDA_BASE_PY%" -I "~env_state.py" --check > "~env_state.txt" 2>> "%LOG%"
 ) else (
-  call "%CONDA_BAT%" run -n base python "~env_state.py" --check > "~env_state.txt" 2>> "%LOG%"
+  call "%CONDA_BAT%" run -n base python -I "~env_state.py" --check > "~env_state.txt" 2>> "%LOG%"
 )
 for /f "usebackq delims=" %%E in ("~env_state.txt") do set "HP_ENV_STATE_RESULT=%%E"
 if exist "~env_state.txt" del "~env_state.txt" >nul 2>&1
@@ -1633,6 +1636,7 @@ rem derived requirement: do NOT interpolate %HP_APP_ARGS% into this message -- :
 rem UNQUOTED, and a user-supplied argument could contain < > | & (docs/agent-lessons-learned.md
 rem ":log echoes UNQUOTED"). This confirms forwarding is active without echoing arg content.
 if defined HP_APP_ARGS call :log "[INFO] REQ-026: extra launch argument(s) detected; they will be forwarded to your program at every launch."
+call :std_names_check
 rem === REQ-005.13 (Tier 2, docs/plan-autopep723-two-tier.md): HP_PVW_KNOWN_IDEMPOTENT ===
 rem Opt-in execute-mode dependency discovery: the user has explicitly declared their entry
 rem script safe to run more than once, so actually run it via uvx autopep723 (which persists
@@ -1648,7 +1652,7 @@ set "HP_PYPROJ_ACTIVE="
 if exist "pyproject.toml" (
   call :emit_from_base64 "~pyproj_deps.py" HP_PYPROJ_DEPS
   if not errorlevel 1 (
-    "%HP_PY%" "~pyproj_deps.py" "%HP_PYPROJ_REQ%" >nul 2>&1
+    "%HP_PY%" -I "~pyproj_deps.py" "%HP_PYPROJ_REQ%" >nul 2>&1
     if errorlevel 1 (
       rem derived requirement: check the highest threshold first -- "if errorlevel N" is a
       rem GEQ N test, so errorlevel 3 -- pyproj_deps.py's own unexpected-internal-error exit,
@@ -1704,7 +1708,7 @@ if not defined HP_SKIP_PIPREQS if not defined PEP723_ACTIVE (
     rem be a module inside the uv venv; uv's own resolver handles the installation.
     "%HP_UV_EXE%" pip install --python "%HP_PY%" -q pipreqs==%HP_PIPREQS_VERSION% >> "%LOG%" 2>&1
   ) else (
-    "%HP_PY%" -m pip install -q --disable-pip-version-check pipreqs==%HP_PIPREQS_VERSION% >> "%LOG%" 2>&1
+    "%HP_PY%" %HP_STD_SAFE% -m pip install -q --disable-pip-version-check pipreqs==%HP_PIPREQS_VERSION% >> "%LOG%" 2>&1
   )
   if errorlevel 1 (
     call :log "[WARN] pipreqs install failed; ~setup.log has the reason. Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification."
@@ -1824,7 +1828,7 @@ rem file it will read is valid UTF-8 or put them in a UTF-8 copy. When a copy wa
 rem leaves its exit code in HP_PIPREQS_STAGED_RC and the direct run is skipped.
 call :pipreqs_precheck
 if defined HP_PIPREQS_STAGED_RC goto :pipreqs_staged_done
-"%HP_PY%" -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_TARGET%" --encoding utf-8 --ignore "%HP_PIPREQS_IGNORE%" > "%HP_PIPREQS_DIRECT_LOG%" 2>&1
+"%HP_PY%" %HP_STD_SAFE% -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_TARGET%" --encoding utf-8 --ignore "%HP_PIPREQS_IGNORE%" > "%HP_PIPREQS_DIRECT_LOG%" 2>&1
 :pipreqs_direct_done
 rem CLAUDE.md Item 51: capture %errorlevel% on the line immediately after the pipreqs
 rem invocation, before any intervening "set", matching the staging path's own already-safe
@@ -1919,7 +1923,7 @@ if errorlevel 1 (
 echo Pipreqs command (staging): pipreqs . --force --mode compat --savepath "%HP_PIPREQS_STAGE_TARGET%" --encoding utf-8
 :: pipreqs flags are locked by CI (pipreqs.flags gate).
 :: Rationale: compat mode for deterministic output; force overwrite; write to requirements.auto.txt (separate from committed requirements).
-"%HP_PY%" -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_STAGE_TARGET%" --encoding utf-8 > "%HP_PIPREQS_STAGE_LOG%" 2>&1
+"%HP_PY%" %HP_STD_SAFE% -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_STAGE_TARGET%" --encoding utf-8 > "%HP_PIPREQS_STAGE_LOG%" 2>&1
 set "HP_PIPREQS_RC=%errorlevel%"
 popd >nul 2>&1
 rem popd leaves ERRORLEVEL as the scan left it, so the folder tells whether popd worked.
@@ -2057,7 +2061,7 @@ if /I "%HP_ENV_MODE%"=="uv" if defined HP_ENTRY if exist "%HP_UVX_EXE%" if not d
   call :scan_package_names "~requirements.autopep.txt"
   call :emit_from_base64 "~autopep_merge.py" HP_AUTOPEP_MERGE
   if not errorlevel 1 (
-    "%HP_PY%" "~autopep_merge.py" "~requirements.autopep.txt" "requirements.txt" >> "%LOG%" 2>&1
+    "%HP_PY%" -I "~autopep_merge.py" "~requirements.autopep.txt" "requirements.txt" >> "%LOG%" 2>&1
     if not errorlevel 1 (
       call :log "[INFO] REQ-005.12: autopep723 discovery merge complete."
     ) else (
@@ -2080,7 +2084,7 @@ set "HP_UV_INSTALL_OK="
 if not "%HP_ENV_MODE%"=="conda" if not "%HP_ENV_MODE%"=="uv" goto :dep_check_done
 call :emit_from_base64 "~dep_check.py" HP_DEP_CHECK
 if errorlevel 1 goto :dep_check_done
-"%HP_PY%" "~dep_check.py" > "~dep_check.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~dep_check.py" > "~dep_check.txt" 2>> "%LOG%"
 set "HP_DEP_RC=%errorlevel%"
 for /f "usebackq delims=" %%D in ("~dep_check.txt") do set "HP_DEP_RESULT=%%D"
 if exist "~dep_check.txt" del "~dep_check.txt" >nul 2>&1
@@ -2116,9 +2120,9 @@ if exist "requirements.txt" (
   if defined HP_PREP_UNAVAILABLE (
     call :log "[TRACE] heuristic augmentation: skipped, the helper was not written"
   ) else if "%HP_ENV_MODE%"=="conda" (
-    "%CONDA_BASE_PY%" "~prep_requirements.py" "requirements.txt" >nul 2>> "%LOG%"
+    "%CONDA_BASE_PY%" -I "~prep_requirements.py" "requirements.txt" >nul 2>> "%LOG%"
   ) else (
-    "%HP_PY%" "~prep_requirements.py" "requirements.txt" >nul 2>> "%LOG%"
+    "%HP_PY%" -I "~prep_requirements.py" "requirements.txt" >nul 2>> "%LOG%"
   )
   if not defined HP_PREP_UNAVAILABLE call :log "[TRACE] heuristic augmentation: complete"
   if "%HP_ENV_MODE%"=="conda" (
@@ -2134,14 +2138,14 @@ if exist "requirements.txt" (
       )
     )
     call :log "[INSTALL] pip gap fill from requirements.txt"
-    "%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
+    "%HP_PY%" %HP_STD_SAFE% -m pip install -r requirements.txt >> "%LOG%" 2>&1
     if errorlevel 1 (
       echo *** Warning: Some requirements may have failed to install.
       set "HP_DM_INSTALL_FAILED=1"
       call :log "[WARN] pip install -r requirements.txt failed; some packages may be missing."
     )
   ) else if "%HP_ENV_MODE%"=="venv" (
-    "%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
+    "%HP_PY%" %HP_STD_SAFE% -m pip install -r requirements.txt >> "%LOG%" 2>&1
     if errorlevel 1 (
       echo *** Warning: Some requirements may have failed to install.
       set "HP_DM_INSTALL_FAILED=1"
@@ -2178,7 +2182,7 @@ if exist "requirements.txt" (
     rem REQ-009 Tier 5: embed is a private, bootstrapper-owned interpreter like venv, not a
     rem shared/uncontrolled one like system -- installing into it is exactly the point, so it
     rem must NOT fall into the system catch-all below -- that branch deliberately skips install.
-    "%HP_PY%" -m pip install -r requirements.txt >> "%LOG%" 2>&1
+    "%HP_PY%" %HP_STD_SAFE% -m pip install -r requirements.txt >> "%LOG%" 2>&1
     if errorlevel 1 (
       echo *** Warning: Some requirements may have failed to install.
       set "HP_DM_INSTALL_FAILED=1"
@@ -2194,7 +2198,7 @@ if exist "~dependency_installed.txt" del "~dependency_installed.txt" >nul 2>&1
 if "%HP_ENV_MODE%"=="uv" (
   "%HP_UV_EXE%" pip freeze --python "%HP_PY%" > "~dependency_installed.txt" 2>nul
 ) else (
-  "%HP_PY%" -m pip freeze > "~dependency_installed.txt" 2>nul
+  "%HP_PY%" %HP_STD_SAFE% -m pip freeze > "~dependency_installed.txt" 2>nul
 )
 set "HP_DEP_INST_RC=%errorlevel%"
 if "%HP_DEP_INST_RC%"=="0" call :log "[INFO] DEP_INSTALLED_CAPTURED=1"
@@ -2248,7 +2252,7 @@ set "NEED_VISA=0"
 set "HP_VISA_WHERE="
 if exist "~visa.flag" del "~visa.flag"
 if exist "~visa.where" del "~visa.where"
-"%HP_PY%" "~detect_visa.py" > "~visa.flag" 2>> "%LOG%"
+"%HP_PY%" -I "~detect_visa.py" > "~visa.flag" 2>> "%LOG%"
 for /f "usebackq delims=" %%V in ("~visa.flag") do set "NEED_VISA=%%V"
 rem Item 78 slice 2: the scanner prints 0 (nothing), 1 (a match next to this script) or 2 (matches only below
 rem a subfolder) and writes the first match to ~visa.where in a character set that is safe to echo.
@@ -2395,7 +2399,7 @@ rem derived requirement: goto avoids %errorlevel% parse-time expansion inside
 rem parenthesized if-blocks; same pattern as dep-check and lock-capture blocks.
 call :emit_from_base64 "~env_state.py" HP_ENV_STATE
 if errorlevel 1 goto :env_state_write_done
-"%HP_PY%" "~env_state.py" --write >> "%LOG%" 2>&1
+"%HP_PY%" -I "~env_state.py" --write >> "%LOG%" 2>&1
 set "HP_ENV_STATE_WRITE_RC=%errorlevel%"
 if exist "~env_state.py" del "~env_state.py" >nul 2>&1
 if "%HP_ENV_STATE_WRITE_RC%"=="0" call :log "[INFO] Env state written: ~env.state.json"
@@ -3598,7 +3602,7 @@ if defined PVW_TARGET_PY call :log "[INFO] Python version: using super-user over
 if defined PYSPEC goto :embed_pyspec_ready
 call :emit_from_base64 "~detect_python.py" HP_DETECT_PY
 if errorlevel 1 goto :embed_pyspec_ready
-"%HP_EMBED_PY%" "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
+"%HP_EMBED_PY%" -I "~detect_python.py" > "~py_spec.txt" 2>> "%LOG%"
 if errorlevel 1 goto :embed_pyspec_ready
 for /f "usebackq delims=" %%A in ("~py_spec.txt") do set "PYSPEC=%%A"
 if defined PYSPEC call :log "[INFO] embed fallback: a Python version request was found in this folder."
@@ -3621,7 +3625,7 @@ call :emit_from_base64 "~embed_pyver_check.py" HP_EMBED_PYVER_CHECK
 if errorlevel 1 goto :embed_pyver_check_skip
 set "HP_EMBED_CHECK_OUT=~embed_pyver_check.txt"
 if exist "%HP_EMBED_CHECK_OUT%" del "%HP_EMBED_CHECK_OUT%" >nul 2>&1
-"%HP_EMBED_PY%" "~embed_pyver_check.py" "%HP_EMBED_DIR%" > "%HP_EMBED_CHECK_OUT%" 2>> "%LOG%"
+"%HP_EMBED_PY%" -I "~embed_pyver_check.py" "%HP_EMBED_DIR%" > "%HP_EMBED_CHECK_OUT%" 2>> "%LOG%"
 if exist "~embed_pyver_check.py" del "~embed_pyver_check.py" >nul 2>&1
 set "HP_EMBED_SWAP_TAG="
 set "HP_EMBED_SWAP_MINOR="
@@ -3747,7 +3751,7 @@ if defined HP_UV_IDX exit /b 0
 call :log "[INSTALL] REQ-005.7.1: uv could not unpack a source archive, old tar format; pip gap fill from requirements.txt"
 rem README REQ-005.7.4: --isolated reads no PIP_ variable and no pip.ini, as uv read none; only exit code 0 is a success,
 rem because a crash leaves a negative code that "if errorlevel 1" does not catch.
-"%HP_PY%" -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1
 set "HP_PIP_RC=%ERRORLEVEL%"
 if not "%HP_PIP_RC%"=="0" (
   call :log "[INSTALL] REQ-005.7.1: pip could not install requirements.txt either."
@@ -3820,10 +3824,10 @@ if errorlevel 1 (
   goto :vfeh_unchecked
 )
 if defined HP_HELPER_ARGS goto :vfeh_run_args
-"%HP_HELPER_CMD%" "~preflight_check.py" "%HP_FIND_ENTRY_ABS%" 1>nul 2>nul
+"%HP_HELPER_CMD%" -I "~preflight_check.py" "%HP_FIND_ENTRY_ABS%" 1>nul 2>nul
 goto :vfeh_rc
 :vfeh_run_args
-"%HP_HELPER_CMD%" %HP_HELPER_ARGS% "~preflight_check.py" "%HP_FIND_ENTRY_ABS%" 1>nul 2>nul
+"%HP_HELPER_CMD%" %HP_HELPER_ARGS% -I "~preflight_check.py" "%HP_FIND_ENTRY_ABS%" 1>nul 2>nul
 :vfeh_rc
 set "HP_HELPER_RC=%ERRORLEVEL%"
 if "%HP_HELPER_RC%"=="0" set "HP_HELPER_SYNTAX_PASS=1"
@@ -3927,7 +3931,7 @@ if exist "%HP_PEP723_OUT%" del "%HP_PEP723_OUT%" >nul 2>&1
 if not defined HP_PY exit /b 1
 call :emit_from_base64 "~pep723_extract.py" HP_PEP723_EXTRACT
 if errorlevel 1 exit /b 1
-"%HP_PY%" "~pep723_extract.py" "%HP_PEP723_IN%" "%HP_PEP723_OUT%" >> "%LOG%" 2>&1
+"%HP_PY%" -I "~pep723_extract.py" "%HP_PEP723_IN%" "%HP_PEP723_OUT%" >> "%LOG%" 2>&1
 set "HP_PEP723_RC=%ERRORLEVEL%"
 rem Both callers decide by output file size, not exit code, so a nonzero result must never leave a partial file.
 if not "%HP_PEP723_RC%"=="0" if exist "%HP_PEP723_OUT%" del "%HP_PEP723_OUT%" >nul 2>&1
@@ -3966,7 +3970,7 @@ goto :dm_single
 call :emit_from_base64 "~dep_merge.py" HP_DEP_MERGE
 if errorlevel 1 goto :dm_fallback
 for %%F in (~dep_merge.report.txt ~dep_merge.removed.txt ~dep_merge.changed.txt ~requirements.merge.tmp) do if exist "%%F" del "%%F" >nul 2>&1
-"%HP_PY%" "~dep_merge.py" >> "%LOG%" 2>&1
+"%HP_PY%" -I "~dep_merge.py" >> "%LOG%" 2>&1
 set "HP_DM_RC=%ERRORLEVEL%"
 if exist "~dep_merge.py" del "~dep_merge.py" >nul 2>&1
 if "%HP_DM_RC%"=="1" goto :dm_single
@@ -4015,7 +4019,7 @@ rem Item 138, README REQ-005.1.19 and .20: two lines for one package in a list a
 rem read it, because the merge used to keep the first line and uv add --script keeps the last. The report holds specs, so it is shown with type.
 call :emit_from_base64 "~dep_join.py" HP_DEP_JOIN
 if errorlevel 1 goto :dm_join_failed
-"%HP_PY%" "~dep_join.py" > "~dep_join.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~dep_join.py" > "~dep_join.txt" 2>> "%LOG%"
 set "HP_DM_RC=%ERRORLEVEL%"
 rem Printed before the exit code is read: a failure on a later list must not hide what an earlier one was rewritten to.
 type "~dep_join.txt"
@@ -4522,7 +4526,7 @@ if defined HP_TEST_FORCE_OPTBUILD_FAIL (
 if "%HP_ENV_MODE%"=="uv" (
   "%HP_UV_EXE%" pip install --python "%HP_PY%" -q nuitka >> "%LOG%" 2>&1
 ) else (
-  "%HP_PY%" -m pip install -q nuitka >> "%LOG%" 2>&1
+  "%HP_PY%" %HP_STD_SAFE% -m pip install -q nuitka >> "%LOG%" 2>&1
 )
 if errorlevel 1 (
   call :log "[WARN] Optimized build: could not install the build tool; your app is still ready to use as-is. Your current EXE is unchanged."
@@ -4531,7 +4535,7 @@ if errorlevel 1 (
 rem Same --assume-yes-for-downloads rationale as :try_nuitka_tier_a: Nuitka must never prompt
 rem interactively here.
 call :nuitka_unsupported_mark
-"%HP_PY%" -m nuitka --onefile --assume-yes-for-downloads --remove-output --output-dir=dist -o "%HP_OPTBUILD_TMP%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_BUILD% -m nuitka --onefile --assume-yes-for-downloads --remove-output --output-dir=dist -o "%HP_OPTBUILD_TMP%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged."
   call :nuitka_unsupported_check
@@ -4917,7 +4921,7 @@ if not defined HP_BUILD_OK (
     ) else if "%HP_ENV_MODE%"=="uv" (
       "%HP_UV_EXE%" pip install --python "%HP_PY%" -q pyinstaller >> "%LOG%" 2>&1
     ) else (
-      "%HP_PY%" -m pip install -q pyinstaller >> "%LOG%" 2>&1
+      "%HP_PY%" %HP_STD_SAFE% -m pip install -q pyinstaller >> "%LOG%" 2>&1
     )
     if exist "%ENVNAME%.spec" set "HP_SPEC_PREEXIST=1"
     rem derived requirement: a real bug, found 2026-07-20 while scoping the AV-Safe Build Path
@@ -5026,7 +5030,7 @@ if not defined HP_BUILD_OK (
         set "HP_FRESH_BUILD_OK=1"
       )
     ) else (
-      "%HP_PY%" -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+      "%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
       if errorlevel 1 (
         call :try_nuitka_tier_a
         if errorlevel 1 (
@@ -5086,7 +5090,7 @@ if not defined HP_BUILD_OK (
     )
     if exist "~missing_modules.txt" del "~missing_modules.txt" >nul 2>&1
     call :emit_from_base64 "~parse_warn.py" HP_PARSE_WARN
-    "%HP_PY%" ~parse_warn.py "%ENVNAME%" > "~missing_modules.txt" 2>> "%LOG%"
+    "%HP_PY%" %HP_STD_LOOK% ~parse_warn.py "%ENVNAME%" > "~missing_modules.txt" 2>> "%LOG%"
     if exist "~parse_warn.py" del "~parse_warn.py" >nul 2>&1
     set "HP_WARNFIX_NEEDED="
     for /f "usebackq delims=" %%M in ("~missing_modules.txt") do set "HP_WARNFIX_NEEDED=1"
@@ -5147,7 +5151,7 @@ if not defined HP_BUILD_OK (
         rem this just wires that existing capability into the second call site that was missed.
         for /f "usebackq delims=" %%M in ("~missing_modules.txt") do (
           call :log "[INFO] Attempting to install: %%M"
-          "%HP_PY%" -m pip install %%M >> "%LOG%" 2>&1
+          "%HP_PY%" %HP_STD_SAFE% -m pip install %%M >> "%LOG%" 2>&1
           if errorlevel 1 (
             call :log "[WARN] Repair failed: %%M"
             copy nul "~warnfix_repair_failed.flag" >nul 2>&1
@@ -5158,7 +5162,7 @@ if not defined HP_BUILD_OK (
       ) else if "%HP_ENV_MODE%"=="embed" (
         for /f "usebackq delims=" %%M in ("~missing_modules.txt") do (
           call :log "[INFO] Attempting to install: %%M"
-          "%HP_PY%" -m pip install %%M >> "%LOG%" 2>&1
+          "%HP_PY%" %HP_STD_SAFE% -m pip install %%M >> "%LOG%" 2>&1
           if errorlevel 1 (
             call :log "[WARN] Repair failed: %%M"
             copy nul "~warnfix_repair_failed.flag" >nul 2>&1
@@ -5174,7 +5178,7 @@ if not defined HP_BUILD_OK (
       )
       if exist "~warnfix_repair_failed.flag" call :log "[WARN] One or more repair attempts failed"
       call :log "[INFO] Rebuilding standalone executable after warnfix -- this may take a minute or two..."
-      "%HP_PY%" -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+      "%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
       rem derived requirement, bug-hunt pass: unlike the ORIGINAL build a few dozen lines
       rem above, which routes every failure through :try_nuitka_tier_a / :warn_build_incomplete /
       rem HP_BOOTSTRAP_STATE=error, this warnfix-triggered rebuild previously had NO failure
@@ -5442,6 +5446,37 @@ call :log "[WARN] REQ-021: the check for a package's entry file could not finish
 :pg_cleanup
 for %%F in ("~package_facts.json" "~package_gate.py" "~package_run.txt") do if exist %%F del %%F >nul 2>&1
 exit /b 0
+:std_names_check
+rem README REQ-007.22 to .24: python -m looks in this folder first, so with a file called random.py here pip, pipreqs, PyInstaller
+rem and Nuitka each imported that file in place of Python's random, ran it and stopped (PR 612, practice_folder_random).
+rem ~std_names.py reads the code, runs none of it, and prints which files have such a name and whether the program means the file.
+rem HP_STD_SAFE is the option that leaves this folder out: -P, or -I before Python 3.11. HP_STD_BUILD is the same for the tools
+rem that put files into the EXE, and stays empty when the program uses such a file as its own, because the EXE would then get
+rem Python's module instead. Both are empty in every other folder. They stand in the command lines and not in PYTHONSAFEPATH,
+rem so that the program never gets them: it would not find its own other files. The names are plain ASCII module names.
+rem No setlocal: the variables persist. A provider cascade comes here again, and its Python can be another one.
+for %%V in (SAFE BUILD PYI LOOK ALL HIDE OWN) do set "HP_STD_%%V="
+if not defined HP_ENTRY exit /b 0
+call :emit_from_base64 "~std_names.py" HP_STD_NAMES
+if errorlevel 1 exit /b 0
+"%HP_PY%" -I "~std_names.py" "%HP_ENTRY%" > "~std_names.txt" 2>> "%LOG%"
+if errorlevel 1 call :log "[WARN] REQ-007: setup could not check whether a file here has the same name as a module that comes with Python. It goes on without that check."
+for %%V in (SAFE ALL HIDE OWN) do for /f "usebackq tokens=1,* delims==" %%A in ("~std_names.txt") do if "%%A"=="%%V" set "HP_STD_%%V=%%B"
+if exist "~std_names.py" del "~std_names.py" >nul 2>&1
+if exist "~std_names.txt" del "~std_names.txt" >nul 2>&1
+rem -I also leaves out packages that pip installed for one user only, and that is where PyInstaller can be with the system Python.
+if /I "%HP_ENV_MODE%"=="system" if "%HP_STD_SAFE%"=="-I" set "HP_STD_SAFE="
+if not defined HP_STD_OWN set "HP_STD_BUILD=%HP_STD_SAFE%"
+if not defined HP_STD_SAFE exit /b 0
+rem Four helpers look for the program's own files here: ~parse_warn, ~collect_submodules, ~hidden_import_scan and
+rem ~runtime_module_scan. HP_STD_LOOK loads the modules they use from Python first and only then adds this folder.
+set "HP_STD_LOOK=%HP_STD_SAFE% -c "import ast,importlib.util,os,pkgutil,re,runpy,sys;del sys.argv[0];sys.path.insert(0,'');runpy.run_path(sys.argv[0],run_name='__main__')""
+rem PyInstaller starts a second Python for its hooks and hands it the program's folder in PYTHONPATH, so a file called re.py or
+rem enum.py stopped that one with the option too. HP_STD_PYI starts PyInstaller through a line of code that empties PYTHONPATH
+rem there; the -m PyInstaller that follows it in the command lines is then an argument, which the code takes off.
+if defined HP_STD_BUILD set "HP_STD_PYI=%HP_STD_BUILD% -c "import runpy,sys,PyInstaller.isolated as i;p=sys.modules.get('PyInstaller.isolated._parent',i);e=getattr(p,'_subprocess_env',dict);p._subprocess_env=lambda:dict(e(),PYTHONPATH='');del sys.argv[:2];runpy.run_module('PyInstaller',run_name='__main__',alter_sys=True)""
+for %%N in (%HP_STD_ALL%) do call :log "[INFO] REQ-007: %%N.py has the same name as a module that comes with Python. Setup starts its own tools with the option %HP_STD_SAFE%, so that they do not load your file."
+exit /b 0
 :compute_collect_flags
 rem Emit --collect-submodules flags for curated packages (sklearn, matplotlib,
 rem scipy, plotly) that load submodules dynamically -- PyInstaller static analysis
@@ -5455,7 +5490,7 @@ if "%HP_ENV_MODE%"=="system" goto :visa_sim_flags
 if defined HP_FASTPATH_USED exit /b 0
 call :emit_from_base64 "~collect_submodules.py" HP_COLLECT_SUBMODULES
 if exist "~collect_flags.txt" del "~collect_flags.txt" >nul 2>&1
-"%HP_PY%" ~collect_submodules.py . > "~collect_flags.txt" 2>> "%LOG%"
+"%HP_PY%" %HP_STD_LOOK% ~collect_submodules.py . > "~collect_flags.txt" 2>> "%LOG%"
 if exist "~collect_submodules.py" del "~collect_submodules.py" >nul 2>&1
 for /f "usebackq delims=" %%F in ("~collect_flags.txt") do set "HP_PYI_COLLECT=%%F"
 if exist "~collect_flags.txt" del "~collect_flags.txt" >nul 2>&1
@@ -5492,7 +5527,7 @@ if "%NEED_VISA%"=="0" exit /b 0
 :visa_sim_run
 call :emit_from_base64 "~visa_sim.py" HP_DETECT_VISA
 if errorlevel 1 exit /b 0
-"%HP_PY%" "~visa_sim.py" %* > "~visa_sim.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~visa_sim.py" %* > "~visa_sim.txt" 2>> "%LOG%"
 for /f "usebackq delims=" %%V in ("~visa_sim.txt") do set "HP_VISA_SIM=%%V"
 if exist "~visa_sim.txt" del "~visa_sim.txt" >nul 2>&1
 if exist "~visa_sim.py" del "~visa_sim.py" >nul 2>&1
@@ -5617,7 +5652,7 @@ if not exist "%~1" exit /b 0
 call :emit_from_base64 "~runtime_module_scan.py" HP_RUNTIME_MODULE_SCAN
 if errorlevel 1 exit /b 0
 call :emit_from_base64 "~scan_package_names.py" HP_SCAN_PACKAGE_NAMES
-if not errorlevel 1 "%HP_PY%" "~scan_package_names.py" "%~1" "~runtime_module_scan.py" "requirements.txt" > "~scan_package_names.txt" 2>> "%LOG%"
+if not errorlevel 1 "%HP_PY%" -I "~scan_package_names.py" "%~1" "~runtime_module_scan.py" "requirements.txt" > "~scan_package_names.txt" 2>> "%LOG%"
 if exist "~scan_package_names.py" del "~scan_package_names.py" >nul 2>&1
 if exist "~runtime_module_scan.py" del "~runtime_module_scan.py" >nul 2>&1
 if not exist "~scan_package_names.txt" exit /b 0
@@ -5675,7 +5710,7 @@ set "HP_CASCADE_CANDIDATE="
 set "HP_UNRESOLVED_AFTER="
 if exist "build\%ENVNAME%\warn-%ENVNAME%.txt" (
   call :emit_from_base64 "~parse_warn.py" HP_PARSE_WARN
-  "%HP_PY%" ~parse_warn.py "%ENVNAME%" > "~missing_after.txt" 2>> "%LOG%"
+  "%HP_PY%" %HP_STD_LOOK% ~parse_warn.py "%ENVNAME%" > "~missing_after.txt" 2>> "%LOG%"
   if exist "~parse_warn.py" del "~parse_warn.py" >nul 2>&1
   for /f "usebackq delims=" %%M in ("~missing_after.txt") do set "HP_UNRESOLVED_AFTER=1"
 )
@@ -5746,7 +5781,7 @@ if errorlevel 1 goto :pep723_writeback_cleanup
 call :emit_from_base64 "~pep723_writeback.py" HP_PEP723_WRITEBACK
 if errorlevel 1 goto :pep723_writeback_cleanup
 if exist "~pep723_result.txt" del "~pep723_result.txt" >nul 2>&1
-"%HP_PY%" "~pep723_writeback.py" "%HP_ENTRY%" "%HP_UV_EXE%" "%HP_PY%" "~pep723_pkgs.txt" > "~pep723_result.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~pep723_writeback.py" "%HP_ENTRY%" "%HP_UV_EXE%" "%HP_PY%" "~pep723_pkgs.txt" > "~pep723_result.txt" 2>> "%LOG%"
 set "HP_PEP723_RESULT="
 for /f "usebackq delims=" %%R in ("~pep723_result.txt") do set "HP_PEP723_RESULT=%%R"
 if exist "~pep723_result.txt" del "~pep723_result.txt" >nul 2>&1
@@ -5805,7 +5840,7 @@ rem run step inherits stdout so the user's script output prints live to the cons
 rem helper deliberately writes its own RAN:/ERROR: result marker to stderr for exactly this
 rem reason (see tools/pvw_known_idempotent.py's module docstring).
 if exist "~pvw_idempotent_result.txt" del "~pvw_idempotent_result.txt" >nul 2>&1
-"%HP_PY%" "~pvw_known_idempotent.py" "%HP_ENTRY%" "%HP_UVX_EXE%" "%HP_UV_EXE%" "%HP_PY%" 2> "~pvw_idempotent_result.txt"
+"%HP_PY%" -I "~pvw_known_idempotent.py" "%HP_ENTRY%" "%HP_UVX_EXE%" "%HP_UV_EXE%" "%HP_PY%" 2> "~pvw_idempotent_result.txt"
 set "HP_PVW_RUN_RC=%ERRORLEVEL%"
 set "HP_PVW_RESULT="
 for /f "usebackq delims=" %%R in ("~pvw_idempotent_result.txt") do set "HP_PVW_RESULT=%%R"
@@ -5967,7 +6002,7 @@ rem regardless of provider or Nuitka-vs-PyInstaller build, so the caveat panel's
 rem "detected, repair skipped" state (see docs/open-questions.md) is backed by a real
 rem signal instead of silence. Only the actual locate-and-bundle ACTION below is gated.
 call :emit_from_base64 "~dll_bundle_scan.py" HP_DLL_BUNDLE_SCAN
-"%HP_PY%" ~dll_bundle_scan.py --detect "%LOG%" "%HP_LOG_SIZE_BEFORE%" > "~dll_detect.txt" 2>> "%LOG%"
+"%HP_PY%" -I ~dll_bundle_scan.py --detect "%LOG%" "%HP_LOG_SIZE_BEFORE%" > "~dll_detect.txt" 2>> "%LOG%"
 if exist "~dll_bundle_scan.py" del "~dll_bundle_scan.py" >nul 2>&1
 set "HP_DLL_DETECTED="
 for /f "usebackq delims=" %%N in ("~dll_detect.txt") do set "HP_DLL_DETECTED=%%N"
@@ -6064,7 +6099,7 @@ set "HP_PY_DIR_ARG=%HP_PY_DIR%"
 if defined HP_PY_DIR_ARG set "HP_PY_DIR_ARG=%HP_PY_DIR_ARG%\"
 :dll_bundle_loop
 call :emit_from_base64 "~dll_bundle_scan.py" HP_DLL_BUNDLE_SCAN
-"%HP_PY%" ~dll_bundle_scan.py "%LOG%" "%HP_LOG_SIZE_BEFORE%" "%HP_PY_DIR_ARG%" "~dll_bundle_tried.txt" > "~next_dll.txt" 2>> "%LOG%"
+"%HP_PY%" -I ~dll_bundle_scan.py "%LOG%" "%HP_LOG_SIZE_BEFORE%" "%HP_PY_DIR_ARG%" "~dll_bundle_tried.txt" > "~next_dll.txt" 2>> "%LOG%"
 if exist "~dll_bundle_scan.py" del "~dll_bundle_scan.py" >nul 2>&1
 set "HP_NEXT_DLL="
 set "HP_NEXT_DLL_PATH="
@@ -6132,7 +6167,7 @@ rem too -- when this is the SECOND call (after :hidden_import_recover), omitting
 rem silently drop every hidden-import fix already applied, the mirror-image of the bug
 rem already fixed for HP_PYI_DLLBIND reaching :hidden_import_recover's own rebuild (see
 rem docs/agent-interconnect.md). Empty/undefined on a first call, so no behavior change there.
-"%HP_PY%" -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: %HP_NEXT_DLL_SAFE%; the previous build may no longer be valid."
   set "HP_BOOTSTRAP_STATE=error"
@@ -6282,7 +6317,7 @@ if exist "~run.out.txt" type "~run.out.txt" >> "dist\~exe_out.txt"
 if exist "~run.err.txt" type "~run.err.txt" >> "dist\~exe_out.txt"
 if not exist "dist\~exe_out.txt" goto :hidden_import_noread
 call :emit_from_base64 "~hidden_import_scan.py" HP_HIDDEN_IMPORT_SCAN
-"%HP_PY%" ~hidden_import_scan.py "dist\~exe_out.txt" > "~next_hidden.txt" 2>> "%LOG%"
+"%HP_PY%" %HP_STD_LOOK% ~hidden_import_scan.py "dist\~exe_out.txt" > "~next_hidden.txt" 2>> "%LOG%"
 if exist "~hidden_import_scan.py" del "~hidden_import_scan.py" >nul 2>&1
 for /f "usebackq delims=" %%M in ("~next_hidden.txt") do set "HP_NEXT_HIDDEN=%%M"
 if exist "~next_hidden.txt" del "~next_hidden.txt" >nul 2>&1
@@ -6358,7 +6393,7 @@ if not defined HP_EXE_EXIT set "HP_EXE_EXIT=-1"
 if "%HP_EXE_EXIT%"=="0" goto :hidden_import_recover_done
 if %HP_HIDDEN_ITER% GEQ 3 goto :hidden_import_recover_done
 call :emit_from_base64 "~hidden_import_scan.py" HP_HIDDEN_IMPORT_SCAN
-"%HP_PY%" ~hidden_import_scan.py "dist\~exe_out.txt" %HP_HIDDEN_TRIED% > "~next_hidden.txt" 2>> "%LOG%"
+"%HP_PY%" %HP_STD_LOOK% ~hidden_import_scan.py "dist\~exe_out.txt" %HP_HIDDEN_TRIED% > "~next_hidden.txt" 2>> "%LOG%"
 if exist "~hidden_import_scan.py" del "~hidden_import_scan.py" >nul 2>&1
 set "HP_NEXT_HIDDEN="
 for /f "usebackq delims=" %%M in ("~next_hidden.txt") do set "HP_NEXT_HIDDEN=%%M"
@@ -6380,7 +6415,7 @@ rem though the wider window was not observed to cause a false re-detection in pr
 rem already-bundled DLL's own warning does not reappear in a later rebuild that still includes
 rem its --add-binary flag).
 for %%Z in ("%LOG%") do set "HP_LOG_SIZE_BEFORE=%%~zZ"
-"%HP_PY%" -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery."
   set "HP_EXE_EXIT=1"
@@ -6844,12 +6879,12 @@ if not defined HP_RTM_INIT (
 if exist "~runtime_module_scan.out.txt" del "~runtime_module_scan.out.txt" >nul 2>&1
 call :emit_from_base64 "~runtime_module_scan.py" HP_RUNTIME_MODULE_SCAN
 if errorlevel 1 exit /b 0
-"%HP_PY%" "~runtime_module_scan.py" "%~2" > "~runtime_module_scan.out.txt" 2>> "%LOG%"
+"%HP_PY%" %HP_STD_LOOK% "~runtime_module_scan.py" "%~2" > "~runtime_module_scan.out.txt" 2>> "%LOG%"
 set "HP_RTM_SCAN_RAN=1"
 rem The package for each module (cgi is in legacy-cgi), so the advice names what to add; a module the table does not know
 rem is its own package, and a failed lookup leaves the file out, so :report_runtime_missing_module falls back to the module.
 if exist "~runtime_module_scan.pkg.txt" del "~runtime_module_scan.pkg.txt" >nul 2>&1
-if exist "~runtime_module_scan.out.txt" "%HP_PY%" "~runtime_module_scan.py" --packages "~runtime_module_scan.out.txt" "%HP_ENV_MODE%" > "~runtime_module_scan.pkg.txt" 2>> "%LOG%"
+if exist "~runtime_module_scan.out.txt" "%HP_PY%" -I "~runtime_module_scan.py" --packages "~runtime_module_scan.out.txt" "%HP_ENV_MODE%" > "~runtime_module_scan.pkg.txt" 2>> "%LOG%"
 if exist "~runtime_module_scan.py" del "~runtime_module_scan.py" >nul 2>&1
 if not exist "~runtime_module_scan.out.txt" exit /b 0
 for /f "usebackq delims=" %%M in ("~runtime_module_scan.out.txt") do call :report_runtime_missing_module "%%M" "%~1"
@@ -6935,7 +6970,7 @@ if exist "~runtime_install_pkgs.txt" del "~runtime_install_pkgs.txt" >nul 2>&1
 if exist "~runtime_install_ok.txt" del "~runtime_install_ok.txt" >nul 2>&1
 call :emit_from_base64 "~runtime_module_scan.py" HP_RUNTIME_MODULE_SCAN
 if errorlevel 1 goto :rti_cleanup
-"%HP_PY%" "~runtime_module_scan.py" --packages "~runtime_missing_modules.txt" "%HP_ENV_MODE%" > "~runtime_install_pkgs.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~runtime_module_scan.py" --packages "~runtime_missing_modules.txt" "%HP_ENV_MODE%" > "~runtime_install_pkgs.txt" 2>> "%LOG%"
 set "HP_RTI_HAVE_PKG="
 if exist "~runtime_install_pkgs.txt" for /f "usebackq tokens=1,2" %%A in ("~runtime_install_pkgs.txt") do set "HP_RTI_HAVE_PKG=1"
 if not defined HP_RTI_HAVE_PKG goto :rti_cleanup
@@ -6980,7 +7015,7 @@ call :log "[INFO] Runtime install: accepted."
 for /f "usebackq tokens=1,2" %%A in ("~runtime_install_pkgs.txt") do call :rti_install_one "%%A" "%%B"
 if not exist "~runtime_install_ok.txt" goto :rti_install_failed
 if exist "~runtime_install_added.txt" del "~runtime_install_added.txt" >nul 2>&1
-"%HP_PY%" "~runtime_module_scan.py" --append "requirements.txt" "~runtime_install_ok.txt" > "~runtime_install_added.txt" 2>> "%LOG%"
+"%HP_PY%" -I "~runtime_module_scan.py" --append "requirements.txt" "~runtime_install_ok.txt" > "~runtime_install_added.txt" 2>> "%LOG%"
 if errorlevel 1 call :log "[WARN] Runtime install: could not add the package to requirements.txt, so a later run may ask again."
 if exist "~runtime_install_added.txt" for /f "usebackq delims=" %%P in ("~runtime_install_added.txt") do call :log "[INFO] Runtime install: added %%P to requirements.txt."
 if /I not "%HP_RTI_SITE%"=="exe" goto :rti_verify
@@ -7036,7 +7071,7 @@ set "HP_RTI_PKG=%~2"
 call :log "[INFO] Runtime install: installing %HP_RTI_PKG% into the %HP_ENV_MODE% environment."
 if /I "%HP_ENV_MODE%"=="uv" goto :rti_one_uv
 if /I "%HP_ENV_MODE%"=="conda" goto :rti_one_conda
-"%HP_PY%" -m pip install "%HP_RTI_PKG%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_SAFE% -m pip install "%HP_RTI_PKG%" >> "%LOG%" 2>&1
 if errorlevel 1 goto :rti_one_failed
 goto :rti_one_ok
 :rti_one_uv
@@ -7071,7 +7106,7 @@ rem build does and the rebuild_failed branch can be tested. Absent, the command 
 set "HP_RTI_TEST_BAD="
 if defined HP_TEST_FORCE_RTI_REBUILD_FAIL set "HP_RTI_TEST_BAD=--pvw-test-invalid-option"
 if defined HP_TEST_FORCE_RTI_REBUILD_FAIL call :log "[TEST] HP_TEST_FORCE_RTI_REBUILD_FAIL: the rebuild command gets an option PyInstaller rejects."
-"%HP_PY%" -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% %HP_RTI_TEST_BAD% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y --onefile --clean --log-level WARN %HP_PYI_EXPAT% %HP_PYI_COLLECT% %HP_PYI_DLLBIND% %HP_PYI_HIDDEN_IMPORTS% %HP_PYI_HID_COLLECT% %HP_RTI_TEST_BAD% --name "%ENVNAME%" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 set "HP_RTI_REBUILD_FAILED=1"
 set "HP_RTI_TEST_BAD="
 if not exist "dist\%ENVNAME%.exe" set "HP_RTI_REBUILD_FAILED=1"
@@ -7371,7 +7406,7 @@ if not defined HP_PIPREQS_STAGE_TOKEN set "HP_PIPREQS_STAGE_TOKEN=%RANDOM%%RANDO
 set "HP_PIPREQS_STAGE_ROOT=%HP_TEMP_ROOT%\pipreqs_stage_%HP_PIPREQS_STAGE_TOKEN%"
 set "HP_PIPREQS_STAGE_TARGET=%HP_PIPREQS_STAGE_ROOT%\requirements.auto.txt"
 if exist "%HP_PIPREQS_STAGE_ROOT%" rd /s /q "%HP_PIPREQS_STAGE_ROOT%"
-"%HP_PY%" "~pipreqs_precheck.py" "." "%HP_PIPREQS_STAGE_ROOT%" "%HP_PIPREQS_IGNORE%" "%HP_PIPREQS_PRECHECK_REPORT%" >> "%LOG%" 2>&1
+"%HP_PY%" -I "~pipreqs_precheck.py" "." "%HP_PIPREQS_STAGE_ROOT%" "%HP_PIPREQS_IGNORE%" "%HP_PIPREQS_PRECHECK_REPORT%" >> "%LOG%" 2>&1
 set "HP_PIPREQS_PRECHECK_RC=%errorlevel%"
 if exist "~pipreqs_precheck.py" del "~pipreqs_precheck.py" >nul 2>&1
 rem The report holds one INFO line per file scanned plus a WARN line per file left out, all ASCII with
@@ -7390,7 +7425,7 @@ set "HP_PIPREQS_DIRECT_LOG_ABS=%CD%\%HP_PIPREQS_DIRECT_LOG%"
 pushd "%HP_PIPREQS_STAGE_ROOT%" >nul 2>&1
 if errorlevel 1 goto :pipreqs_precheck_stage_fail
 :: pipreqs flags are locked by CI (pipreqs.flags gate).
-"%HP_PY%" -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_STAGE_TARGET%" --encoding utf-8 > "%HP_PIPREQS_DIRECT_LOG_ABS%" 2>&1
+"%HP_PY%" %HP_STD_SAFE% -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_STAGE_TARGET%" --encoding utf-8 > "%HP_PIPREQS_DIRECT_LOG_ABS%" 2>&1
 set "HP_PIPREQS_STAGED_RC=%errorlevel%"
 popd >nul 2>&1
 set "HP_PIPREQS_SUMMARY_CMD_PATH=%HP_PIPREQS_STAGE_TARGET%"
@@ -7562,6 +7597,8 @@ rem that load submodules dynamically; double-gated on used-by-source AND install
 set "HP_COLLECT_SUBMODULES=IiIiY29sbGVjdF9zdWJtb2R1bGVzIHYxICgyMDI2LTA2LTI3KQpQcmUtYnVpbGQgUHlJbnN0YWxsZXIgZmxhZyBnZW5lcmF0b3IgZm9yIHBhY2thZ2VzIHRoYXQgbG9hZCBzdWJtb2R1bGVzCmR5bmFtaWNhbGx5IChwbHVnaW4vYmFja2VuZC9yZWdpc3RyeSBzeXN0ZW1zKSB3aGljaCBQeUluc3RhbGxlcidzIHN0YXRpYwphbmFseXNpcyBjYW5ub3QgdHJhY2UuIFN1Y2ggcGFja2FnZXMgcHJvZHVjZSBOTyB3YXJuLWZpbGUgZW50cnkgKHRoZSBpbXBvcnQKaXRzZWxmIHJlc29sdmVzKSwgc28gd2FybmZpeCBuZXZlciBzZWVzIHRoZW07IHRoZSBmcm96ZW4gRVhFIHRoZW4gZmFpbHMgYXQKcnVudGltZSB3aGVuIGl0IHJlYWNoZXMgdGhlIHVuLWJ1bmRsZWQgc3VibW9kdWxlLgoKRW1pdHMgb25lIHNwYWNlLXNlcGFyYXRlZCBsaW5lIG9mIGAtLWNvbGxlY3Qtc3VibW9kdWxlcz1QS0dgIGZsYWdzIHRvIHN0ZG91dC4KCkRPVUJMRS1HQVRFIChkZWxpYmVyYXRlIC0tIHNlZSBkZXJpdmVkIHJlcXVpcmVtZW50IGJlbG93KTogYSBmbGFnIGlzIGVtaXR0ZWQKb25seSB3aGVuIFBLRyBpcyBCT1RICiAgKDEpIGltcG9ydGVkIGJ5IHRoZSB1c2VyJ3MgcHJvamVjdCBzb3VyY2UgKCJ1c2VkIiksIEFORAogICgyKSBpbXBvcnRhYmxlIGluIHRoZSBidWlsZCBpbnRlcnByZXRlciAoImluc3RhbGxlZCIsIHZpYSBmaW5kX3NwZWMpLgpHYXRpbmcgb24gImluc3RhbGxlZCIgYWxvbmUgd291bGQgYnVuZGxlIGh1bmRyZWRzIG9mIE1CIG9mIGFuIHVudXNlZCBsaWJyYXJ5CmludG8gZXZlcnkgRVhFIG1lcmVseSBiZWNhdXNlIGl0IGhhcHBlbnMgdG8gc2l0IGluIGEgZmF0IGdsb2JhbC9jb25kYSBlbnYKKGEgNS1saW5lIGhlbGxvLXdvcmxkIHNob3VsZCBzdGF5IGxlYW4pLiBHYXRpbmcgb24gInVzZWQiIGFsb25lIGNvdWxkIHBhc3MgYQpmbGFnIGZvciBhIHBhY2thZ2UgdGhhdCBpcyBpbXBvcnRlZCBidXQgbm90IGFjdHVhbGx5IGluc3RhbGxlZCwgd2hpY2ggbWFrZXMKUHlJbnN0YWxsZXIgZXJyb3Igb3V0LiBSZXF1aXJpbmcgYm90aCBrZWVwcyBsZWFuIGFwcHMgbGVhbiBhbmQgYXZvaWRzIHNwdXJpb3VzCmZsYWdzLgoKVGhlIGN1cmF0ZWQgc2V0IHVzZXMgSU1QT1JUIG5hbWVzIChza2xlYXJuLCBub3Qgc2Npa2l0LWxlYXJuKSBiZWNhdXNlCi0tY29sbGVjdC1zdWJtb2R1bGVzIHRha2VzIHRoZSBpbXBvcnRhYmxlIG1vZHVsZSBuYW1lLCBhbmQgbWF0Y2hpbmcgdGhlIGltcG9ydApuYW1lIGFnYWluc3QgcHJvamVjdCBzb3VyY2UgYXZvaWRzIHRoZSBwYWNrYWdlLXZzLWltcG9ydCBuYW1pbmcgbWlzbWF0Y2guCgpVc2FnZTogcHl0aG9uIH5jb2xsZWN0X3N1Ym1vZHVsZXMucHkgW3Byb2plY3Rfcm9vdF0gICAoZGVmYXVsdDogY3dkKQoiIiIKX192ZXJzaW9uX18gPSAiY29sbGVjdF9zdWJtb2R1bGVzIHYxICgyMDI2LTA2LTI3KSIKX19hbGxfXyA9IFsiRFlOQU1JQ19QS0dTIiwgImltcG9ydGVkX3RvcF9sZXZlbHMiLCAiY29sbGVjdF9mbGFncyIsICJtYWluIl0KCmltcG9ydCBhc3QKaW1wb3J0IGltcG9ydGxpYi51dGlsCmltcG9ydCBvcwppbXBvcnQgcmUKaW1wb3J0IHN5cwoKIyBDdXJhdGVkIHNldCBvZiBwYWNrYWdlcyB3aG9zZSBzdWJtb2R1bGVzIGFyZSBsb2FkZWQgdmlhIGR5bmFtaWMgZGlzcGF0Y2gKIyAoZXN0aW1hdG9yIHJlZ2lzdHJpZXMsIGJhY2tlbmQgcGx1Z2lucywgY29tcGlsZWQtZXh0ZW5zaW9uIHN1Ym1vZHVsZXMpIHRoYXQKIyBQeUluc3RhbGxlcidzIHN0YXRpYyB0cmFjZXIgbWlzc2VzLiBJbXBvcnQtbmFtZSA9PSAtLWNvbGxlY3Qtc3VibW9kdWxlcyB0YXJnZXQuCiMgQ29uc2VydmF0aXZlIG9uIHB1cnBvc2U6IGhlYXZ5IE1MIHN0YWNrcyAodG9yY2gvdGVuc29yZmxvdy90cmFuc2Zvcm1lcnMpIGFyZQojIGV4Y2x1ZGVkIC0tIGNvbGxlY3RpbmcgdGhlaXIgc3VibW9kdWxlcyBibG9hdHMgdGhlIEVYRSBieSBnaWdhYnl0ZXMgYW5kIHRob3NlCiMgdXNlcnMgdHlwaWNhbGx5IHN1cHBseSBleHBsaWNpdCBkZXBzLgpEWU5BTUlDX1BLR1MgPSAoInNrbGVhcm4iLCAibWF0cGxvdGxpYiIsICJzY2lweSIsICJwbG90bHkiKQoKIyBEaXJlY3RvcmllcyBuZXZlciBwYXJ0IG9mIHRoZSB1c2VyJ3MgYXBwbGljYXRpb24gc291cmNlLgpfU0tJUF9ESVJTID0gZnJvemVuc2V0KFsKICAgICJkaXN0IiwgImJ1aWxkIiwgIl9fcHljYWNoZV9fIiwgIm5vZGVfbW9kdWxlcyIsCl0pCgoKZGVmIF9za2lwX2RpcihuYW1lKToKICAgICIiIlRydWUgaWYgYSBkaXJlY3Rvcnkgc2hvdWxkIG5vdCBiZSB3YWxrZWQgZm9yIHVzZXIgc291cmNlLiIiIgogICAgaWYgbmFtZS5zdGFydHN3aXRoKCIuIikgb3IgbmFtZS5zdGFydHN3aXRoKCJ+Iik6CiAgICAgICAgcmV0dXJuIFRydWUKICAgIHJldHVybiBuYW1lIGluIF9TS0lQX0RJUlMKCgpkZWYgX3JlZ2V4X3RvcF9sZXZlbHModGV4dCk6CiAgICAiIiJGYWxsYmFjayBpbXBvcnQgc2NhbiBmb3IgYSBzaW5nbGUgZmlsZSB0aGF0IGZhaWxlZCB0byBBU1QtcGFyc2UuCgogICAgTWF0Y2hlcyBvbmx5IGltcG9ydCBzdGF0ZW1lbnRzIGF0IGxpbmUgc3RhcnQgKGFmdGVyIG9wdGlvbmFsIHdoaXRlc3BhY2UpLAogICAgd2l0aCBhIHdvcmQgYm91bmRhcnkgc28gJ2ltcG9ydCBzY2lweXRob24nIGRvZXMgbm90IG1hdGNoICdzY2lweScuCiAgICAiIiIKICAgIGZvdW5kID0gc2V0KCkKICAgIGZvciBwa2cgaW4gRFlOQU1JQ19QS0dTOgogICAgICAgIHBhdHRlcm4gPSByIig/bSleXHMqKD86aW1wb3J0fGZyb20pXHMrIiArIHJlLmVzY2FwZShwa2cpICsgciJcYiIKICAgICAgICBpZiByZS5zZWFyY2gocGF0dGVybiwgdGV4dCk6CiAgICAgICAgICAgIGZvdW5kLmFkZChwa2cpCiAgICByZXR1cm4gZm91bmQKCgpkZWYgX2ZpbGVfdG9wX2xldmVscyh0ZXh0KToKICAgICIiIlJldHVybiB0aGUgc2V0IG9mIHRvcC1sZXZlbCBpbXBvcnRlZCBtb2R1bGUgbmFtZXMgaW4gb25lIHNvdXJjZSBmaWxlLgoKICAgIFVzZXMgQVNUIChzbyBjb21tZW50ZWQtb3V0IG9yIHN0cmluZy1saXRlcmFsICdpbXBvcnRzJyBkbyBub3QgY291bnQpLiBPbiBhCiAgICBTeW50YXhFcnJvciBpbiB0aGUgdXNlcidzIGNvZGUsIGZhbGxzIGJhY2sgdG8gYSBjb25zZXJ2YXRpdmUgcmVnZXggc2NhbiBvZgogICAgdGhlIHNhbWUgdGV4dCBzbyBhIHNpbmdsZSB1bi1wYXJzZWFibGUgZmlsZSBkb2VzIG5vdCBibGluZCB0aGUgd2hvbGUgc2Nhbi4KICAgICIiIgogICAgZm91bmQgPSBzZXQoKQogICAgdHJ5OgogICAgICAgIHRyZWUgPSBhc3QucGFyc2UodGV4dCkKICAgIGV4Y2VwdCAoU3ludGF4RXJyb3IsIFZhbHVlRXJyb3IpOgogICAgICAgIHJldHVybiBfcmVnZXhfdG9wX2xldmVscyh0ZXh0KQogICAgZm9yIG5vZGUgaW4gYXN0LndhbGsodHJlZSk6CiAgICAgICAgaWYgaXNpbnN0YW5jZShub2RlLCBhc3QuSW1wb3J0KToKICAgICAgICAgICAgZm9yIGFsaWFzIGluIG5vZGUubmFtZXM6CiAgICAgICAgICAgICAgICBpZiBhbGlhcy5uYW1lOgogICAgICAgICAgICAgICAgICAgIGZvdW5kLmFkZChhbGlhcy5uYW1lLnNwbGl0KCIuIilbMF0pCiAgICAgICAgZWxpZiBpc2luc3RhbmNlKG5vZGUsIGFzdC5JbXBvcnRGcm9tKToKICAgICAgICAgICAgIyBsZXZlbCA+IDAgaXMgYSByZWxhdGl2ZSBpbXBvcnQgKGZyb20gLiBpbXBvcnQgeCkgLS0gdGhlIG1vZHVsZSBpcwogICAgICAgICAgICAjIGxvY2FsIHRvIHRoZSBwcm9qZWN0LCBuZXZlciBvbmUgb2YgdGhlIGN1cmF0ZWQgdGhpcmQtcGFydHkgcGtncy4KICAgICAgICAgICAgaWYgbm9kZS5sZXZlbCA9PSAwIGFuZCBub2RlLm1vZHVsZToKICAgICAgICAgICAgICAgIGZvdW5kLmFkZChub2RlLm1vZHVsZS5zcGxpdCgiLiIpWzBdKQogICAgcmV0dXJuIGZvdW5kCgoKZGVmIGltcG9ydGVkX3RvcF9sZXZlbHMocm9vdCk6CiAgICAiIiJXYWxrIHRoZSBwcm9qZWN0IHRyZWUgYW5kIHJldHVybiB0aGUgc2V0IG9mIHRvcC1sZXZlbCBpbXBvcnRlZCBtb2R1bGVzLiIiIgogICAgZm91bmQgPSBzZXQoKQogICAgZm9yIGN1cnJlbnQsIGRpcnMsIGZpbGVzIGluIG9zLndhbGsocm9vdCk6CiAgICAgICAgZGlyc1s6XSA9IFtkIGZvciBkIGluIGRpcnMgaWYgbm90IF9za2lwX2RpcihkKV0KICAgICAgICBmb3IgbmFtZSBpbiBmaWxlczoKICAgICAgICAgICAgaWYgbm90IG5hbWUuZW5kc3dpdGgoIi5weSIpIG9yIG5hbWUuc3RhcnRzd2l0aCgifiIpOgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgcGF0aCA9IG9zLnBhdGguam9pbihjdXJyZW50LCBuYW1lKQogICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICB3aXRoIG9wZW4ocGF0aCwgInIiLCBlbmNvZGluZz0idXRmLTgiLCBlcnJvcnM9Imlnbm9yZSIpIGFzIGhhbmRsZToKICAgICAgICAgICAgICAgICAgICB0ZXh0ID0gaGFuZGxlLnJlYWQoKQogICAgICAgICAgICBleGNlcHQgT1NFcnJvcjoKICAgICAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgICAgIGZvdW5kIHw9IF9maWxlX3RvcF9sZXZlbHModGV4dCkKICAgIHJldHVybiBmb3VuZAoKCmRlZiBfaXNfaW5zdGFsbGVkKG5hbWUpOgogICAgIiIiVHJ1ZSBpZiBuYW1lIGlzIGltcG9ydGFibGUgaW4gdGhlIGN1cnJlbnQgKGJ1aWxkKSBpbnRlcnByZXRlci4iIiIKICAgIHRyeToKICAgICAgICByZXR1cm4gaW1wb3J0bGliLnV0aWwuZmluZF9zcGVjKG5hbWUpIGlzIG5vdCBOb25lCiAgICBleGNlcHQgKEltcG9ydEVycm9yLCBWYWx1ZUVycm9yLCBBdHRyaWJ1dGVFcnJvcik6CiAgICAgICAgIyBmaW5kX3NwZWMgY2FuIHJhaXNlIGZvciBuYW1lc3BhY2UvcGFydGlhbCBwYWNrYWdlczsgdHJlYXQgYXMgYWJzZW50LgogICAgICAgIHJldHVybiBGYWxzZQoKCmRlZiBjb2xsZWN0X2ZsYWdzKHJvb3QsIGluc3RhbGxlZF9jaGVjaz1Ob25lKToKICAgICIiIlJldHVybiBvcmRlcmVkIC0tY29sbGVjdC1zdWJtb2R1bGVzIGZsYWdzIGZvciB1c2VkIEFORCBpbnN0YWxsZWQgcGFja2FnZXMuCgogICAgaW5zdGFsbGVkX2NoZWNrIGlzIGluamVjdGFibGUgZm9yIHRlc3Rpbmcgc28gdGhlIGdhdGluZyBsb2dpYyBjYW4gYmUKICAgIGV4ZXJjaXNlZCB3aXRob3V0IGFjdHVhbGx5IGluc3RhbGxpbmcgaGVhdnkgcGFja2FnZXMuCiAgICAiIiIKICAgIGlmIGluc3RhbGxlZF9jaGVjayBpcyBOb25lOgogICAgICAgIGluc3RhbGxlZF9jaGVjayA9IF9pc19pbnN0YWxsZWQKICAgIHVzZWQgPSBpbXBvcnRlZF90b3BfbGV2ZWxzKHJvb3QpCiAgICBmbGFncyA9IFtdCiAgICBmb3IgcGtnIGluIERZTkFNSUNfUEtHUzoKICAgICAgICBpZiBwa2cgaW4gdXNlZCBhbmQgaW5zdGFsbGVkX2NoZWNrKHBrZyk6CiAgICAgICAgICAgIGZsYWdzLmFwcGVuZCgiLS1jb2xsZWN0LXN1Ym1vZHVsZXM9IiArIHBrZykKICAgIHJldHVybiBmbGFncwoKCmRlZiBtYWluKGFyZ3Y9Tm9uZSk6CiAgICBhcmdzID0gbGlzdChzeXMuYXJndlsxOl0gaWYgYXJndiBpcyBOb25lIGVsc2UgYXJndikKICAgICMgTm9ybWFsaXplIHRvIGFuIGFic29sdXRlIHBhdGggc28gdGhlIHdhbGsgaXMgYW5jaG9yZWQgcmVnYXJkbGVzcyBvZiB0aGUKICAgICMgY2FsbGVyJ3MgY3dkIC8gcmVsYXRpdmUtcGF0aCBkcmlmdCAoZGVmZW5zaXZlIG9uIFdpbmRvd3MgbXVsdGktZHJpdmUgcGF0aHMpLgogICAgcm9vdCA9IG9zLnBhdGguYWJzcGF0aChhcmdzWzBdIGlmIGFyZ3MgZWxzZSAiLiIpCiAgICBzeXMuc3Rkb3V0LndyaXRlKCIgIi5qb2luKGNvbGxlY3RfZmxhZ3Mocm9vdCkpKQoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBtYWluKCkK"
 rem ~scan_package_names.py corrects import names in a dependency scan; see :scan_package_names.
 set "HP_SCAN_PACKAGE_NAMES=IiIic2Nhbl9wYWNrYWdlX25hbWVzIChIUF9TQ0FOX1BBQ0tBR0VfTkFNRVMpOiBSRUFETUUgUkVRLTAwNS4xNSBhbmQgLjE2LgoKcGlwcmVxcyBhbmQgYXV0b3BlcDcyMyB3cml0ZSBhIG5hbWUgdGhleSBkbyBub3Qga25vdyBhcyBpdCBpcyBpbXBvcnRlZDogZG9jeCwgd2hlcmUgdGhlIHBhY2thZ2UgaXMgcHl0aG9uLWRvY3guIFRoaXMgcHV0cwp0aGUgcGFja2FnZSBpbiBpdHMgcGxhY2UgaW4gYSBzY2FuIHJlc3VsdCwgbmV2ZXIgaW4gYSBmaWxlIHRoZSB1c2VyIHdyb3RlLCBhbmQgcHJpbnRzICJpbXBvcnQgcGFja2FnZSIgZm9yIGVhY2ggcGFja2FnZSB0aGF0CnJlcXVpcmVtZW50cy50eHQgZG9lcyBub3QgbmFtZSB5ZXQuIFRoZSBuYW1lcyBhcmUgdGhlIHRhYmxlIG9mIHRvb2xzL3J1bnRpbWVfbW9kdWxlX3NjYW4ucHkuIFRoZSB2ZXJzaW9uIGdvZXMgd2l0aCB0aGUgd3JvbmcKbmFtZS4gQSBtb2R1bGUgdGhlIHByb2dyYW0ncyBvd24gZm9sZGVycyBvciB0aGUgc3RhbmRhcmQgbGlicmFyeSBoYXZlIGtlZXBzIGl0cyBuYW1lLCBhcyBpbiBhdXRvcGVwX21lcmdlLnB5LgoKVXNhZ2U6IHNjYW5fcGFja2FnZV9uYW1lcy5weSA8c2NhbiBmaWxlPiA8cnVudGltZV9tb2R1bGVfc2Nhbi5weT4gPHJlcXVpcmVtZW50cy50eHQ+LiBBbHdheXMgZXhpdHMgMC4KIiIiCmltcG9ydCBpbXBvcnRsaWIudXRpbAppbXBvcnQgb3MKaW1wb3J0IHJlCmltcG9ydCBydW5weQppbXBvcnQgc3lzCgojICdkb2N4fj0wLjIuNCcgKHJlcXVpcmVtZW50cy5hdXRvLnR4dCkgb3IgJyMgICAgICJkb2N4IiwnIChhdXRvcGVwNzIzKQpMSU5FID0gcmUuY29tcGlsZShyJygjXHMrIik/KFtBLVphLXpfXVtBLVphLXowLTlfXSopKD8hW0EtWmEtejAtOV8uLV0pW14iXSooIj8sPylccypcWicpCk5PVF9PV04gPSAoInZlbnYiLCAiZW52IiwgInNpdGUtcGFja2FnZXMiLCAiYnVpbGQiLCAiZGlzdCIsICJfX3B5Y2FjaGVfXyIsICJ0ZXN0cyIpCgoKZGVmIF9yZWFkKHBhdGgpOgogICAgdHJ5OgogICAgICAgIHdpdGggb3BlbihwYXRoLCAicmIiKSBhcyBmOgogICAgICAgICAgICByZXR1cm4gZi5yZWFkKCkuZGVjb2RlKCJ1dGYtOC1zaWciLCAicmVwbGFjZSIpLnNwbGl0bGluZXMoKQogICAgZXhjZXB0IE9TRXJyb3I6CiAgICAgICAgcmV0dXJuIFtdCgoKZGVmIF9ub3JtKGxpbmUpOgogICAgbSA9IHJlLm1hdGNoKHIiXHMqKFtBLVphLXowLTkuXy1dKikiLCBsaW5lKQogICAgcmV0dXJuIHJlLnN1YihyIlstXy5dKyIsICItIiwgbS5ncm91cCgxKSkubG93ZXIoKQoKCmRlZiBfaXNfb3duX29yX3N0ZGxpYihuYW1lKToKICAgIGZvciBfLCBkaXJzLCBmaWxlcyBpbiBvcy53YWxrKCIuIik6CiAgICAgICAgZGlyc1s6XSA9IFtkIGZvciBkIGluIGRpcnMgaWYgZCBub3QgaW4gTk9UX09XTiBhbmQgZFswXSBub3QgaW4gIn4uIl0KICAgICAgICBpZiBuYW1lLmxvd2VyKCkgaW4gW2QubG93ZXIoKSBmb3IgZCBpbiBkaXJzXSBvciBuYW1lLmxvd2VyKCkgKyAiLnB5IiBpbiBbZi5sb3dlcigpIGZvciBmIGluIGZpbGVzXToKICAgICAgICAgICAgcmV0dXJuIFRydWUKICAgIHRyeToKICAgICAgICBzcGVjID0gaW1wb3J0bGliLnV0aWwuZmluZF9zcGVjKG5hbWUpCiAgICBleGNlcHQgKEltcG9ydEVycm9yLCBWYWx1ZUVycm9yKToKICAgICAgICByZXR1cm4gVHJ1ZQogICAgcmV0dXJuIHNwZWMgaXMgbm90IE5vbmUgYW5kIG5vdCByZS5zZWFyY2goIihzaXRlfGRpc3QpLXBhY2thZ2VzIiwgc3BlYy5vcmlnaW4gb3IgIiIpCgoKZGVmIHJlbmFtZShsaW5lcywgdGFibGUpOgogICAgIiIiKHRoZSBuZXcgbGluZXMsIFsoaW1wb3J0IG5hbWUsIHBhY2thZ2UpXSkiIiIKICAgIG91dCwgZG9uZSA9IFtdLCBbXQogICAgZm9yIGxpbmUgaW4gbGluZXM6CiAgICAgICAgbSA9IExJTkUubWF0Y2gobGluZSkKICAgICAgICBwYWNrYWdlID0gdGFibGUuZ2V0KG0uZ3JvdXAoMikpIGlmIG0gZWxzZSBOb25lCiAgICAgICAgaWYgcGFja2FnZSBhbmQgbm90IF9pc19vd25fb3Jfc3RkbGliKG0uZ3JvdXAoMikpOgogICAgICAgICAgICBuZXcgPSAobS5ncm91cCgxKSBvciAiIikgKyBwYWNrYWdlICsgbS5ncm91cCgzKQogICAgICAgICAgICBpZiBuZXcgaW4gb3V0OgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgZG9uZS5hcHBlbmQoKG0uZ3JvdXAoMiksIHBhY2thZ2UpKQogICAgICAgICAgICBsaW5lID0gbmV3CiAgICAgICAgb3V0LmFwcGVuZChsaW5lKQogICAgcmV0dXJuIG91dCwgZG9uZQoKCmRlZiBtYWluKGFyZ3YpOgogICAgdHJ5OgogICAgICAgIHNjYW4sIHRhYmxlLCByZXF1aXJlbWVudHMgPSBhcmd2WzE6NF0KICAgICAgICBsaW5lcywgZG9uZSA9IHJlbmFtZShfcmVhZChzY2FuKSwgcnVucHkucnVuX3BhdGgodGFibGUpWyJfUElQIl0pCiAgICAgICAgaWYgZG9uZToKICAgICAgICAgICAgd2l0aCBvcGVuKCJ+c2Nhbl9wYWNrYWdlX25hbWVzLnRtcCIsICJ3YiIpIGFzIGY6ICAjIHdob2xlIG9yIG5vdCBhdCBhbGw6IHRoaXMgbGlzdCBpcyB3aGF0IGdldHMgaW5zdGFsbGVkCiAgICAgICAgICAgICAgICBmLndyaXRlKCIiLmpvaW4oeCArICJcbiIgZm9yIHggaW4gbGluZXMpLmVuY29kZSgidXRmLTgiKSkKICAgICAgICAgICAgb3MucmVwbGFjZSgifnNjYW5fcGFja2FnZV9uYW1lcy50bXAiLCBzY2FuKQogICAgICAgIGxpc3RlZCA9IHNldChtYXAoX25vcm0sIF9yZWFkKHJlcXVpcmVtZW50cykpKQogICAgICAgIGZvciBuYW1lLCBwYWNrYWdlIGluIGRvbmU6CiAgICAgICAgICAgIGlmIF9ub3JtKHBhY2thZ2UpIG5vdCBpbiBsaXN0ZWQ6CiAgICAgICAgICAgICAgICBwcmludChuYW1lLCBwYWNrYWdlKQogICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBleGM6ICAjIGRlcml2ZWQgcmVxdWlyZW1lbnQ6IHRoZSBzY2FuIHN0YXlzIGFzIGl0IHdhcywgYW5kIHRoZSBzZXR1cCBnb2VzIG9uCiAgICAgICAgcHJpbnQoInNjYW5fcGFja2FnZV9uYW1lczogJXMiICUgdHlwZShleGMpLl9fbmFtZV9fLCBmaWxlPXN5cy5zdGRlcnIpCiAgICByZXR1cm4gMAoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBzeXMuZXhpdChtYWluKHN5cy5hcmd2KSkK"
+rem ~std_names.py names the files that have the name of a module of Python, README REQ-007.22.
+set "HP_STD_NAMES=IiIiSFBfU1REX05BTUVTIDxlbnRyeT46IHRoZSAucHkgZmlsZXMgaGVyZSB0aGF0IGhhdmUgdGhlIG5hbWUgb2YgYSBtb2R1bGUgb2YgUHl0aG9uIChSRUFETUUgUkVRLTAwNy4yMiwgUkVRLTAxNi4zMCkuCgpSdW5zIHdpdGggLUksIHNvIGl0IGxvYWRzIG5vIGZpbGUgb2YgdGhlIGZvbGRlci4gUmVhZHMgY29kZSwgcnVucyBub25lLiBQcmludHM6CiAgU0FGRSAgdGhlIG9wdGlvbiB0aGF0IGxlYXZlcyB0aGUgZm9sZGVyIG91dAogIEFMTCAgIGV2ZXJ5IHN1Y2ggZmlsZQogIEhJREUgIGZpbGVzIHRoYXQgaGlkZSB3aGF0IHRoZSBwcm9ncmFtIG5lZWRzOiBpdCB0YWtlcyBuYW1lcyBvZiBQeXRob24ncyBtb2R1bGUsIGFuZCB0aGUgZmlsZSBoYXMgbm9uZQogIE9XTiAgIHRoZSBvdGhlcnMgaXQgaW1wb3J0cwoiIiIKaW1wb3J0IHN5cwoKU1RBUlRFRCA9IHNldChzeXMubW9kdWxlcykgICMgUHl0aG9uIG5ldmVyIGxvb2tzIGZvciBhIGZpbGUgb2YgdGhlc2UKCmltcG9ydCBhc3QKaW1wb3J0IGltcG9ydGxpYgppbXBvcnQgb3MKaW1wb3J0IHRva2VuaXplCgpEQVRBID0geyJpbnB1dCIsICJpbnQiLCAiZmxvYXQiLCAic3RyIiwgImxlbiIsICJsaXN0IiwgInN1bSIsICJvcGVuIn0KCgpkZWYgaXNfc3RkKG5hbWUpOgogICAga25vd24gPSBnZXRhdHRyKHN5cywgInN0ZGxpYl9tb2R1bGVfbmFtZXMiLCBOb25lKSAgIyBQeXRob24gMy4xMAogICAgaWYga25vd24gaXMgbm90IE5vbmU6CiAgICAgICAgcmV0dXJuIG5hbWUgaW4ga25vd24KICAgIGxpYiA9IG9zLnBhdGguam9pbihvcy5wYXRoLmRpcm5hbWUob3MuX19maWxlX18pLCBuYW1lKQogICAgcmV0dXJuIG9zLnBhdGguaXNmaWxlKGxpYiArICIucHkiKSBvciBvcy5wYXRoLmlzZmlsZShvcy5wYXRoLmpvaW4obGliLCAiX19pbml0X18ucHkiKSkKCgpkZWYgcmVhZChwYXRoKToKICAgIHRyeToKICAgICAgICB3aXRoIHRva2VuaXplLm9wZW4ocGF0aCkgYXMgZjoKICAgICAgICAgICAgcmV0dXJuIGFzdC5wYXJzZShmLnJlYWQoKSkKICAgIGV4Y2VwdCAoT1NFcnJvciwgU3ludGF4RXJyb3IsIFZhbHVlRXJyb3IsIFJlY3Vyc2lvbkVycm9yKToKICAgICAgICByZXR1cm4gTm9uZQoKCmRlZiBpc19kYXRhKHZhbHVlLCBuYW1lKToKICAgICIiImNob2ljZSA9IGlucHV0KCksIG51bWJlciA9IHJhbmRvbS5yYW5kaW50KDEsIDEwKTogbm9ib2R5IG1lYW5zIHRoYXQgd2hlbiBjYWxsaW5nIHJhbmRvbS5jaG9pY2UoKS4iIiIKICAgIGlmIGlzaW5zdGFuY2UodmFsdWUsIGFzdC5DYWxsKToKICAgICAgICB2YWx1ZSA9IHZhbHVlLmZ1bmMKICAgICAgICB3aGlsZSBpc2luc3RhbmNlKHZhbHVlLCBhc3QuQXR0cmlidXRlKToKICAgICAgICAgICAgdmFsdWUgPSB2YWx1ZS52YWx1ZQogICAgICAgIHJldHVybiBpc2luc3RhbmNlKHZhbHVlLCBhc3QuTmFtZSkgYW5kIHZhbHVlLmlkIGluIERBVEEgfCB7bmFtZX0KICAgIHJldHVybiBpc2luc3RhbmNlKHZhbHVlLCAoYXN0LkNvbnN0YW50LCBhc3QuSm9pbmVkU3RyLCBhc3QuTGlzdCwgYXN0LkRpY3QsIGFzdC5TZXQsIGFzdC5UdXBsZSwgYXN0LkJpbk9wKSkKCgpkZWYgZGVmaW5lcyh0cmVlLCBuYW1lKToKICAgICIiIihmdW5jdGlvbnMgYW5kIHRoZSBsaWtlLCBkYXRhKSBhdCB0aGUgdG9wIGxldmVsOyB3aGF0IGl0IGltcG9ydHMgZnJvbSBpdHMgb3duIG5hbWUgaXMgUHl0aG9uJ3MuIiIiCiAgICBtYWRlLCBkYXRhLCB0b2RvID0gc2V0KCksIHNldCgpLCBbdHJlZV0KICAgIHdoaWxlIHRvZG86CiAgICAgICAgbiA9IHRvZG8ucG9wKCkKICAgICAgICBpZiBpc2luc3RhbmNlKG4sIChhc3QuRnVuY3Rpb25EZWYsIGFzdC5Bc3luY0Z1bmN0aW9uRGVmLCBhc3QuQ2xhc3NEZWYpKToKICAgICAgICAgICAgbWFkZS5hZGQobi5uYW1lKQogICAgICAgICAgICBjb250aW51ZQogICAgICAgIGlmIGlzaW5zdGFuY2UobiwgKGFzdC5Bc3NpZ24sIGFzdC5Bbm5Bc3NpZ24pKSBhbmQgbi52YWx1ZSBhbmQgbm90IGlzX2RhdGEobi52YWx1ZSwgbmFtZSk6CiAgICAgICAgICAgIG1hZGUudXBkYXRlKHguaWQgZm9yIHggaW4gYXN0LndhbGsobikgaWYgaXNpbnN0YW5jZSh4LCBhc3QuTmFtZSkgYW5kIGlzaW5zdGFuY2UoeC5jdHgsIGFzdC5TdG9yZSkpCiAgICAgICAgZWxpZiBpc2luc3RhbmNlKG4sIGFzdC5OYW1lKSBhbmQgaXNpbnN0YW5jZShuLmN0eCwgYXN0LlN0b3JlKToKICAgICAgICAgICAgZGF0YS5hZGQobi5pZCkKICAgICAgICBlbGlmIGlzaW5zdGFuY2UobiwgYXN0LkltcG9ydCk6CiAgICAgICAgICAgIG1hZGUudXBkYXRlKChhLmFzbmFtZSBvciBhLm5hbWUpLnNwbGl0KCIuIilbMF0gZm9yIGEgaW4gbi5uYW1lcyBpZiBhLm5hbWUgIT0gbmFtZSkKICAgICAgICBlbGlmIGlzaW5zdGFuY2UobiwgYXN0LkltcG9ydEZyb20pIGFuZCAobi5sZXZlbCBvciBuLm1vZHVsZSAhPSBuYW1lKToKICAgICAgICAgICAgbWFkZS51cGRhdGUoYS5hc25hbWUgb3IgYS5uYW1lIGZvciBhIGluIG4ubmFtZXMpCiAgICAgICAgdG9kby5leHRlbmQoYXN0Lml0ZXJfY2hpbGRfbm9kZXMobikpCiAgICByZXR1cm4gbWFkZSwgZGF0YQoKCmRlZiB1c2VzKHRyZWUpOgogICAgIiIie21vZHVsZTogbmFtZXMgdGFrZW4gZnJvbSBpdH0gZm9yIGV2ZXJ5IGltcG9ydCBvZiB0aGUgZmlsZTsgIi4iIHN0YW5kcyBmb3IgYSBzdWJtb2R1bGUsICJ4KCkiIGZvciBhIGNhbGwuIiIiCiAgICBvdXQsIGFsaWFzID0ge30sIHt9CiAgICBjYWxscyA9IHtuLmZ1bmMgZm9yIG4gaW4gYXN0LndhbGsodHJlZSkgaWYgaXNpbnN0YW5jZShuLCBhc3QuQ2FsbCl9CiAgICBjYWxscyB8PSB7Z2V0YXR0cihmLCAidmFsdWUiLCBmKSBmb3IgZiBpbiBjYWxsc30gICMgeC55KCkgY291bnRzIGZvciB4IHRvbwogICAgY2FsbGVkID0ge2dldGF0dHIoZiwgImlkIiwgIiIpIGZvciBmIGluIGNhbGxzfQogICAgZm9yIG4gaW4gYXN0LndhbGsodHJlZSk6CiAgICAgICAgaWYgaXNpbnN0YW5jZShuLCBhc3QuSW1wb3J0KToKICAgICAgICAgICAgZm9yIGEgaW4gbi5uYW1lczoKICAgICAgICAgICAgICAgIHRvcCwgXywgc3ViID0gYS5uYW1lLnBhcnRpdGlvbigiLiIpCiAgICAgICAgICAgICAgICBvdXQuc2V0ZGVmYXVsdCh0b3AsIHNldCgpKS51cGRhdGUoWyIuIl0gaWYgc3ViIGVsc2UgW10pCiAgICAgICAgICAgICAgICBpZiBhLmFzbmFtZSBpcyBOb25lIG9yIG5vdCBzdWI6CiAgICAgICAgICAgICAgICAgICAgYWxpYXNbYS5hc25hbWUgb3IgdG9wXSA9IHRvcAogICAgICAgIGVsaWYgaXNpbnN0YW5jZShuLCBhc3QuSW1wb3J0RnJvbSkgYW5kIG4ubW9kdWxlIGFuZCBub3Qgbi5sZXZlbDoKICAgICAgICAgICAgdG9wLCBfLCBzdWIgPSBuLm1vZHVsZS5wYXJ0aXRpb24oIi4iKQogICAgICAgICAgICBnb3QgPSBbIi4iXSBpZiBzdWIgZWxzZSBbYS5uYW1lIGZvciBhIGluIG4ubmFtZXNdCiAgICAgICAgICAgIGlmICIqIiBpbiBnb3Q6ICAjIGFueSBuYW1lIG9mIHRoZSBmaWxlIGNhbiBjb21lIGZyb20gdGhlcmUKICAgICAgICAgICAgICAgIGdvdCA9IFt4LmlkIGZvciB4IGluIGFzdC53YWxrKHRyZWUpIGlmIGlzaW5zdGFuY2UoeCwgYXN0Lk5hbWUpXQogICAgICAgICAgICBvdXQuc2V0ZGVmYXVsdCh0b3AsIHNldCgpKS51cGRhdGUoZ290LCBbeCArICIoKSIgZm9yIHggaW4gZ290IGlmIHggaW4gY2FsbGVkXSkKICAgIGZvciBuIGluIGFzdC53YWxrKHRyZWUpOgogICAgICAgIGlmIGlzaW5zdGFuY2UobiwgYXN0LkF0dHJpYnV0ZSkgYW5kIGlzaW5zdGFuY2Uobi52YWx1ZSwgYXN0Lk5hbWUpIGFuZCBuLnZhbHVlLmlkIGluIGFsaWFzOgogICAgICAgICAgICBvdXRbYWxpYXNbbi52YWx1ZS5pZF1dLnVwZGF0ZShbbi5hdHRyLCBuLmF0dHIgKyAiKCkiICogKG4gaW4gY2FsbHMpXSkKICAgIHJldHVybiBvdXQKCgpkZWYgd2FudHNfc3RkKG5hbWUsIHBhdGgsIG5hbWVzKToKICAgIGlmIG5hbWUgaW4gKCJhbnRpZ3Jhdml0eSIsICJ0aGlzIik6ICAjIGltcG9ydGluZyBpdCBkb2VzIHNvbWV0aGluZwogICAgICAgIHJldHVybiBGYWxzZQogICAgdHJ5OgogICAgICAgIG1vZHVsZSA9IGltcG9ydGxpYi5pbXBvcnRfbW9kdWxlKG5hbWUpCiAgICBleGNlcHQgRXhjZXB0aW9uOiAgIyBubyBUaywgYW5vdGhlciBzeXN0ZW0KICAgICAgICByZXR1cm4gRmFsc2UKICAgIHRyZWUgPSByZWFkKHBhdGgpCiAgICBtYWRlLCBkYXRhID0gZGVmaW5lcyh0cmVlLCBuYW1lKSBpZiB0cmVlIGVsc2UgKHNldCgpLCBzZXQoKSkKICAgIGlmIG1hZGUgJiB7IioiLCAiX19nZXRhdHRyX18ifToKICAgICAgICByZXR1cm4gRmFsc2UKICAgICMgY2hvaWNlID0gaW5wdXQoKSBpcyBubyByZWFzb24gd2hlbiB0aGUgcHJvZ3JhbSBjYWxscyByYW5kb20uY2hvaWNlKCkKICAgIGRhdGEgPSB7eCBmb3IgeCBpbiBkYXRhIGlmIHggKyAiKCkiIG5vdCBpbiBuYW1lcyBvciBub3QgY2FsbGFibGUoZ2V0YXR0cihtb2R1bGUsIHgsIE5vbmUpKX0KICAgIHJldHVybiBib29sKG5hbWVzICYgKHNldChkaXIobW9kdWxlKSkgfCB7Ii4ifSkpIGFuZCBub3QgbmFtZXMgJiAobWFkZSB8IGRhdGEpCgoKZGVmIG1haW4oZW50cnkpOgogICAgZmlsZXMgPSB7Zls6LTNdOiBmIGZvciBmIGluIHNvcnRlZChvcy5saXN0ZGlyKCIuIikpIGlmIGYuZW5kc3dpdGgoIi5weSIpIGFuZCBvcy5wYXRoLmlzZmlsZShmKX0KICAgIHNhbWUgPSBbbiBmb3IgbiBpbiBmaWxlcyBpZiBuIG5vdCBpbiBTVEFSVEVEIGFuZCBuIG5vdCBpbiBzeXMuYnVpbHRpbl9tb2R1bGVfbmFtZXMgYW5kIG4gIT0gInRlc3QiIGFuZCBpc19zdGQobildCiAgICBpZiBub3Qgc2FtZToKICAgICAgICByZXR1cm4KICAgICMgYSBwcm9ncmFtIGluIGFub3RoZXIgZm9sZGVyIG5ldmVyIGxvb2tzIGhlcmUsIG9ubHkgdGhlIHRvb2xzIGRvCiAgICBoZXJlID0gb3MucGF0aC5zYW1lZmlsZShvcy5wYXRoLmRpcm5hbWUob3MucGF0aC5hYnNwYXRoKGVudHJ5KSksICIuIikKICAgIHdhbnRlZCwgc2VlbiwgdG9kbyA9IHt9LCBzZXQoKSwgW29zLnBhdGguYmFzZW5hbWUoZW50cnkpXSBpZiBoZXJlIGVsc2UgW10KICAgIHdoaWxlIHRvZG86CiAgICAgICAgcGF0aCA9IHRvZG8ucG9wKCkKICAgICAgICB0cmVlID0gTm9uZSBpZiBwYXRoIGluIHNlZW4gZWxzZSByZWFkKHBhdGgpCiAgICAgICAgc2Vlbi5hZGQocGF0aCkKICAgICAgICBmb3IgdG9wLCBuYW1lcyBpbiAodXNlcyh0cmVlKSBpZiB0cmVlIGVsc2Uge30pLml0ZW1zKCk6CiAgICAgICAgICAgIGlmIHRvcCBpbiBzYW1lOgogICAgICAgICAgICAgICAgd2FudGVkLnNldGRlZmF1bHQodG9wLCBzZXQoKSkudXBkYXRlKG5hbWVzKQogICAgICAgICAgICBlbGlmIHRvcCBpbiBmaWxlczoKICAgICAgICAgICAgICAgIHRvZG8uYXBwZW5kKGZpbGVzW3RvcF0pCiAgICAgICAgICAgIGVsaWYgdG9wIG5vdCBpbiBzZWVuOgogICAgICAgICAgICAgICAgc2Vlbi5hZGQodG9wKQogICAgICAgICAgICAgICAgZm9yIHN1YiwgXywgaW5uZXIgaW4gb3Mud2Fsayh0b3ApIGlmIHRvcC5pc2lkZW50aWZpZXIoKSBlbHNlICgpOgogICAgICAgICAgICAgICAgICAgIHRvZG8uZXh0ZW5kKG9zLnBhdGguam9pbihzdWIsIGYpIGZvciBmIGluIGlubmVyIGlmIGYuZW5kc3dpdGgoIi5weSIpKQogICAgaGlkZSwgb3duID0gW10sIFtdCiAgICBmb3IgbmFtZSBpbiBzb3J0ZWQod2FudGVkKToKICAgICAgICAoaGlkZSBpZiB3YW50c19zdGQobmFtZSwgZmlsZXNbbmFtZV0sIHdhbnRlZFtuYW1lXSkgZWxzZSBvd24pLmFwcGVuZChuYW1lKQogICAgIyBvbmx5IGhlcmU6IFNBRkUgd2l0aG91dCBPV04gd291bGQgYmUgd3Jvbmcgd2hlbiB0aGlzIHN0b3BzIGhhbGZ3YXkKICAgIHByaW50KCJTQUZFPSIgKyAoIi1QIiBpZiBzeXMudmVyc2lvbl9pbmZvID49ICgzLCAxMSkgZWxzZSAiLUkiKSkKICAgIGZvciBrZXksIG5hbWVzIGluICgoIkFMTCIsIHNhbWUpLCAoIkhJREUiLCBoaWRlKSwgKCJPV04iLCBvd24pKToKICAgICAgICBpZiBuYW1lczoKICAgICAgICAgICAgcHJpbnQoa2V5ICsgIj0iICsgIiAiLmpvaW4obmFtZXMpKQoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBtYWluKHN5cy5hcmd2WzFdKQo="
 rem ~hidden_import_scan.py decides the next --hidden-import target from a frozen EXE
 rem stderr: strict ModuleNotFoundError + the module must be installed in the build env.
 set "HP_HIDDEN_IMPORT_SCAN=IiIiaGlkZGVuX2ltcG9ydF9zY2FuIHYxICgyMDI2LTA2LTI4KQpEZWNpZGUgdGhlIG5leHQgLS1oaWRkZW4taW1wb3J0IHRhcmdldCBmcm9tIGEgZnJvemVuIEVYRSdzIHN0ZGVyciwgZm9yIHRoZQpTbGljZSAyIGF1dG8tcmVjb3ZlcnkgbG9vcCBpbiBydW5fc2V0dXAuYmF0LgoKU1RSSUNUIGFuZCBET1VCTEUtR0FURUQgb24gcHVycG9zZToKICAoMSkgVGhlIEVYRSBzdGRlcnIgbXVzdCBjb250YWluIGBNb2R1bGVOb3RGb3VuZEVycm9yOiBObyBtb2R1bGUgbmFtZWQgJ1gnYC4KICAgICAgVGhhdCBpcyB0aGUgZGV0ZXJtaW5pc3RpYyAiWCdzIGNvZGUgaXMgbm90IGluIHRoZSBidW5kbGUiIHNpZ25hbCAtLQogICAgICBQeUluc3RhbGxlciBsZWZ0IFggb3V0LCBhbmQgYC0taGlkZGVuLWltcG9ydD1YYCBpcyB0aGUgZXhhY3Qgc3RydWN0dXJhbCBmaXguCiAgKDIpIFggKGl0cyB0b3AtbGV2ZWwgcGFja2FnZSkgbXVzdCBiZSBpbXBvcnRhYmxlIGluIHRoZSBCVUlMRCBpbnRlcnByZXRlcgogICAgICAoZmluZF9zcGVjKS4gSWYgWCBpcyBub3QgaW5zdGFsbGVkLCB0aGlzIGlzIGEgdXNlciB0eXBvIG9yIGEgZ2VudWluZWx5CiAgICAgIG1pc3NpbmcgZGVwZW5kZW5jeSAtLSBOT1QgYSBwYWNrYWdpbmcgbWlzcyAtLSBzbyB3ZSBlbWl0IG5vdGhpbmcgYW5kIGxldAogICAgICB0aGUgcG9zdC1mbGlnaHQgaGludHMgc3VyZmFjZSB0aGUgc3RhY2sgdHJhY2UuIFRoaXMgaXMgd2hhdCBtYWtlcyBhIHR5cG8KICAgICAgbGlrZSBgaW1wb3J0IG5vbmV4aXN0YW50YCBjb3N0IFpFUk8gcmVidWlsZHMuCiAgKDMpIFggbXVzdCBub3QgYWxyZWFkeSBiZSBpbiB0aGUgYWxyZWFkeS10cmllZCBsaXN0IChubyBsb29wcykuCiAgKDQpIFggbXVzdCBub3QgYmUgYSBwbGF0Zm9ybS9zdGRsaWIgc2hpbSBsZWdpdGltYXRlbHkgYWJzZW50IG9uIFdpbmRvd3MuCgpEZWxpYmVyYXRlbHkgTk9UIGhhbmRsZWQ6IGBJbXBvcnRFcnJvcjogY2Fubm90IGltcG9ydCBuYW1lICdZJyBmcm9tICdaJ2AuIFogaXMKYWxyZWFkeSBidW5kbGVkIGFuZCBZIGlzIGFuIGF0dHJpYnV0ZSwgbm90IGEgbW9kdWxlLCBzbyBubyAtLWhpZGRlbi1pbXBvcnQKdGFyZ2V0IGlzIGRlcml2YWJsZSBhbmQgYSByZWJ1aWxkIGNhbm5vdCBmaXggaXQuIFN1Y2ggZXJyb3JzIGFyZSB1c2VyIGNvZGUKKHR5cG9zLCBjaXJjdWxhciBpbXBvcnRzLCB2ZXJzaW9uIGRyaWZ0KSBvciBkeW5hbWljLXN1Ym1vZHVsZSBnYXBzIGJldHRlciBmaXhlZApieSAtLWNvbGxlY3Qtc3VibW9kdWxlcyAoaGFuZGxlZCBzZXBhcmF0ZWx5KS4gVGhleSByb3V0ZSB0byBoaW50cyB1bmNoYW5nZWQuCgpVc2FnZTogcHl0aG9uIH5oaWRkZW5faW1wb3J0X3NjYW4ucHkgPHN0ZGVycl9maWxlPiBbYWxyZWFkeV90cmllZCAuLi5dClByaW50cyB0aGUgbmV4dCBoaWRkZW4taW1wb3J0IG1vZHVsZSBuYW1lIChvciBub3RoaW5nKSB0byBzdGRvdXQuCiIiIgpfX3ZlcnNpb25fXyA9ICJoaWRkZW5faW1wb3J0X3NjYW4gdjEgKDIwMjYtMDYtMjgpIgpfX2FsbF9fID0gWyJTS0lQIiwgIm5leHRfaGlkZGVuX2ltcG9ydCIsICJtYWluIl0KCmltcG9ydCBpbXBvcnRsaWIudXRpbAppbXBvcnQgcmUKaW1wb3J0IHN5cwoKIyBQbGF0Zm9ybS9zdGRsaWIgbW9kdWxlcyBsZWdpdGltYXRlbHkgYWJzZW50IG9uIFdpbmRvd3MgLS0gbmV2ZXIgYSBwYWNrYWdpbmcKIyBtaXNzLCBzbyBuZXZlciBoaWRkZW4taW1wb3J0IHRoZW0gKG1pcnJvciBvZiB0aGUgcGFyc2Vfd2FybiB1bml4LW9ubHkgc2V0KS4KU0tJUCA9IGZyb3plbnNldChbCiAgICAiZ3JwIiwgInB3ZCIsICJwb3NpeCIsICJyZXNvdXJjZSIsICJmY250bCIsICJyZWFkbGluZSIsICJ0ZXJtaW9zIiwgInR0eSIsCiAgICAicHR5IiwgImNyeXB0IiwgInNwd2QiLCAibmlzIiwgInN5c2xvZyIsICJvc3NhdWRpb2RldiIsCiAgICAiX3Bvc2l4c3VicHJvY2VzcyIsICJfc2Nwcm94eSIsICJfZnJvemVuX2ltcG9ydGxpYl9leHRlcm5hbCIsCl0pCgojIE9ubHkgTW9kdWxlTm90Rm91bmRFcnJvciAtLSBOT1QgYSBiYXJlIEltcG9ydEVycm9yIChzZWUgbW9kdWxlIGRvY3N0cmluZykuCl9QQVRURVJOID0gcmUuY29tcGlsZSgKICAgIHIiTW9kdWxlTm90Rm91bmRFcnJvcjogTm8gbW9kdWxlIG5hbWVkIFsnXCJdKFteJ1wiXSspWydcIl0iCikKCgpkZWYgX2lzX2luc3RhbGxlZChuYW1lKToKICAgICIiIlRydWUgaWYgbmFtZSBpcyBpbXBvcnRhYmxlIGluIHRoZSBjdXJyZW50IChidWlsZCkgaW50ZXJwcmV0ZXIuIiIiCiAgICB0cnk6CiAgICAgICAgcmV0dXJuIGltcG9ydGxpYi51dGlsLmZpbmRfc3BlYyhuYW1lKSBpcyBub3QgTm9uZQogICAgZXhjZXB0IChJbXBvcnRFcnJvciwgVmFsdWVFcnJvciwgQXR0cmlidXRlRXJyb3IpOgogICAgICAgIHJldHVybiBGYWxzZQoKCmRlZiBuZXh0X2hpZGRlbl9pbXBvcnQoc3RkZXJyX3RleHQsIGFscmVhZHlfdHJpZWQ9KCksIGluc3RhbGxlZF9jaGVjaz1Ob25lKToKICAgICIiIlJldHVybiB0aGUgbmV4dCAtLWhpZGRlbi1pbXBvcnQgbW9kdWxlIG5hbWUsIG9yICIiIGlmIG5vbmUgaXMgZml4YWJsZS4KCiAgICBpbnN0YWxsZWRfY2hlY2sgaXMgaW5qZWN0YWJsZSBmb3IgdGVzdGluZyBzbyB0aGUgZmluZF9zcGVjIGdhdGUgY2FuIGJlCiAgICBleGVyY2lzZWQgd2l0aG91dCBpbnN0YWxsaW5nIHBhY2thZ2VzLiBJdCBpcyBjYWxsZWQgd2l0aCB0aGUgVE9QLUxFVkVMCiAgICBwYWNrYWdlIG5hbWUgKG5vdCB0aGUgZG90dGVkIHN1Ym1vZHVsZSkgdG8gYXZvaWQgaW1wb3J0aW5nIHRoZSBwYXJlbnQKICAgIHBhY2thZ2UncyBzaWRlIGVmZmVjdHMgZHVyaW5nIGRldGVjdGlvbi4KICAgICIiIgogICAgaWYgaW5zdGFsbGVkX2NoZWNrIGlzIE5vbmU6CiAgICAgICAgaW5zdGFsbGVkX2NoZWNrID0gX2lzX2luc3RhbGxlZAogICAgdHJpZWQgPSBzZXQoYWxyZWFkeV90cmllZCkKICAgIGZvciBtYXRjaCBpbiBfUEFUVEVSTi5maW5kaXRlcihzdGRlcnJfdGV4dCk6CiAgICAgICAgbW9kID0gbWF0Y2guZ3JvdXAoMSkuc3RyaXAoKQogICAgICAgIGlmIG5vdCBtb2Qgb3IgbW9kIGluIHRyaWVkOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIHRvcCA9IG1vZC5zcGxpdCgiLiIpWzBdCiAgICAgICAgaWYgdG9wIGluIFNLSVAgb3IgbW9kIGluIFNLSVAgb3IgdG9wLnN0YXJ0c3dpdGgoIl8iKToKICAgICAgICAgICAgY29udGludWUKICAgICAgICAjIEdhdGUgKDIpOiB0aGUgdG9wLWxldmVsIHBhY2thZ2UgbXVzdCBiZSBpbnN0YWxsZWQgaW4gdGhlIGJ1aWxkIGludGVycC4KICAgICAgICAjIFdlIGVtaXQgdGhlIEZVTEwgZG90dGVkIG5hbWUgYXMgdGhlIGhpZGRlbi1pbXBvcnQgdGFyZ2V0IGJ1dCBnYXRlIG9uCiAgICAgICAgIyB0aGUgdG9wLWxldmVsIHBhY2thZ2Ugc28gZGV0ZWN0aW9uIG5ldmVyIGltcG9ydHMgYSBoZWF2eSBzdWJtb2R1bGUuCiAgICAgICAgaWYgaW5zdGFsbGVkX2NoZWNrKHRvcCk6CiAgICAgICAgICAgIHJldHVybiBtb2QKICAgIHJldHVybiAiIgoKCmRlZiBtYWluKGFyZ3Y9Tm9uZSk6CiAgICBhcmdzID0gbGlzdChzeXMuYXJndlsxOl0gaWYgYXJndiBpcyBOb25lIGVsc2UgYXJndikKICAgIGlmIG5vdCBhcmdzOgogICAgICAgIHJldHVybgogICAgc3RkZXJyX2ZpbGUgPSBhcmdzWzBdCiAgICBhbHJlYWR5ID0gYXJnc1sxOl0KICAgIHRyeToKICAgICAgICB3aXRoIG9wZW4oc3RkZXJyX2ZpbGUsICJyIiwgZW5jb2Rpbmc9InV0Zi04IiwgZXJyb3JzPSJpZ25vcmUiKSBhcyBmaDoKICAgICAgICAgICAgdGV4dCA9IGZoLnJlYWQoKQogICAgZXhjZXB0IE9TRXJyb3I6CiAgICAgICAgcmV0dXJuCiAgICBzeXMuc3Rkb3V0LndyaXRlKG5leHRfaGlkZGVuX2ltcG9ydCh0ZXh0LCBhbHJlYWR5KSkKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgbWFpbigpCg=="
@@ -7833,7 +7870,7 @@ if defined HP_TEST_FORCE_NUITKA_FAIL (
 if "%HP_ENV_MODE%"=="uv" (
   "%HP_UV_EXE%" pip install --python "%HP_PY%" -q nuitka >> "%LOG%" 2>&1
 ) else (
-  "%HP_PY%" -m pip install -q nuitka >> "%LOG%" 2>&1
+  "%HP_PY%" %HP_STD_SAFE% -m pip install -q nuitka >> "%LOG%" 2>&1
 )
 if errorlevel 1 (
   call :log "[WARN] Fallback build: could not install the fallback build tool; fallback unavailable. No fallback EXE was built."
@@ -7843,7 +7880,7 @@ rem --assume-yes-for-downloads: Nuitka can otherwise prompt interactively to con
 rem dependency downloads (e.g. the MinGW64 compiler) -- fatal for both CI and a real
 rem non-interactive double-click user; the Prime Directive tolerates zero prompts here.
 call :nuitka_unsupported_mark
-"%HP_PY%" -m nuitka --onefile --assume-yes-for-downloads --remove-output --output-dir=dist -o "%ENVNAME%.exe" "%HP_ENTRY%" >> "%LOG%" 2>&1
+"%HP_PY%" %HP_STD_BUILD% -m nuitka --onefile --assume-yes-for-downloads --remove-output --output-dir=dist -o "%ENVNAME%.exe" "%HP_ENTRY%" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :log "[WARN] Fallback build did not complete successfully. No fallback EXE was built."
   call :nuitka_unsupported_check
@@ -8310,6 +8347,7 @@ echo      "%HP_PY%" "%HP_ENTRY%"
 echo      Running that interpreter with no script opens an interactive Python prompt.
 echo      To run pip, use the interpreter's -m option, for example:
 echo        "%HP_PY%" -m pip list
+call :pfb_std_names
 :pfb_runapp_noninterp
 call :pfb_package_help
 echo.
@@ -8395,6 +8433,39 @@ echo  NOTE: a missing native library (%HP_DLL_DETECTED_SAFE%) was detected while
 echo  packaging your app as a standalone EXE and was automatically repaired; it is
 echo  likely not the cause of the caveat above.
 :pfb_dll_hint_done
+exit /b 0
+
+:pfb_std_names
+rem README REQ-016.30 to .32. HP_STD_HIDE: the program needs Python's module and a file here hides it, so python app.py stops while
+rem the EXE works. With noexe as argument also the files the build could not leave out, as the possible reason for that.
+if not defined HP_STD_HIDE goto :pfb_std_names_blame
+echo.
+for %%N in (%HP_STD_HIDE%) do echo  NOTE: rename %%N.py, for example to my_%%N.py.
+echo    A file with the same name as a module that comes with Python hides that module.
+echo    Your program needs the module, but Python looks in this folder first and finds
+echo    your file, so the program stops with an error when you run it with Python.
+if "%~1"=="noexe" goto :pfb_std_names_blame
+if not defined HP_STD_BUILD goto :pfb_std_names_blame
+rem An .exe of an earlier run says nothing about this build.
+if not defined HP_FRESH_BUILD_OK exit /b 0
+if defined HP_NUITKA_FALLBACK_USED goto :pfb_std_names_nuitka
+echo    The .exe has the right module: setup built it with Python's option %HP_STD_BUILD%, which
+echo    keeps the build tool from picking up your file.
+exit /b 0
+:pfb_std_names_nuitka
+rem Nuitka looks for the program's modules in this folder first, with or without the option.
+echo    The .exe can have your file in it too. Run this bootstrapper again after the
+echo    rename for a new .exe.
+exit /b 0
+:pfb_std_names_blame
+if not "%~1"=="noexe" exit /b 0
+if defined HP_STD_BUILD exit /b 0
+if not defined HP_STD_ALL exit /b 0
+echo.
+for %%N in (%HP_STD_ALL%) do echo  NOTE: %%N.py may be the reason there is no .exe.
+echo    It has the same name as a module that comes with Python, and the tool that builds
+echo    the .exe can load your file by mistake. Rename the file, for example with my_ in
+echo    front, change the import lines that name it, and run this bootstrapper again.
 exit /b 0
 
 :pfb_gui_hint
@@ -8547,6 +8618,7 @@ echo      "%HP_PY%" -m pip list
 echo    Need launch arguments? Add them directly after that command, e.g.
 echo      "%HP_PY%" "%HP_ENTRY%" --input file.csv
 call :pfb_package_help
+call :pfb_std_names noexe
 echo.
 if defined HP_NOEXE_VERIFY_FAILED (
   echo  Want to try different arguments through the bootstrapper itself

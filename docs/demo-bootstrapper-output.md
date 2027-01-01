@@ -3324,6 +3324,50 @@ the table does not list keeps the older wording, "add X, or the package that pro
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
 
+**A file named like a module of Python** (REQ-007.22 to .24, REQ-016.30 to .32; source excerpt of `:std_names_check` and
+`:pfb_std_names` for a practice folder with `dice_game.py`, which does `import random`, and an older exercise called `random.py`).
+Before, pipreqs, PyInstaller and Nuitka each imported and ran the exercise, no EXE was built, and the run ended with a cut-off
+error. Now setup says early on what it does about the file:
+
+```
+[INFO] REQ-007: random.py has the same name as a module that comes with Python. Setup starts its own tools with the option -P, so that they do not load your file.
+```
+
+If that check itself cannot finish, setup says so and builds as it did before:
+
+```
+[WARN] REQ-007: setup could not check whether a file here has the same name as a module that comes with Python. It goes on without that check.
+```
+
+With the check done, the EXE is built and works. Running the program with Python still fails, so the briefing says what to rename, under the command
+that runs the program with Python:
+
+```
+ NOTE: rename random.py, for example to my_random.py.
+   A file with the same name as a module that comes with Python hides that module.
+   Your program needs the module, but Python looks in this folder first and finds
+   your file, so the program stops with an error when you run it with Python.
+   The .exe has the right module: setup built it with Python's option -P, which
+   keeps the build tool from picking up your file.
+```
+
+When Nuitka built the EXE, which takes the file of the folder either way, the last two lines are:
+
+```
+   The .exe can have your file in it too. Run this bootstrapper again after the
+   rename for a new .exe.
+```
+
+A program that uses the file as its own (`calendar.py` with a function that the program calls) gets no note, and the EXE holds that
+file. When such a file stops the build, the no-EXE briefing says so:
+
+```
+ NOTE: random.py may be the reason there is no .exe.
+   It has the same name as a module that comes with Python, and the tool that builds
+   the .exe can load your file by mistake. Rename the file, for example with my_ in
+   front, change the import lines that name it, and run this bootstrapper again.
+```
+
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
 

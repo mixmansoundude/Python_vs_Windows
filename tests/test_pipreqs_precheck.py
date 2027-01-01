@@ -342,7 +342,7 @@ class BatchCallSite(unittest.TestCase):
 
     def test_precheck_runs_before_the_direct_invocation(self):
         call = self.bat.index("call :pipreqs_precheck")
-        direct = self.bat.index('"%HP_PY%" -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_TARGET%"')
+        direct = self.bat.index('"%HP_PY%" %HP_STD_SAFE% -m pipreqs.pipreqs . --force --mode compat --savepath "%HP_PIPREQS_TARGET%"')
         self.assertLess(call, direct)
 
 
