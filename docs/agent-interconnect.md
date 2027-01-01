@@ -2059,10 +2059,10 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
-**Every read that follows a run of the program first discards pending keys (README REQ-018.42 and .44 to .48).** The checkpoint,
-the optimized-build offer, the window question and the last-chance offer read with `set /p`, which takes what is already typed, so
-each runs the same `[Console]::ReadKey($true)` line directly in front of the read (before `set "HP_LC_RAW="` for the two
-`:last_chance_offer` reads). It reads nothing when standard input is redirected. The runtime-install and repair questions are timed
+**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44 to .48 and .52).** The checkpoint,
+the optimized-build offer, the window question, the Miniconda question and the last-chance offer read with `set /p`, which takes what
+is already typed, so each runs the same `[Console]::ReadKey($true)` line directly in front of the read (before `set "HP_LC_RAW="`
+for the three `:last_chance_offer` reads). It reads nothing when standard input is redirected. The runtime-install and repair questions are timed
 `choice` questions, and `choice.exe` discards the pending keys itself (run `51463600580`: `self.typedkeys.runtimeinstall` and
 `.repair` passed on the unfixed batch file while `.optbuild` failed), so they carry no such line. A new question after a run gets the
 line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in
@@ -2260,7 +2260,8 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
 
 **Touch how a verification run's exit code is kept, the checkpoint's result, or the cascade flag, must
 understand this offer.** After a fresh uv build whose verification run ended with a real non-zero exit, ONE
-untimed prompt offers W (it actually worked), C (try again with Miniconda) or N (neither, the default).
+untimed prompt offers W (it worked), R (run it once more), C (try again with Miniconda) or N (it did not work, or not sure; the
+default).
 `:run_entry_smoke` calls it right after `:verify_no_exe_interpreter`, BEFORE `HP_FASTPATH_USED` is cleared a few
 lines later. C only sets `HP_CASCADE_APPROVED`; the main line already reads that after `:run_entry_smoke`
 returns, so `:provider_cascade` needed no change, and the conda tier's own run is judged by its own inputs.
@@ -2271,7 +2272,8 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   at the start of every attempt, and `:lc_cleanup` clears them after every call, so a cascade tier never judges its
   run by an earlier tier's numbers. A run that is skipped (`HP_SKIP_ENTRY_SMOKE`) never sets `HP_LC_EXIT`.
 - **Not offered** (log line `Last chance: not offered (<reason>).` and a row, only after a failing run): exit 0
-  leaves nothing at all, and exit `-1` goes to the window question below instead of this prompt. Reasons: `provider` (not uv, or `HP_CASCADE_TRIED_UV`), `cascade_approved`
+  leaves nothing at all, exit `-1` goes to the window question below instead of this prompt, and a real non-zero exit on the
+  conda tier the cascade reached goes to the Miniconda question below. Reasons: `provider` (not uv, or `HP_CASCADE_TRIED_UV`), `cascade_approved`
   (the early prompt already approved), `runtime_install` (`HP_RTI_OFFERED`, Item 65 slice 2 already asked about this
   run), `checkpoint_ok` (the accepted checkpoint ran the interpreter and it exited 0: a packaging problem, not the
   environment).
@@ -2294,6 +2296,17 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   judged by `Get-WindowQuestionProblems` in `tests/selfapps_lastchance.ps1` on the console of `self.lastchance.window_yes` (each exactly
   once, in that order, README REQ-018.30, Item 124); a reworded line changes the batch file, the judge and `tests/test_window_confirm.py` together.
   `HP_EXE_SMOKERUN` has 1093 characters of margin left (Item 87 trimmed its header comment while adding the launch guard).
+- **The Miniconda question (Item 144, README REQ-018.49 to .52, `:lc_conda`)**: the cascade's conda tier ran the program and it
+  ended with a real non-zero exit, and there is no later tier, so ask once "Did it work anyway? If yes, later setups start with
+  Miniconda." The route is one line, after the `-1` test: `HP_ENV_MODE=conda`, `HP_CASCADE_TRIED_UV`, no `HP_CASCADE_APPROVED` and
+  `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
+  failed on its own (build error) is never asked, and "later setups start with Miniconda" stays true. Only an explicit Y records
+  `user_confirmed` (state `conda_confirmed`): it sets `HP_PM_PASS`, clears `HP_EXE_VERIFY_FAILED` and `HP_NOEXE_VERIFY_FAILED` and
+  sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (open question 1 of the
+  2026-12-25 section of `docs/open-questions.md`). Anything else is `conda_declined` and changes nothing; an automated run asks
+  nothing (`conda_automated`), with `HP_TEST_CONDAOK_ANSWER` and `HP_TEST_FORCE_INTERACTIVE_CONDAOK` for tests. The same gate
+  order and key discard as the window question. Rows: `self.lastchance.conda_yes` / `.conda_enter` / `.cascade_again` (uv lane)
+  and `self.typedkeys.conda` (contract-uv); `tests/test_conda_confirm.py` pins the block.
 - **The error line** comes from `~last_error_line.py` (`HP_LAST_ERROR_LINE`, `tools/last_error_line.py`), run via
   `%HP_PY%` on `~run.err.txt`, and is shown with `type` and appended to `%LOG%` with `type`, never through `:log`
   or an unquoted echo: it can hold `< > & | % ^`. If the helper cannot be emitted (`HP_TEST_FORCE_EMIT_FAIL=
@@ -2303,16 +2316,17 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   console before the offer, so the same words appear earlier and prove nothing (`Test-AfterOffer` in
   `tests/selfapps_lastchance.ps1`).
 - **NDJSON**: `self.lastchance.offer` (`state` `worked`/`cascade`/`neither`/`automated`/`not_offered`/`window_confirmed`/
-  `window_declined`/`window_automated`, `reason`,
+  `window_declined`/`window_automated`/`conda_confirmed`/`conda_declined`/`conda_automated`, `reason`,
   `site`, `provider`, `exitCode`, `passType`, `hasLine`), written only when `HP_NDJSON` is defined; verdicts live in
   `tests/selfapps_lastchance.ps1` (`self.lastchance.*`, real lane gating, `timeout`/`cascade`/`cascade_again` on the
   uv lane, non-gating). Item 66 reads the pass type to decide what to remember (see "Provider memory" below).
-- **The six lines of the offer are pinned line for line (field feedback 2026-12-03, README REQ-018.23 and .25).** The lead line,
-  `[W]`, `[C]` with its two continuation lines and `[N]` say what each answer does and what it leaves unchanged. `LC_LEAD`, `LC_W`,
-  `LC_C`, `LC_C_LATER`, `LC_C_RISK` and `LC_N` in `tests/test_prompt_clarity.py` are the one copy that the judge
+- **The eight lines of the offer are pinned line for line (field feedback 2026-12-03 and 2026-12-25, README REQ-018.23, .25 and
+  .39).** The lead line, the line that says W and N only change the closing summary, `[W]`, `[R]`, `[C]` with its two continuation
+  lines and `[N]` say what each answer does and what it leaves unchanged. The `LC_*` constants in
+  `tests/test_prompt_clarity.py` are the one copy that the judge
   (`Get-LastChanceChoiceProblems`), the batch-side checks and the demo doc's Scenario 45 are compared with.
   `self.lastchance.choices` (`tests/selfapps_lastchance.ps1`, real lane, gating) judges the consoles of the `worked` scenario
-  (test answer W) and the `errline` scenario (an automated run, with an error line that holds shell characters): the six lines
+  (test answer W) and the `errline` scenario (an automated run, with an error line that holds shell characters): the eight lines
   appear exactly once, in order, directly one after the other. The explanation lines print before the answer is resolved, so the
   automated branch shows them too and no extra bootstrap is needed; the prompt line itself prints only where the real read is
   reached (the `enter` and `window_enter` scenarios, forced interactive), so no row judges the lines of the offer through it.
@@ -2569,7 +2583,7 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `HP_CASCADE_TRIED_UV` (conda was reached after uv was tried; a conda-first run never rewrites the file), state ok, and
   neither the switch nor CI conda-only mode. `HP_PM_PASS` is `exe_ok`/`interpreter_ok` from
   `:provider_memory_note_pass` (called by `:last_chance_offer` for a fresh exit 0, never the fast path) or
-  `user_confirmed` from `:lc_window_yes`; it is reset next to `HP_LC_EXIT` at the start of every attempt and is NOT
+  `user_confirmed` from `:lc_window_yes` or `:lc_conda_yes`; it is reset next to `HP_LC_EXIT` at the start of every attempt and is NOT
   cleared by `:lc_cleanup` (it must live until `:success`). A plain uv pass, a failed run and a declined run write nothing.
 - **Visible by design**: every run that starts from the file logs `Provider memory: starting with conda ... delete
   ~provider.state.json`, the write logs the same reset hint, and the failed forced solve logs `PVW_PROVIDER=conda is set,
