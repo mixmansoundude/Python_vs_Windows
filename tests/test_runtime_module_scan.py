@@ -181,6 +181,15 @@ class PackagesAndAppend(unittest.TestCase):
         r, _ = self._run({"m.txt": b"cgi\ncgitb\n"}, "--packages", "m.txt", "uv")
         self.assertEqual(r.stdout.splitlines(), ["cgi legacy-cgi", "cgitb legacy-cgi"])
 
+    def test_modules_that_newer_pythons_dropped_name_the_package_that_has_them(self):
+        r, _ = self._run({"m.txt": b"telnetlib\nimp\naudioop\n"}, "--packages", "m.txt", "uv")
+        self.assertEqual(r.stdout.splitlines(), ["telnetlib standard-telnetlib", "imp zombie-imp", "audioop audioop-lts"])
+
+    def test_names_with_no_package_are_left_to_the_hint_about_another_python(self):
+        # Adding "Tkinter" or "tomllib" to requirements.txt cannot work; tools/old_python.py says what does.
+        for name in ("Tkinter", "urllib2", "tomllib", "binhex"):
+            self.assertEqual(scan.missing(_line(name)), [], name)
+
     def test_packages_drops_anything_that_is_not_a_plain_identifier(self):
         r, _ = self._run({"m.txt": b"ok_mod\nbad name\nx&y\n..\n"}, "--packages", "m.txt", "uv")
         self.assertEqual(r.stdout.splitlines(), ["ok_mod ok_mod"])
@@ -231,6 +240,8 @@ class TableMatchesWarnfix(unittest.TestCase):
         for mod, pkg in scan._PIP.items():
             if mod == "cv2":
                 continue  # warnfix says opencv (the conda-forge name); PyPI's name is opencv-python
+            if mod in pw.SKIP:
+                continue  # imp, uu and distutils: a package's own old code imports them, so warnfix never installs them
             with self.subTest(module=mod):
                 self.assertEqual(pw.TRANSLATIONS.get(mod), pkg)
 

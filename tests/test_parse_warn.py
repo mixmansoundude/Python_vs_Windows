@@ -207,6 +207,19 @@ class TranslationTableTest(unittest.TestCase):
     def test_cgitb_maps_to_legacy_cgi(self):
         self.assertEqual(TRANSLATIONS["cgitb"], "legacy-cgi")
 
+    def test_modules_that_newer_pythons_dropped_map_to_the_package_that_has_them(self):
+        # "chunk" on PyPI is something else, and most of the others are no package at all.
+        for name in _REMOVED_MODULES:
+            self.assertEqual(TRANSLATIONS[name], "audioop-lts" if name == "audioop" else "standard-" + name)
+        # Python 3.12 still has telnetlib, and the parse skips what the running Python has, so stand in for 3.13.
+        with mock.patch.object(sys, "stdlib_module_names", sys.stdlib_module_names - {"telnetlib"}):
+            self.assertEqual(
+                _parse_lines(["missing module named telnetlib - imported by app (top-level)"]), ["standard-telnetlib"])
+
+    def test_dropped_modules_with_no_package_are_never_targets(self):
+        for name in ("binhex", "dummy_threading", "lib2to3", "msilib"):
+            self.assertEqual(_parse_lines(["missing module named %s - imported by app (top-level)" % name]), [], name)
+
 
 # Item 64: pywin32 ships dozens of top-level modules; the field report's win32pdh was missing from
 # TRANSLATIONS, so warnfix tried to install a package literally named "win32pdh". All of these are
@@ -234,6 +247,8 @@ class Pywin32ModulesTest(unittest.TestCase):
 # Explicit set of all TRANSLATIONS keys tested above.
 # If a new key is added to TRANSLATIONS without adding a test here, the
 # completeness test below fails, enforcing full table coverage.
+_REMOVED_MODULES = ("aifc asynchat asyncore audioop chunk imghdr mailcap nntplib pipes smtpd sndhdr sunau telnetlib "
+                    "xdrlib").split()
 _TESTED_KEYS = frozenset({
     "cv2", "PIL", "Image", "sklearn", "bs4", "serial", "yaml", "git",
     "wx", "dateutil", "dotenv", "Crypto", "OpenSSL", "jwt", "usb",
@@ -241,7 +256,7 @@ _TESTED_KEYS = frozenset({
     "win32process", "win32event", "pywintypes", "pythoncom", "winerror",
     "fitz", "docx", "pptx", "pydantic_core", "skimage", "Cryptodome", "zmq",
     "cgi", "cgitb",
-}) | frozenset(_PYWIN32_MODULES)
+}) | frozenset(_PYWIN32_MODULES) | frozenset(_REMOVED_MODULES)
 
 
 class TranslationTableCompletenessTest(unittest.TestCase):

@@ -897,6 +897,16 @@ jobs:
         run: |
           & tests\selfapps_runtime_modnotfound.ps1
 
+      # README REQ-004.13, REQ-018.53 to .57, REQ-021.15 and .16: a program that needs an older or a newer Python is told which one,
+      # the advice works on the second bootstrap, and a module that Python dropped comes from the package that has it.
+      - name: "Self-test: a program that needs another Python is told which (real, and conda in justme-test)"
+        if: ${{ !cancelled() && (matrix.mode == 'real' || matrix.mode == 'justme-test') }}
+        shell: pwsh
+        env:
+          OLDPY_SCENARIO: ${{ matrix.mode == 'real' && 'uv' || 'conda' }}
+        run: |
+          & tests\selfapps_old_python.ps1
+
       # derived requirement: CLAUDE.md Item 65 slice 2 (README REQ-018) -- the consented install of a
       # package a program asked for at run time. A yes installs, adds it to requirements.txt (or, for a
       # pyproject.toml / PEP 723 source, leaves that file alone and says so), rebuilds with
@@ -3191,6 +3201,17 @@ jobs:
             tests/~selftest_offers_*/~offers_ledger.jsonl
             tests/~selftest_offers_*/~setup.log
             tests/~selftest_offers_*/~bootstrap.status.json
+            tests/~selftest_oldpy_*/~oldpy*.log
+            tests/~selftest_oldpy_*/~setup.log
+            tests/~selftest_oldpy_*/~run.out.txt
+            tests/~selftest_oldpy_*/~run.err.txt
+            tests/~selftest_oldpy_*/runtime.txt
+            tests/~selftest_oldpy_*/requirements.txt
+            tests/~selftest_removed_module/~oldpy.log
+            tests/~selftest_removed_module/~setup.log
+            tests/~selftest_removed_module/~run.out.txt
+            tests/~selftest_removed_module/~run.err.txt
+            tests/~selftest_removed_module/requirements.txt
             tests/~selftest_hint_*/~hint_*.log
             tests/~selftest_hint_*/~hint_ledger.jsonl
             tests/~selftest_hint_*/~setup.log

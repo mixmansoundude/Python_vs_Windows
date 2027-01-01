@@ -1,9 +1,5 @@
-"""parse_warn v5 (2026-10-11)
-Prints one package name per line for warnfix, from the PyInstaller warn file (5.x and 6.x formats).
-Never printed (README REQ-005.9): names starting with _, SKIP, stdlib, pyimod*/pyi_*, X.attr when
-X is installed, and a name only the stdlib or installed packages import.
-"""
-__version__ = "parse_warn v5 (2026-10-11)"
+"""parse_warn v6: prints a package per line for warnfix, from the PyInstaller warn file. README REQ-005.9."""
+__version__ = "parse_warn v6 (2026-12-27)"
 __all__ = ["main", "parse_warn_file", "TRANSLATIONS", "SKIP"]
 
 import importlib.util
@@ -35,10 +31,12 @@ TRANSLATIONS = {
     "skimage": "scikit-image",
     "Cryptodome": "pycryptodome",
     "zmq": "pyzmq",
-    "cgi": "legacy-cgi",
-    "cgitb": "legacy-cgi",
+    # gone from Python 3.13, like the next line (imp, uu and distutils are in SKIP)
+    "audioop": "audioop-lts", "cgi": "legacy-cgi", "cgitb": "legacy-cgi",
 }
-# pywin32 ships dozens of top-level modules; every one of them is the one package pywin32.
+TRANSLATIONS.update((m, "standard-" + m) for m in (
+    "aifc asynchat asyncore chunk imghdr mailcap nntplib pipes smtpd sndhdr sunau telnetlib xdrlib").split())
+# every one of pywin32's modules is in the one package
 TRANSLATIONS.update(dict.fromkeys((
     "win32api win32con win32com win32gui win32file win32process win32event pywintypes pythoncom "
     "winerror win32pdh win32pdhutil win32pipe win32service win32serviceutil servicemanager win32clipboard "
@@ -47,10 +45,11 @@ TRANSLATIONS.update(dict.fromkeys((
     "win32inet win32gui_struct winxpgui ntsecuritycon").split(), "pywin32"))
 
 SKIP = frozenset((
-    # rationale per group: docs/agent-closed-backlog.md, Dependency Strategy Rationale
+    # rationale: docs/agent-closed-backlog.md, Dependency Strategy Rationale
     "pkg_resources distutils setuptools importlib importlib.metadata importlib.resources "
     "importlib.abc collections "
     "grp pwd posix resource fcntl readline termios tty pty crypt spwd nis syslog ossaudiodev "
+    "binhex dummy_threading lib2to3 msilib "
     "cStringIO StringIO "
     "imp uu test java vms_lib org ce os2 riscos riscospath Foundation AppKit objc Cocoa Quartz "
     "CoreFoundation PyObjCTools MacOS EasyDialogs Carbon tkFileDialog tkMessageBox tkSimpleDialog "
@@ -121,8 +120,7 @@ def parse_warn_file(warn_path):
             if m:
                 raw = m.group(1)
             else:
-                # 6.x: required only when the user's own code imports it at top level, in a
-                # function or under an if; (optional) alone is a try-except guard, skipped.
+                # 6.x: only what the user's own code imports; (optional) alone is a try-except guard.
                 m = re.match(r"missing module named (\S+)", line)
                 if not m or not _wanted(line):
                     continue

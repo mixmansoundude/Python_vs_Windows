@@ -1,17 +1,11 @@
 """runtime_module_scan (HP_RUNTIME_MODULE_SCAN) -- Item 65 slice 1.
 
-Reads the stderr a run of the user's program left behind and prints, one per line, every module
-it says is missing AND that this interpreter does not have. A program can exit 0 and still print
-"ModuleNotFoundError: No module named 'x'" (a GUI callback's exception is caught and printed by the
-toolkit), so the exit code alone never shows it.
+Reads the stderr a run of the user's program left behind and prints, one per line, every module it says
+is missing AND that this interpreter does not have, whatever the exit code of the run was.
 
-Usage: runtime_module_scan.py <stderr-file>. Exit 0 always, even for an unreadable file (nothing is
-reported then); 3 only for an unexpected internal error. Python 3.9 grammar only (see the embedded
-helper baseline in docs/agent-lessons-learned.md); sys.stdlib_module_names is a feature guard.
-
-Every name printed matches [A-Za-z_][A-Za-z0-9_]*, because the batch echoes it unquoted.
-
-Slice 2 (the consented install, README REQ-018) adds two more modes, used only after a yes:
+Usage: runtime_module_scan.py <stderr-file>. Exit 0 always, even for an unreadable file; 3 only for an
+unexpected internal error. Python 3.9 grammar only. Every name printed matches [A-Za-z_][A-Za-z0-9_]*,
+because the batch echoes it unquoted. Two more modes (README REQ-018):
   --packages <modules-file> <provider>   prints "module package" per line (package from the table
                                          below, else the module name itself; conda gets cv2 as opencv)
   --append <requirements-file> <ok-file> adds the second column of <ok-file> to the requirements file
@@ -37,9 +31,15 @@ _PIP = {
     "docx": "python-docx", "pptx": "python-pptx", "skimage": "scikit-image", "zmq": "pyzmq",
     "win32api": "pywin32", "win32con": "pywin32", "win32com": "pywin32", "win32gui": "pywin32",
     "pythoncom": "pywin32", "pywintypes": "pywin32",
-    # Removed from the stdlib in 3.13; no PyPI package is named cgi.
-    "cgi": "legacy-cgi", "cgitb": "legacy-cgi",
+    # Gone from Python 3.12 or 3.13, like the next line; each package was tried on 3.14.
+    "audioop": "audioop-lts", "cgi": "legacy-cgi", "cgitb": "legacy-cgi", "distutils": "setuptools",
+    "imp": "zombie-imp",
 }
+_PIP.update((m, "standard-" + m) for m in (
+    "aifc asynchat asyncore chunk imghdr mailcap nntplib pipes smtpd sndhdr sunau telnetlib uu xdrlib").split())
+# No package has these: tools/old_python.py says which Python does.
+_NO_PACKAGE = ("binhex dummy_threading lib2to3 tomllib zoneinfo "
+               "ConfigParser Queue StringIO Tkinter cPickle urllib2").split()
 _CONDA = {"cv2": "opencv"}  # conda-forge calls it opencv; opencv-python is a PyPI-only name
 
 
@@ -56,7 +56,7 @@ def missing(text):
     stdlib = getattr(sys, "stdlib_module_names", ())
     for m in _PAT.finditer(text):
         top = m.group(1).split(".")[0]
-        if top in out or top in stdlib or not _NAME.match(top) or _have(top):
+        if top in out or top in stdlib or not _NAME.match(top) or top in _NO_PACKAGE or _have(top):
             continue
         out.append(top)
         if len(out) == _CAP:
