@@ -2762,6 +2762,24 @@ artifact. Skips with `skip=true` off Windows. The judge (`Get-WarnfixPypiProblem
 self.warnfix.pypi_name
 ```
 
+## selfapps-scan-names NDJSON rows (selfapps_scan_names.ps1, contract-uv lane only, GATING)
+
+README REQ-005.15 and .16, found by the real-world program `mail_merge_letters` (PR #604, run 52018457605): `import docx`
+installed PyPI's `docx`, an old Python 2 package, and not `python-docx`. `self.scan.names` is one default bootstrap in
+`tests/~selftest_scan_names` of a program that imports docx (listed by pipreqs and autopep723) and pptx (listed by autopep723
+only; PyPI has no `pptx`, so that line failed the whole install). It passes only when `requirements.txt` lists `python-docx`
+and `python-pptx` and neither import name, the first install succeeded, the warnfix repair installed nothing, the window names
+both packages and their pip commands, the EXE's verification run exited 0 with `SCAN_NAMES_OK`, and the bootstrap ended with
+state `ok` and exit code 0. `details.problems` names each broken rule, `details.requirements` is the final list. Skips with
+`skip=true` off Windows. The judge (`Get-ScanNamesProblems`) is run on synthetic runs by `tests/test_scan_names_row.py`. `self.scan.names.nohelper` runs the same program twice more, each time with
+one of the two helper payloads made unwritable (`HP_TEST_FORCE_EMIT_FAIL`): both scans stay as written, the window names no
+package, and the bootstrap still ends with state `ok` and exit code 0 (judge `Get-NoHelperProblems`).
+
+```
+self.scan.names
+self.scan.names.nohelper
+```
+
 ## Runtime missing-module row (run_setup.bat, written only when HP_NDJSON is defined)
 
 CLAUDE.md Item 65 slice 1. `:report_runtime_missing_module` writes `self.runtime.module_missing`

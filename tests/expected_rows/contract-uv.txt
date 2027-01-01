@@ -17,6 +17,8 @@
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
 # PR #623's self.srchint.* (4 rows): true with details problems [] in 52136225605 (head 113c6ab), a full green run
 # PR #615's self.reqfile.names, .nohelper and .utf16: pass true in 52148674326 (head 8085bd5); the next run is the second observation. self.reqfile.helperfails waits for its second green run
+# REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
+# PR #608's self.scan.names.nohelper: true with details problems [] in 52110143339 (head 4beea80), a full green run; the first run of the head that lists it is the second observation
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -183,6 +185,8 @@ self.runtime.install.notoffered
 self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
+self.scan.names
+self.scan.names.nohelper
 self.size.tripwire
 self.srchint.followed
 self.srchint.main
