@@ -321,7 +321,9 @@ class Batch(unittest.TestCase):
         line = next(x for x in self.bat.splitlines() if "os.environ['PYSPEC']" in x)
         code = re.search(r'-c "([^"]+)"', line).group(1)
         here = "python=%d.%d" % sys.version_info[:2]
-        for spec, rc in ((here, 0), (here + ".99", 0), ("python=3.1", 7), ("python=3.1.4", 7), ("python>=3.1", 0), ("python==3.1", 0), ("python>=3.9,<3.10", 0)):
+        # "python-3" in runtime.txt names no minor version, so any Python 3 environment fits it.
+        major = ("python=%d" % sys.version_info[0], 0)
+        for spec, rc in (major, ("python=%d" % (sys.version_info[0] - 1), 7), (here, 0), (here + ".99", 0), ("python=3.1", 7), ("python=3.1.4", 7), ("python>=3.1", 0), ("python==3.1", 0), ("python>=3.9,<3.10", 0)):
             with self.subTest(spec=spec):
                 r = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYSPEC=spec))
                 self.assertEqual(r.returncode, rc)

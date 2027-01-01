@@ -6,6 +6,7 @@ look like it. The advice is followed here where a Linux machine can do it; tests
 """
 import ast
 import base64
+import os
 import re
 import shutil
 import subprocess
@@ -211,6 +212,12 @@ class NotUtf8(Base):
         self.assertEqual(code, 2)
         self.assertIn('HINT: a text file that your program opens is not saved as UTF-8', out)
         self.assertIn('      new:  open(sys.argv[1], encoding="cp1252")\n', out)
+        # pandas decodes a file in its own compiled code, so its traceback has no codecs frame either.
+        code, out = self.advice({'app.py': 'import sys\nimport pandas as pd\npd.read_csv(sys.argv[1])\n'},
+                                "  File \"pandas\\_libs\\parsers.pyx\", line 2053, in x\n"
+                                "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 0: invalid byte\n")
+        self.assertEqual(code, 2, out)
+        self.assertIn('      new:  pd.read_csv(sys.argv[1], encoding="cp1252")\n', out)
 
     def test_a_call_on_several_lines(self):
         for name, program, new in (
@@ -242,6 +249,9 @@ class NotUtf8(Base):
                 ('an open of something else', {'app.py': 'from PIL import Image\nImage.open("a.txt")\n', 'a.txt': b'\xe9'}, UTF8_ERROR % ('e9', 0)),
                 ('another error came last', {'app.py': 'open("a.txt")\n', 'a.txt': b'\xe9'}, UTF8_ERROR % ('e9', 0) + 'KeyError: 1\n'),
                 ('the one file it names is UTF-8', {'app.py': 'open("a.txt")\n', 'a.txt': 'Jos\u00e9'.encode('utf-8')}, UTF8_ERROR % ('e9', 0)),
+                # bytes.decode() and the output of a subprocess fail with no codecs frame, so no open() is the cause.
+                ('a decode that no file call made', {'app.py': 'print(open(sys.argv[1]).read())\n'},
+                 "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 0: unexpected end of data\n"),
                 ('no error', {'app.py': 'print(1)\n'}, '')):
             with self.subTest(name):
                 self.assertEqual(self.advice(files, error), (0, ''))
@@ -341,6 +351,27 @@ class Batch(unittest.TestCase):
                      '*** HINT: guests.csv is not saved as UTF-8, the encoding your program reads it in. ***',
                      '*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***'):
             self.assertIn('\n%s\n' % line, doc)
+
+
+@unittest.skipUnless(os.name == 'nt' and shutil.which('cmd'), 'runs the batch subroutine through cmd.exe, Windows only')
+class NotebookHintRun(Base):
+    # With a src folder that holds the program, setup says to copy it into this folder. A notebook in the same folder
+    # must not add a second, different instruction (README REQ-002.40; the src message comes from PR 623).
+    def hint(self, src_hint):
+        lines = BATCH.read_text(encoding='ascii').splitlines()
+        sub = lines[lines.index(':check_notebook_hint'):lines.index(':check_subfolder_hint')]
+        head = ['@echo off', 'setlocal', 'set "LOG=~driver.log"', 'set "HP_SRC_HINT=%s"' % src_hint,
+                'call :check_notebook_hint', 'exit /b 0', ':log', 'exit /b 0']
+        self.write({'notes.ipynb': b'{}', '~driver.bat': ('\r\n'.join(head + sub) + '\r\n').encode('ascii')})
+        done = subprocess.run(['cmd', '/c', 'call', str(self.dir / '~driver.bat')], cwd=str(self.dir),
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        return done.stdout.decode('ascii', 'replace')
+
+    def test_the_notebook_alone(self):
+        self.assertIn('found a Jupyter notebook', self.hint(''))
+
+    def test_nothing_after_the_src_message(self):
+        self.assertEqual(self.hint('1').strip(), '')
 
 
 if __name__ == '__main__':
