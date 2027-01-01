@@ -2649,12 +2649,14 @@ if not defined HP_CASCADE_TRIED_UV exit /b 0
 if /i not "%HP_BOOTSTRAP_STATE%"=="ok" exit /b 0
 if defined HP_PVW_PROVIDER_CONDA exit /b 0
 if "%HP_FORCE_CONDA_ONLY%"=="1" exit /b 0
-echo {"version":1,"provider":"conda","passType":"%HP_PM_PASS%","cascadedFrom":"uv"}> "~provider.state.json"
-if errorlevel 1 (
-  call :log "[WARN] Provider memory: could not write ~provider.state.json; the next run will start with uv again."
-  exit /b 0
-)
+rem derived requirement, Item 148: a redirect that fails leaves ERRORLEVEL alone, and a write that works keeps a 1
+rem that an earlier command set, so testing ERRORLEVEL got both wrong. Only the double bar sees this line's own result.
+echo {"version":1,"provider":"conda","passType":"%HP_PM_PASS%","cascadedFrom":"uv"}> "~provider.state.json" || goto :pm_write_failed
 call :log "[INFO] Provider memory: conda worked for this program after uv did not, so the next run will start with conda. To go back to the normal order, delete ~provider.state.json in this folder."
+exit /b 0
+
+:pm_write_failed
+call :log "[WARN] Provider memory: could not write ~provider.state.json; the next run will start with uv again."
 exit /b 0
 
 rem Item 66: runtime.txt written by an earlier run of this bootstrapper under another provider holds that provider's exact

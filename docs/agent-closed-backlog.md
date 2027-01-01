@@ -8734,4 +8734,15 @@ a bare Enter then meant no. The reply on PR 589 that this gap was too small to m
 session's own judgment, not a maintainer decision; it was filed here to be fixed. Fix: the same
 line runs before each question's first shown line, and before the last-chance offer is shown again after `R`, and it is
 skipped on automated runs, which never read the console. Rows: the early and rerun runs of `self.typedkeys.*`
-(`tests/selfapps_typed_keys.ps1`, contract-uv lane).
+(`tests/selfapps_typed_keys.ps1`, contract-uv lane). Red first: run 53148936078 (tests alone, head 50863c2), where the
+checkpoint, optimized build, last-chance, window and Miniconda rows failed and `self.typedkeys.control` passed.
+
+### Item 148 (filed 2026-12-26; a failed write of `~provider.state.json` was reported as remembered)
+
+Filed as a guess from reading the code, and reproduced on Windows by run 53148936078 (`self.provider.writefail`, real
+lane). The block tested `if errorlevel 1` after `echo ...> "~provider.state.json"`. A redirect that fails leaves
+ERRORLEVEL alone, so a read-only file and a folder of that name both got the success line, with only Windows' own
+`Access is denied.` on the console. The same test was wrong the other way round: a 1 left by an earlier command stayed
+after a write that worked, so the warning was printed for a file that had been written. Fix: `|| goto :pm_write_failed`
+on the write line, which sees that line's own result. Two writes of `runtime.txt` use the same `if errorlevel 1` shape and
+were not changed here.

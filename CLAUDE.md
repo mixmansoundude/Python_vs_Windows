@@ -805,10 +805,6 @@ but several represent real gaps worth closing before calling the path fully rele
   writing them turns the gate red. **Since the fix PRs merged**: the first three are must-pass rows, and `notepad_ansi`
   stays a known issue on purpose (the run stops and says the file is not saved as UTF-8, REQ-021.7).
 
-- **Item 148 (unproven guess): `:provider_memory_write` may miss a failed write of `~provider.state.json` and print the success
-  line.** A failed redirect may leave ERRORLEVEL alone, so `if errorlevel 1` does not see it. Row `self.provider.writefail`
-  decides it; if it does not reproduce, close the item with that evidence.
-
 ### Items 64-78: Aug-Sep 2026 real-user field report (filed 2026-10-08; Items 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80 and 81 shipped, see `docs/agent-closed-backlog.md`)
 
 Ranked by default-path impact. Evidence, root causes, fix shapes, the CI proof each needs, and

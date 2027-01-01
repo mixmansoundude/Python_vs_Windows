@@ -2587,6 +2587,9 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `:provider_memory_note_pass` (called by `:last_chance_offer` for a fresh exit 0, never the fast path) or
   `user_confirmed` from `:lc_window_yes` or `:lc_conda_yes`; it is reset next to `HP_LC_EXIT` at the start of every attempt and is NOT
   cleared by `:lc_cleanup` (it must live until `:success`). A plain uv pass, a failed run and a declined run write nothing.
+  A write that fails is caught by `|| goto :pm_write_failed` on the write line itself, never by `if errorlevel` (Item 148).
+  `self.provider.writefail` cuts the block from `:provider_memory_write` to `:runtime_txt_writeback_release`, so the new
+  label stays inside that span and the block may reach only `:log` and the variables the row's driver sets.
 - **Visible by design**: every run that starts from the file logs `Provider memory: starting with conda ... delete
   ~provider.state.json`, the write logs the same reset hint, and the failed forced solve logs `PVW_PROVIDER=conda is set,
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).

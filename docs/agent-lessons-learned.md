@@ -1798,6 +1798,15 @@ and the copy, because any command resets the code. `HP_HELPER_RC` and `HP_SMOKE_
 negative code: a stub that returns 1 proves only the case `if errorlevel 1` always handled (`tests/selfapps_venv_probe.ps1` feeds 1, 2, 255, -1,
 -1073741515 and -1073741819, and `.crash` was the red one).
 
+## A failed redirect does not set ERRORLEVEL, so check a write with `||` on its own line (Item 148)
+
+`echo x> "file"` that cannot create the file prints `Access is denied.` and leaves ERRORLEVEL as it was. `if errorlevel 1`
+after it is wrong twice over: a failed write is reported as a success, and a 1 left by an earlier command makes a
+write that worked look failed. **Rule: write `echo x> "file" || goto :failed` (the `||` sees that line's own result)
+and do not read ERRORLEVEL for a redirect.** A test of such a branch needs the three cases an old `if errorlevel` test
+misses: a read-only file, a folder with the file's name, and a good write with a stale 1
+(`self.provider.writefail`). `runtime.txt`'s two write checks still have the old shape.
+
 ## uv 0.11 records only the minor in a managed venv's `pyvenv.cfg`; a test that compares versions asks the interpreter (Item 114)
 
 A `uv venv` on a managed CPython writes `version_info = 3.14` (no patch) to `pyvenv.cfg`, so a reader that wants `3.15.2` from the cfg alone gets nothing (the first run of
