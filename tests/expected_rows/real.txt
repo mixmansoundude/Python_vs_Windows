@@ -246,6 +246,17 @@ self.noflag.default.run
 self.offers.cilane
 self.offers.control
 self.offers.nonint
+self.oldpy.followed
+self.oldpy.hint
+self.oldpy.newer
+self.oldpy.no_build
+self.oldpy.python2
+self.oldpy.python2_name
+self.oldpy.switch
+self.oldpy.switch.declined
+self.oldpy.switch.file
+self.oldpy.switch.once
+self.oldpy.too_old
 self.parse_warn.pytest
 self.parse_warn.table
 self.parse_warn.table.v6
@@ -288,6 +299,7 @@ self.realapp.edit_rerun
 self.realapp.fastpath_rerun
 self.realapp.first_run
 self.realapp.local_modules
+self.removed.module
 self.repair.args
 self.repair.consent.accepted
 self.repair.consent.declined

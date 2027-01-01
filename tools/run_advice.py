@@ -108,7 +108,7 @@ def encoding(files, err, byte, at):
       sure.append(x)
     except OSError:
       unread.append(x)
-  (path, name, line, now, new, old), = sure or unread
+  (path, name, line, now, new, old), = sure or unread * (pandas or 'codecs' in err)
   say('HINT: %s is not saved as UTF-8, the encoding your program reads it in.' % (path or 'a text file that your program opens'),
       'Excel saves a plain CSV that way, and so do some older Windows programs. The file is fine as it is.')
   if not pandas and not old and sys.version_info > (3, 15):
@@ -137,5 +137,5 @@ try:
   print(end='\ufeff')
   main()
   sys.exit(2)
-except Exception:  # Also without exactly one place to change.
+except Exception:  # Say nothing.
   pass

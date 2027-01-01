@@ -37,6 +37,14 @@ reqspec.translate.gt
 reqspec.translate.gte
 reqspec.translate.lte
 reqspec.translate.neq
+self.advice.encoding
+self.advice.encoding.followed
+self.advice.notebook
+self.advice.path
+self.advice.path.followed
+self.advice.quiet
+self.advice.streamlit
+self.advice.streamlit.command
 self.bootstrap.state
 self.caveat.runline
 self.caveat.sentences

@@ -1294,8 +1294,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   was asked, and **shall not** discard anything when its input is redirected.
 - **REQ-018.49** [major] The bootstrapper **shall**, when the verification run of a fresh build under the
   Miniconda provider, reached through a provider cascade from uv, ends with an exit code that is neither 0 nor -1
-  and no step of the Miniconda tier has failed, ask the user once, with no time limit, whether the program worked
-  anyway, with "no" as the default, and say in that question that a yes makes later setups start with Miniconda.
+  and no step of the Miniconda tier has failed and the question of REQ-018.60 does not follow at the end of the
+  run, ask the user once, with no time limit, whether the program worked anyway, with "no" as the default, and say
+  in that question that a yes makes later setups start with Miniconda.
 - **REQ-018.50** [major] The bootstrapper **shall** record the build as confirmed by the user, and the Miniconda
   provider under REQ-009.9, only when the user answers yes to the question of REQ-018.49 explicitly.
 - **REQ-018.51** [major] The bootstrapper **shall**, on a yes to the question of REQ-018.49, end the run with the

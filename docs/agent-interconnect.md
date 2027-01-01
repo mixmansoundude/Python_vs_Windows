@@ -2329,8 +2329,9 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   `HP_EXE_SMOKERUN` has 1093 characters of margin left (Item 87 trimmed its header comment while adding the launch guard).
 - **The Miniconda question (Item 144, README REQ-018.49 to .52, `:lc_conda`)**: the cascade's conda tier ran the program and it
   ended with a real non-zero exit, and there is no later tier, so ask once "Did it work anyway? If yes, later setups start with
-  Miniconda." The route is one line, after the `-1` test: `HP_ENV_MODE=conda`, `HP_CASCADE_TRIED_UV`, no `HP_CASCADE_APPROVED` and
-  `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
+  Miniconda." The route is one line, after the `-1` test: `HP_ENV_MODE=conda`, `HP_CASCADE_TRIED_UV`, no `HP_CASCADE_APPROVED`, no
+  `HP_PYSW_TO` (the question about another Python follows at the end, and one question is enough; `:python_switch_target` sets it
+  with the hint, before this offer runs) and `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
   failed on its own (build error) is never asked, and "later setups start with Miniconda" stays true. Only an explicit Y records
   `user_confirmed` (state `conda_confirmed`): it sets `HP_PM_PASS`, clears `HP_EXE_VERIFY_FAILED` and `HP_NOEXE_VERIFY_FAILED` and
   sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (open question 1 of the

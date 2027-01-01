@@ -85,6 +85,8 @@ self.fastpath
 self.harness.started
 self.heuristics.pytest
 self.isolation.req010.pythonpath
+self.oldpy.followed.conda
+self.oldpy.switch.conda
 self.parse_warn.pytest
 self.parse_warn.table
 self.parse_warn.table.v6
