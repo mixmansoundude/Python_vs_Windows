@@ -1261,8 +1261,8 @@ bootstrapper should therefore run the program once per invocation and should ask
   Miniconda provider, reached through a provider cascade from uv, ends with an exit code that is neither 0 nor -1
   and no step of the Miniconda tier has failed, ask the user once, with no time limit, whether the program worked
   anyway, with "no" as the default, and say in that question that a yes makes later setups start with Miniconda.
-- **REQ-018.50** [major] The bootstrapper **shall** record the build as confirmed by the user, and the Miniconda
-  provider under REQ-009.9, only when the user answers yes to the question of REQ-018.49 explicitly.
+- **REQ-018.50** [major] The bootstrapper **shall**, after the question of REQ-018.49, record the build as confirmed
+  by the user, and the Miniconda provider under REQ-009.9, only when the user answers yes to that question explicitly.
 - **REQ-018.51** [major] The bootstrapper **shall**, on a yes to the question of REQ-018.49, end the run with the
   summary of a verified build instead of the warning that the build could not be verified, with a note that the
   verification run exited with its exit code and that the user said it worked.
