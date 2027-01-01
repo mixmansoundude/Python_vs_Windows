@@ -93,6 +93,17 @@ class VisaDetection(unittest.TestCase):
     def test_dot_prefixed_directory_skipped(self):
         self.assertEqual(_run({".venv/mod.py": "import pyvisa\n"}), "0")
 
+    def test_environment_under_any_name_skipped(self):
+        # pyvisa installed in the user's own environment is not the program asking for an instrument.
+        self.assertEqual(_run({"main.py": "print(1)\n", "tutorial-env/pyvenv.cfg": "home = x\n",
+                               "tutorial-env/Lib/site-packages/pyvisa/shell.py": "import pyvisa\n"}), "0")
+
+    def test_program_in_the_environment_folder_itself_is_still_scanned(self):
+        # python -m venv . : pyvenv.cfg lies next to the program.
+        self.assertEqual(_run({"main.py": "import pyvisa\n", "pyvenv.cfg": "home = x\n"}), "1")
+        self.assertEqual(_run({"main.py": "print(1)\n", "pyvenv.cfg": "home = x\n",
+                               "Lib/site-packages/pyvisa/shell.py": "import pyvisa\n"}), "0")
+
     def test_tilde_prefixed_file_skipped(self):
         self.assertEqual(_run({"~backup.py": "import pyvisa\n"}), "0")
 
