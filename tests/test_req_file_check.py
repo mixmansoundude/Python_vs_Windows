@@ -1,5 +1,5 @@
-"""README REQ-005.17 to .22: tools/req_file_check.py puts two beginner mistakes in requirements.txt right before anything
-reads the list: a file that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself. Found by the
+"""README REQ-005.17 to .25: tools/req_file_check.py puts beginner mistakes in requirements.txt right before anything
+reads the list: a file that Windows PowerShell saved as UTF-16 or Notepad as ANSI, and lines that name modules of Python itself. Found by the
 real-world programs watermark_utf16_reqs and sales_report_stdlib_reqs (PR 612). The real runs are the rows of
 tests/selfapps_req_file.ps1. ASCII only.
 """
@@ -26,8 +26,13 @@ def run_tool(data, extra=None):
         if extra:
             extra(Path(d))
         p = subprocess.run([sys.executable, "-I", str(TOOL)], cwd=d, capture_output=True, text=True, timeout=60)
-        left = [f.name for f in Path(d).iterdir() if f.is_file() and f.name != "requirements.txt"]
+        left = [f.name for f in Path(d).iterdir()
+                if f.is_file() and f.name not in ("requirements.txt", "requirements.original.txt")]
         assert not left, left
+        keep = Path(d) / "requirements.original.txt"
+        if extra is None and data is not None:  # a changed file is kept as it was, an unchanged one is not copied
+            changed = path.read_bytes() != data
+            assert keep.exists() == changed and (not changed or keep.read_bytes() == data), (changed, keep.exists())
         return (path.read_bytes() if path.exists() else None), p.stdout, p.returncode
 
 
@@ -72,6 +77,49 @@ class Utf16(unittest.TestCase):
                 self.assertIn("Encoding: UTF-8", said)
 
 
+class Ansi(unittest.TestCase):
+    TEXT = "# d\u00e9pendances \u2013 mon programme\r\nsix==1.16.0  # test\u00e9e\r\n"
+
+    def test_a_notepad_ansi_file_becomes_utf8_with_the_same_lines(self):
+        after, said, code = run_tool(self.TEXT.encode("cp1252"))
+        self.assertEqual((after, code), (self.TEXT.encode("utf-8"), 0))
+        self.assertIn("saved in the Windows (ANSI) encoding", said)
+        self.assertIn("saved it again as UTF-8, with the same lines", said)
+        self.assertIn("kept as requirements.original.txt", said)
+
+    def test_a_utf8_file_with_the_same_letters_is_left_alone(self):
+        for data in (self.TEXT.encode("utf-8"), b"\xef\xbb\xbf" + self.TEXT.encode("utf-8")):
+            self.assertEqual(run_tool(data), (data, "", 0))
+
+    def test_a_file_with_a_zero_byte_is_no_text_file_and_stays(self):
+        after, said, code = run_tool(b"six\xe9\0\n")
+        self.assertEqual((after, code), (b"six\xe9\0\n", 0))
+        self.assertIn("[WARN] requirements.txt cannot be read", said)
+
+    def test_an_ansi_file_that_also_names_a_module_of_python(self):
+        after, said, _ = run_tool(b"# caf\xe9\r\nos\r\nsix\r\n")
+        self.assertEqual(after, b"# caf\xc3\xa9\r\n# os\r\nsix\r\n")
+        self.assertLess(said.index("(ANSI)"), said.index("os (line 2)"))
+
+
+class KeptFile(unittest.TestCase):
+    def test_an_earlier_copy_is_never_overwritten(self):
+        def earlier(d):
+            (d / "requirements.original.txt").write_bytes(b"first\n")
+        with tempfile.TemporaryDirectory() as d:
+            earlier(Path(d))
+            (Path(d) / "requirements.txt").write_bytes(b"os\nsix\n")
+            p = subprocess.run([sys.executable, "-I", str(TOOL)], cwd=d, capture_output=True, text=True, timeout=60)
+            self.assertEqual((Path(d) / "requirements.original.txt").read_bytes(), b"first\n")
+            self.assertEqual((Path(d) / "requirements.txt").read_bytes(), b"# os\nsix\n")
+        self.assertEqual(p.returncode, 0)
+        self.assertNotIn("kept as requirements.original.txt", p.stdout, "nothing was copied this time")
+
+    def test_no_copy_means_no_change(self):
+        after, said, code = run_tool(b"os\nsix\n", extra=lambda d: (d / "requirements.original.txt").mkdir())
+        self.assertEqual((after, said, code), (b"os\nsix\n", "", 3))
+
+
 class OwnModules(unittest.TestCase):
     def test_only_the_lines_that_name_python_s_own_modules_get_a_hash(self):
         after, said, code = run_tool(b"pandas>=2.0\r\nxlsxwriter\r\nos\r\n  tkinter  # the window\r\npathlib==1.0.1\r\nos.path\r\nSys")
@@ -85,7 +133,7 @@ class OwnModules(unittest.TestCase):
     def test_other_lines_are_left_byte_for_byte(self):
         for line in (b"six", b"os-sys", b"DateTime==5.5", b"importlib-metadata", b"# os", b"-r os.txt", b"--index-url https://x/os",
                      b'dataclasses==0.8; python_version < "3.7"', b"typing @ https://x/typing.whl", b"typing_extensions", b"tk",
-                     b"json=2.0.9=py_0", b"./os", b"os \\", b"os==1.0\\", b"typing==3.10.0.0 --hash=sha256:0a", b"\xe9t\xe9", b""):
+                     b"json=2.0.9=py_0", b"./os", b"os \\", b"os==1.0\\", b"typing==3.10.0.0 --hash=sha256:0a", b"\xc3\xa9t\xc3\xa9", b""):
             with self.subTest(line):
                 self.assertEqual(run_tool(line + b"\n"), (line + b"\n", "", 0))
 

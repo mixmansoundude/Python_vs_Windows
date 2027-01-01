@@ -746,6 +746,12 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
   `requirements.txt` as it is and name the Notepad steps that save it as UTF-8 on the console.
 - **REQ-005.22** [major] The bootstrapper **shall**, when it cannot make the check that REQ-005.17 and REQ-005.19 need, say so on
   the console and continue the run with `requirements.txt` as it is.
+- **REQ-005.23** [major] The bootstrapper **shall**, when `requirements.txt` holds bytes that are not UTF-8 text and no zero
+  byte, read it in the Windows ANSI code page and save it as UTF-8 with the same lines before it reads a dependency from it.
+- **REQ-005.24** [minor] The bootstrapper **shall**, when it saves the file as REQ-005.23 describes, say so on the console.
+- **REQ-005.25** [major] The bootstrapper **shall**, before it changes `requirements.txt` as REQ-005.17, REQ-005.19 or
+  REQ-005.23 describe, save the file as it was as `requirements.original.txt` and say so on the console, and **shall not**
+  overwrite a `requirements.original.txt` that exists.
 
   > **Note (non-normative).** `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16. uv and pip read that, but the
   > dependency scan (REQ-005.12) added its finds as plain bytes, after which uv refused the file and its pins were lost. A file
