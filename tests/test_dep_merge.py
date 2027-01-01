@@ -155,14 +155,14 @@ class ColdRun(unittest.TestCase):
     def test_lines_that_name_no_package_stay_in_requirements(self):
         c = self.case(req=lines("-r other.txt", "git+https://example.invalid/x.git", "six"), pep723=lines("toolz"))
         c.run()
-        self.assertEqual(c.merged[:2], ["six", "toolz"])
-        self.assertIn("-r other.txt", c.merged)
-        self.assertIn("git+https://example.invalid/x.git", c.merged)
+        # Item 145: the lines stay in the user's order, and what only the header names goes last
+        self.assertEqual(c.merged, ["-r other.txt", "git+https://example.invalid/x.git", "six", "toolz"])
 
-    def test_comments_blank_lines_and_bom_are_ignored(self):
+    def test_comments_and_blank_lines_name_no_package_and_stay(self):
+        # Item 145, README REQ-005.1.21: the merge used to delete every comment in the user's requirements.txt
         c = self.case(req="\ufeff# a comment\n\nsix  # trailing\n", pep723=lines("toolz"))
         c.run()
-        self.assertEqual(c.merged, ["six", "toolz"])
+        self.assertEqual(c.merged, ["# a comment", "", "six  # trailing", "toolz"])
 
     def test_one_list_is_nothing_to_merge(self):
         c = self.case(req=lines("six"))
@@ -185,6 +185,88 @@ class ColdRun(unittest.TestCase):
         c = self.case(req=lines("six==1.15.0 ; python_version >= '3.6' # caf\u00e9"), pep723=lines("six==1.16.0"))
         c.run()
         (c.dir / "~dep_merge.report.txt").read_bytes().decode("ascii")
+
+
+class KeptComments(unittest.TestCase):
+    """Item 145, README REQ-005.1.21: the rewritten requirements.txt keeps the user's comments and layout."""
+
+    COMMENTED = "# needed for the lab PC\npyvisa>=1.13  # instrument control\n\n# plotting\nmatplotlib\n"
+
+    def tearDown(self):
+        for c in getattr(self, "cases", []):
+            c.close()
+
+    def case(self, **kw):
+        c = Case(**kw)
+        self.cases = getattr(self, "cases", []) + [c]
+        return c
+
+    def test_comments_stay_where_they_were_and_the_changed_line_keeps_its_own(self):
+        c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["# needed for the lab PC", "pyvisa>=1.13  # instrument control", "",
+                                    "# plotting", "matplotlib>=3.9"])
+
+    def test_a_replaced_line_keeps_its_comment(self):
+        c = self.case(req=lines("six<1.17  # capped"), pep723=lines("six>=1.17"))
+        c.run()
+        self.assertEqual(c.merged, ["six>=1.17  # capped"])
+
+    def test_a_removed_package_takes_its_line_and_leaves_the_comment_lines(self):
+        both = lines("six", "toolz")
+        c = self.case(req=lines("# tools", "six  # old", "toolz"), pep723=lines("toolz"), base_req=both, base_pep723=both)
+        c.run()
+        self.assertEqual(c.merged, ["# tools", "toolz"])
+
+    def test_a_package_only_another_list_has_is_added_at_the_end(self):
+        c = self.case(req=lines("six  # keep me", "# the end"), pep723=lines("six", "toolz"))
+        c.run()
+        self.assertEqual(c.merged, ["six  # keep me", "# the end", "toolz"])
+
+    def test_every_comment_of_a_package_stays_when_fewer_lines_are_left(self):
+        # CodeRabbit on PR #600: README REQ-005.1.22
+        same = 'six; sys_platform == "win32"'
+        c = self.case(req=lines(same + "  # first", same + "  # second"), pep723=lines("toolz"))
+        c.run()
+        self.assertEqual(c.merged, [same + "  # first  # second", "toolz"])
+        c = self.case(req=lines('numpy<2; python_version<"3.9"  # old PC', 'numpy>=2; python_version>="3.9"  # new PC'),
+                      pep723=lines("numpy>=2.1"))
+        c.run()
+        self.assertEqual(c.merged, ["numpy>=2.1  # old PC  # new PC"])
+
+    def test_a_comment_in_another_encoding_keeps_its_text_as_utf8(self):
+        c = self.case(pep723=lines("toolz"))
+        (c.dir / "requirements.txt").write_bytes(b"# caf\xe9\nsix\n")  # cp1252, as Notepad may save it
+        self.assertEqual(c.run(), 0)
+        # uv refuses a requirements file that is not UTF-8, so the rewritten file is UTF-8
+        self.assertIn(b"# caf\xc3\xa9", (c.dir / "requirements.txt").read_bytes())
+
+    def test_a_file_that_holds_only_comments_keeps_them(self):
+        # CodeRabbit on PR #600: with one other list the helper gave up, and the batch copied that list over the file
+        for other in ("pep723", "pyproject"):
+            c = self.case(req="# lab notes\n\n", **{other: lines("six")})
+            self.assertEqual(c.run(), 0, other)
+            self.assertEqual(c.merged, ["# lab notes", "", "six"], other)
+
+    def test_an_empty_file_is_left_to_the_batch(self):
+        c = self.case(req="", pep723=lines("six"))
+        self.assertEqual(c.run(), 1)
+
+    def test_a_changed_line_keeps_the_space_after_a_backslash_in_its_comment(self):
+        # CodeRabbit on PR #600: without that space pip reads the certifi line as part of the comment
+        c = self.case(req="six  # in C:\\ \ncertifi\n", pep723=lines("six>=1.16.0"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["six>=1.16.0  # in C:\\ ", "certifi"])
+
+    def test_the_next_run_over_a_commented_file_changes_nothing(self):
+        c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))
+        c.run()
+        c.snapshot()
+        (c.dir / "~dep_merge.changed.txt").unlink()
+        first = (c.dir / "requirements.txt").read_bytes()
+        self.assertEqual(c.run(), 0)
+        self.assertFalse(c.changed)
+        self.assertEqual((c.dir / "requirements.txt").read_bytes(), first)
 
 
 class LaterRun(unittest.TestCase):

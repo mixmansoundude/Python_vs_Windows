@@ -483,3 +483,10 @@ its own named trigger genuinely fires -- do not speculatively build any of these
   nothing for them. Today's questions appear only when something happened and say what it was. (d) also needs (c) first, and
   (b) needs a record kept between runs. **Trigger to thaw**: the maintainer or a user says the later questions are a burden,
   or a run that nobody watches needs the repair without an environment variable.
+
+- **A warm uv folder after a bootstrapper update that changes how lists are read (2026-12-26).** CodeRabbit noted on
+  PR #596 that the dep check compares package names only, so after `tools/dep_join.py` started joining two lines of one
+  package, a folder whose lists did not change keeps its old environment until something else changes. It needs a
+  list with two lines for one package in `pyproject.toml` or a PEP 723 header, a bootstrapper update, and a uv folder
+  from before it. **Trigger to thaw**: a field report of a pinned or bounded package staying at an old version after
+  an update, or the next change to the dep check.
