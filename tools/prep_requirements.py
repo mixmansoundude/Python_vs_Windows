@@ -13,7 +13,7 @@ SPEC_PATTERN = re.compile(r"(~=|==|!=|>=|>|<=|<)\s*([^\s,;]+)\s*$")
 NAME_PATTERN = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*(.*)$")
 
 def split_marker(text: str) -> str:
-    return text.split(";")[0].strip()
+    return re.split(r"(?:^|\s)#", text)[0].split(";")[0].strip()
 
 def _version_key(text: str):
     parts = []

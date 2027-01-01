@@ -55,12 +55,13 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
         desc    = 'REQ-021 pre-flight: a file not saved as UTF-8 is reported as such (skipped on non-Windows)'
         details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
     })
-    foreach ($skipId in @('self.preflight.package', 'self.preflight.package.launcher')) {
+    foreach ($skipId in @('self.preflight.package', 'self.preflight.package.launcher', 'self.preflight.package.starter',
+                          'self.preflight.package.above', 'self.preflight.package.keep')) {
         Write-NdjsonRow ([ordered]@{
             id      = $skipId
-            req     = 'REQ-021.4'
+            req     = 'REQ-021'
             pass    = $true
-            desc    = 'Change 6 package note (skipped on non-Windows)'
+            desc    = 'Package folder screen (skipped on non-Windows)'
             details = [ordered]@{ skip = $true; platform = $platform; reason = 'non-windows-host' }
         })
     }
@@ -199,118 +200,271 @@ Write-NdjsonRow ([ordered]@{
 })
 
 
-# Change 6 (maintainer, 2026-12-17): an entry file with a module-level dot import belongs to a package (markitdown's
-# __main__.py has `from .__about__ import __version__`). Run as a loose script, Python stops it with "attempted relative
-# import with no known parent package". After a valid syntax check the bootstrapper prints a plain note with a two-line
-# launcher, then goes on with the run (REQ-021.4: a valid program is never stopped).
+# README REQ-021.8 to REQ-021.14 (maintainer, 2026-12-26): an entry file with a module-level dot import belongs to a
+# package (markitdown's __main__.py has `from .__about__ import __version__`). Run as a loose script, Python always stops
+# it with "attempted relative import with no known parent package". Before anything is installed the bootstrapper shows
+# why and the steps that start it from the folder above, asks A, S or N, and ends the run in this folder.
 #
-# self.preflight.package          the note and both launcher lines are on the console and in the setup log, before the
-#                                 program's own import error, and the run went on (the program was started)
-# self.preflight.package.launcher the advice works: run_setup.bat one folder up, with the two lines saved as
-#                                 run_mypkg.py, runs the package and ends ok
-$pkgRoot = Join-Path $here '~selftest_pkgentry'
-if (Test-Path $pkgRoot) { Remove-Item -Recurse -Force $pkgRoot }
-$pkgDir = Join-Path $pkgRoot 'mypkg'
-New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
-Copy-Item -Path $batchPath -Destination $pkgDir -Force
-Set-Content -Path (Join-Path $pkgDir '__init__.py') -Value '' -Encoding ASCII
-Set-Content -Path (Join-Path $pkgDir '__about__.py') -Value '__version__ = "4.5.6"' -Encoding ASCII
-Set-Content -Path (Join-Path $pkgDir '__main__.py') -Value @'
-from .__about__ import __version__
-
-
-def main():
-    print("PKG_LAUNCHER_OK " + __version__)
-
-
-if __name__ == "__main__":
-    main()
-'@ -Encoding ASCII
-
+# self.preflight.package          an automated run: the screen with the exact starter lines, no wait, nothing written above,
+#                                 nothing installed or built, the program not started, state error. The gate's two error
+#                                 branches run too: a screen that fails still stops, a check that cannot run does not
+# self.preflight.package.launcher the steps work as printed: run_setup.bat one folder up, with the printed lines saved as
+#                                 run_mypkg.py, runs the package and ends ok, and the briefing says how to pass options,
+#                                 also when the entry was given with its full path
+# self.preflight.package.starter  answer S: only the starter file is written, with the printed lines; and an answer counts
+#                                 only as a whole, so "Anything" is not A
+# self.preflight.package.above    answer A, started by a full path from another folder, below a folder name with a space and
+#                                 an ampersand: starter and copy are written, setup runs there with the same arguments, the
+#                                 built EXE holds the package, and the package's own files are unchanged
+# self.preflight.package.keep     another run_mypkg.py is already above: answer A replaces nothing and starts nothing
+$pkgFiles = [ordered]@{
+    '__init__.py'  = ''
+    '__about__.py' = '__version__ = "4.5.6"'
+    '__main__.py'  = @(
+        'from .__about__ import __version__', '', '', 'def main():', '    print("PKG_LAUNCHER_OK " + __version__)', '', '',
+        'if __name__ == "__main__":', '    main()') -join "`n"
+}
+function New-PkgFolder {
+    param([string]$Root, [string]$Name, [System.Collections.IDictionary]$Files)
+    if (Test-Path -LiteralPath $Root) { Remove-Item -LiteralPath $Root -Recurse -Force }
+    $dir = Join-Path $Root $Name
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Copy-Item -Path $batchPath -Destination $dir -Force
+    foreach ($f in $Files.Keys) { [System.IO.File]::WriteAllText((Join-Path $dir $f), $Files[$f] + "`n") }
+    return $dir
+}
+function Get-PkgFilesText {
+    param([string]$Dir, [System.Collections.IDictionary]$Files)
+    return (@($Files.Keys | ForEach-Object { $_ + '=' + [System.IO.File]::ReadAllText((Join-Path $Dir $_)) }) -join '|')
+}
 function Invoke-PkgSetup {
-    param([string]$Dir, [string]$LogName, [string]$EntryArg)
-    $prevSkip = if (Test-Path Env:HP_SKIP_PIPREQS) { $env:HP_SKIP_PIPREQS } else { $null }
+    param([string]$Dir, [string]$LogName, [string]$EntryArg, [string]$Answer)
+    $names = @('HP_SKIP_PIPREQS', 'HP_TEST_PACKAGE_ANSWER')
+    $saved = @{}
+    foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
     $env:HP_SKIP_PIPREQS = '1'
-    Push-Location $Dir
+    if ($Answer) { $env:HP_TEST_PACKAGE_ANSWER = $Answer } else { Remove-Item Env:HP_TEST_PACKAGE_ANSWER -ErrorAction SilentlyContinue }
+    Push-Location -LiteralPath $Dir
     try {
         if ($EntryArg) { cmd /c "call run_setup.bat $EntryArg > $LogName 2>&1" } else { cmd /c "call run_setup.bat > $LogName 2>&1" }
         return $LASTEXITCODE
     } finally {
-        if ($null -eq $prevSkip) { Remove-Item Env:HP_SKIP_PIPREQS -ErrorAction SilentlyContinue } else { $env:HP_SKIP_PIPREQS = $prevSkip }
+        foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
         Pop-Location
     }
 }
 function Read-Text([string]$Path) { if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw } else { '' } }
+function Read-State([string]$Dir) {
+    $f = Join-Path $Dir '~bootstrap.status.json'
+    if (-not (Test-Path -LiteralPath $f)) { return '' }
+    try { return [string](Get-Content -LiteralPath $f -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { return 'unparseable' }
+}
+function Test-Has([string]$Text, [string]$What) { return $Text.IndexOf($What, [System.StringComparison]::Ordinal) -ge 0 }
 
+# Runs a few lines cut out of run_setup.bat, once per value, and gives back what they print.
+function Invoke-BatPiece {
+    param([string]$Name, [string]$From, [string]$To, [string]$Head, [string]$Tail, [string]$Var, [string[]]$Values)
+    $bat = [System.IO.File]::ReadAllText($batchPath) -replace "`r`n", "`n"
+    $a = $bat.IndexOf("`n$From`n", [System.StringComparison]::Ordinal)
+    $b = if ($a -ge 0) { $bat.IndexOf("`n$To`n", $a, [System.StringComparison]::Ordinal) } else { -1 }
+    if ($b -lt 0) { return @('piece not found') }
+    $file = Join-Path $here $Name
+    [System.IO.File]::WriteAllText($file, (("@echo off`n" + $Head + $bat.Substring($a, $b - $a) + "`n" + $Tail) -replace "`n", "`r`n"))
+    $old = [Environment]::GetEnvironmentVariable($Var)
+    Push-Location -LiteralPath $pkgRoot
+    try {
+        return @($Values | ForEach-Object {
+            [Environment]::SetEnvironmentVariable($Var, $_)
+            (@(cmd /c "call `"$file`"" 2>&1) | ForEach-Object { [string]$_ }) -join ' '
+        })
+    } finally {
+        [Environment]::SetEnvironmentVariable($Var, $old)
+        Pop-Location
+    }
+}
+
+$pkgStopped = "None of your program's packages were installed and no EXE was built."
+$pkgHeading = "This program can't start from this folder."
+$pkgRoot = Join-Path $here '~selftest_pkgentry'
+$pkgDir = New-PkgFolder -Root $pkgRoot -Name 'mypkg' -Files $pkgFiles
+$pkgBefore = Get-PkgFilesText $pkgDir $pkgFiles
 $pkgExit = Invoke-PkgSetup -Dir $pkgDir -LogName '~pkg_bootstrap.log'
 $pkgConsole = Read-Text (Join-Path $pkgDir '~pkg_bootstrap.log')
 $pkgSetup = Read-Text (Join-Path $pkgDir '~setup.log')
-$pkgRunText = (Read-Text (Join-Path $pkgDir '~run.out.txt')) + "`n" + (Read-Text (Join-Path $pkgDir '~run.err.txt'))
-$pkgNote = 'belongs to a Python package'
-$pkgNoteAt = $pkgConsole.IndexOf($pkgNote, [System.StringComparison]::Ordinal)
 $pkgLines = @($pkgConsole -split "`r?`n" | ForEach-Object { $_.Trim() })
 $pkgL1 = [Array]::IndexOf($pkgLines, 'from mypkg.__main__ import main')
 $pkgLauncherShown = ($pkgL1 -ge 0) -and ($pkgL1 + 1 -lt $pkgLines.Count) -and ($pkgLines[$pkgL1 + 1] -eq 'main()')
-$pkgFileNamed = $pkgConsole -match [regex]::Escape('run_mypkg.py')
-$pkgInSetupLog = ($pkgSetup -match [regex]::Escape($pkgNote)) -and ($pkgSetup -match [regex]::Escape('from mypkg.__main__ import main'))
-# The note quotes Python's message without its 'ImportError:' prefix, so only the program's own traceback can match
-# here: the note alone never counts as the program having run (CodeRabbit, PR #562).
-$pkgErrText = 'ImportError: attempted relative import with no known parent package'
-$pkgErrAt = $pkgConsole.IndexOf($pkgErrText, [System.StringComparison]::Ordinal)
-$pkgProgramRan = ($pkgErrAt -ge 0) -or ($pkgRunText -match [regex]::Escape($pkgErrText))
-# The program's own output goes to ~run.*.txt, so order is checked in the setup log, which gets both the note and the
-# command line written just before the program starts (CodeRabbit, PR #562). A default run starts the program first as
-# the built EXE, which writes no command line, so its own start line is one of the markers (run 50228346667).
-$pkgLogNoteAt = $pkgSetup.IndexOf($pkgNote, [System.StringComparison]::Ordinal)
-$pkgLogRunAt = @('Running entry script smoke test via packaged EXE', 'Smoke command:', 'Fast path command:', 'Launching your program now via' | ForEach-Object { $pkgSetup.IndexOf($_, [System.StringComparison]::Ordinal) } | Where-Object { $_ -ge 0 } | Sort-Object)[0]
-$pkgNoteFirst = ($pkgLogNoteAt -ge 0) -and ($null -ne $pkgLogRunAt) -and ($pkgLogNoteAt -lt $pkgLogRunAt) -and (($pkgErrAt -lt 0) -or ($pkgNoteAt -lt $pkgErrAt))
-$pkgNotSyntax = -not ($pkgConsole -match [regex]::Escape('Your Python program has a syntax error'))
-$pkgPass = ($pkgNoteAt -ge 0) -and $pkgLauncherShown -and $pkgFileNamed -and $pkgInSetupLog -and $pkgProgramRan -and $pkgNoteFirst -and $pkgNotSyntax
+$pkgD = [ordered]@{
+    bootstrapExit   = $pkgExit
+    headingShown    = Test-Has $pkgConsole $pkgHeading
+    importShown     = Test-Has $pkgConsole 'from .__about__ import __version__'
+    launcherShown   = $pkgLauncherShown
+    starterPath     = Test-Has $pkgConsole ((Join-Path $pkgRoot 'run_mypkg.py') + ',')
+    commandShown    = Test-Has $pkgConsole 'run_setup.bat run_mypkg.py'
+    choicesShown    = (Test-Has $pkgConsole '[A] Do steps 1, 2 and 3 for me.') -and (Test-Has $pkgConsole '[S] Do step 1 only.') -and (Test-Has $pkgConsole '[N] Do nothing.')
+    inSetupLog      = Test-Has $pkgSetup 'from mypkg.__main__ import main'
+    noQuestionAsked = Test-Has $pkgSetup 'Package folder: automated run, no question asked'
+    saidStopped     = Test-Has $pkgSetup $pkgStopped
+    state           = Read-State $pkgDir
+    nothingAbove    = @(Get-ChildItem -LiteralPath $pkgRoot -Force).Count -eq 1
+    noDependencyPhase = -not (Test-Has $pkgSetup 'pipreqs (direct) command')
+    notBuiltOrRun   = -not (Test-Path (Join-Path $pkgDir 'dist')) -and -not (Test-Path (Join-Path $pkgDir '~run.out.txt'))
+    filesUnchanged  = (Get-PkgFilesText $pkgDir $pkgFiles) -ceq $pkgBefore
+}
+# The whole gate, cut out and run with the real check, a screen helper that always fails, and then no check at all.
+$pkgPy = @('python', 'python3') | ForEach-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue } | Select-Object -First 1
+$pkgHead = "set `"HP_PY=$($pkgPy.Source)`"`nset `"LOG=~pkggate_piece.log`"`ncall :package_gate`necho NEXT=[%HP_PKG_NEXT%]`nexit /b 0`n"
+$pkgLogStub = "`n:log`necho %~1`nexit /b 0`n"
+$pkgEmitStub = ":emit_from_base64`nif `"%~2`"==`"HP_PACKAGE_GATE`" echo raise SystemExit(3)> `"%~1`"& exit /b 0`n" +
+    "copy /y `"$(Join-Path $repo 'tools\preflight_check.py')`" `"%~1`" >nul`nexit /b 0`n"
+$pkgGate = @{ Name = '~pkggate_piece.cmd'; From = ':package_gate'; To = ':compute_collect_flags'; Head = $pkgHead; Var = 'HP_ENTRY'; Values = @('mypkg\__main__.py') }
+$pkgNoScreen = Invoke-BatPiece @pkgGate -Tail ($pkgEmitStub + $pkgLogStub)
+$pkgNoCheck = Invoke-BatPiece @pkgGate -Tail (":emit_from_base64`nexit /b 0`n" + $pkgLogStub)
+$pkgD['screenFails'] = [string]$pkgNoScreen
+$pkgD['checkFails'] = [string]$pkgNoCheck
+$pkgErrPass = (Test-Has $pkgD.screenFails 'Start it from the folder ABOVE the package') -and (Test-Has $pkgD.screenFails $pkgStopped) -and
+    (Test-Has $pkgD.screenFails 'NEXT=[stop]') -and (Test-Has $pkgD.checkFails 'continuing without it.') -and (Test-Has $pkgD.checkFails 'NEXT=[]')
+$pkgPass = $pkgErrPass -and ($pkgExit -eq 1) -and $pkgD.headingShown -and $pkgD.importShown -and $pkgLauncherShown -and $pkgD.starterPath -and $pkgD.commandShown -and
+    $pkgD.choicesShown -and $pkgD.inSetupLog -and $pkgD.noQuestionAsked -and $pkgD.saidStopped -and ($pkgD.state -eq 'error') -and
+    $pkgD.nothingAbove -and $pkgD.noDependencyPhase -and $pkgD.notBuiltOrRun -and $pkgD.filesUnchanged
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package'
-    req     = 'REQ-021.4'
+    req     = 'REQ-021.8, REQ-021.13, REQ-021.14'
     pass    = $pkgPass
-    desc    = 'Change 6: an entry with a dot import gets a plain package note and a two-line launcher, and the run goes on'
-    details = [ordered]@{
-        bootstrapExit  = $pkgExit
-        noteShown      = ($pkgNoteAt -ge 0)
-        launcherShown  = $pkgLauncherShown
-        launcherFile   = $pkgFileNamed
-        inSetupLog     = $pkgInSetupLog
-        programRan     = $pkgProgramRan
-        noteBeforeError = $pkgNoteFirst
-        logNoteAt      = $pkgLogNoteAt
-        logFirstStartAt = $pkgLogRunAt
-        notSyntaxError = $pkgNotSyntax
-    }
+    desc    = 'an entry that belongs to a package: the steps are shown before anything is installed, an automated run changes nothing and stops'
+    details = $pkgD
 })
 
-# Follow the advice exactly as printed: run_setup.bat one folder up, the two printed lines saved as run_mypkg.py.
+# Follow the steps exactly as printed: run_setup.bat one folder up, the printed lines saved as run_mypkg.py.
 $lnPass = $false
-$lnDetails = [ordered]@{ launcherFromConsole = $pkgLauncherShown }
+$lnD = [ordered]@{ launcherFromConsole = $pkgLauncherShown }
 if ($pkgLauncherShown) {
     Copy-Item -Path $batchPath -Destination $pkgRoot -Force
     Set-Content -Path (Join-Path $pkgRoot 'run_mypkg.py') -Value @($pkgLines[$pkgL1], $pkgLines[$pkgL1 + 1]) -Encoding ASCII
-    $lnExit = Invoke-PkgSetup -Dir $pkgRoot -LogName '~pkg_launcher_bootstrap.log' -EntryArg 'run_mypkg.py'
+    $lnD['bootstrapExit'] = Invoke-PkgSetup -Dir $pkgRoot -LogName '~pkg_launcher_bootstrap.log' -EntryArg 'run_mypkg.py'
     $lnConsole = Read-Text (Join-Path $pkgRoot '~pkg_launcher_bootstrap.log')
-    $lnRunText = (Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole
-    $lnState = ''
-    $lnStatusF = Join-Path $pkgRoot '~bootstrap.status.json'
-    if (Test-Path $lnStatusF) { try { $lnState = (Get-Content -LiteralPath $lnStatusF -Raw -Encoding ASCII | ConvertFrom-Json).state } catch { $lnState = 'unparseable' } }
-    $lnRan = $lnRunText -match [regex]::Escape('PKG_LAUNCHER_OK 4.5.6')
-    $lnNoNote = -not ($lnConsole -match [regex]::Escape($pkgNote))
-    $lnPass = ($lnState -eq 'ok') -and $lnRan -and $lnNoNote
-    $lnDetails['bootstrapExit'] = $lnExit
-    $lnDetails['state'] = $lnState
-    $lnDetails['programRan'] = $lnRan
-    $lnDetails['noPackageNote'] = $lnNoNote
+    $lnD['state'] = Read-State $pkgRoot
+    $lnD['programRan'] = Test-Has ((Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole) 'PKG_LAUNCHER_OK 4.5.6'
+    $lnD['noPackageScreen'] = -not (Test-Has $lnConsole $pkgHeading)
+    $lnD['helpNote'] = (Test-Has $lnConsole 'your program is a package') -and (Test-Has $lnConsole 'run_setup.bat "run_mypkg.py" --help')
+    # The note alone, for the three ways an entry can be named: its full path (a drag), another file, no folder next to it.
+    $lnNotes = @(Invoke-BatPiece -Name '~pkghelp_piece.cmd' -From ':pfb_package_help' -To ':print_no_exe_briefing' -Head '' -Tail '' `
+        -Var 'HP_ENTRY' -Values @((Join-Path $pkgRoot 'run_mypkg.py'), (Join-Path $pkgRoot 'mypkg.py'), 'run_other.py'))
+    $lnD['notesByEntry'] = (@($lnNotes | ForEach-Object { [string](Test-Has $_ 'run_setup.bat "run_mypkg.py" --help') }) -join ',')
+    $lnPass = ($lnD['state'] -eq 'ok') -and $lnD['programRan'] -and $lnD['noPackageScreen'] -and $lnD['helpNote'] -and
+        ($lnD['notesByEntry'] -eq 'True,False,False') -and ($lnNotes[1] -eq '') -and ($lnNotes[2] -eq '')
 }
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.launcher'
-    req     = 'REQ-021.4'
+    req     = 'REQ-021.8, REQ-016.20'
     pass    = $lnPass
-    desc    = 'Change 6: the printed two-line launcher, saved one folder up, runs the package and the bootstrap ends ok'
-    details = $lnDetails
+    desc    = 'the printed steps, done by hand, run the package and the bootstrap ends ok with the note about options'
+    details = $lnD
+})
+
+# Answer S.
+$stRoot = Join-Path $here '~selftest_pkgstarter'
+$stDir = New-PkgFolder -Root $stRoot -Name 'mypkg' -Files $pkgFiles
+$stExit = Invoke-PkgSetup -Dir $stDir -LogName '~pkg_bootstrap.log' -Answer 'S'
+$stConsole = Read-Text (Join-Path $stDir '~pkg_bootstrap.log')
+$stNames = @(Get-ChildItem -LiteralPath $stRoot -Force | ForEach-Object { $_.Name } | Sort-Object)
+$stText = Read-Text (Join-Path $stRoot 'run_mypkg.py')
+$stD = [ordered]@{
+    bootstrapExit = $stExit
+    starterText   = $stText
+    namesAbove    = ($stNames -join ', ')
+    saidWhatIsLeft = Test-Has $stConsole 'Steps 2 and 3 above are yours to do.'
+    saidStopped   = Test-Has $stConsole $pkgStopped
+    state         = Read-State $stDir
+    notBuilt      = -not (Test-Path (Join-Path $stDir 'dist'))
+}
+# The lines that read the answer, with an echo in place of what each answer does: once with A on offer, once without.
+$stAnswers = @('A', 's', ' a ', 'N', 'Anything', 'Sure', 'A S', 'x&echo A', '')
+foreach ($rc in @('0', '4')) {
+    $stD["answers$rc"] = (Invoke-BatPiece -Name '~pkganswer_piece.cmd' -From ':pg_gate_resolve' -To ':pg_starter' -Head "set `"HP_PKG_RC=$rc`"" `
+        -Tail ":pg_starter`necho S`nexit /b 0`n:pg_all`necho A`nexit /b 0`n:pg_stopped`necho N`n:log`nexit /b 0`n" -Var 'HP_PKG_RAW' -Values $stAnswers) -join ','
+}
+$stPass = ($stExit -eq 1) -and ($stText -ceq "from mypkg.__main__ import main`r`nmain()`r`n") -and ($stD.namesAbove -eq 'mypkg, run_mypkg.py') -and
+    $stD.saidWhatIsLeft -and $stD.saidStopped -and ($stD.state -eq 'error') -and $stD.notBuilt -and
+    ($stD.answers0 -eq 'A,S,A,N,N,N,N,N,N') -and ($stD.answers4 -eq 'N,S,N,N,N,N,N,N,N')
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.package.starter'
+    req     = 'REQ-021.9, REQ-021.11'
+    pass    = $stPass
+    desc    = 'answer S writes only the starter file, with the lines the screen shows, and the run stops'
+    details = $stD
+})
+
+# Answer A. The entry has no main(), so its starter runs it with runpy and the EXE must still hold the package. The bootstrapper
+# is started by its full path from this tests folder, the way a drag starts it, with two arguments for the program.
+$abFiles = [ordered]@{
+    '__init__.py' = ''
+    'helpers.py'  = 'VALUE = 5'
+    'cli.py'      = "import sys`nfrom . import helpers`nprint('PKG_ABOVE_OK', helpers.VALUE, '|'.join(sys.argv[1:]))"
+}
+$abOuter = Join-Path $here '~selftest_pkgabove'
+if (Test-Path -LiteralPath $abOuter) { Remove-Item -LiteralPath $abOuter -Recurse -Force }
+$abRoot = Join-Path $abOuter 'R&D files'
+$abDir = New-PkgFolder -Root $abRoot -Name 'tool' -Files $abFiles
+$abBefore = Get-PkgFilesText $abDir $abFiles
+$abDriver = Join-Path $here '~pkgabove_launch.cmd'
+Set-Content -LiteralPath $abDriver -Encoding ASCII -Value @('@echo off', 'set "HP_SKIP_PIPREQS=1"', 'set "HP_TEST_PACKAGE_ANSWER=A"',
+    'cd /d "%~dp0"',
+    'call "%~dp0~selftest_pkgabove\R&D files\tool\run_setup.bat" "%~dp0~selftest_pkgabove\R&D files\tool\cli.py" one "two words" > "%~dp0~pkgabove.log" 2>&1',
+    'exit /b %ERRORLEVEL%')
+cmd /c "call `"$abDriver`""
+$abExit = $LASTEXITCODE
+$abConsole = Read-Text (Join-Path $here '~pkgabove.log')
+$abRunOut = Read-Text (Join-Path $abRoot '~run.out.txt')
+$abExe = @(Get-ChildItem -LiteralPath (Join-Path $abRoot 'dist') -Filter '*.exe' -ErrorAction SilentlyContinue)
+$abExeText = ''
+if ($abExe.Count -eq 1) { $abExeText = (& $abExe[0].FullName 'direct' 2>&1 | Out-String) }
+$abD = [ordered]@{
+    bootstrapExit  = $abExit
+    starterText    = Read-Text (Join-Path $abRoot 'run_tool.py')
+    copyIdentical  = (Test-Path -LiteralPath (Join-Path $abRoot 'run_setup.bat')) -and
+        ((Get-FileHash -LiteralPath (Join-Path $abRoot 'run_setup.bat')).Hash -eq (Get-FileHash -LiteralPath $batchPath).Hash)
+    stateAbove     = Read-State $abRoot
+    stateHere      = Read-State $abDir
+    argumentsKept  = Test-Has ($abRunOut + "`n" + $abConsole) 'PKG_ABOVE_OK 5 one|two words'
+    exeCount       = $abExe.Count
+    exeRunsAlone   = Test-Has $abExeText 'PKG_ABOVE_OK 5 direct'
+    helpNote       = Test-Has $abConsole 'run_setup.bat "run_tool.py" --help'
+    notBuiltHere   = -not (Test-Path -LiteralPath (Join-Path $abDir 'dist'))
+    filesUnchanged = (Get-PkgFilesText $abDir $abFiles) -ceq $abBefore
+}
+$abPass = ($abExit -eq 0) -and (Test-Has $abD.starterText 'runpy.run_module("tool.cli"') -and $abD.copyIdentical -and ($abD.stateAbove -eq 'ok') -and
+    ($abD.stateHere -eq 'error') -and $abD.argumentsKept -and ($abExe.Count -eq 1) -and $abD.exeRunsAlone -and $abD.helpNote -and $abD.notBuiltHere -and $abD.filesUnchanged
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.package.above'
+    req     = 'REQ-021.10, REQ-016.20'
+    pass    = $abPass
+    desc    = 'answer A writes the starter file and a copy of run_setup.bat in the folder above and runs setup there with the same arguments'
+    details = $abD
+})
+
+# Another run_mypkg.py is already above: nothing there may be replaced, whatever the answer.
+$kpRoot = Join-Path $here '~selftest_pkgkeep'
+$kpDir = New-PkgFolder -Root $kpRoot -Name 'mypkg' -Files $pkgFiles
+[System.IO.File]::WriteAllText((Join-Path $kpRoot 'run_mypkg.py'), "print('mine')`n")
+$kpExit = Invoke-PkgSetup -Dir $kpDir -LogName '~pkg_bootstrap.log' -Answer 'A'
+$kpConsole = Read-Text (Join-Path $kpDir '~pkg_bootstrap.log')
+$kpNames = @(Get-ChildItem -LiteralPath $kpRoot -Force | ForEach-Object { $_.Name } | Sort-Object)
+$kpD = [ordered]@{
+    bootstrapExit = $kpExit
+    kept          = (Read-Text (Join-Path $kpRoot 'run_mypkg.py')) -ceq "print('mine')`n"
+    namesAbove    = ($kpNames -join ', ')
+    saidWhy       = Test-Has $kpConsole 'A different file of that name is there'
+    noChoiceA     = -not (Test-Has $kpConsole '[A] Do steps')
+    state         = Read-State $kpDir
+}
+$kpPass = ($kpExit -eq 1) -and $kpD.kept -and ($kpD.namesAbove -eq 'mypkg, run_mypkg.py') -and $kpD.saidWhy -and $kpD.noChoiceA -and ($kpD.state -eq 'error')
+Write-NdjsonRow ([ordered]@{
+    id      = 'self.preflight.package.keep'
+    req     = 'REQ-021.12'
+    pass    = $kpPass
+    desc    = 'a different run_mypkg.py in the folder above is never replaced: no question, the steps say why, the run stops'
+    details = $kpD
 })
 
 # REQ-021.7: the real-world program notepad_ansi (PR #566) is classroom code saved by Notepad in the ANSI code page:
@@ -358,5 +512,5 @@ Write-NdjsonRow ([ordered]@{
     }
 })
 
-if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $encPass)) { exit 1 }
+if (-not ($pass -and $attrPass -and $pkgPass -and $lnPass -and $stPass -and $abPass -and $kpPass -and $encPass)) { exit 1 }
 exit 0

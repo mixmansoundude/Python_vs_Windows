@@ -87,8 +87,8 @@ build, rebuild, bundle, package or verify without saying what they were about, b
 declined.` now continues `No optimized EXE was built and your current EXE is unchanged.`, `[REPAIR] rebuild complete after warnfix.` continues
 `The standalone EXE was rebuilt.`, `warnfix: some modules could not be automatically bundled` continues `into the EXE`, and the optimized-build
 offer has a third line (`*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***`).
-The source excerpts (Scenario 5, the no-interpreter message of Scenario 29, Scenario 35 and the disk-space message of Scenario 18)
-carry the new wording; the captured blocks of the
+Scenario 5 (a capture taken after the change), Scenario 40d and the source excerpts (the no-interpreter message of Scenario 29, Scenario 35
+and the disk-space message of Scenario 18) carry the new wording; the captured blocks of the
 other scenarios were taken before the change and show the shorter text, and so do the extrapolated walkthroughs that splice them.
 On 2026-12-05 three prompts were reworded after a field report that their purpose was not clear, all source excerpts: the
 second line of the post-execution checkpoint now opens with its reason (`*** As an extra diagnostic check, ...`), each
@@ -108,7 +108,7 @@ captured blocks of Scenarios 4 and 37 were taken before the change and show the 
 
 **Scope:** grouped by feature area, ordered roughly the way a real user would actually encounter
 each area -- the default happy path and its immediate variations first, narrower and more advanced
-topics last -- rather than the order each was originally reviewed. Fourteen Parts total; see the table
+topics last -- rather than the order each was originally reviewed. Fifteen Parts total; see the table
 of contents for the full current list. Extend with a new Part as new feature areas get reviewed,
 rather than growing any existing Part indefinitely.
 
@@ -134,7 +134,7 @@ conflate:
   - [Scenario 6: The EXE fast path (nothing changed at all)](#scenario-6-the-exe-fast-path-nothing-changed-at-all)
   - [Scenario 7: Source touched just enough to force a rebuild, but the environment is reused](#scenario-7-source-touched-just-enough-to-force-a-rebuild-but-the-environment-is-reused)
 - [Part III: User configuration and CLI overrides](#part-iii-user-configuration-and-cli-overrides)
-  - [Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE`](#scenario-8-pvw_python_exe--pvw_uv_exe--pvw_target_py--pvw_workspace)
+  - [Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE` / `PVW_BUILDER`](#scenario-8-pvw_python_exe--pvw_uv_exe--pvw_target_py--pvw_workspace--pvw_builder)
   - [Scenario 9: `PVW_CONDA_EXE` and its interaction with the conda self-heal flow](#scenario-9-pvw_conda_exe-and-its-interaction-with-the-conda-self-heal-flow)
   - [Scenario 10: Drag-and-drop / CLI entry-file override (REQ-011 same-directory rule + REQ-002 priority)](#scenario-10-drag-and-drop--cli-entry-file-override-req-011-same-directory-rule--req-002-priority)
 - [Part IV: Adversarial and recovery branches](#part-iv-adversarial-and-recovery-branches)
@@ -198,6 +198,11 @@ conflate:
   - [Scenario 48: Three dependency lists become one, and a change you make stays](#scenario-48-three-dependency-lists-become-one-and-a-change-you-make-stays)
   - [Scenario 49: The dependency scan, and what it says when it cannot finish](#scenario-49-the-dependency-scan-and-what-it-says-when-it-cannot-finish)
   - [Scenario 50: Installing the packages, and what the console says when it does not work](#scenario-50-installing-the-packages-and-what-the-console-says-when-it-does-not-work)
+- [Part XV: When the preferred Python provider cannot be used](#part-xv-when-the-preferred-python-provider-cannot-be-used)
+  - [Scenario 51: uv cannot be used, or cannot make the environment](#scenario-51-uv-cannot-be-used-or-cannot-make-the-environment)
+  - [Scenario 52: The embedded Python](#scenario-52-the-embedded-python)
+  - [Scenario 53: A local virtual environment](#scenario-53-a-local-virtual-environment)
+  - [Scenario 54: Miniconda, the PVW_PROVIDER switch and the memory of what worked](#scenario-54-miniconda-the-pvw_provider-switch-and-the-memory-of-what-worked)
 
 ---
 
@@ -254,6 +259,36 @@ information beyond confirming the two lines are adjacent). `~bootstrap.status.js
 "pyFiles":0}` -- a real user who double-clicks the bootstrapper in an empty folder, or in the
 wrong folder entirely, gets a clear, immediate, non-alarming message rather than the bootstrapper
 attempting (and inevitably failing) to build an environment for nothing.
+
+**Two hints for two ordinary mistakes.** A run that finds no `.py` file looks twice more before it
+ends, because two mistakes give the same silence. The exit code stays 0 and the status stays
+`no_python_files` either way.
+
+A file saved as `script.py.txt` (Windows hides the `.txt` by default) gets the first hint. It does not
+name the file, because a name can hold an `&` that the console would read as a command.
+
+**Source:** source excerpt, `run_setup.bat` `:check_hidden_ext_hint`; row `self.empty_repo.pytxt_hint` (`tests/selftest.ps1`).
+
+```
+Hint: found a file ending in .py.txt -- Windows may be hiding known file extensions.
+In File Explorer's View tab, turn on File name extensions, then rename the file so it ends in .py instead of .py.txt.
+[INFO] REQ-002: found a *.py.txt file -- Windows may be hiding known file extensions.
+```
+
+A `.py` file one folder down, the layout an unzipped project often has, gets the second (timestamps
+omitted):
+
+**Source:** REAL CI CAPTURE, run `51834370226`, job `160250298498` (`conda-full` lane), row `self.empty_repo.subfolder_hint` (`tests/selftest.ps1`).
+
+```
+[INFO] Python file count: 0
+Python file count: 0
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: found .py file(s) in a subfolder, but this script only looks in the exact folder it is in.
+Move run_setup.bat next to your scripts, or move your scripts up into this folder, then run it again.
+[INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
+```
 
 ### Scenario 2: Pre-flight guards, lock acquisition, and entry detection on a clean run
 
@@ -681,45 +716,39 @@ Both happen to be 0 in this clean run, so the distinction isn't visible here, bu
 knowing they're two independent things (see CLAUDE.md's "User-code exit-code semantics" Known
 Finding).
 
+**The closing panel today** also says how to use the interpreter. REAL CI CAPTURE, run `51834370226` (commit `af8053b`,
+now part of `main`), job `160250298420` (`real` lane), `real/tests/~selftest_offers_control_rti/~offers_console.log`:
+
+```
+ RUNNING YOUR APP
+   Double-click dist\_selftest_offers_control_rti.exe to run it.
+   You can also run it directly via the interpreter at any time:
+     "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_offers_control_rti\.uv_env\Scripts\python.exe" "app.py"
+     Running that interpreter with no script opens an interactive Python prompt.
+     To run pip, use the interpreter's -m option, for example:
+       "D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_offers_control_rti\.uv_env\Scripts\python.exe" -m pip list
+```
+
 ---
 
 ### Scenario 5: The two elective prompts a real user faces after every successful run
 
-**What's tested:** the framing text of both prompts is confirmed via real CI capture (they're
-unconditionally echoed even when CI auto-declines); the actual `[Y/N]` question lines themselves
-are never visible in ANY CI log, by construction -- they live inside the branch of an `if/elif`
-chain that CI's `HP_CI_LANE` auto-decline always short-circuits past, even in tests that force an
-accept via an `HP_TEST_*_ANSWER` override (the override branch assigns the answer variable
-directly, bypassing the real `set /p` prompt entirely). Both are therefore genuinely
-**`[Extrapolated Branch]`** for the exact prompt-line wording specifically, cited from source, even
-though the surrounding framing text is a real capture.
+**What's tested:** the two prompts in a real console, from the run of
+`tests/selfapps_offers_noninteractive.ps1` that sets no non-interactive signal (row `self.offers.control`). CI answers both
+questions itself in every other run, so only that run shows the question lines.
 
-**Source:** framing lines are REAL CI CAPTURE (run `30328748330`, job `90179708091`, "real" lane,
-same log as Scenario 4 above); the two `set /p` prompt lines themselves are
-`[Extrapolated Branch]`, cited from `:run_postexec_checkpoint` and `:offer_optimized_build`
-respectively. The one sentence in each prompt that names the risk of running the program twice is
-newer than that capture (Item 94a) and is a source excerpt, not part of it, and so is the line that says the optimized build is a second
-standalone EXE (Item 123). The checkpoint's second line, which now opens with its reason, is newer than the capture too and is
-a source excerpt as well (Scenario 4's capture shows the older line, which put the reason last).
+**Source:** REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_offers_control_rti/~offers_console.log`. The test closes standard input, so nothing is typed after a
+question and the next message follows it on the same line.
 
-**Relationship to README.md's `[REQ-018]` spec, since the two don't map 1:1 in an obvious way:**
+**Relationship to README.md's `[REQ-018]` spec:**
 `:run_postexec_checkpoint`'s own log line is explicitly tagged `REQ-018` in source (`[INFO]
 REQ-018: post-execution checkpoint (...): accepted/declined...`), so it -- not a separate,
-undocumented prompt -- is the shipped implementation of README's "After a build, the real run is
-offered, not forced" / "Consent before any extra run" bullets. Two nuances worth flagging
-explicitly rather than leaving implicit: (1) the offered rerun uses the INTERPRETER, not a second
-launch of the packaged EXE -- README's "offers to launch the app untimed for real" phrasing reads
-as if it means the EXE specifically, but the actual accepted-path log line says "running a second
-time via the interpreter", and a companion note the same subroutine prints for the EXE call site
-spells this out too ("this diagnostic run uses the interpreter, not the packaged EXE, so behavior
-can differ"); (2) README's separate REQ-018 bullet about the FIRST (mandatory) verification run
-being "force-stopped after a short interval even if running fine" is stale relative to the
-activity-aware-kill behavior actually shipped later (see Scenario 41's fuller writeup and CLAUDE.md's
-Closed Backlog "Activity-aware EXE-smoke kill" entry) -- the real WARN text quoted in Scenario 4
-above says the opposite: any output at all, not just a clean exit, keeps the run alive indefinitely,
-only a genuinely SILENT process gets force-stopped. Neither nuance changes what actually ships;
-both are flagged here because a reader cross-checking this scenario against README's prose could
-otherwise reasonably conclude something was missed.
+undocumented prompt -- is the shipped implementation of README REQ-018.8. One nuance worth flagging
+explicitly: the offered rerun uses the INTERPRETER, not a second launch of the packaged EXE. README's "offer to launch the
+application untimed for real" phrasing reads as if it means the EXE specifically, but the accepted-path log line says
+"running a second time via the interpreter", and a companion note the same subroutine prints for the EXE call site spells
+this out too ("this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ").
 
 Right after a normal successful verification run (Scenario 4's tail), a real double-click user
 sees:
@@ -728,11 +757,11 @@ sees:
 *** Verification finished -- see the Run Status above. ***
 *** As an extra diagnostic check, you can run your program again now via the interpreter. (Optional) ***
 *** A second run repeats whatever your program does, such as changing files or sending messages, so say no if running it twice could cause harm. ***
-  Run again via the interpreter now? [Y/N] _
+Run again via the interpreter now? [Y/N] Fri 12/25/2026 19:47:12.27 [INFO] REQ-018: post-execution checkpoint (exe): declined (run footprint stays at one execution).
 ```
 
-(cursor sits after `[Y/N] `, waiting indefinitely -- `:run_postexec_checkpoint`, an UNBOUNDED
-`set /p`, no timeout of any kind). Keys pressed while the program ran are discarded just before the
+The cursor waits after `[Y/N] ` with no timeout (`:run_postexec_checkpoint`, an UNBOUNDED
+`set /p`). Keys pressed while the program ran are discarded just before the
 question is shown, so a stray `y` cannot start a second run; a key pressed while the question is on screen is
 the answer (README REQ-018.44). Any answer other than a leading `Y`/`y` -- including just
 pressing Enter -- resolves to decline. If accepted, the entry program runs a second time via the
@@ -745,7 +774,7 @@ continues to the second prompt:
 *** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
 *** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***
 *** Building it starts your program once more for up to 30 seconds to check it works, so say no if running it twice could cause harm. ***
-  Build the optimized version now? [Y/N] _
+Build the optimized version now? [Y/N] Fri 12/25/2026 19:47:12.49 [INFO] Optimized build: declined. No optimized EXE was built and your current EXE is unchanged.
 ```
 
 (same shape -- `:offer_optimized_build`, also an unbounded `set /p`, also defaults to decline on
@@ -756,18 +785,6 @@ build offer only skips if the AV-Safe-Build-Path Tier A Nuitka fallback already 
 verification itself failed) -- **this is not an edge case, it's what most real users see twice in
 a row at the very end of an otherwise fully successful first run.**
 
-**CI cannot show either question line, ever, structurally -- not just "doesn't currently show
-them."** Both prompts follow this repo's own established CI-safe-gate pattern (see
-`docs/agent-interconnect.md`'s "CI-safe interactive gates" section): echo the framing
-unconditionally, THEN branch on `HP_TEST_*_ANSWER` override / `HP_CI_LANE` auto-decline / real
-`set /p`. Because the actual question text lives inside the `set /p` call itself (not a separate
-unconditional `echo`), and CI always takes one of the first two branches, no CI log -- auto-decline
-or forced-accept -- can ever contain the literal `"  Run again via the
-interpreter now? [Y/N] "` or `"  Build the optimized version now? [Y/N] "` text. This is a genuine
-blind spot in what CI evidence alone can show about this bootstrapper's real user-facing behavior,
-worth keeping in mind when reading any other scenario in this file that involves a `set /p`-based
-consent gate.
-
 **For contrast, briefly (full treatment is Pass 4/adversarial-recovery territory, not this
 Part):** not every consent gate in this file shares the "blocks forever" shape. The REQ-009
 provider-cascade gate (`:cascade_consent_gate`, only reached if a build succeeds but a dependency
@@ -776,12 +793,20 @@ repair genuinely fails) is the one gate that's genuinely TIMED for a real user -
 forever even for a truly unattended user. The REQ-014 system-Python consent gate
 (`:system_python_consent_gate`, only reached as the absolute last-resort Tier 4) is unbounded like
 the two documented above, but its full question text (unusually, including the actual `[y/n]`
-wording) IS an unconditional `echo` rather than living inside `set /p` -- so, unlike this
-scenario's two prompts, CI logs genuinely do show the complete question for that one, e.g.
+wording) IS an unconditional `echo` rather than living inside `set /p`, so CI logs show the complete question for that one in
+every run that reaches it, e.g.
 `Proceed with System Python? (Global pollution risk) [y/n]: y to accept, n to decline.` (REAL CI
-CAPTURE, same run, job `90179708091`) -- only its own terse follow-up `"Your choice [y/n]: "` line
-is hidden the same way. Neither of these two gates fires on this Part's happy path; both are
+CAPTURE, run `30328748330`, job `90179708091`) -- only its own terse follow-up `"Your choice [y/n]: "` line
+is hidden. Neither of these two gates fires on this Part's happy path; both are
 documented fully in Pass 4.
+
+**When you say yes to the second run** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_launch_ledger_d/~ledger_d.log`):
+
+```
+Fri 12/25/2026 19:41:57.86 [INFO] REQ-018: post-execution checkpoint (exe): accepted; running a second time via the interpreter.
+Fri 12/25/2026 19:41:57.87 [INFO] REQ-018: note -- this diagnostic run uses the interpreter, not the packaged EXE, so behavior can differ (e.g. bundled resources).
+```
 
 ---
 
@@ -885,6 +910,31 @@ invocation of any kind, cached or otherwise. The reused EXE genuinely gets EXECU
 detected -- confirmed by the real `Entry smoke exit=0`/`[STATUS]` lines above, which come from an
 actual process launch.
 
+**A cached EXE that does not run** is thrown away and built again. REAL CI CAPTURE, run `51834370226`, job
+`160250298420` (`real` lane), `real/tests/~selftest_unlaunch_fast/~unlaunch_run2.log` (a test had replaced the EXE
+with a text file):
+
+```
+[WARN] The program could not be started, so it was not run.
+    The reason Windows gave is:
+The specified executable is not a valid application for this OS platform.
+Fri 12/25/2026 19:58:51.81 [INFO] Entry smoke exit=-1
+Fri 12/25/2026 19:58:51.83 [STATUS] Run Status: FAILED (Exit Code: -1)
+Fri 12/25/2026 19:58:51.85 [WARN] Fast path standalone EXE (PyInstaller build) exited -1; discarding cached EXE and rebuilding.
+```
+
+Other things this shortcut can say (source excerpts, `[Extrapolated Branch]`). A cached EXE that ran past the probe window
+and then exited non-zero is kept, because that is your program's own result (Scenario 43b); a helper that cannot be
+written skips the shortcut; and a hash that cannot be saved means the next run builds again:
+
+```
+[INFO] Fail-fast probe: still running after <number> <unit>; this is your program's real run, not a reason to rebuild the EXE. If it has a GUI it may have opened minimized or on another window; if it is a background/console app with no window, that is expected. The bootstrapper is waiting for it to finish so it can report the final result -- it will not force-stop it.
+[WARN] dist\<env>.exe (standalone EXE, PyInstaller build) ran to completion and exited non-zero after passing the fail-fast probe; treated as your program's own result, not a rebuild trigger.
+[WARN] Fail-fast probe: could not emit ~failfast_probe.ps1; treating as a failed run.
+[WARN] Fast path: could not emit ~fast_check.ps1; skipping fast path.
+[WARN] Fast-path hash write failed; the next run will rebuild the EXE.
+```
+
 ---
 
 ### Scenario 7: Source touched just enough to force a rebuild, but the environment is reused
@@ -972,13 +1022,16 @@ producing a genuinely fresh PyInstaller build and a real verification run of the
 
 **Scope note:** argv passthrough (extra launch arguments forwarded to the user's program, REQ-026)
 is already fully covered as Scenario 42 -- cross-reference it rather than re-documenting it here.
-This Part covers the remaining configuration surface: the five `PVW_*` super-user override
+This Part covers the remaining configuration surface: the `PVW_*` super-user override
 environment variables (distinct from `HP_TEST_*`, which are CI-only and out of scope for this
-doc), and the CLI-argument/drag-and-drop entry-file override.
+doc), and the CLI-argument/drag-and-drop entry-file override. `PVW_PYTHON_EXE`, `PVW_UV_EXE`,
+`PVW_TARGET_PY`, `PVW_WORKSPACE` and `PVW_BUILDER` are Scenario 8, `PVW_CONDA_EXE` is Scenario 9 and
+`PVW_PROVIDER` is Scenario 54.
 
-**All five `PVW_*` variables share one generic acknowledgment line**, printed the instant the
-variable is defined, before any real detection/acquisition work runs and regardless of whether the
-value ever turns out to be usable:
+**Five of them (`PVW_PYTHON_EXE`, `PVW_UV_EXE`, `PVW_CONDA_EXE`, `PVW_TARGET_PY`, `PVW_WORKSPACE`) share
+one generic acknowledgment line**, written the instant the variable is defined, before any real
+detection/acquisition work runs and regardless of whether the value ever turns out to be usable. It is a
+`[DEBUG]` line, so it goes to `~setup.log` and not to the screen:
 
 ```
 [DEBUG] Using super-user override for PVW_<NAME>: <value>
@@ -993,9 +1046,11 @@ the override simply overwrites the *result* variable afterward. `PVW_CONDA_EXE` 
 its own case again, discussed separately since it has a unique interaction with the conda
 self-heal flow.
 
-### Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE`
+### Scenario 8: `PVW_PYTHON_EXE` / `PVW_UV_EXE` / `PVW_TARGET_PY` / `PVW_WORKSPACE` / `PVW_BUILDER`
 
-**What's tested:** all four now have real, valid-value end-to-end CI coverage; `PVW_PYTHON_EXE` and
+**What's tested:** `PVW_BUILDER` has its own rows (`self.builder.override` in `tests/selfapps_pvw_builder.ps1`, and the
+system-Python question under `nuitka` in `tests/selfapps_sysbuild.ps1`). The other four now have real, valid-value
+end-to-end CI coverage; `PVW_PYTHON_EXE` and
 `PVW_WORKSPACE` also each have a real, invalid-value CI scenario (`tests/selfapps_pvw_overrides.ps1`,
 `uv` lane -- confirmed passing in the same fully-green CI run this whole document's
 release cycle was verified against: run `30709255610`, job `91393894838`). Neither `PVW_UV_EXE`
@@ -1079,7 +1134,7 @@ override -- the default is assigned and instantly replaced before any use, unlik
 variable only takes effect in uv mode.** Conda's own environment path has no corresponding check
 at all -- a conda-mode run ignores `PVW_WORKSPACE` entirely.
 
-Uniquely among the four, **there is no dedicated confirmation log line at its actual point of
+Uniquely among 8a to 8d, **there is no dedicated confirmation log line at its actual point of
 use** -- only the generic top-of-file `[DEBUG]` line, which fires purely because the variable is
 defined, before it's even known whether uv mode (where this variable matters at all) will be
 selected. Real, confirmed via `tests/selfapps_pvw_overrides.ps1`'s own `self.pvw.workspace.valid`
@@ -1095,6 +1150,105 @@ with `Scripts\python.exe` genuinely present at the custom path afterward (and th
 create a venv "inside" it): no path validation up front, but the failure lands on exactly the
 already-established `:uv_venv_fail` fallback chain 8b/8c also use, reaching the log line `falling
 back to conda create` -- no crash, no silent success.
+
+**8e. `PVW_BUILDER`** picks what builds the standalone EXE. `auto`, the default, is PyInstaller, with the Nuitka fallback of
+Part VIII and the elective optimized-build offer of Scenario 40. `pyinstaller` switches that fallback and that offer off,
+`nuitka` builds with Nuitka only, and `both` builds the PyInstaller EXE first and then the Nuitka one without asking. The
+case of the value does not matter. The captures below are from the push run `51834370226` (commit `af8053b`, now part of
+`main`); where a test forced a build to fail, its own line is left out of the block and named in the text.
+
+**A value it does not know** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_invalid/~pvw_builder_invalid_bootstrap.log`). The value itself is not repeated, and the
+run goes on as `auto`. The test made PyInstaller fail, so the run also shows what `auto` does next:
+
+```
+Fri 12/25/2026 19:35:02.48 [WARN] PVW_BUILDER is not one of auto, pyinstaller, nuitka or both; using auto.
+Fri 12/25/2026 19:35:12.07 [INFO] The standard EXE build did not complete; attempting a fallback build with Nuitka. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+```
+
+**`pyinstaller`** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_pyinstaller_nofallback/~pvw_builder_pyinstaller_nofallback_bootstrap.log`). The test
+made PyInstaller fail. No fallback runs, so the program is checked through Python and no EXE is left:
+
+```
+Fri 12/25/2026 19:35:15.13 [INFO] Using super-user override for PVW_BUILDER: pyinstaller
+Fri 12/25/2026 19:35:26.33 [INFO] PVW_BUILDER=pyinstaller: the fallback build system is switched off, so the failed standard build stands.
+Fri 12/25/2026 19:35:26.74 [WARN] EXE smokerun: dist\_selftest_pvw_builder_pyinstaller_nofallback.exe not found; skipping
+Fri 12/25/2026 19:35:26.76 [INFO] Running entry script smoke test via uv interpreter.
+Fri 12/25/2026 19:35:26.83 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+```
+
+The line between the second and third ones names the test that forced the failure, so it is not shown. A real failed build
+prints this there (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] PyInstaller execution failed; will verify your code directly via Python instead. reason=build_error
+```
+
+**`nuitka`, when it works** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_pvw_builder_nuitka/~pvw_builder_nuitka_bootstrap.log`). PyInstaller is not installed at all:
+
+```
+Fri 12/25/2026 19:52:36.40 [INFO] Using super-user override for PVW_BUILDER: nuitka
+Fri 12/25/2026 19:52:45.87 [INFO] PVW_BUILDER=nuitka: PyInstaller is not installed for this run.
+Fri 12/25/2026 19:52:45.88 [INFO] PVW_BUILDER=nuitka: skipping the standard PyInstaller build.
+Fri 12/25/2026 19:52:45.92 [INFO] Building the standalone EXE with the fallback build system only. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+Fri 12/25/2026 19:53:07.06 [INFO] Fallback build succeeded: dist\_selftest_pvw_builder_nuitka.exe was produced using the fallback build system.
+```
+
+**`nuitka`, when the build fails** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_nuitka_failother/~pvw_builder_nuitka_failother_bootstrap.log`; a test stand-in for Nuitka
+failed). There is no PyInstaller to fall back to:
+
+```
+Fri 12/25/2026 19:37:26.44 [WARN] Fallback build did not complete successfully. No fallback EXE was built.
+Fri 12/25/2026 19:37:26.50 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this fallback should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help this fallback succeed.
+Fri 12/25/2026 19:37:26.53 [WARN] The fallback build failed and PVW_BUILDER=nuitka skipped PyInstaller; will verify your code directly via Python instead. reason=builder_nuitka
+```
+
+**No repair rebuild under `nuitka`** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_nuitka_warnfile/~pvw_builder_nuitka_warnfile_bootstrap.log`). The repair for missing
+modules ends in a PyInstaller rebuild, so it is skipped:
+
+```
+Fri 12/25/2026 19:36:27.45 [INFO] PVW_BUILDER=nuitka: the warnfix repair is skipped because it ends in a PyInstaller rebuild.
+```
+
+**`both`** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_pvw_builder_both/~pvw_builder_both_bootstrap.log`). The question of Scenario 40 is not asked:
+
+```
+Fri 12/25/2026 19:53:11.90 [INFO] Using super-user override for PVW_BUILDER: both
+Fri 12/25/2026 19:53:28.24 [INFO] PyInstaller produced dist\_selftest_pvw_builder_both.exe
+Fri 12/25/2026 19:53:30.55 [INFO] PVW_BUILDER=both: building the optimized version now without asking. It starts your program once more for up to 30 seconds to check it works. The result is a second standalone EXE built with Nuitka, and your current EXE is only replaced if it builds and runs. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
+Fri 12/25/2026 19:53:51.72 [INFO] Optimized build succeeded and verified: dist\_selftest_pvw_builder_both.exe now uses the fallback build system.
+```
+
+Scenario 40b shows the failure of that optimized build. When the first EXE did not pass its check, `both` builds nothing
+more, and a cached EXE that is still fresh is used whatever the value says, with a line that says so for every value but
+`auto` (source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] PVW_BUILDER=both: the optimized build is skipped because the standard EXE build did not run cleanly.
+[INFO] PVW_BUILDER=<choice>: the cached EXE is still fresh, so no build runs this time. Delete dist\<env>.exe to build again.
+```
+
+**With the system Python** the question that asks for consent to build names Nuitka when the value is `nuitka` (REAL CI
+CAPTURE, run `51834370226`, job `160250298420` (`real` lane), `real/tests/~selftest_sysbuild_nuitka/~sysbuild_test.log`;
+the answer was no):
+
+```
+*** PVW_BUILDER=nuitka is set, so the standalone EXE build installs Nuitka into your system Python. ***
+*** PyInstaller is not used. Nuitka compiles your program, which can take a long time, and it may ***
+*** download a C compiler on the first build. ***
+Fri 12/25/2026 20:32:53.00 [INFO] REQ-007: system-Python EXE build consent: declined.
+```
+
+The question line itself reads (source excerpt, `[Extrapolated Branch]`):
+
+```
+Build the standalone EXE now? [Y/N]
+```
 
 ---
 
@@ -1292,20 +1446,51 @@ then, if ICMP is blocked, tries an HTTPS reachability check against `conda.anaco
 attempts) before concluding the user is actually offline -- this doubled-attempt design exists
 because a single dropped ICMP echo or a momentarily-contended connect on a busy machine is enough
 to misclassify a genuinely-online host as offline (this was root-caused from a REAL CI flake, not
-a hypothetical). If both checks fail, a real user sees an unbounded prompt:
+a hypothetical). If both checks fail, a real user sees an unbounded prompt. Here a test forces the check,
+simulates a machine with no network and answers N (REAL CI CAPTURE, run `51834370226`, the push run of the batch
+branch at commit `af8053b`, now part of `main`, job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_connectivity/~conn_test.log`):
 
 ```
-[WARN] REQ-013: Connectivity check: no internet detected (ICMP and HTTPS check failed).
-WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N): 
+Fri 12/25/2026 20:24:11.35 [WARN] REQ-013: Connectivity check: no internet detected (ICMP and HTTPS check failed).
+WARNING: No internet connection detected. Remote providers may fail. Retry? (Fix connection then press Y) or proceed offline (N):
+Your choice [y/n]: Fri 12/25/2026 20:24:11.37 [INFO] REQ-013: Connectivity prompt: user chose offline (N).
 ```
 
-Pressing Enter with no answer defaults to offline; `Y` re-tries (2 more ping attempts, then 2 more
-HTTPS attempts) before re-prompting on continued failure; `N` proceeds offline (`HP_OFFLINE_MODE=1`
-for the rest of the run).
+The test reads the answer from a file, so the next log line follows the `Your choice [y/n]: ` prompt on the same
+line. `Y` checks again (two pings, then two web requests); `N` proceeds offline (`HP_OFFLINE_MODE=1` for the rest of
+the run).
+
+**Ping fails but the network works.** The test runner blocks ping (REAL CI CAPTURE, same run and job,
+`conda-full/tests/~selftest_connectivity_online/~conn_online_test.log`):
+
+```
+Fri 12/25/2026 20:25:59.89 [INFO] REQ-013: Connectivity check: internet reachable via HTTPS (ICMP blocked). Cascading to fallback.
+```
+
+**The other endings** (source excerpt of `:check_net_after_dl_fail`). Ping works:
+
+```
+[INFO] REQ-013: Connectivity check: internet reachable. Cascading to fallback.
+```
+
+Pressing Enter with no answer stays offline:
+
+```
+[INFO] REQ-013: Connectivity prompt: empty input; defaulting offline.
+```
+
+After `Y`, the run goes on when a ping or a web request works, and asks again when none does:
+
+```
+[INFO] REQ-013: Connectivity restored after retry.
+[INFO] REQ-013: Connectivity restored after retry (HTTPS, ICMP blocked).
+[INFO] REQ-013: Still offline after Y; re-prompting.
+```
 
 **Transient-retry for `conda create` and conda's bulk package install (REQ-022)** -- both use the
 identical detect-and-retry-once pattern: scan the failure output for `CondaHTTPError`/`Failed to
-fetch`/`timed out`/`ConnectionError`, wait 15 seconds, retry exactly once. If the retry ALSO fails,
+fetch`/`timed out`/`ConnectionError`/`Server Error`, wait 15 seconds, retry exactly once. If the retry ALSO fails,
 it falls straight through to the normal (non-transient) failure/fallback chain -- this is not an
 infinite-retry loop.
 
@@ -1395,6 +1580,27 @@ to be skipped for CI-safety reasons, so the "Downloading fresh copy..." line bel
 A real user's accept path re-downloads and reinstalls Miniconda from scratch (the full
 acquisition sequence from Scenario 3), then proceeds exactly as a fresh first run would.
 
+**What the current detection looks like** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_heal_decline/~heal_decline_bootstrap.log`; a test
+faked the damage and answered no):
+
+```
+Fri 12/25/2026 20:39:07.25 [ERROR] Corrupt conda binary detected at: C:\Users\Public\Documents\Miniconda3\condabin\conda.bat
+  Exiting without changes. Delete the folder above manually,
+  then run this setup again.
+Fri 12/25/2026 20:39:07.26 [ERROR] Corrupt conda env; user declined rebuild.
+```
+
+When the folder cannot be deleted, or the fresh install does not work, the run says so and stops (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+  [WARN] Could not fully remove <Miniconda folder>.
+  Some files may be locked. Close any Python/conda windows and try again.
+[ERROR] Could not delete corrupt conda dir; files may be locked.
+[ERROR] Fresh Miniconda install failed after self-healing eviction.
+```
+
 ---
 
 ### Scenario 13: Miniconda install chain (AllUsers -> JustMe -> both-failed)
@@ -1451,6 +1657,27 @@ This is a genuine `:die` (`state=error`), not a graceful degrade -- with no Pyth
 acquirable at all through conda, there's nothing left for this tier to hand back. Both installer
 launches are bounded by a generous 60-minute timeout (not unbounded), based on real-world reports
 of Miniconda's silent installer hanging indefinitely on some machines.
+
+**Other lines of this stage.** The first is from the capture of a test that faked damage (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_heal_decline/~heal_decline_bootstrap.log`):
+
+```
+Fri 12/25/2026 20:39:07.15 [INFO] Miniconda probe downloaded 165537176 bytes.
+```
+
+The rest are failures and housekeeping (source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] Log: ~setup.log
+[WARN] Miniconda download probe failed; continuing to bootstrap.
+[WARN] PUBLIC env var not defined; Miniconda path may be invalid.
+[ERROR] 'python' not found on PATH after bootstrap.
+[ERROR] 'python -V' failed after bootstrap.
+[ERROR] Conda not found at: <path to conda.bat>
+[WARN] <name> installer exceeded its <number> ms timeout ceiling; terminated.
+[WARN] Installer timeout helper could not be emitted; running <name> without a timeout ceiling.
+[INFO] Conda base update: skipped (already ran this session).
+```
 
 ---
 
@@ -1610,6 +1837,30 @@ not independently captured.
 structurally cannot loop -- it either lands on a working tier or exhausts and stops, exactly as
 shown here.
 
+**When you say no** the run keeps the build it has. REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of
+`main`), job `160250298420` (`real` lane), `real/tests/~selftest_exefail/~exefail_bootstrap.log` (a program that imports a
+module that does not exist):
+
+```
+Fri 12/25/2026 19:34:02.39 [REPAIR] missing modules detected; installing and rebuilding. The standalone EXE is rebuilt after the install.
+Fri 12/25/2026 19:34:09.95 [REPAIR] rebuild complete after warnfix. The standalone EXE was rebuilt.
+*** Some dependencies could not be installed under the current Python provider. ***
+Fri 12/25/2026 19:34:10.34 [INFO] REQ-009: cascade consent: declined.
+Fri 12/25/2026 19:34:10.36 [INFO] REQ-009: cascade declined; keeping current build.
+Fri 12/25/2026 19:34:10.37 [WARN] REQ-009: dependencies for this provider may still be incomplete. If the run below fails or behaves unexpectedly, re-run and accept the cascade prompt to try a different provider, or check/edit requirements.txt yourself if you believe the automatic install missed something it shouldn't have.
+Fri 12/25/2026 19:34:10.78 [WARN] Note: dependency installation for this run may be incomplete (see the earlier warning above) -- unexpected behavior below could stem from that rather than a bug in your own code.
+```
+
+The question itself (source excerpt, `[Extrapolated Branch]`, since a test answers it for the run), and the other ways the
+offer ends:
+
+```
+Try the next Python provider to resolve them? [Y/N, defaults to N after <number>s]
+[INFO] REQ-009: provider tiers exhausted after <provider>; keeping current build.
+[WARN] REQ-009: cascade target embedded Python unavailable; keeping current build.
+[WARN] REQ-009: cascade target venv unavailable; keeping current build.
+```
+
 ---
 
 ### Scenario 16: `--hidden-import` auto-recovery (success and exhaustion)
@@ -1660,6 +1911,21 @@ resolving -- REAL CI CAPTURE):
 failing to import something is not a bootstrapper failure (the environment and build lifecycle
 both succeeded); see CLAUDE.md's "User-code exit-code semantics" Known Finding.
 
+**Inside the repair loop** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~repair_consent_evidence.txt`; a test answered the consent question and one run set
+`HP_PVW_KNOWN_IDEMPOTENT`):
+
+```
+[INFO] Repair loop: using the answer given earlier in this run.
+[INFO] Repair loop: HP_PVW_KNOWN_IDEMPOTENT is set, so no question is asked and your program may be started again.
+```
+
+If a rebuild inside the loop fails, the loop stops (source excerpt, `[Extrapolated Branch]`):
+
+```
+[REPAIR][HIDDEN_IMPORT] PyInstaller rebuild failed; stopping recovery.
+```
+
 ---
 
 ### Scenario 17: Warnfix repair loop (success, and the failure that feeds the cascade)
@@ -1694,6 +1960,14 @@ module some Python-3 code still conditionally imports, which no Python-3 environ
 The rebuild still happens (bundling whatever WAS successfully installed), but this specific
 unresolved-after-rebuild situation is exactly what feeds `HP_CASCADE_CANDIDATE` -- setting up the
 provider-cascade offer documented fully in Scenario 15.
+
+If the rebuild itself fails, or leaves no EXE, the run says so and no longer trusts the earlier build (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+[ERROR] PyInstaller execution failed during warnfix rebuild; the previous build may no longer be valid.
+[ERROR] PyInstaller did not produce dist\<env>.exe during warnfix rebuild.
+```
 
 ---
 
@@ -1917,6 +2191,14 @@ threshold), it's evicted automatically and the run proceeds normally with no use
 Staleness is deliberately age-based, not PID-liveness-based -- a dead process's PID can be
 recycled by an unrelated program, so trusting PID liveness for automated eviction would be unsafe.
 
+When the lock cannot be judged or cannot be taken, the run goes on without it and says so (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+[WARN] REQ-024: could not determine whether the existing lock is stale (indeterminate result); continuing without it.
+[WARN] REQ-024: could not acquire lock after evicting stale lock; continuing without it.
+```
+
 ---
 
 ## Part V: Remaining branches (dependency source precedence, write-back, and misc)
@@ -1994,6 +2276,14 @@ line) survives the merge untouched (`self.ux.gitignore.preserve`, `nodeModulesFo
 running the bootstrapper a second time does not duplicate the signature (`self.ux.gitignore.idem`,
 `sigCount:1`). This runs unconditionally on every bootstrap invocation, independent of provider or
 entry-file state -- it is one of the first things `run_setup.bat` does after the pre-flight guards.
+
+An old `eol=crlf` rule in an existing `.gitattributes` is changed to `-text`; and a check that answers oddly is only
+reported (source excerpt, `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-015: Migrated stale *.bat/*.cmd eol=crlf rule to -text in .gitattributes.
+[WARN] REQ-015: .gitattributes migration check produced an unexpected result (non-fatal, continuing).
+```
 
 ---
 
@@ -2101,6 +2391,37 @@ bootstrapper then falls through to `requirements.txt`/pipreqs as usual.
 
 The dependency lists are merged now, so the `overrides requirements.txt` line in the capture above is from an older version.
 
+**A `requirements.txt` saved by Windows PowerShell** (README REQ-005.17 to .22; CI rows `self.reqfile.*`,
+`tests/selfapps_req_file.ps1`; the lines below are what the helper prints, not a CI capture). `pip freeze > requirements.txt`
+in Windows PowerShell saves the file as UTF-16. Setup saves it again as UTF-8, before it reads any list:
+
+```
+[INFO] requirements.txt was saved as UTF-16, as Windows PowerShell does for: pip freeze > requirements.txt
+[INFO] Setup saved it again as UTF-8, with the same lines, because its later steps cannot read UTF-16.
+[INFO] To write it that way yourself: pip freeze | Out-File -Encoding ascii requirements.txt
+```
+
+When the file starts like UTF-16 and the rest is something else, it stays as it is:
+
+```
+[WARN] requirements.txt cannot be read: it starts like a UTF-16 file, but the rest is not UTF-16 text.
+[WARN] Open it in Notepad, check the lines, and save it with File, Save As, Encoding: UTF-8.
+```
+
+**Python's own modules in `requirements.txt`**. With `pandas>=2.0`, `os` and `tkinter` in the file, one per line:
+
+```
+[INFO] These lines in requirements.txt name parts of Python itself, not packages: os (line 2), tkinter (line 3)
+[INFO] There is nothing to install for them, and one such line can stop the install of all the other packages.
+[INFO] Setup put a # in front of them, so they are skipped. You can delete these lines.
+```
+
+If the check itself cannot run, the file is used as it is:
+
+```
+[WARN] Could not check requirements.txt for a UTF-16 encoding and for names of Python's own modules, so it is used as it is.
+```
+
 **Two lines for one package** (README REQ-005.1.19 and .20; CI rows `self.depmerge.later.second_line` and
 `.two_bounds`, `tests/selfapps_dep_merge_later.ps1`; the lines below are what the helper prints, not a CI capture). When one
 list names a package twice, the lines are joined before anything reads them. With `requirements.txt` holding `six>=1.16.0`
@@ -2124,6 +2445,29 @@ above this line; the others are used as written:
 
 ```
 [WARN] Could not join the repeated lines of a dependency list, so only one line of a package may be used.
+```
+
+**When a helper or a file cannot be written** the run goes on and says what it skipped (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`),
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_softfail_evidence/`; a test made each helper fail):
+
+```
+Fri 12/25/2026 20:01:48.19 [WARN] Could not write ~detect_python.py; a Python version asked for in runtime.txt or pyproject.toml is not applied.
+Fri 12/25/2026 20:02:48.18 [WARN] Could not write ~print_pyver.py; runtime.txt is not written for this run.
+```
+
+The environment record and name have the same kind of line (the first is from a real capture, job `160250298420`
+(`real` lane), `real/tests/~pyvisa/~pyvisa_bootstrap.log`; the rest are source excerpts, `[Extrapolated Branch]`):
+
+```
+Fri 12/25/2026 20:24:08.84 [INFO] Env state written: ~env.state.json
+```
+
+```
+[WARN] Env state write failed (rc=<code>).
+[WARN] Env-state fast path: <python.exe> not found; falling back to full env rebuild.
+[WARN] runtime.txt write failed (read-only filesystem?). Tier 3 remains active.
+[WARN] Conda env name resolved to empty; defaulting to 'env'.
+[WARN] REQ-004: env-name sanitization command produced no output; falling back to 'env' for safety.
 ```
 
 ---
@@ -2241,57 +2585,90 @@ Chosen entry: app.py
 ### Scenario 24: NI-VISA detection and install outcome (REQ-008)
 
 **What's tested:** `pyvisa.detect`/`.nivisa.branch`/`.nivisa.outcome`/`.nivisa.reason`/`.nivisa.disabled`
-(`tests/selfapps_pyvisa.ps1`, `real`/`conda-full` lanes, all real and passing).
+(`tests/selfapps_pyvisa.ps1`, `real`/`conda-full` lanes), the subfolder question (`self.nivisa.subfolder.*`,
+`tests/selfapps_pyvisa_subfolder.ps1`) and a driver that is already installed (`self.nivisa.present.*`,
+`tests/selfapps_visa_present.ps1`).
 
-**Source:** REAL CI CAPTURE, run `30328748330`, job `90179708091` (`real`) and job `90179708094`
-(`conda-full`) -- both lanes captured a genuine NI-VISA install ATTEMPT in this run (not just the
-"not required" skip), which is a more complete illustration than what an earlier pass in this
-document assumed was CI's only available evidence.
+**Source:** REAL CI CAPTURE of the push run `51834370226` (commit `af8053b`, now part of `main`), job
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`.
 
-When `pyvisa`/`visa` is detected as an import, the bootstrapper attempts a real NI-VISA driver
-install (downloads the online bootstrapper installer via curl, PE-validates it, then launches it
-under a bounded timeout):
+When a `.py` file imports `pyvisa` or `visa`, the bootstrapper attempts a real NI-VISA driver install: it downloads NI's
+online bootstrapper installer (NI-VISA 26.5) with curl, checks that it is a Windows program, and launches it under a time
+limit (`real/tests/~pyvisa/~pyvisa_bootstrap.log`):
 
 ```
-[INFO] Detected pyvisa/visa import; NI-VISA install may be required.
-[VISA] download method: curl
-[VISA] installer file size: 6769400 bytes
-[VISA] installer PE check: PE_OK
-[INFO] Launching NI-VISA installer (timeout ceiling: 5400000 ms).
-[VISA] installer exit code: -125202
-[VISA] post-check waiting; retry 1/3 (installer_rc=-125202)
-[VISA] post-check waiting; retry 2/3 (installer_rc=-125202)
-[VISA] install_failed (post_check_timeout) installer_rc=-125202
+Fri 12/25/2026 20:23:47.89 [INFO] Detected pyvisa/visa import; NI-VISA install may be required.
+Fri 12/25/2026 20:23:48.30 [VISA] download method: curl
+Fri 12/25/2026 20:23:48.33 [VISA] installer file size: 9004840 bytes
+Fri 12/25/2026 20:23:48.54 [VISA] installer PE check: PE_OK
+Fri 12/25/2026 20:23:48.85 [INFO] Launching NI-VISA installer (timeout ceiling: 5400000 ms).
+Fri 12/25/2026 20:23:58.24 [VISA] installer exit code: -125202
+Fri 12/25/2026 20:23:58.28 [VISA] post-check waiting; retry 1/3 (installer_rc=-125202)
+Fri 12/25/2026 20:24:03.39 [VISA] post-check waiting; retry 2/3 (installer_rc=-125202)
+Fri 12/25/2026 20:24:08.47 [VISA] install_failed (post_check_timeout) installer_rc=-125202
+Fri 12/25/2026 20:24:08.48 [WARN] The NI-VISA driver failed to install. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. The installer exit code is in ~setup.log. Setup continues.
 ```
 
-This matches CLAUDE.md's already-documented Known Finding ("NI-VISA real install fails fast in CI")
-in shape and mechanism exactly -- a genuine, PE-valid installer download that exits fast and
-unattended-incompatible on a CI runner -- though the SPECIFIC installer exit code observed here
-(`-125202`) differs from that finding's originally-cited `-125083`. Consistent with the finding's
-own framing (an online bootstrapper installer failing an unattended install, not a fixed/stable
-error code), not a new discrepancy worth a separate backlog entry. The bootstrap proceeds
-gracefully regardless -- a failed NI-VISA install is never treated as a bootstrap failure, only
-logged and surfaced; the user's own program still builds and runs.
+An NI installer that cannot run unattended is a known result on a hosted runner. A failed NI-VISA install is never a
+bootstrap failure: it is logged and shown, and the user's program still builds and runs.
 
-Update (2026-12-18, maintainer field report): the capture above is from the 21.5 online bootstrapper
-(6769400 bytes). The block now downloads NI's current online bootstrapper, NI-VISA 26.5
-(`ni-visa_26.5_online.exe`); the full offline 23.5 installer of the July 2025 copy is no longer on
-NI's site (CI run 50222651046 could not download it), so the file size line shows the 26.5 file. Two more outcomes can follow the
-exit code line: NI's -125071 prints a `[WARN]` to restart Windows (and logs
-`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and
--126300 logs `[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to
-restart Windows and run `run_setup.bat` again. A fresh CI capture replaces this paragraph once a run
-shows the new installer's outcome.
-
-Console and setup log text of those two outcomes, as `run_setup.bat` writes it (the two `[WARN]` lines
-are one line each on the console):
+Two more outcomes can follow the exit code line. NI's -125071 prints a `[WARN]` to restart Windows (and logs
+`[VISA] install_pending_restart installer_rc=-125071` when the registry value is not there yet), and -126300 logs
+`[VISA] install_failed (restart_then_rerun) installer_rc=-126300` with a `[WARN]` to restart Windows and run
+`run_setup.bat` again. Console and setup log text of those two outcomes, as `run_setup.bat` writes it (source excerpt,
+`[Extrapolated Branch]`; each `[WARN]` is one line on the console):
 
 ```
 [WARN] The NI-VISA installer asks for a Windows restart before the driver is ready. Restart Windows before you talk to real instruments. Setup continues.
 [WARN] The NI-VISA driver failed to install: only NI Package Manager was installed. Restart Windows, then run run_setup.bat again to finish the driver. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
 ```
 
-The first line follows an installer exit code of -125071, the second one -126300.
+The other ways the step can end (source excerpt, `[Extrapolated Branch]`): the driver is already installed, the install
+works, the installer cannot be downloaded, or the helper that looks for the imports cannot be written.
+
+```
+[VISA] present
+[VISA] install_success
+[VISA] install_failed (download)
+[WARN] The NI-VISA driver could not be downloaded, so it was not installed. The Python pyvisa package is installed anyway, but talking to real instruments needs the driver. Setup continues.
+[WARN] Could not write ~detect_visa.py; the NI-VISA check is skipped, so a program that needs NI-VISA may not find it.
+[VISA] skipped (detector_unavailable)
+```
+
+**When only a file in a subfolder imports it** (for example an old tool nobody runs), the bootstrapper asks first and
+waits 30 seconds, then takes no for an answer. The answer was no in this capture
+(`real/tests/~selftest_pyvisa_sub_declined/~pyvisa_sub_declined.log`):
+
+```
+Fri 12/25/2026 20:25:04.40 [INFO] Detected pyvisa/visa import only in a subfolder; the NI-VISA install needs your OK.
+*** The NI-VISA driver looks needed only by a file in a subfolder: archive\old_tool.py ***
+*** Installing it can take 30 to 45 minutes, and the program you are setting up may not use it. ***
+*** The Python pyvisa package is installed either way. ***
+Fri 12/25/2026 20:25:04.45 [VISA] skipped (subfolder_only)
+```
+
+The question line itself (source excerpt, `[Extrapolated Branch]`, since a test answers it for the run):
+
+```
+Install the NI-VISA driver now? [Y/N, defaults to N after 30s]
+```
+
+A yes prints this line and goes on with the install above (REAL CI CAPTURE, `real` lane,
+`real/tests/~selftest_pyvisa_sub_accepted/~pyvisa_sub_accepted.log`):
+
+```
+Fri 12/25/2026 20:27:08.58 [INFO] NI-VISA install for a subfolder-only import: accepted.
+```
+
+**When the install step is switched off** by a test setting, or no file imports `pyvisa` (REAL CI CAPTURE, job
+`160250298420` (`real` lane), `real/tests/~selftest_pyvisa_sub_topfolder/~pyvisa_sub_topfolder.log`, and job
+`160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`):
+
+```
+Fri 12/25/2026 20:25:29.40 [VISA] skipped (disabled)
+Fri 12/25/2026 19:47:11.84 [INFO] No pyvisa/visa imports detected.
+Fri 12/25/2026 19:47:11.85 [VISA] skipped (not_required)
+```
 
 When the EXE check run of a program fails with `Could not locate a VISA implementation` (pyvisa is installed
 but no VISA driver is), the repair step treats it as a missing NI-VISA driver and runs the driver step once,
@@ -2303,11 +2680,6 @@ unless it already ran in this run. The three outcomes, and the closing note, whi
 [VISA] repair: the program could not locate a VISA implementation; the answer to the subfolder question stands
 [INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
 ```
-
-Real evidence confirms the OTHER outcome branch too, via a dedicated `HP_SKIP_NIVISA=1` scenario in
-the same test file: `[VISA] skipped (not_required)`, with `skippedDisabled:true,
-noInstallAttempt:true` -- the flag suppresses the install attempt outright even when pyvisa IS
-detected, per REQ-019's suppression-only convention.
 
 ---
 
@@ -2479,6 +2851,13 @@ and unisolated:
 [BOOT] REQ-009: Selected Python provider: System Python (degraded).
 ```
 
+Pressing Enter with no answer declines (source excerpt of `:system_python_consent_gate`, row
+`self.ux.system.gate.empty`):
+
+```
+[INFO] REQ-014: System Python consent: empty input; declining.
+```
+
 `~bootstrap.status.json` still reports `state` as the degraded-but-successful `degraded_env` value
 (real NDJSON detail: `"state":"degraded_env","exitCode":0`) -- accepting this tier is a genuine,
 if suboptimal, path to a working run, not a failure. This is the ONLY REQ-009 tier gated by an
@@ -2570,6 +2949,29 @@ registered in `docs/agent-ndjson.md`), which stages 10 candidate files and asser
 line, the Tip guidance, and the alphabetical default all fire correctly; that test only dumps a
 full console log to CI on failure, so the exact text below is still not an independently captured
 console dump.
+
+**The other ends of the entry choice.** More than nine candidates print the tip below instead of a menu (source excerpt,
+`[Extrapolated Branch]`):
+
+```
+  Tip: to avoid the alphabetical fallback next time, do any one of these:
+```
+
+A folder with no start file (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_die_emit_determine_entry/~die_emit_determine_entry_bootstrap.log`; a test made the helper
+fail):
+
+```
+Fri 12/25/2026 20:00:06.35 [ERROR] Could not determine entry point
+Fri 12/25/2026 20:00:06.46 [INFO] No entry script detected; skipping PyInstaller packaging.
+```
+
+Two rarer lines of the same step (source excerpt, `[Extrapolated Branch]`):
+
+```
+[ERROR] find_entry helper syntax error
+[WARN] pushd skipped, chooser root missing: <folder>
+```
 
 ---
 
@@ -2708,6 +3110,17 @@ Branch]`, from source (the earlier errors on the way there are logged once each,
 Press any key to continue . . .
 ```
 
+The check itself can also fail to run or to decide; then the run goes on and says so. Its error line for a failing file
+and the line for a run with no interpreter are (source excerpt, `[Extrapolated Branch]`):
+
+```
+[ERROR] REQ-021: entry failed the syntax check: <entry file>
+[ERROR] REQ-021: preflight skipped, no Python interpreter resolved: <entry file>
+[WARN] REQ-021: syntax pre-check helper could not be written; continuing without it.
+[WARN] REQ-021: syntax pre-check could not decide, exit code <code>; continuing without it.
+[WARN] REQ-021: the find_entry syntax check could not run, exit code <code>; continuing without it.
+```
+
 ---
 
 ### Scenario 30: REQ-007 system-Python build consent, and the resulting no-EXE interpreter path
@@ -2768,6 +3181,22 @@ work already documents its honest-messaging design and its `HP_NOEXE_VERIFY_FAIL
 variant) rather than the EXE-focused `:print_postflight_briefing` -- distinct panels for a
 genuinely distinct outcome (no packaged deliverable exists, but the app runs fine via the prepared
 interpreter).
+
+**When the answer is yes** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298386` (`contract-uv` lane),
+`contract-uv/tests/~sysbuild_accept_evidence.txt`):
+
+```
+Fri 12/25/2026 19:30:25.32 [INFO] REQ-007: system-Python EXE build consent: accepted.
+```
+
+On the no-EXE path the program is started with the prepared Python, and a system Python that cannot be used says why
+(source excerpts, `[Extrapolated Branch]`):
+
+```
+[INFO] Launching your program now via the <provider> interpreter: <python.exe> <entry file>
+[WARN] system fallback: interpreter not available.
+[WARN] system fallback: resolved interpreter path missing.
+```
 
 ---
 
@@ -2871,6 +3300,33 @@ the table does not list keeps the older wording, "add X, or the package that pro
 
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
 additionally prints each hint as a compact JSON object via PowerShell) -- not independently captured in that run.
+
+**An EXE that Windows will not start** (a damaged file, for instance) is removed, and the program is checked through
+Python instead. REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_unlaunch_smoke/~unlaunch_boot.log` (a test had replaced the new EXE with a text file):
+
+```
+Fri 12/25/2026 19:58:24.70 [WARN] EXE smokerun: dist\_selftest_unlaunch_smoke.exe could not be started, so it is removed and your program is checked through Python instead.
+    The reason Windows gave is:
+The specified executable is not a valid application for this OS platform.
+Fri 12/25/2026 19:58:24.74 [INFO] Running entry script smoke test via uv interpreter.
+Fri 12/25/2026 19:58:24.81 [INFO] Entry smoke exit=0
+Fri 12/25/2026 19:58:24.82 [STATUS] Run Status: SUCCESS (Exit Code: 0)
+```
+
+If the helper that starts the EXE cannot be written, the run is taken as failed (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] EXE smokerun: could not emit ~exe_smokerun.ps1; treating as a failed run.
+```
+
+**A missing Visual C++ runtime** is named after the failed check run (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job
+`160250298420` (`real` lane), `real/tests/~selftest_vcruntime_exe/~vcruntime_exe_bootstrap.log`; a test made the two
+DLLs look missing):
+
+```
+Fri 12/25/2026 20:14:30.74 [WARN] Windows could not load a DLL that your program needs, and the Microsoft Visual C++ runtime does not look installed here, missing from System32: msvcp140.dll and vcruntime140_1.dll. Some packages, PyMuPDF among them, will not load without it. Install the Visual C++ Redistributable for x64 from https://aka.ms/vc14/vc_redist.x64.exe and run again. Setup does not install it for you because that needs administrator rights.
+```
 
 ---
 
@@ -3330,6 +3786,23 @@ variant of this same loop (a module that genuinely can't be installed, e.g. `Str
 documented in Scenario 17 -- that variant still reaches `[REPAIR] rebuild complete after warnfix.`
 (bundling whatever DID install) and is what actually feeds the provider cascade Scenario 33 above
 walks through.
+
+**The lines around the warnfix step as they read today** (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real`
+lane), `real/tests/~pyvisa/~pyvisa_bootstrap.log` and `real/tests/~selftest_collect/~collect_bootstrap.log`, and job
+`160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`):
+
+```
+Fri 12/25/2026 20:24:21.01 [INFO] warnfix: some modules could not be automatically bundled into the EXE (full list in ~warnfile.txt / ~setup.log); modules such as posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, and _frozen_importlib_external are expected on Windows and are filtered out automatically; cStringIO and StringIO (Python-2-only compatibility shims some packages still reference) are filtered out automatically too.
+Fri 12/25/2026 19:18:37.30 [INFO] Pre-build collect-submodules:--collect-submodules=plotly -- PyInstaller options for the standalone EXE
+Fri 12/25/2026 19:47:12.94 [INFO] REQ-007: bundling conda libexpat DLL for pyexpat into the EXE: C:\Users\Public\Documents\Miniconda3\envs\_selftest_workdir_optbuild\Library\bin\libexpat.dll
+Fri 12/25/2026 20:24:09.73 [INFO] Entry smoke breadcrumb exists: ~entry1_bootstrap.log
+```
+
+If the breadcrumb file is not there, the run says so (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] Entry smoke missing breadcrumb: <file>
+```
 
 ### Scenario 35: Full walkthrough -- `--hidden-import` auto-recovery succeeds on the first rebuild
 
@@ -3807,64 +4280,41 @@ passing:
 
 #### 40a. `accept` -- a real optimized build succeeds and is swapped in
 
-Real CI capture (`~selftest_optbuild_accept\~optbuild_accept_bootstrap.log`) with one line updated
-in place to reflect current source: the "Verifying the built standalone EXE" line now shows
-requirement 3's activity-aware kill plus the quit-prompt hint, both of which shipped after this
-capture -- every other line below is exactly as captured:
+The question is the one 40d shows. Answering yes prints this line (source excerpt, `[Extrapolated Branch]`):
 
 ```
-[INFO] Building standalone executable -- this may take a minute or two...
-The system cannot find the drive specified.
-The system cannot find the drive specified.
-[INFO] PyInstaller produced dist\<env>.exe
-[INFO] warnfix: Platform-specific modules in the list above are expected on Windows: posix, fcntl, grp, pwd, resource, _scproxy, _posixsubprocess, collections.abc, _frozen_importlib_external. These will be filtered out automatically.
-[INFO] PyInstaller build artifacts cleaned up.
-[INFO] EXE smokerun: testing dist\<env>.exe
-[INFO] Running entry script smoke test via packaged EXE.
-[WARN] Verifying the built standalone EXE (PyInstaller) now: if it stays completely silent for about 30 seconds it will be force-stopped, but any output (including a prompt waiting on your input) keeps it running as long as needed. If your program is interactive, try answering its prompts through to its own quit/exit option now so we can confirm it exits cleanly. Either way, do not start real work in it yet or any unsaved work will be lost.
-[INFO] EXE smokerun: exited 0 (ok)
-[INFO] Entry smoke exit=0
-[STATUS] Run Status: SUCCESS (Exit Code: 0)
-
-*** Verification finished -- see the Run Status above. ***
-*** You can run your program again now via the interpreter as an extra diagnostic check. (Optional) ***
-[INFO] REQ-018: post-execution checkpoint (exe): declined (run footprint stays at one execution).
-
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[INFO] Optimized build succeeded and verified: dist\<env>.exe now uses the fallback build system.
+[INFO] Optimized build: accepted; building the optimized EXE now. This can take a long time, tens of minutes or more for a large app, and the screen stays quiet while it works. Progress is written to ~setup.log.
 ```
 
-The "warnfix: Platform-specific modules..." line above is this specific capture's own pre-existing
-wording (not updated, unlike the line noted above); current wording for that same line is shown in
-Scenario 34.
+When the new EXE builds and runs, it takes the old one's place. REAL CI CAPTURE of that ending, run `51834370226`,
+job `160250298498` (`conda-full` lane), `conda-full/tests/~selftest_workdir_optbuild/~workdir_optbuild_a.log`, in a run
+with `PVW_BUILDER=both` (Scenario 8e), which skips the question and builds the same way:
 
-**The interactive `Build the optimized version now? [Y/N]` prompt line is echoed unconditionally
-by design** (same pattern as `:run_postexec_checkpoint`), but does not appear literally in any
-CI capture -- CI answers via the `HP_TEST_OPTBUILD_ANSWER` env-var override, not the interactive
-`set /p` path, so only the resolution lines (`accepted`/`declined`) show up in these logs. This is
-expected (CI is non-interactive by design), not a gap.
+```
+Fri 12/25/2026 19:47:37.31 [INFO] Optimized build succeeded and verified: dist\_selftest_workdir_optbuild.exe now uses the fallback build system.
+```
 
 #### 40b. `forcefail` -- accepted, but the build fails; original EXE is left untouched
 
-Triggered by a CI test hook (`HP_TEST_FORCE_OPTBUILD_FAIL`) forcing the build itself to fail, but
-unlike the silent build failures elsewhere in this Part, a REAL failure here is NOT silent -- every
-genuine failure branch in `:offer_optimized_build` (tool-install failure, build-did-not-complete,
-missing output, verification failure, swap failure) logs its own `[WARN] ...; your app is still
-ready to use as-is.` line before reaching the post-flight briefing. What a real user sees (the
-`[WARN]` line is `[Extrapolated Branch]`, from source -- the exact wording depends on which of the
-five failure branches fired; the rest of this capture is real,
-`~selftest_optbuild_forcefail\~optbuild_forcefail_bootstrap.log`):
+The test for this scenario forces the build to fail without running it, so its own log shows no failure line. A real
+failed build is never silent: every failure branch in `:offer_optimized_build` (the tool could not be installed, the build
+did not complete, it produced no output, the check run failed, the swap failed) prints its own `[WARN] ...; your app is
+still ready to use as-is.` line before the post-flight briefing. REAL CI CAPTURE of a build that did not complete, run
+`51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_pvw_builder_both_unsupported/~pvw_builder_both_unsupported_bootstrap.log` (`PVW_BUILDER=both`; a test
+stand-in for Nuitka answered that it does not support the Python version):
 
 ```
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[WARN] Optimized build did not complete; your app is still ready to use as-is.
-[INFO] REQ-016: Post-flight briefing printed.
+Fri 12/25/2026 19:37:49.76 [WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
+Fri 12/25/2026 19:37:49.82 [WARN] The fallback build system says it does not support this Python version yet, so it cannot build the EXE here until a newer release of it does. Installing Visual Studio would not change that.
+```
+
+Three other ways it can fail (source excerpts, `[Extrapolated Branch]`):
+
+```
+[WARN] Optimized build: could not install the build tool; your app is still ready to use as-is. Your current EXE is unchanged.
+[WARN] Optimized build finished but did not produce output; your app is still ready to use as-is. Your current EXE is unchanged.
+[WARN] Optimized build verification did not pass (exit <n>); your app is still ready to use as-is. Your current EXE is unchanged.
 ```
 
 #### 40c. `swapfail` -- verified build, but the final swap step fails; original EXE is left untouched
@@ -3872,44 +4322,42 @@ five failure branches fired; the rest of this capture is real,
 Regression test for a real bug: the swap-verification check used to test the DESTINATION file
 (which already exists before the move, success or failure alike) instead of the SOURCE (which
 should be gone only on success) -- a genuinely failed swap would have been silently misreported
-as success. Fixed; console text (expected from source, not yet dumped in a CI console capture
-since this scenario has passed on every run so far):
+as success. Fixed; what the user sees (source excerpt, `[Extrapolated Branch]`, since no CI console capture of this
+scenario is at hand):
+
+```
+[WARN] Optimized build verified successfully but could not be swapped into place; your app is still ready to use as-is. Your current EXE is unchanged.
+```
+
+#### 40d. `decline` -- the question is asked and the answer is no
+
+REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_offers_control_rti/~offers_console.log`. The test closes standard input, so no answer is typed and
+the next message follows the question on the same line:
 
 ```
 *** Your app is ready. ***
 *** Want to build an optimized version too? It takes a bit longer to build right now, ***
 *** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
+*** It is a second standalone EXE, built with Nuitka, and it replaces your current EXE only if it builds and runs. ***
 *** Building it starts your program once more for up to 30 seconds to check it works, so say no if running it twice could cause harm. ***
-[INFO] Optimized build: accepted; building now (this may take a minute or two).
-[WARN] Optimized build verified successfully but could not be swapped into place; your app is still ready to use as-is.
-```
-
-#### 40d. `decline` -- default/CI path, prompt shown but nothing built
-
-Real, verbatim console dump (`~selftest_optbuild_decline\~optbuild_decline_bootstrap.log`):
-
-```
-*** Your app is ready. ***
-*** Want to build an optimized version too? It takes a bit longer to build right now, ***
-*** but it starts up more reliably on Windows and runs faster once it is built. (Optional, safe to skip) ***
-[INFO] Optimized build: declined.
-[INFO] REQ-016: Post-flight briefing printed.
+Build the optimized version now? [Y/N] Fri 12/25/2026 19:47:12.49 [INFO] Optimized build: declined. No optimized EXE was built and your current EXE is unchanged.
 ```
 
 #### Reactive-only failure hint (both Tier A and requirement 9's real-build-failure paths)
 
 Fires on either of two genuine failure conditions -- a real Nuitka compiler failure, or Nuitka
 reporting success while never actually producing `dist\<env>.exe` -- and never on the
-`forcefail`/`HP_TEST_FORCE_NUITKA_FAIL` test hooks, which bypass it entirely. No CI run to date has
-exercised either genuine failure, so this is sourced from `run_setup.bat` rather than a console
-capture -- both call sites below are this exact deterministic literal text, not an approximation.
+`forcefail`/`HP_TEST_FORCE_NUITKA_FAIL` test hooks, which bypass it entirely. Scenario 8e's `nuitka` failure shows the
+first of them from a real run (a test stand-in for Nuitka failed there); the text below is from `run_setup.bat` -- both
+call sites are this exact deterministic literal text, not an approximation.
 
 **Tier A (`:try_nuitka_tier_a`)** -- the AV-Safe Build Path fallback that runs when the ORIGINAL
 PyInstaller build has already failed. A genuine Nuitka failure here means every build tool tried
 has now failed:
 
 ```
-[WARN] Fallback build did not complete successfully.
+[WARN] Fallback build did not complete successfully. No fallback EXE was built.
 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this fallback should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help this fallback succeed.
 ```
 
@@ -3920,12 +4368,18 @@ produces `dist\<env>.exe` -- gets the identical hint after a different first lin
 [WARN] Fallback build finished but did not produce dist\<env>.exe.
 ```
 
+The tool itself can also fail to install, which needs no hint:
+
+```
+[WARN] Fallback build: could not install the fallback build tool; fallback unavailable. No fallback EXE was built.
+```
+
 **Requirement 9 (`:offer_optimized_build`)** -- a much lower-stakes case: PyInstaller already
 succeeded and the user's app is already working; this only fires if the user explicitly opted into
 building an OPTIONAL, faster/more-reliable Nuitka version on top of an already-working build:
 
 ```
-[WARN] Optimized build did not complete; your app is still ready to use as-is.
+[WARN] Optimized build did not complete; your app is still ready to use as-is. Your current EXE is unchanged.
 [WARN] Hint: if you have Visual Studio 2022 (or newer) with the 'Desktop development with C++' workload installed, this should use it automatically -- no extra setup needed. If not, installing the free Visual Studio Build Tools with that workload can help.
 ```
 
@@ -4010,6 +4464,38 @@ Note what's missing compared to the main-run wording above: no mention of output
 wait, no guidance toward the program's own quit/exit option -- a real interactive program hitting
 this check during hidden-import recovery is still force-stopped at 30 seconds flat, output or not.
 
+**A window program, or any program that prints nothing** is stopped after about 30 seconds, and the closing panel says
+why that alone does not mean failure. REAL CI CAPTURE, run `51834370226`, job `160250298386` (`contract-uv` lane),
+`contract-uv/tests/~selftest_launchcap_silent/~lc_console.log`:
+
+```
+Fri 12/25/2026 19:23:54.46 [INFO] EXE smokerun: testing dist\_selftest_launchcap_silent.exe
+[INFO] Process ID 5680. If it seems stuck: Task Manager > Details tab > find this PID > End Task (this window stays open).
+Fri 12/25/2026 19:24:25.32 [WARN] EXE smokerun: exited -1 (non-zero)
+Fri 12/25/2026 19:24:25.35 [STATUS] Run Status: TIMED OUT (hit the ~30s verification cap; the EXE was force-stopped, not necessarily broken)
+```
+
+```
+============================================================
+ SETUP COMPLETE -- WITH A CAVEAT
+============================================================
+ We packaged your app, but couldn't fully verify it runs as a
+ standalone program. Your Python environment was set up and the
+ packaging step completed without a fatal error.
+
+ NOTE: this can happen for a GUI app, e.g. tkinter or PyQt, that opens its
+ own window and prints nothing to the console -- that produces the exact
+ same silence as a genuinely hung program, so we cannot tell them apart
+ automatically. If a window appeared and worked normally, this caveat
+ does not necessarily mean anything is wrong.
+```
+
+After the panel, the log line is:
+
+```
+Fri 12/25/2026 19:24:26.02 [WARN] REQ-016: Post-flight briefing printed; EXE unverified, advised direct run.
+```
+
 ### Scenario 42: Argv passthrough (REQ-026) -- launch arguments through the bootstrapper
 
 Extra arguments after the entry file on `run_setup.bat`'s own command line (up to 8) are forwarded
@@ -4045,6 +4531,13 @@ Both are additive to the launch commands already shown in each panel, not a sepa
 matching this bootstrapper's general rule that env-var/CLI flags only ever add an opt-in path or
 suppress an optional step, never gate a behavior the Prime Directive needs (see CLAUDE.md's
 `[REQ-019]`).
+
+The bootstrapper says that it forwards them (REAL CI CAPTURE, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420` (`real` lane),
+`real/tests/~selftest_launch_ledger_d/~ledger_d.log`):
+
+```
+Fri 12/25/2026 19:41:43.83 [INFO] REQ-026: extra launch argument(s) detected; they will be forwarded to your program at every launch.
+```
 
 ### Scenario 43: Honest ambiguous-exit messaging (REQ-027)
 
@@ -4110,6 +4603,29 @@ shows), this panel's header and opening paragraph read differently -- plain "YOU
 NO STANDALONE .EXE WAS PRODUCED", with no claim of an unconfirmed run -- but the rest of the panel
 (launch commands, KEEP/SAFE TO DELETE lists) is identical either way.
 
+REAL CI CAPTURE of the plain variant, run `51834370226` (commit `af8053b`, now part of `main`), job `160250298420`
+(`real` lane), `real/tests/~selftest_pvw_builder_pyinstaller_nofallback/~pvw_builder_pyinstaller_nofallback_bootstrap.log` (a
+test made PyInstaller fail and the fallback was switched off):
+
+```
+ YOUR CODE RAN -- BUT NO STANDALONE .EXE WAS PRODUCED
+============================================================
+ We could not package your app into a double-clickable .exe
+ (see the ERROR message above for why), but your code ran
+ successfully just now using the prepared Python environment.
+ Your environment and dependencies ARE installed correctly.
+```
+
+```
+Fri 12/25/2026 19:35:27.40 [WARN] REQ-016: Post-flight briefing printed; no EXE produced, advised direct interpreter run.
+```
+
+The caveat variant logs its own line instead (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-016: Post-flight briefing printed; no EXE produced, interpreter run also unverified.
+```
+
 #### 43b. Cached-EXE fast path, kept despite a non-zero exit
 
 Fires when the fail-fast probe classifies a REUSED `dist\<env>.exe` (the top-of-file fast path,
@@ -4139,6 +4655,12 @@ postflight signal at all beyond one `[WARN]` log line buried among other console
  WANT A FRESH BUILD instead (re-checks all dependencies from scratch)?
    Delete dist\<env>.exe and run this bootstrapper again.
 ============================================================
+```
+
+Its log line is (source excerpt, `[Extrapolated Branch]`):
+
+```
+[WARN] REQ-016: Post-flight note printed; cached EXE kept despite a non-zero exit after the fail-fast probe.
 ```
 
 This panel is a PLAIN INFORMATIONAL PRINT, never a consent gate -- the cached-EXE fast path is
@@ -4371,6 +4893,42 @@ With every gap now resolved, the EXE finally verifies clean and the run complete
    Double-click dist\_selftest_layered_e2e.exe to run it.
    You can also run it directly via the interpreter at any time:
      "C:\Users\Public\Documents\Miniconda3\envs\_selftest_layered_e2e\python.exe" "app.py"
+```
+
+**When the DLL repair cannot finish.** A warning for a DLL that the conda environment does not hold is noted and
+skipped. REAL CI CAPTURE, run `51834370226`, job `160250298498` (`conda-full` lane),
+`conda-full/tests/~selftest_warnfix_real/~warnfix_real_bootstrap.log`:
+
+```
+Fri 12/25/2026 19:22:10.89 [INFO][DLL_BUNDLE] Detected native-DLL warning for 'impi.dll' but could not locate a matching file under the conda env's Library\bin; skipping.
+```
+
+The other ways it stops (source excerpt, `[Extrapolated Branch]`): no repair for a Nuitka-built EXE or for a provider
+other than conda, a rebuild that fails or leaves no EXE, and the limit of three added DLLs:
+
+```
+[INFO][DLL_BUNDLE] Detected native-DLL warning for '<dll>'; skipping repair: dist\<env>.exe was built via the fallback build system (Nuitka), which has its own DLL discovery mechanism, not this PyInstaller-specific repair.
+[INFO][DLL_BUNDLE] Detected native-DLL warning for '<dll>'; native-DLL bundling repair for the EXE requires the conda provider (current provider: <provider>); skipping.
+[ERROR][DLL_BUNDLE] PyInstaller rebuild failed while bundling native DLL dependency: <dll>; the previous build may no longer be valid.
+[ERROR][DLL_BUNDLE] PyInstaller did not produce dist\<env>.exe while bundling native DLL dependency: <dll>.
+[WARN][DLL_BUNDLE] Native-DLL bundling reached its 3-attempt cap with another native-DLL dependency still detected (first seen: '<dll>'); <count> DLL(s) were bundled, but at least one more remains unbundled -- the EXE may still fail to load it.
+```
+
+If the EXE then fails its check run, the closing panel names the library (source excerpt, `[Extrapolated Branch]`; one of
+the three, for a repair that did not run, one that ran and did not fix it, and one that fixed it):
+
+```
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE, but no automatic repair for it ran
+ during this build. This may or may not be related to the caveat above.
+
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE, and an automatic repair was attempted
+ but did not fully resolve it. This may be related to the caveat above.
+
+ NOTE: a missing native library (<dll>) was detected while
+ packaging your app as a standalone EXE and was automatically repaired; it is
+ likely not the cause of the caveat above.
 ```
 
 **Why this run matters beyond any single mechanism**: every other scenario in this document proves
@@ -4727,12 +5285,12 @@ have to guess that `W` stores something.
 ### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
 
 **What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
-(`tests/selftest.ps1`), `self.preflight.package` and `self.preflight.package.launcher`
-(`tests/selfapps_preflight.ps1`), and the `PackageHint` classes in `tests/test_preflight_check.py`.
+(`tests/selftest.ps1`), `self.preflight.package` and its `.launcher`, `.starter`, `.above` and `.keep` rows
+(`tests/selfapps_preflight.ps1`), and `tests/test_package_gate.py`.
 
-**Source:** source excerpts of `:check_deep_main_hint`, `:preflight_package_hint` and
-`tools/preflight_check.py --package`, with the text the tests above pin. Not yet replaced by a real CI
-capture; swap in the capture once the rows have run green.
+**Source:** source excerpts of `:check_deep_main_hint` and `:package_gate`, with the text `tools/package_gate.py`
+prints and the tests above pin. Not yet replaced by a real CI capture; swap in the capture once the rows have run
+green.
 
 **46a. No Python files at the top, a `__main__.py` further down.** A markitdown checkout keeps its entry
 at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the root there are no
@@ -4767,8 +5325,26 @@ excerpt of `:pyproject_launcher`):
 ```
 
 The file stays in the folder, so the next run uses it like any other `.py` file. With two different targets, a
-command line in another spelling (single quotes, for example), a `src` layout or an inline table, nothing is written
+command line in another spelling (single quotes, for example) or an inline table, nothing is written
 and the run ends with the hints above.
+
+**46a, a program in a `src` folder (REQ-002.41).** The Python Packaging User Guide puts the package into `src`, next to `pyproject.toml`. Before, the
+window named the package folder itself (`src\greeter`) or a `tests` folder, and the program cannot start from either. When setup could start it from
+`src`, these lines take the place of the hints above (rows `self.srchint.*` in `tests/selfapps_src_hint.ps1`; source excerpt of `:check_src_hint`). A
+line about `requirements.txt` or `runtime.txt` shows only when that file is there, the one about other files only when `requirements.txt` names one:
+
+```
+No Python files detected; skipping environment bootstrap.
+[INFO] No Python files detected; skipping environment bootstrap.
+Hint: your program is in the folder src, and this script only starts a program in its own folder.
+  1. Copy run_setup.bat into the folder src.
+     Copy pyproject.toml there too. It lists what the program needs.
+     Copy requirements.txt there too. It lists what the program needs.
+     It points to other files, in lines with -r or -c. Copy those too, into the same subfolders of src.
+     Copy runtime.txt there too. It names the Python version.
+  2. Open the folder src and start run_setup.bat there.
+[INFO] REQ-002: found a package in the folder src that this script can start from there.
+```
 
 **46a, third case: a package started with `python -m` (REQ-002.31).** Real Python's site checker (`site_checker_pkg`)
 has no `.py` file at the top and no `pyproject.toml`: its program is the `rpchecker` package, whose `__main__.py`
@@ -4789,36 +5365,150 @@ nothing is written and the run ends with the hints above. A program that needs i
 to do anything, as `rpchecker` does (`-u` or `-f`), still gets them after the launcher's name on a later run
 (Scenario 42): `run_setup.bat run_rpchecker.py -f sample-urls.txt`.
 
-**46b. The entry file has a dot import.** Run from inside the `markitdown` folder, the entry is
-`__main__.py`, which has `from .__about__ import __version__` near the top. Its syntax is valid, so the run
-goes on (REQ-021.4), but first it says what will happen and how to avoid it, once per run, on the console
-and in `~setup.log`:
+**46b. The entry file belongs to a package.** Run from inside the `markitdown` folder, the entry is
+`__main__.py`, which has `from .__about__ import __version__` near the top. Python can never start such a file from
+its own folder, so setup says so before it installs any of the program's packages, and asks (README REQ-021.8 to
+REQ-021.14):
 
 ```
+*** This program can't start from this folder. ***
+*** If setup went on, it would be sure to fail. ***
+  __main__.py is part of the "markitdown" package. Line 4 is:
+      from .__about__ import __version__
+  The dot means "from my own package", and Python can only follow it
+  when the program is started from the folder ABOVE "markitdown".
 
-Note: __main__.py in the "markitdown" folder belongs to a Python package.
-  Line 4: from .__about__ import __version__
-  A dot import like this only works when the folder is loaded as a package. Run as a loose
-  script, Python stops with "attempted relative import with no known parent package".
-  To run it, save these two lines as run_markitdown.py in the folder above the package folder:
-      from markitdown.__main__ import main
-      main()
-  Then copy run_setup.bat next to run_markitdown.py and run: run_setup.bat run_markitdown.py
+What it needs:
+  1. A small starter file, C:\Work\src\run_markitdown.py,
+     with these lines:
+         from markitdown.__main__ import main
+         main()
+  2. A copy of run_setup.bat next to it, in C:\Work\src
+  3. Setup run from there: run_setup.bat run_markitdown.py
 
-[INFO] REQ-021: the entry file has a module-level dot import, so it belongs to a package; showed the launcher note and continued.
+Why a starter file? "python -m markitdown" also works once the packages it
+needs are installed, but you'd have to type it in the right folder each
+time, and an EXE can't be built from it. The starter file stays for later
+runs and for the EXE.
+
+Good to know: setup in C:\Work\src puts its log, Python
+environment and EXE there, writes or updates requirements.txt, and reads
+the .py files in and under that folder to decide which packages to install.
+  It also holds: old_project, test.py
+  Setup may install packages for those too.
+  It does not read C:\Work\pyproject.toml
+  To use its list, copy it there before setup runs.
+
+  [A] Do steps 1, 2 and 3 for me.
+  [S] Do step 1 only. I'll do 2 and 3.
+  [N] Do nothing. I'll do all three. This is the default.
+  None of these changes your package's own files.
+
+  Your choice, A or S or N [N]: _
 ```
 
-The `main()` launcher is used only when the file has a top-level `main()` that takes no arguments, nothing
+The `It also holds` lines show only when the folder above has other `.py` files, or folders with some in them. The
+`It does not read` lines show only when that folder has no `requirements.txt` and no `pyproject.toml`, and the package
+folder or the folder one further up has one. When the entry file itself holds a PEP 723 package list, the new run would
+not see that either, because it reads the starter file, so the screen adds:
+
+```
+  It does not read the # /// script list in __main__.py
+  To use that list, copy it into run_markitdown.py before setup runs.
+```
+
+To do that, answer S, paste the block at the top of the starter file and do steps 2 and 3. `None of these changes your package's own files.` is about the choices:
+by then setup has already put its own working files (`~setup.log`, `.uv_env`) in the package folder.
+
+**Answer A** writes both files, ends this run and starts setup in the folder above, with the same program arguments.
+What follows on the screen is that new run from its first line, and it ends with the note of 46c:
+
+```
+*** Ready in C:\Work\src: run_markitdown.py, run_setup.bat ***
+[INFO] Package folder: setup starts again in the folder above, with run_markitdown.py. Its log and its result are in that folder.
+```
+
+**Answer S** writes the starter file and stops:
+
+```
+*** Ready in C:\Work\src: run_markitdown.py ***
+[INFO] Package folder: step 1 is done. Steps 2 and 3 above are yours to do.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**Answer N, a bare Enter, or anything else** changes nothing. The whole answer counts, so `Anything` is not A:
+
+```
+[INFO] Package folder: nothing was changed. The steps are listed above.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+An automated run shows the same screen, does not wait and does the same as N:
+
+```
+[INFO] Package folder: automated run, no question asked; nothing was changed.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+If the folder above cannot be written, setup leaves nothing behind there and says so. It says the same, with
+`a different run_markitdown.py is there` in the brackets, when another file of that name turned up while the question was
+open:
+
+```
+*** Could not write in C:\Work\src (Permission denied). Nothing was changed there. ***
+[WARN] Package folder: setup could not do that. The steps above are yours to do.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**When setup leaves choices out.** Nothing in the folder above is ever replaced. With a different `run_setup.bat` there,
+step 2 adds `A different one is there. Replace it only if this one is newer.`, A is left out and the question is
+`Your choice, S or N [N]:`. With a different `run_markitdown.py` there, step 1 adds `A different file of that name is
+there, and setup does not replace it.` and there is no question. The same holds when a name has to change first
+(`1. Rename the folder "my-app" to "my_app". A name that Python can import holds only letters, digits and underscores.`)
+or when the folder above is the top folder of a drive (`1. Move the "markitdown" folder into a new folder.`):
+
+```
+*** Setup can't do these steps for you here, so they are yours to do. ***
+[INFO] REQ-021: the entry file belongs to a package; showed the steps, no question asked.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**Which starter lines.** `main()` is used only when the file has a top-level `main()` that takes no arguments, nothing
 else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
-exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the two lines are
-`import runpy` and `runpy.run_module("<package>.<module>", run_name="__main__")`, which runs the file's own
-startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the launcher
-names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the
-import as Python reads it, not the whole source line, so a comment on that line stays out of the log. When a folder or file name
-cannot be used in an import (for example `my-app` or `a.b.py`), the note first says to rename it
-(`Rename the folder "my-app" to "my_app" first`). The check looks only at top-level statements: a dot import
-inside `try:`, an `if` block or a function prints no note, and such a file may still fail when it runs.
-Whether a package-style entry should stop the run instead is an open question (`docs/open-questions.md`).
+exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the starter file has three lines:
+`import runpy`, `def _pvw_bundle(): import <package>.<module> as _pvw_main` (never called; it lets PyInstaller find the
+package for the EXE) and `runpy.run_module("<package>.<module>", run_name="__main__", alter_sys=True)`, which runs the
+file's own startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the starter
+names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the import as Python
+reads it, not the whole source line, so a comment on that line stays out of the log. The check looks only at top-level
+statements: a dot import inside `try:`, an `if` block or a function shows no screen, and neither does a file that sets
+its own `__package__`. If the check cannot finish, the run goes on:
+
+```
+[WARN] REQ-021: the check for a package's entry file could not finish; continuing without it.
+```
+
+If the check did find a package and only the screen fails, the run stops all the same, because going on is sure to fail:
+
+```
+*** This file belongs to a Python package, so it can't start from this folder. ***
+*** Start it from the folder ABOVE the package, as its README or website says. ***
+[WARN] REQ-021: the entry file belongs to a package, but setup could not list the steps that start it.
+[INFO] REQ-021: stopped here. None of your program's packages were installed and no EXE was built.
+```
+
+**46c. The end of a run that used a starter file (README REQ-016.20).** When the entry is `run_<name>.py` with a folder
+`<name>` next to it, whether you wrote it or setup did (46a or 46b), both briefings add this after the commands that run
+the program:
+
+```
+ NOTE: your program is a package, and a package often needs to be told
+ what to do. If it printed an error, or seemed to wait, that may be why.
+   See its options:  run_setup.bat "run_markitdown.py" --help
+   Then add yours:   run_setup.bat "run_markitdown.py" report.pdf
+ Not every package has --help. Its README or website lists the options,
+ and any other programs it needs.
+```
 
 ---
 
@@ -5189,6 +5879,11 @@ Sat 12/19/2026 22:05:40.73 [INFO] PEP723_USED=1
 Sat 12/19/2026 22:05:40.74 [INFO] DEP_LAYER_PEP723=1
 ```
 
+When the merge rewrites `requirements.txt`, the person's comment lines stay, and the lines of the packages it keeps stay in
+their order with their end-of-line comments; a removed package's line goes, with its end-of-line comment (README
+REQ-005.1.21 and .22, `self.depmerge.later.comments`). A package that only another list names
+goes at the end. The rewritten file is saved as UTF-8, which uv requires.
+
 A removal is a change too (README REQ-005.1.8). In this run the person has deleted `termcolor` from
 `requirements.txt` and added a pin for a version that does not exist. The header that the bootstrapper wrote
 still lists `termcolor`, so the merge drops it from `requirements.txt` and the console says it is removed
@@ -5353,12 +6048,13 @@ Sat 12/19/2026 22:05:02.92 [INFO] DEP_INSTALL_SOURCE=requirements.txt
 folder that declared nothing shows 0 there. `autopep723`, a second detector, then runs under uv and adds what
 the first one missed (README REQ-005.12).
 
-Some Python versions cannot install pipreqs itself. The run says so, and says what takes over:
+pipreqs itself can fail to install. The run says so, and says what takes over:
 
-**pipreqs cannot be installed** (REAL CI CAPTURE, run `50544885182`, job `155960747942` (`real` lane), `real/tests/~selftest_embed_real/~embed_real.log`):
+**pipreqs cannot be installed** (source excerpt of `:after_env_mode_selection`, `[Extrapolated Branch]`; the line
+now names the log instead of a cause, because a missing build tool can stop it too):
 
 ```
-Sat 12/19/2026 22:52:27.96 [WARN] pipreqs install failed (Python version incompatible with pipreqs). Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification.
+[WARN] pipreqs install failed; ~setup.log has the reason. Fallback: warnfix will detect and install missing imports at EXE build time. Consider adding requirements.txt or pyproject.toml [project].dependencies for explicit dependency specification.
 ```
 
 pipreqs stops at the first file it cannot decode or parse, so a folder with such a file is scanned as a copy:
@@ -5590,3 +6286,241 @@ interpreter; under uv a missing lock file is noted; and an environment snapshot 
 ```
 
 ---
+
+## Part XV: When the preferred Python provider cannot be used
+
+The bootstrapper asks uv first. When uv cannot be had or cannot make the environment, it goes to Miniconda, then
+to the embedded Python from python.org, then to a local virtual environment, and to the system Python last
+(Scenario 27 shows the question it asks). These scenarios show what the console says on each of those paths.
+
+### Scenario 51: uv cannot be used, or cannot make the environment
+
+**What's tested:** README REQ-009 and REQ-013. `tests/selftest.ps1`: `self.corrupt.uv.*`. `tests/selfapps_net_resilience.ps1`
+(`real` lane): `self.netres.uv.*`. `tests/selfapps_uv_venv_fail.ps1` (`contract-uv` lane): `self.uv.venvfail.conda`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), job `160250298579` (`uv-dl-fallback` lane), and
+source excerpts of the uv step, marked `[Extrapolated Branch]`. The captured runs are forced by the tests.
+
+**The first download address fails and the pinned second one works** (REAL CI CAPTURE, run `51834370226`, job
+`160250298579` (`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_corrupt_uv/~corrupt_uv_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:41:27.99 [INFO] Trying fallback uv URL: https://github.com/astral-sh/uv/releases/download/0.7.3/uv-x86_64-pc-windows-msvc.zip...
+Fri 12/25/2026 19:41:28.17 [INFO] uv download succeeded from fallback URL.
+Fri 12/25/2026 19:41:28.92 [INFO] uv: acquired at ~uv_bin\uv.exe
+Fri 12/25/2026 19:41:29.33 [INFO] uv-first: Miniconda download skipped.
+```
+
+**Offline: uv and Miniconda are not downloaded** (REAL CI CAPTURE, run `51834370226`, job `160250298579`
+(`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_venv_fallback/~venv_fallback.log`):
+
+```
+Fri 12/25/2026 19:26:18.77 [INFO] REQ-013: Offline mode: skipping uv download.
+Fri 12/25/2026 19:26:18.80 [WARN] UV_FALLBACK reason=offline
+[INFO] Installing Miniconda into "C:\Users\Public\Documents\Miniconda3"...
+Fri 12/25/2026 19:26:18.85 [INFO] REQ-013: Offline mode: skipping Miniconda download.
+```
+
+**Other ways the uv step ends** (source excerpt of the uv step, `[Extrapolated Branch]`). A damaged or half
+unpacked uv is thrown away and fetched again; when no uv can be had, Miniconda is next:
+
+```
+[WARN] Cached uv.exe failed health check; clearing and re-downloading.
+[WARN] uv: an earlier unpack did not finish, so the uv files in ~uv_bin are not used as they are and the archive is unpacked again.
+[WARN] uv: all download URLs failed.
+[WARN] uv: zip too small (0 bytes); skipping extract.
+[WARN] uv: the unpack did not end in success, so the uv files left in ~uv_bin are deleted.
+[WARN] uv: acquisition failed; will use conda for env creation.
+[INFO] uv: ~uv_bin holds the files listed next.
+[WARN] UV_FALLBACK reason=acquire_failed
+[WARN] uv-first: detect_python via uv run failed; will download Miniconda.
+```
+
+**uv cannot make the environment** (source excerpt of `:uv_venv_fail`, `[Extrapolated Branch]`). This happens, for
+example, when `runtime.txt` asks for a Python that uv has no build of, such as 3.7 on Windows. uv is tried a second
+time without reading the project files, and then Miniconda is used, installed first when the computer has none
+(README "Provider fallback trigger"):
+
+```
+[WARN] uv: venv creation failed; retrying via uv run --no-project (malformed pyproject.toml guard).
+[WARN] uv: uv run --no-project venv also failed; falling back to conda create.
+[WARN] uv: venv creation failed; falling back to conda create.
+[WARN] UV_FALLBACK reason=venv_create_failed
+[INFO] Installing Miniconda into "C:\Users\Public\Documents\Miniconda3"...
+```
+
+When the second try works, the run stays with uv and says so: `[INFO] uv: venv created at .uv_env via uv run --no-project fallback`.
+
+### Scenario 52: The embedded Python
+
+**What's tested:** README REQ-009 and REQ-013.16 to REQ-013.18. `tests/selfapps_ux_hardening.ps1`:
+`self.embed.fallback.real` and `.decline`, `self.embed.dl.retry`. `tests/selfapps_embed_version.ps1` (`real` lane):
+`self.embed.version.*`. `tests/selfapps_net_resilience.ps1` (`real` lane): `self.netres.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), jobs `160250298579` (`uv-dl-fallback` lane) and
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs force the two
+providers before this one to fail. After pip, the tier installs setuptools and wheel, which get-pip no longer brings
+from Python 3.12 on, so that a package with no wheel can still be built.
+
+**The download, checksum and pip** (REAL CI CAPTURE, run `51834370226`, job `160250298579` (`uv-dl-fallback`
+lane), `uv-dl-fallback/tests/~selftest_embed_real/~embed_real.log`):
+
+```
+Fri 12/25/2026 19:27:35.44 [WARN] Attempting embedded Python download (REQ-009 Tier 5)...
+Fri 12/25/2026 19:27:35.46 [INFO] Downloading embedded Python 3.15.1 from https://www.python.org/ftp/python/3.15.1/python-3.15.1-embed-amd64.zip...
+Fri 12/25/2026 19:27:36.52 [INFO] embed fallback: 3.15.1 extracted and verified.
+Fri 12/25/2026 19:27:37.36 [INFO] Downloading get-pip.py from https://bootstrap.pypa.io/get-pip.py...
+Fri 12/25/2026 19:27:41.71 [INFO] embed fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_embed_real\~embed_python\python.exe
+Fri 12/25/2026 19:27:41.73 [BOOT] REQ-009: Selected Python provider: Embedded Python (python.org).
+```
+
+**A version the folder asks for** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_embed_ver_range/~embver_boot.log`):
+
+```
+Fri 12/25/2026 20:34:54.92 [INFO] embed fallback: a Python version request was found in this folder.
+Fri 12/25/2026 20:34:55.78 [INFO] embed fallback: swapped to requested Python 3.12.
+```
+
+**When a step of this tier fails** (source excerpt of `:try_embed_fallback` and `:download_get_pip`,
+`[Extrapolated Branch]`). The download and the unpack are each tried once more; a failed tier hands over to the
+local virtual environment:
+
+```
+[WARN] embed fallback: download failed (both curl and PowerShell).
+[WARN] embed fallback: could not write ~embed_extract.ps1.
+[WARN] embed fallback: checksum verification or extraction failed; retrying download once.
+[WARN] embed fallback: checksum verification or extraction failed.
+[WARN] embed fallback: swap move failed; interpreter may be missing.
+[WARN] embed fallback: interpreter missing after version-check stage.
+[WARN] REQ-009: requested Python not in embed table; using 3.10 instead.
+[INFO] REQ-013: Offline mode: skipping get-pip.py download.
+[INFO] Trying fallback get-pip.py URL: https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py...
+[INFO] get-pip.py download succeeded from fallback URL.
+[WARN] get-pip.py: all download URLs failed.
+[WARN] embed fallback: get-pip.py download failed.
+[WARN] embed fallback: get-pip.py bootstrap failed.
+[WARN] embed fallback: setuptools and wheel could not be installed, so a package with no wheel may not install.
+[WARN] embed fallback: interpreter created but failed canary probe (import sys, pip).
+```
+
+### Scenario 53: A local virtual environment
+
+**What's tested:** README REQ-023. `tests/selfapps_ux_hardening.ps1`: `self.venv.*`. `tests/selfapps_venv_probe.ps1`
+(`real` lane): `self.venvprobe.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), job `160250298579` (`uv-dl-fallback` lane), and
+source excerpts marked `[Extrapolated Branch]`. The captured runs force the tiers before this one, and the second
+one also forces the first `python -m venv` to fail.
+
+**The virtual environment of the Python already on the computer** (REAL CI CAPTURE, run `51834370226`, job
+`160250298579` (`uv-dl-fallback` lane), `uv-dl-fallback/tests/~selftest_venv_fallback/~venv_fallback.log`):
+
+```
+Fri 12/25/2026 19:26:18.95 [WARN] Attempting venv fallback...
+Fri 12/25/2026 19:26:23.30 [INFO] venv fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_venv_fallback\.venv\Scripts\python.exe
+Fri 12/25/2026 19:26:23.32 [BOOT] REQ-009: Selected Python provider: Local venv (fallback).
+```
+
+**A Python without `ensurepip`** (REAL CI CAPTURE, same run and job,
+`uv-dl-fallback/tests/~selftest_venv_nopip_retry/~venv_nopip.log`):
+
+```
+Fri 12/25/2026 19:26:59.78 [WARN] Attempting venv fallback...
+Fri 12/25/2026 19:26:59.93 [WARN] venv fallback: python -m venv failed; retrying once with --without-pip.
+Fri 12/25/2026 19:27:00.06 [INFO] Downloading get-pip.py from https://bootstrap.pypa.io/get-pip.py...
+Fri 12/25/2026 19:27:05.25 [INFO] venv fallback: pip bootstrapped successfully via get-pip.py.
+Fri 12/25/2026 19:27:05.31 [INFO] venv fallback ready: D:\a\Python_vs_Windows\Python_vs_Windows\tests\~selftest_venv_nopip_retry\.venv\Scripts\python.exe
+Fri 12/25/2026 19:27:05.33 [BOOT] REQ-009: Selected Python provider: Local venv (fallback).
+```
+
+**When it cannot be made** (source excerpt of `:try_venv_fallback`, `[Extrapolated Branch]`). A venv whose
+interpreter does not start, for example because a DLL is missing, is refused too:
+
+```
+[WARN] venv fallback: system Python not found.
+[WARN] venv fallback: python -m venv --without-pip also failed.
+[WARN] venv fallback: interpreter missing after --without-pip creation.
+[WARN] venv fallback: get-pip.py download failed; venv has no pip.
+[WARN] venv fallback: get-pip.py bootstrap failed.
+[WARN] venv fallback: interpreter missing after creation.
+[WARN] venv fallback: interpreter created but failed canary probe (import sys).
+```
+
+### Scenario 54: Miniconda, the PVW_PROVIDER switch and the memory of what worked
+
+**What's tested:** README REQ-009, REQ-013, REQ-020 and REQ-022. `tests/selfapps_provider_memory.ps1`:
+`self.provider.*`. `tests/selfapps_conda_evict.ps1` (`contract-uv` lane): `self.corrupt.conda.evict.*`.
+
+**Source:** REAL CI CAPTURE of the push run `51834370226` (the batch branch at commit `af8053b`, now part of
+`main`), jobs `160250298536` (`uv` lane) and
+`160250298420` (`real` lane), and source excerpts marked `[Extrapolated Branch]`. The captured runs use temporary
+folders in place of `%PUBLIC%`, and the failed environment is forced by the test.
+
+**Asking for Miniconda with `PVW_PROVIDER=conda`** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv`
+lane), `uv/tests/~selftest_provider_forced/~pv_forced2_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:35:52.72 [INFO] PVW_PROVIDER=conda: using conda only for this run, no other provider will be tried. Remove PVW_PROVIDER to go back to the normal order.
+Fri 12/25/2026 19:35:53.41 [INFO] Fast path: not reusing dist\_selftest_provider_forced.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+Fri 12/25/2026 19:35:53.44 [INFO] uv: UV_PYTHON_PREFERENCE=only-managed (orchestration uses managed Python).
+Fri 12/25/2026 19:35:53.46 [INFO] uv: skipped (PVW_PROVIDER=conda).
+```
+
+```
+[INFO] Installing Miniconda into "C:\Users\runneradmin\AppData\Local\Temp\pvw_public_forced_e33c3ca4\Documents\Miniconda3"...
+Fri 12/25/2026 19:35:54.18 [INFO] Downloading Miniconda from https://repo.anaconda.com/miniconda/Miniconda3-latest-Windows-x86_64.exe...
+Fri 12/25/2026 19:35:54.94 [INFO] Launching Miniconda AllUsers installer (timeout ceiling: 3600000 ms).
+Fri 12/25/2026 19:36:44.93 [INFO] Miniconda installed successfully.
+```
+
+**Under the switch a failure stops here** (REAL CI CAPTURE, run `51834370226`, job `160250298536` (`uv` lane),
+`uv/tests/~selftest_provider_forcedstop/~pv_stop_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:40:18.14 [ERROR] conda env create failed.
+Fri 12/25/2026 19:40:18.15 [INFO] Conda-only mode: skipping fallback attempts.
+Fri 12/25/2026 19:40:18.17 [HINT] PVW_PROVIDER=conda is set, so no other provider was tried. Run again without PVW_PROVIDER to let the normal provider order try.
+```
+
+**Any other value of the switch** (REAL CI CAPTURE, run `51834370226`, job `160250298420` (`real` lane),
+`real/tests/~selftest_provider_invalid1/~pv_invalid_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:30:42.04 [ERROR] PVW_PROVIDER has a value this bootstrapper does not accept. The only accepted value is conda. Remove PVW_PROVIDER or set it to conda.
+```
+
+**A program that needed Miniconda last time starts there** (REAL CI CAPTURE, run `51834370226`, job
+`160250298536` (`uv` lane), `uv/tests/~selftest_provider_remember/~pv_rem2_bootstrap.log`):
+
+```
+Fri 12/25/2026 19:38:45.03 [INFO] Provider memory: starting with conda, the provider that worked for this program last time. To go back to the normal order, delete ~provider.state.json in this folder.
+Fri 12/25/2026 19:38:45.05 [INFO] uv: UV_PYTHON_PREFERENCE=only-managed (orchestration uses managed Python).
+Fri 12/25/2026 19:38:45.07 [INFO] uv: skipped (provider memory: conda).
+```
+
+**What Miniconda itself can say** (source excerpt of the Miniconda steps, `[Extrapolated Branch]`). A failed
+download is tried with a second address, a damaged install is offered for reinstall (Scenario 12 shows that
+question), and when no environment can be made the run says so:
+
+```
+[INFO] Trying fallback Miniconda URL: https://repo.anaconda.com/miniconda/Miniconda3-latest-Windows-x86_64.exe...
+[INFO] Miniconda download succeeded from fallback URL.
+[WARN] Miniconda: all download URLs failed.
+[ERROR] Miniconda install failed (both AllUsers and JustMe).
+[ERROR] conda.bat not found after bootstrap.
+[ERROR] 'conda' not found on PATH after bootstrap.
+*** Conda environment creation could not complete. This may be a temporary network issue.
+[WARN] conda create: retry after transient failure also failed.
+[ERROR] python.exe missing from conda environment.
+[INFO] conda create: dropping the write-back-derived exact Python pin; conda will resolve its own latest compatible Python instead.
+[INFO] conda create: dropping the write-back-derived exact Python pin; using the original pre-write-back Python constraint instead.
+[INFO] runtime.txt holds the exact Python version an earlier run of this bootstrapper wrote. Ignoring it so conda can choose a version it has.
+[WARN] Could not stage ~condarc; the environment gets no .condarc, and every conda command of this run names conda-forge itself.
+[WARN] Could not write .condarc into the new environment; every conda command of this run names conda-forge itself.
+[WARN] REQ-009: cascade target conda create failed; keeping current build.
+[INFO] REQ-009: conda-only mode; cascade beyond conda suppressed; keeping current build.
+```
