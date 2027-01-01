@@ -16,6 +16,7 @@
 # Items 139 and 140's 4 rows (self.pathchars.ampersand/drag/folder/summary, PR #597): pass true in run 51797748542
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
 # PR #623's self.srchint.* (4 rows): true with details problems [] in 52136225605 (head 113c6ab), a full green run
+# PR #615's self.reqfile.names, .nohelper and .utf16: pass true in 52148674326 (head 8085bd5); the next run is the second observation. self.reqfile.helperfails waits for its second green run
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -167,6 +168,9 @@ self.realworld.turtle_star
 self.realworld.web_scraper_bs4
 self.realworld.xml_to_json
 self.repair.cap
+self.reqfile.names
+self.reqfile.nohelper
+self.reqfile.utf16
 self.runtests.all_green
 self.runtests.harness_red
 self.runtests.selftest_red
