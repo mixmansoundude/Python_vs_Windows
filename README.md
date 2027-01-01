@@ -210,6 +210,14 @@ choice should never come out empty. A person who names a file should get that fi
 - **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
   file that another candidate file of the folder imports, unless skipping would leave no candidate.
 - **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
+- **REQ-002.35** [major] The bootstrapper **shall**, when it tells the user about a `__main__.py` file whose folder
+  holds an `__init__.py`, give the folder above the top package as the folder to run setup from, and give no folder
+  inside a package as one.
+- **REQ-002.36** [major] The bootstrapper **shall**, when it tells the user about such a file and the `.py` files and
+  package folders of the folder of REQ-002.35 do not let REQ-002.31 write a launcher file for this package, say that it
+  cannot start the package by itself.
+- **REQ-002.37** [major] The bootstrapper **shall**, when it says that it cannot start the package by itself, say that a
+  `.py` file that starts the package can be run with setup in the folder of REQ-002.35.
 
 > **Notes (non-normative).**
 > - Order of precedence, highest first: a named file (REQ-002.3), `main.py`, `app.py`, `run.py` and `cli.py`, the
@@ -294,6 +302,17 @@ choice should never come out empty. A person who names a file should get that fi
 >   `[BOOT] REQ-002: skipping '<file>' for the default: another file here imports it.` A folder whose EXE was built
 >   under the old default keeps running that EXE through the cached-EXE fast path until its sources change; to build
 >   the new default, delete the EXE in `dist` and run the bootstrapper again.
+> - REQ-002.35 to REQ-002.37 (backlog Item 150): the hint that names a `__main__.py` further down used to say to copy
+>   `run_setup.bat` into that file's folder. For a package that cannot work, because the package's own imports need
+>   the folder above it. The hint climbs past every folder that holds `__init__.py` and names the first one that
+>   does not. It says to copy `run_setup.bat` there only where REQ-002.31 would write a launcher in that folder: no
+>   `.py` file of its own, and this package the one folder in it that holds `__init__.py` and `__main__.py`, directly
+>   below it. Otherwise it says that setup cannot start the package by itself. The one-folder hint that offers to
+>   move `run_setup.bat` next to the scripts leaves out a runnable package for the same reason. The hint reads that
+>   folder's `.py` files and package folders, not its `pyproject.toml`: a command declared there (REQ-002.29) still
+>   comes first when setup runs in that folder. Rows `self.empty_repo.deep_main_hint_pkg`, `_pkg_nested`,
+>   `_pkg_scripts`, `_pkg_here`, `_pkg_two` and `_pkg_badname` show the outcomes, and
+>   `self.empty_repo.deep_main_hint` keeps the plain hint for a `__main__.py` in a folder that is not a package.
 
 ---
 
