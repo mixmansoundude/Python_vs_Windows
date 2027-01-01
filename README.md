@@ -1427,6 +1427,9 @@ program that is valid.
   answer is empty or not one of the choices and, without waiting, in a non-interactive run.
 - **REQ-021.14** [major] The bootstrapper **shall**, after REQ-021.8, end the run in the entry file's folder without
   installing the program's packages, building an EXE or starting the entry file there.
+- **REQ-021.20** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-021.9 from the
+  console, discard the keys pressed before the question was asked, and **shall not** discard anything when its input is
+  redirected.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1475,6 +1478,8 @@ program that is valid.
 > - The run that ends by REQ-021.14 writes `state` `error` and `exitCode` 1 in the entry file's folder, because nothing
 >   was set up there. After the choice of all steps the exit code is the one of the new run, whose log and status file are
 >   in the folder above.
+> - REQ-021.20: the keys pressed while setup worked are discarded before the screen's first line is shown, so a key
+>   pressed once the question is on screen is the answer, as for the questions of REQ-018.42.
 > - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
 
 ---

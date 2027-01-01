@@ -1,6 +1,6 @@
-"""README REQ-018.42, .44 to .48 and .52: keys pressed while the program ran cannot answer a question that follows the run.
+"""README REQ-018.42, .44 to .48, .52 and REQ-021.20: keys pressed before a question is asked cannot answer it.
 
-What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (eight rows, self.typedkeys.*, contract-uv lane),
+What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (nine rows, self.typedkeys.*, contract-uv lane),
 which types into a real console. This file holds what that script assumes of run_setup.bat, runs its judging function on
 synthetic runs, and pins the CI step and the registry. ASCII only.
 """
@@ -40,6 +40,10 @@ QUESTIONS = {
     "repair": (":hidden_import_consent", ":run_exe_smokerun",
                'choice /C YN /N /T 30 /D N /M "  Start your program again to try the repair? [Y/N, defaults to N after 30s] "',
                {":log"}),
+    # the package-folder question reads with one of two lines; the drive uses the one that offers A
+    "package": (":package_gate", ":compute_collect_flags",
+                'if "%HP_PKG_RC%"=="0" set /p "HP_PKG_RAW=  Your choice, A or S or N [N]: "',
+                {":log", ":emit_from_base64"}),
 }
 
 # Three questions stand in one block, and two of them read with the same line, so each read is looked for in its own part.
@@ -59,6 +63,7 @@ ANCHORS = {
     "lastchance": [("echo *** Your program stopped with an error, exit code %HP_LC_EXIT%. ***", ["echo."]),
                    ('call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."', [])],
     "optbuild": [("echo *** Your app is ready. ***", ["echo."])],
+    "package": [("echo *** This program can't start from this folder. ***", ["echo."])],
 }
 
 # Variables that decide whether the console is read: an inherited one could answer for the run, so the script clears or sets each.
@@ -79,6 +84,8 @@ DECIDERS = {
                        "HP_RTI_VERIFYING", "HP_RTM_FOUND", "HP_ENV_MODE", "HP_NUITKA_FALLBACK_USED"],
     "repair": ["HP_TEST_REPAIR_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE", "HP_PVW_KNOWN_IDEMPOTENT",
                "HP_HIC_ANSWER"],
+    "package": ["HP_TEST_PACKAGE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_PACKAGE", "HP_CI_LANE", "HP_NONINTERACTIVE",
+                "HP_ENTRY", "HP_PY"],
 }
 
 # Every line the script's rows look for, as it appears in the batch file's call :log.
@@ -96,6 +103,8 @@ EXPECTED_LOG_TEXTS = [
     "Runtime install: declined.",
     "Repair loop: declined.",
     "Repair loop: accepted.",
+    "Package folder: nothing was changed. The steps are listed above.",
+    "Package folder: step 1 is done.",
 ]
 
 ROWS = {
@@ -107,6 +116,7 @@ ROWS = {
     "self.typedkeys.optbuild": "REQ-018.46",
     "self.typedkeys.runtimeinstall": "REQ-018.47",
     "self.typedkeys.repair": "REQ-018.48",
+    "self.typedkeys.package": "REQ-021.20",
 }
 
 UPLOADS = [
@@ -165,7 +175,7 @@ def trigger_problems(batch, script):
     before its read."""
     found = []
     triggers = script_triggers(script)
-    asked = sorted(name for name, q in QUESTIONS.items() if q[2].startswith("set /p"))
+    asked = sorted(name for name, q in QUESTIONS.items() if "set /p" in q[2])
     if sorted(name for name in triggers if name != "control") != asked:
         found.append("every set /p question needs an early run with a trigger, found %s" % sorted(triggers))
     for name in asked:
@@ -177,7 +187,7 @@ def trigger_problems(batch, script):
         shown = [i for i, ln in enumerate(body) if ln.startswith("echo") and triggers[name] in ln]
         if len(shown) != 1 or body.count(read) != 1:
             found.append("%s: the trigger must stand in exactly one echo line: %s" % (name, triggers[name]))
-        elif any(ln.startswith("echo") for ln in body[shown[0] + 1:body.index(read)]):
+        elif any(ln.startswith("echo") and ln != "echo." for ln in body[shown[0] + 1:body.index(read)]):
             found.append("%s: the trigger is not the last line shown before the read: %s" % (name, triggers[name]))
     return found
 
@@ -334,7 +344,7 @@ class TheJudgeOnSyntheticRuns(unittest.TestCase):
 def good_batch():
     """A batch file in the shape the rules ask for, so that each rule is shown to fail on its own."""
     lines = []
-    for name in ("checkpoint", "optbuild", "lastchance", "window", "conda", "runtimeinstall", "repair"):
+    for name in ("checkpoint", "optbuild", "lastchance", "window", "conda", "runtimeinstall", "repair", "package"):
         start, end, read_line, _calls = QUESTIONS[name]
         start, end = SECTIONS.get(name, (start, end))
         lines.append(start)

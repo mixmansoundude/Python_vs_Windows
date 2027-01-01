@@ -38,10 +38,10 @@
 # (tests/test_typed_keys.py runs it through a real pwsh on synthetic runs).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom). Gating from its first run (AGENTS.md, "New tests gate
-# immediately"). Twenty-two short driver runs.
+# immediately"). Twenty-five short driver runs.
 # Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.conda,
 # self.typedkeys.lastchance,
-# self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair
+# self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair, self.typedkeys.package
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -71,6 +71,7 @@ function Write-AllRows {
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.optbuild'; req = 'REQ-018.46'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.package'; req = 'REQ-021.20'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
@@ -361,6 +362,22 @@ $questions = @{
         Call = @('call :hidden_import_consent')
         Stubs = @()
     }
+    # The package-folder question (REQ-021.9) follows setup's own work, not a run. Its two helpers are the real ones, run by
+    # the runner's python on a made-up package. The entry is a full path, so the driver never changes folder.
+    package = [pscustomobject]@{
+        Start = ':package_gate'; End = ':compute_collect_flags'; Prompt = 'Your choice, A or S or N [N]:'
+        Stray = 's'; Late = 'n'; Redirected = 's'
+        Early = 's'; Trigger = "None of these changes your package's own files."
+        Files = @{ 'proj\mypkg\__init__.py' = @(''); 'proj\mypkg\helper.py' = @('VALUE = 1')
+                   'proj\mypkg\cli.py' = @('from .helper import VALUE', '', '', 'def main():', '    print(VALUE)') }
+        Setup = @('set "HP_TEST_PACKAGE_ANSWER="', 'set "HP_TEST_FORCE_INTERACTIVE_PACKAGE="',
+                  ('set "HP_PY=' + $runnerPython + '"'), 'set "HP_ENTRY=%~dp0proj\mypkg\cli.py"')
+        Call = @('call :package_gate')
+        Stubs = @(':emit_from_base64',
+                  ('if "%~1"=="~preflight_check.py" copy /y "' + (Join-Path $repo 'tools\preflight_check.py') + '" "%~1" >nul 2>&1'),
+                  ('if "%~1"=="~package_gate.py" copy /y "' + (Join-Path $repo 'tools\package_gate.py') + '" "%~1" >nul 2>&1'),
+                  'exit /b 0')
+    }
 }
 
 # The watchers that type an answer the moment a question is shown; the block starts only once each is ready (at most a minute).
@@ -392,6 +409,13 @@ function New-RunFolder {
     }
     $dir = Join-Path $work ($Key + '_' + $Mode)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    if ($q.PSObject.Properties['Files']) {
+        foreach ($rel in $q.Files.Keys) {
+            $path = Join-Path $dir $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+            Write-CrLf $path $q.Files[$rel]
+        }
+    }
     $lines = @('@echo off', 'cd /d "%~dp0"', 'set "HP_TK_DIR=%~dp0"', 'set "HP_CI_LANE="', 'set "HP_NONINTERACTIVE="',
                'set "LOG=%~dp0~driver.log"', 'set "LEDGER=%~dp0~ledger.txt"', '>>"%LEDGER%" echo STARTED')
     if ($Mode -eq 'console') {
@@ -576,10 +600,19 @@ $hicProblems = @(Get-RunProblems -Label 'repair' -Mode 'console' -Run $hicConsol
 $hicProblems += @(Get-RunProblems -Label 'repair' -Mode 'redirected' -Run $hicRedirected -Expect 'Repair loop: accepted\.' -Forbid 'Repair loop: declined')
 $hicProblems += $controlNote
 
-foreach ($set in @($controlProblems, $cpProblems, $winProblems, $mcProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems)) {
+$pkConsole = Invoke-Run -Key 'package' -Mode 'console'
+$pkRedirected = Invoke-Run -Key 'package' -Mode 'redirected'
+$pkProblems = @(Get-RunProblems -Label 'package question' -Mode 'console' -Run $pkConsole -Expect 'Package folder: nothing was changed\. The steps' -Forbid 'Package folder: step 1 is done')
+$pkProblems += @(Get-RunProblems -Label 'package question' -Mode 'redirected' -Run $pkRedirected -Expect 'Package folder: step 1 is done' -Forbid 'Package folder: nothing was changed\. The steps')
+$pkEarly = Invoke-Run -Key 'package' -Mode 'early'
+$pkProblems += @(Get-RunProblems -Label 'package question' -Mode 'early' -Run $pkEarly -Expect 'Package folder: step 1 is done' -Forbid 'Package folder: nothing was changed\. The steps')
+if (-not $runnerPython) { $pkProblems += 'package question: no python was found on this runner' }
+$pkProblems += $controlNote
+
+foreach ($set in @($controlProblems, $cpProblems, $winProblems, $mcProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems, $pkProblems)) {
     foreach ($s in $set) { Write-Host ('PROBLEM: ' + $s) }
 }
-Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($mcProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems)) -join "`n")
+Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($mcProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems) + @($pkProblems)) -join "`n")
 
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = ($controlProblems.Count -eq 0)
     desc = 'Control: keys typed into the console reach a question, both before it is asked and while it waits'
@@ -605,6 +638,9 @@ Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-01
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; pass = ($hicProblems.Count -eq 0)
     desc = 'REQ-018.48: a key pressed before the repair question cannot answer it, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $hicConsole); redirected = (Get-Summary $hicRedirected); problems = @($hicProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.package'; req = 'REQ-021.20'; pass = ($pkProblems.Count -eq 0)
+    desc = 'REQ-021.20: a key pressed before the package-folder question cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $pkConsole); early = (Get-Summary $pkEarly); redirected = (Get-Summary $pkRedirected); problems = @($pkProblems) } })
 
-if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $mcProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count -gt 0) { exit 1 }
+if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $mcProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count + $pkProblems.Count -gt 0) { exit 1 }
 exit 0
