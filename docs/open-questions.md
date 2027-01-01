@@ -42,14 +42,8 @@ run with no EXE keeps its current panel after `[W]`. No question from these chan
 
 ## From the last-chance changes of 2026-12-25 (README REQ-018.49 to REQ-018.52)
 
-Each question names what it blocks and the default the pull request uses meanwhile; both answers are reversible.
-
-1. **Should a yes to "Did it work anyway?" end the run like a verified one?** Your program stops with exit code 4
-   under Miniconda, the run asks "Did it work anyway?" and you answer `y`. The run now remembers Miniconda, shows the
-   plain summary (`SETUP COMPLETE`) instead of the warning that the build could not be verified, and adds "Note: the
-   verification run exited with code 4, and you said it worked." That is the same ending `[W]` gives at the earlier
-   question. Options: (A) plain summary plus the exit code note, as built, so both ways of saying it worked end alike;
-   (B) remember Miniconda but keep the warning, because the program did stop with an error. Default: A. Blocks nothing.
+The question is decided (2026-12-26), with no code change: a yes to "Did it work anyway?" ends the run like `[W]`,
+with the plain summary and the note of the exit code, as built. No question from these changes is open.
 
 ## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
 

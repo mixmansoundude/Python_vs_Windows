@@ -2302,8 +2302,8 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
   failed on its own (build error) is never asked, and "later setups start with Miniconda" stays true. Only an explicit Y records
   `user_confirmed` (state `conda_confirmed`): it sets `HP_PM_PASS`, clears `HP_EXE_VERIFY_FAILED` and `HP_NOEXE_VERIFY_FAILED` and
-  sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (open question 1 of the
-  2026-12-25 section of `docs/open-questions.md`). Anything else is `conda_declined` and changes nothing; an automated run asks
+  sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (decided
+  2026-12-26). Anything else is `conda_declined` and changes nothing; an automated run asks
   nothing (`conda_automated`), with `HP_TEST_CONDAOK_ANSWER` and `HP_TEST_FORCE_INTERACTIVE_CONDAOK` for tests. The same gate
   order and key discard as the window question. Rows: `self.lastchance.conda_yes` / `.conda_enter` / `.cascade_again` (uv lane)
   and `self.typedkeys.conda` (contract-uv); `tests/test_conda_confirm.py` pins the block.

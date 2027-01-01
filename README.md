@@ -1276,8 +1276,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 > - REQ-018.49 to REQ-018.52 (decided 2026-12-25): a program that ends with a non-zero exit code may still have done
 >   its job, and on the Miniconda tier there is no later provider to try, so the run ended without asking and the next
 >   full setup started with uv again. The question is asked once, by the same rules as the window question of
->   REQ-018.28 (no time limit, a bare Enter is no, an automated run is not asked). Whether a yes should also end
->   with the plain summary is open question 1 of the 2026-12-25 section of `docs/open-questions.md`. Rows:
+>   REQ-018.28 (no time limit, a bare Enter is no, an automated run is not asked). A yes also ends with the plain summary
+>   and the note of the exit code, as `[W]` does (decided 2026-12-26). Rows:
 >   `self.lastchance.conda_yes`, `.conda_enter` and `.cascade_again` (`tests/selfapps_lastchance.ps1`, `uv` lane) and
 >   `self.typedkeys.conda` (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane).
 > - REQ-018.40 to REQ-018.42 (decided 2026-12-17, the answer to open question 1 of the field feedback of 2026-12-03):
