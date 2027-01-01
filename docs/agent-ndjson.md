@@ -2722,6 +2722,27 @@ never imports stays out of the EXE: `self.collect.unused` reads the EXE's own li
 self.collect.unused
 ```
 
+## selfapps-req-file NDJSON rows (selfapps_req_file.ps1, contract-uv lane only, GATING)
+
+README REQ-005.17 to .22, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
+52106223009). Four default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_names`, `_nohelper`, `_helperfails`).
+`self.reqfile.utf16`: requirements.txt holds `six==1.16.0` in UTF-16, as Windows PowerShell writes `pip freeze > requirements.txt`,
+and the program also imports colorama, which the scan adds. `self.reqfile.names`: requirements.txt lists `os`, `tkinter` and
+`datetime` beside `six==1.16.0`. `self.reqfile.nohelper`: the check cannot be written (`HP_TEST_FORCE_EMIT_FAIL`), the window says so
+and the run goes on. `self.reqfile.helperfails`: the same when the check stops with exit code 3 (a folder has the name of its
+temporary file). Each passes only when the file is plain text with every line it had (the module names behind a
+`#`), the window says what was changed and why, the first install succeeded, the warnfix repair installed nothing, the EXE's
+verification run exited 0 with six 1.16.0, and the bootstrap ended with state `ok` and exit code 0. `details.problems` names each
+broken rule, `details.requirements` is the final file. All skip with `skip=true` off Windows. The judge
+(`Get-ReqFileProblems`) is run on synthetic runs by `tests/test_req_file_row.py`.
+
+```
+self.reqfile.utf16
+self.reqfile.names
+self.reqfile.nohelper
+self.reqfile.helperfails
+```
+
 ## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)
 
 README REQ-005.9, found by the real-world program `ascii_art_opencv` (Item 136, run 50218579852): under uv the warnfix repair

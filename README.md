@@ -734,6 +734,33 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
 
 ---
 
+- **REQ-005.17** [major] The bootstrapper **shall**, when `requirements.txt` starts with a UTF-16 byte order mark, save the
+  file as UTF-8 with the same lines before it reads a dependency from it.
+- **REQ-005.18** [minor] The bootstrapper **shall**, when it saves the file as REQ-005.17 describes, say so on the console with
+  the PowerShell command that writes the file in an encoding it can read.
+- **REQ-005.19** [major] The bootstrapper **shall** put a `#` in front of each line of `requirements.txt` that holds only the name
+  of a module of the standard library, with or without a version and a comment.
+- **REQ-005.20** [minor] The bootstrapper **shall**, when it changes a line as REQ-005.19 describes, name the module, its line
+  number and the reason on the console.
+- **REQ-005.21** [minor] The bootstrapper **shall**, when the text behind a UTF-16 byte order mark is not UTF-16, leave
+  `requirements.txt` as it is and name the Notepad steps that save it as UTF-8 on the console.
+- **REQ-005.22** [major] The bootstrapper **shall**, when it cannot make the check that REQ-005.17 and REQ-005.19 need, say so on
+  the console and continue the run with `requirements.txt` as it is.
+
+  > **Note (non-normative).** `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16. uv and pip read that, but the
+  > dependency scan (REQ-005.12) added its finds as plain bytes, after which uv refused the file and its pins were lost. A file
+  > that an older version of the bootstrapper damaged this way is read again. PyPI has no `os` and no `tkinter`, and one name
+  > without a package stops the install of the whole list. For a few names (`pathlib`, `typing`, `datetime`) it has an old or an
+  > unrelated package, which the program would not import, because the standard library is searched first; those lines are skipped
+  > too. The names are the ones the interpreter of the run reports, so `distutils` counts on Python 3.11 and not on 3.12. The
+  > comparison ignores capitals, apart from `DateTime`, which is Zope's package. A line with a marker, a URL, an extra or an
+  > option, or one continued with a backslash, is left as it is, and this check deletes no line. Only `requirements.txt` is checked, not `pyproject.toml` or a PEP 723
+  > header. Mechanism: `:req_file_check`, `tools/req_file_check.py`, before the lists are joined and merged. Tests:
+  > `self.reqfile.utf16`, `self.reqfile.names`, `self.reqfile.nohelper`, `self.reqfile.helperfails` (`tests/selfapps_req_file.ps1`),
+  > `tests/test_req_file_check.py`.
+
+---
+
 ### Installation Strategy (provider-dependent)
 
 The install strategy varies by the active REQ-009 provider. The steps below apply when **conda is the selected provider**. When uv, embedded Python, or venv is the provider, pip is used directly (no conda install step, no channel policy). When system Python is the provider, automatic dependency installation is skipped entirely (a deliberately minimal-footprint design for a shared, uncontrolled environment).

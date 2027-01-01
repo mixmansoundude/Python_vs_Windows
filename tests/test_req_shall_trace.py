@@ -59,6 +59,9 @@ UNTRACED_SHALLS: Dict[str, str] = {
                    "merge_pdfs_pypdf2 row checks the program's output, not the window.",
     "REQ-005.7.6": "unit: tests/test_uv_tar_pip_retry.py::TellsTheUser pins the three window lines when a uv setting keeps "
                    "pip out; no CI lane configures uv, so no behavior row shows them.",
+    "REQ-005.21": "unit: tests/test_req_file_check.py::Utf16 runs the tool on three such files "
+                  "(test_a_file_that_is_not_utf16_after_its_mark_is_left_alone); the batch shows its lines the way it shows "
+                  "those of REQ-005.18, which self.reqfile.utf16 reads.",
 }
 
 

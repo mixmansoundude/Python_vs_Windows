@@ -2390,6 +2390,37 @@ bootstrapper then falls through to `requirements.txt`/pipreqs as usual.
 
 The dependency lists are merged now, so the `overrides requirements.txt` line in the capture above is from an older version.
 
+**A `requirements.txt` saved by Windows PowerShell** (README REQ-005.17 to .22; CI rows `self.reqfile.*`,
+`tests/selfapps_req_file.ps1`; the lines below are what the helper prints, not a CI capture). `pip freeze > requirements.txt`
+in Windows PowerShell saves the file as UTF-16. Setup saves it again as UTF-8, before it reads any list:
+
+```
+[INFO] requirements.txt was saved as UTF-16, as Windows PowerShell does for: pip freeze > requirements.txt
+[INFO] Setup saved it again as UTF-8, with the same lines, because its later steps cannot read UTF-16.
+[INFO] To write it that way yourself: pip freeze | Out-File -Encoding ascii requirements.txt
+```
+
+When the file starts like UTF-16 and the rest is something else, it stays as it is:
+
+```
+[WARN] requirements.txt cannot be read: it starts like a UTF-16 file, but the rest is not UTF-16 text.
+[WARN] Open it in Notepad, check the lines, and save it with File, Save As, Encoding: UTF-8.
+```
+
+**Python's own modules in `requirements.txt`**. With `pandas>=2.0`, `os` and `tkinter` in the file, one per line:
+
+```
+[INFO] These lines in requirements.txt name parts of Python itself, not packages: os (line 2), tkinter (line 3)
+[INFO] There is nothing to install for them, and one such line can stop the install of all the other packages.
+[INFO] Setup put a # in front of them, so they are skipped. You can delete these lines.
+```
+
+If the check itself cannot run, the file is used as it is:
+
+```
+[WARN] Could not check requirements.txt for a UTF-16 encoding and for names of Python's own modules, so it is used as it is.
+```
+
 **Two lines for one package** (README REQ-005.1.19 and .20; CI rows `self.depmerge.later.second_line` and
 `.two_bounds`, `tests/selfapps_dep_merge_later.ps1`; the lines below are what the helper prints, not a CI capture). When one
 list names a package twice, the lines are joined before anything reads them. With `requirements.txt` holding `six>=1.16.0`
