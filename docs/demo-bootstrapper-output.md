@@ -177,7 +177,7 @@ conflate:
     - [40a. `accept` -- a real optimized build succeeds and is swapped in](#40a-accept----a-real-optimized-build-succeeds-and-is-swapped-in)
     - [40b. `forcefail` -- accepted, but the build fails; original EXE is left untouched](#40b-forcefail----accepted-but-the-build-fails-original-exe-is-left-untouched)
     - [40c. `swapfail` -- verified build, but the final swap step fails; original EXE is left untouched](#40c-swapfail----verified-build-but-the-final-swap-step-fails-original-exe-is-left-untouched)
-    - [40d. `decline` -- default/CI path, prompt shown but nothing built](#40d-decline----defaultci-path-prompt-shown-but-nothing-built)
+    - [40d. `decline` -- the question is asked and the answer is no](#40d-decline----the-question-is-asked-and-the-answer-is-no)
     - [Reactive-only failure hint (both Tier A and requirement 9's real-build-failure paths)](#reactive-only-failure-hint-both-tier-a-and-requirement-9s-real-build-failure-paths)
 - [Part IX: CLI interactivity, argv passthrough & honest messaging](#part-ix-cli-interactivity-argv-passthrough--honest-messaging)
   - [Scenario 41: Interactive verification -- live-tee, activity-aware kill, and the quit-prompt hint](#scenario-41-interactive-verification----live-tee-activity-aware-kill-and-the-quit-prompt-hint)
@@ -3366,6 +3366,28 @@ file. When such a file stops the build, the no-EXE briefing says so:
    It has the same name as a module that comes with Python, and the tool that builds
    the .exe can load your file by mistake. Rename the file, for example with my_ in
    front, change the import lines that name it, and run this bootstrapper again.
+```
+
+**A Flask app** (source excerpt, before the build starts; REQ-007.25 to REQ-007.27). A one-file EXE holds only code, so
+without this the server started and the browser showed "Internal Server Error" for every page (`jinja2.exceptions.TemplateNotFound`):
+
+```
+[INFO] Your Flask app shows pages from these folders, so setup puts a copy of them in the EXE: static templates
+[INFO] After you change a file in them, run run_setup.bat again. It builds a new EXE with the change.
+[INFO] To build the EXE yourself, add this to the PyInstaller command: --add-data static;static --add-data templates;templates
+```
+
+After a change in one of them, the next run says why it builds again:
+
+```
+[INFO] Fast path: not reusing dist\my_site.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+[INFO] Fast path: a changed file in the page folders of your Flask app counts as such a change too.
+```
+
+A folder with a name like `my pages` stays out, and the console says so:
+
+```
+[WARN] A folder with pages of your Flask app has a space or a special character in its name, so it is not in the EXE. Rename it with plain letters, change the name in your code, and run run_setup.bat again.
 ```
 
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
