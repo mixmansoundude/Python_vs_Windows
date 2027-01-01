@@ -950,8 +950,9 @@ def lastchance_claim_problems(text):
                  "if not defined HP_CASCADE_TRIED_UV exit /b 0"):
         if need not in write:
             found.append(":provider_memory_write must keep the line: " + need)
-    if not any(ln.startswith('echo {"version":1,"provider":"conda"') and ln.endswith('"~provider.state.json"') for ln in write):
-        found.append(":provider_memory_write must write the record for conda into ~provider.state.json")
+    written = '"~provider.state.json" || goto :pm_write_failed'
+    if not any(ln.startswith('echo {"version":1,"provider":"conda"') and ln.endswith(written) for ln in write):
+        found.append(":provider_memory_write must write the record for conda into ~provider.state.json and leave on a failure")
     if body.count("call :provider_memory_read") != 1 or 'set "HP_PM_START_CONDA=1"' not in section(body, ":provider_memory_read"):
         found.append("the memory file must be read once at the start and make the run start with conda (HP_PM_START_CONDA)")
     found.extend(provider_memory_dispatch_problems(body))
@@ -1178,6 +1179,10 @@ class BatchSideWording(unittest.TestCase):
     def test_a_memory_write_that_writes_nothing_is_reported(self):
         bad = mutate(self.text, '"provider":"conda","passType"', '"provider":"other","passType"')
         self.assertTrue(any("must write the record for conda" in f for f in lastchance_claim_problems(bad)))
+
+    def test_a_memory_write_that_ignores_a_failure_is_reported(self):
+        bad = mutate(self.text, '"~provider.state.json" || goto :pm_write_failed', '"~provider.state.json"')
+        self.assertTrue(any("leave on a failure" in f for f in lastchance_claim_problems(bad)))
 
     def test_a_memory_that_is_never_read_is_reported(self):
         bad = mutate(self.text, "call :provider_memory_read\n", "")
