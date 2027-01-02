@@ -8926,6 +8926,10 @@ skipped on automated runs, which never read the console. Rows: the early and rer
 (`tests/selfapps_typed_keys.ps1`, contract-uv lane). Red first: run 53148936078 (tests alone, head 50863c2), where the
 checkpoint, optimized build, last-chance, window and Miniconda rows failed and `self.typedkeys.control` passed.
 
+The package-folder question of Item 151 (PR 605) had the same shape and got the same line before its screen (README
+REQ-021.20, row `self.typedkeys.package`). Red first: run 53221293427 (head 72056a6), where that row failed because a
+key typed once the screen showed was thrown away, and the two drain-position unit tests failed.
+
 ### Item 148 (filed 2026-12-26; a failed write of `~provider.state.json` was reported as remembered)
 
 Filed as a guess from reading the code, and reproduced on Windows by run 53148936078 (`self.provider.writefail`, real
