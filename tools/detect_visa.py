@@ -1,39 +1,17 @@
-"""detect_visa (HP_DETECT_VISA) -- scans the project directory for
-NI-VISA-instrument-control imports (pyvisa) to decide whether the REQ-008
-NI-VISA driver install branch should run.
+"""detect_visa (HP_DETECT_VISA): does the program import pyvisa, so the REQ-008 NI-VISA step should run?
 
-Run from the application directory; recursively walks the current directory
-(skipping "~"/"."-prefixed subdirectories and files) and prints one digit to
-stdout (no newline): "0" no scanned .py file matches a pyvisa-style import, "1" at least one match sits in the folder next to run_setup.bat, "2" every match
-sits below a subfolder (an archived older program, say). The batch asks
-before installing the driver for "2" and installs without asking for "1"
-(Item 78 slice 2, README REQ-008).
+Run from the program folder ("~"/"." names and site-packages are skipped). Prints one digit, no newline: "0" no match,
+"1" a match in the top folder (install without asking), "2" only in subfolders (the batch asks first, Item 78).
+Up to three matching files go to stderr (the setup log) and the first to ~visa.where for the prompt, each path cut to
+safe ASCII because cmd.exe acts on some characters.
 
-It also logs up to three matching files on stderr, which the batch appends
-to the setup log, and writes the first one to ~visa.where for the prompt.
-A path can hold characters cmd.exe treats as operators, so every path is
-reduced to ASCII letters, digits and ". _ - space \\" before it is printed.
+A match is a line that starts, after indentation, with "import" or "from" and then "pyvisa" or "visa" (the old name,
+Item 102), as a whole word. The second pattern finds the name later in a plain import list ("import sys, pyvisa"),
+right after a comma and before any "#"; "from x import visa" is not a match.
 
-A match is a line that, after any indentation, starts with "import" or "from" and then
-"pyvisa" or "visa" ("from visa import ResourceManager" is the old package name used as a
-source, Item 102). PATTERNS anchor on the full module name with a trailing \b, so a dotted
-submodule ("import pyvisa.constants") matches and an unrelated package that merely starts with
-those letters ("import pyvista", "import vision") does not.
-
-The second pattern finds pyvisa or visa later in a plain import list
-("import sys, os, pyvisa, csv"): a line
-that starts with "import", then a comma, then the name. It stops at "#", so
-a name in a comment is not read, and it needs the comma right before the
-name, so "import os, my.pyvisa" is not a match. A "from x import a, visa"
-line imports a name called visa, not the module, and is not a match.
-
-Two more modes serve a program that asks PyVISA for its simulator (README REQ-008.24 to .27) by a
-text that ends in "@sim", which no import scan sees. They print nothing when it does not ask:
+For a program that asks for the simulator with a text ending in "@sim" (README REQ-008.24 to .27):
   --sim-add <file>  adds pyvisa-sim to a requirements list that has pyvisa, prints its name
-  --sim-flags       prints the PyInstaller options for it, if it is installed
-
-Canonical source of the HP_DETECT_VISA payload of run_setup.bat; after editing, run
-tools/sync_payload.py (tests/test_detect_visa.py compares the two).
+  --sim-flags       prints its PyInstaller options if installed; --user-site also looks in the user's own packages
 """
 import os, re, sys
 
@@ -99,8 +77,11 @@ def add_sim(path):
     if 'pyvisa' not in names or 'pyvisa-sim' in names or not asks_for_sim():
         return
     end = b'\r\n' if b'\r\n' in raw else b'\n'
+    lead = b'' if raw.endswith(b'\n') else end
+    if raw.rstrip().endswith(b'\\'):  # pip joins the next line to one that ends in a backslash
+        lead += end
     with open(path, 'ab') as handle:
-        handle.write((b'' if raw.endswith(b'\n') else end) + b'pyvisa-sim' + end)
+        handle.write(lead + b'pyvisa-sim' + end)
     print('pyvisa-sim')
 
 def main():
@@ -109,6 +90,9 @@ def main():
         sys.path[:] = [p for p in sys.path if p not in ('', ROOT)]
         if sys.argv[1] == '--sim-add':
             return add_sim(sys.argv[2])
+        if '--user-site' in sys.argv[2:]:  # system Python: packages from "pip install --user"
+            import site
+            site.addsitedir(site.getusersitepackages())
         from importlib.util import find_spec
         if find_spec('pyvisa_sim') and asks_for_sim():
             print('--hidden-import=pyvisa_sim --collect-data=pyvisa_sim')

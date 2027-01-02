@@ -2,9 +2,8 @@
 
 Run from the program folder:  python ~web_folders.py ENTRY.py RECORD.txt
 
-A one-file EXE holds only code, so a Flask app that starts fine answers every
-page with error 500 (jinja2 TemplateNotFound). PyInstaller cannot see the
-folders: Flask looks for them by name while the program runs.
+A one-file EXE holds only code, and Flask looks for its page folders by name
+while the program runs, so PyInstaller cannot see them.
 
 Reads the entry file and the modules of the program it imports, and starts
 nothing. For each Flask(...) or Blueprint(...) it takes the folders Flask would
@@ -19,8 +18,7 @@ No Flask: no RECORD is written. A folder whose path is not plain ASCII without
 spaces gets an "S|" line and is left out, because the path goes into a command
 line of cmd.exe.
 
-Canonical source of the HP_WEB_FOLDERS payload in run_setup.bat; after editing
-run `python tools/sync_payload.py HP_WEB_FOLDERS tools/web_folders.py`.
+Source of HP_WEB_FOLDERS in run_setup.bat: sync with tools/sync_payload.py.
 """
 import ast
 import hashlib
@@ -65,7 +63,8 @@ def read_file(path):
                 up = up[: len(up) - node.level + 1]
                 base = ".".join(up + [base] if base else up)
             elif base.split(".")[0] == "flask":
-                makers.update((a.asname or a.name, a.name) for a in node.names)
+                names = {a.asname or a.name: a.name for a in node.names}
+                makers.update(dict(zip(PLACES, PLACES)) if "*" in names else names)
             imports += [base] if base else []
             imports += [(base + "." if base else "") + a.name for a in node.names]
     for node in nodes:
@@ -115,6 +114,8 @@ def web_folders(entry):
 def record_lines(entry):
     lines = []
     for folder in web_folders(entry):
+        if folder.splitlines() != [folder]:  # a line break would write a second record line
+            continue
         files = [os.path.join(d, n) for d, _, names in os.walk(folder) for n in names]
         if not files:
             lines.append("N|" + folder)
