@@ -57,6 +57,7 @@ tests/
   selftest.ps1                 Bootstrap self-tests (empty repo + stub hello_stub.py)
   selftests.ps1                Console message validation (replays bootstrap log)
   selfapps_entry.ps1           Entry selection precedence tests; scenarios M and N (REQ-002.29/.30) start a package whose command is only in pyproject.toml (`self.entry.pyproject_script*`)
+  selfapps_src_hint.ps1        README REQ-002.41 and .42: run_setup.bat next to a folder src that holds the program as a package names the folder and the files to copy, and the copy steps done as written end in a working EXE (`self.srchint.*`, contract-uv lane, gating)
   selfapps_envsmoke.ps1        Full environment verification (conda/pip/imports); Item 115 added `self.env.smoke.minicondafolder` (REQ-003.2: with conda as the provider the interpreter sits under the Miniconda in %PUBLIC%)
   selfapps_single.ps1          Single Python file bootstrap test
   selfapps_reqspec.ps1         Requirements specifier parsing tests (~= compatible release)

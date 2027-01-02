@@ -1509,7 +1509,10 @@ program that is valid.
 >   bootstrapper starts it. markitdown's `__main__.py` is one. The syntax is valid, so REQ-021.4 used to let the run
 >   install every package first and then fail. A dot import inside `try:`, an `if` block or a function does not count,
 >   and neither does a file that sets its own `__package__` (PEP 366), because such a file may start. A name of that kind
->   inside a class or a function is not the file's own.
+>   inside a class or a function is not the file's own. Reading the name, as `globals().get("__package__")` does,
+>   sets nothing, so such a file is still reported.
+> - REQ-016.20: a file such as `run_report.py` can stand next to a folder `report` that only holds data, which is why
+>   the note also asks for the import. The interpreter reads the imports of the entry file and runs none of it.
 > - REQ-021.12: the files above are compared again after the answer, because the question can stay open for a long time,
 >   and they are only ever created, never opened for writing when they exist.
 > - Mechanism: `:package_gate` runs right after the entry file is chosen, when the interpreter exists and no package is
@@ -1629,7 +1632,7 @@ program that is valid.
 - **REQ-016.17** [minor] The bootstrapper **shall**, with the note of REQ-016.15, quote the program's `XLRDError` line.
 - **REQ-016.18** [minor] The bootstrapper **shall not** show the reminder of how to pass launch arguments with the note of REQ-016.15.
 - **REQ-016.19** [minor] The bootstrapper **shall**, with the note of REQ-016.15, say that `xlrd==1.2.0` fails on Python 3.9 and later when the defusedxml package is installed.
-- **REQ-016.20** [minor] The bootstrapper **shall**, in the briefings of REQ-016.1, REQ-016.7 and REQ-027, when the entry file is named `run_<name>.py` and a folder `<name>` is next to it, say that a package often needs options and show the command that lists them and the command that passes them.
+- **REQ-016.20** [minor] The bootstrapper **shall**, in the briefings of REQ-016.1, REQ-016.7 and REQ-027, when the entry file is named `run_<name>.py`, a folder `<name>` is next to it and the file imports `<name>` or a module of it, say that a package often needs options and show the command that lists them and the command that passes them.
 - **REQ-016.21** [minor] The bootstrapper **shall**, in the briefings of REQ-016.10 and REQ-016.11, when no pattern of REQ-016.10, REQ-016.14 or REQ-016.15 matches, the program's saved error output holds no line that starts with `Traceback (most recent call last):` and a line of its saved standard output starts with `usage:` (in any case), show how to pass launch arguments through the bootstrapper before it quotes at most two of the program's own lines.
 - **REQ-016.22** [minor] The bootstrapper **shall**, when the standalone EXE exists, with the note of a usage line (REQ-016.10, REQ-016.21) and the note of REQ-016.14, say that a program that needs only a file can be started by dropping the file onto the EXE.
 - **REQ-016.25** [major] The bootstrapper **shall**, when a run built an EXE of a program whose code saves a file in a folder it takes from `__file__`, name in the briefing the line that saves the file and say that the EXE does not keep that file.

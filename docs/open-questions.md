@@ -51,29 +51,37 @@ Each question names what it blocks and the default the pull request uses meanwhi
    question. Options: (A) plain summary plus the exit code note, as built, so both ways of saying it worked end alike;
    (B) remember Miniconda but keep the warning, because the program did stop with an error. Default: A. Blocks nothing.
 
-## From change 6 (the deeper `__main__.py` hint and the package note, 2026-12-18)
+## From change 6 (the deeper `__main__.py` hint and the package screen, 2026-12-18)
 
-1. **Should an entry file that belongs to a package stop the run instead of warning?** When the entry has an
-   unguarded module-level dot import (markitdown's `from .__about__ import __version__`), the bootstrapper now
-   prints a note with a two-line launcher and carries on, so Python then stops the program with "attempted
-   relative import with no known parent package" and the run reports that failure. README REQ-021.4 says a file
-   whose syntax is valid is never stopped at the pre-check, which is why it only warns. Options: (A) warn and
-   continue, as built; (B) stop before the environment and EXE steps with the same note, which saves the time
-   of a run that cannot work but needs a carve-out in REQ-021.4 and a new state for the status file; (C) write
-   the launcher file itself next to the package folder and run that, which changes the user's folder and needs a
-   new shall. Default: A. Blocks nothing; the text is pinned by `tests/test_preflight_check.py` and the
-   `self.preflight.package` row.
+1. **How long should the starter file be when the package has no plain `main()`?** This is the file of README
+   REQ-021.8 to REQ-021.11 (setup writes it in the folder above the package). Carrying the target into the EXE is the
+   question CodeRabbit raised on PR #562. With a `main()` that takes no arguments the file is `from mypkg.cli import
+   main` plus `main()`, and nothing is open. Otherwise, for a module `mypkg.cli`, the three choices are:
+   - **A, three lines, as built.**
+     ```
+     import runpy
+     def _pvw_bundle(): import mypkg.cli as _pvw_main
+     runpy.run_module("mypkg.cli", run_name="__main__", alter_sys=True)
+     ```
+     Loses only tidiness: line 2 is a function that nothing calls, so a reader may delete it. It is there because
+     PyInstaller finds modules by `import` statements, not by a name in text.
+   - **B, two lines.**
+     ```
+     import runpy
+     runpy.run_module("mypkg.cli", run_name="__main__", alter_sys=True)
+     ```
+     Loses the working EXE on the first build: it does not hold the package, so its check run fails with
+     `No module named 'mypkg'`. The repair that setup already has can rebuild it, but only after a yes to running the
+     program again, so an automated run ends with a broken EXE. The closing note about options (REQ-016.20) also
+     goes away, because it looks for an `import` of the package.
+   - **C, two lines and a tip** on the screen that the EXE may need PyInstaller's `--hidden-import` option.
+     Loses what B loses, and setup has no setting that passes a PyInstaller option through, so a beginner could only
+     act on the tip by running PyInstaller by hand.
 
-2. **Should the `runpy` launcher carry its target into the EXE?** When the note offers `import runpy` plus
-   `runpy.run_module("pkg.mod", run_name="__main__")` (no simple `main()`), the launcher works under Python, but
-   PyInstaller cannot see a module named only in a string, so the EXE may not hold it, and runpy's error is a
-   plain ImportError that the hidden-import repair does not read (CodeRabbit, PR #562). Options: (A) leave it, as
-   built, since the run under Python works and the EXE failure is reported; (B) add a launcher line that names
-   the module in a way PyInstaller's analysis sees without running it twice, which changes the two-line wording
-   the maintainer approved; (C) say in the note that the EXE may need
-   `--hidden-import pkg.mod`. Default: A. Blocks nothing.
+   Default: A, as built. Blocks nothing. B's failure and its repair were seen on Linux with PyInstaller 6.22.3
+   (2027-01-01), not on Windows.
 
-3. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder whose name has an accented letter (`cafe` with an accent on the e) is a
+2. **Should a package folder with a non-ASCII name keep its name in the launcher?** A folder whose name has an accented letter (`cafe` with an accent on the e) is a
    valid Python package name, but the note is written in ASCII so it shows the same way in every console code
    page, and today it tells the user to rename the folder to `caf_` (and shows the old name as `caf\xe9`)
    (CodeRabbit, PR #562). Options: (A) keep the rename advice, as built, since an ASCII name also avoids code-page

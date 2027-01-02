@@ -5690,7 +5690,7 @@ file's own startup block. For a nested package (`outer\inner\cli.py` with `from 
 names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the import as Python
 reads it, not the whole source line, so a comment on that line stays out of the log. The check looks only at top-level
 statements: a dot import inside `try:`, an `if` block or a function shows no screen, and neither does a file that sets
-its own `__package__`. If the check cannot finish, the run goes on:
+its own `__package__` (one that only reads the name is still reported). If the check cannot finish, the run goes on:
 
 ```
 [WARN] REQ-021: the check for a package's entry file could not finish; continuing without it.
@@ -5706,8 +5706,8 @@ If the check did find a package and only the screen fails, the run stops all the
 ```
 
 **46c. The end of a run that used a starter file (README REQ-016.20).** When the entry is `run_<name>.py` with a folder
-`<name>` next to it, whether you wrote it or setup did (46a or 46b), both briefings add this after the commands that run
-the program:
+`<name>` next to it and it imports from that folder, whether you wrote it or setup did (46a or 46b), both briefings add
+this after the commands that run the program (a `run_report.py` that only reads files in a folder `report` gets no note):
 
 ```
  NOTE: your program is a package, and a package often needs to be told

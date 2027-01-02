@@ -85,8 +85,11 @@ batch file. After exit 2 the run stops whatever happens next: a screen that fail
 `endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
 **without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
 sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
-folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name and the folder
-next to it, so it also shows for the starter files of REQ-002.29 and REQ-002.31.
+folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name, the folder
+next to it and an `import` of that folder in the entry file (read with `ast` by `%HP_PY% -I`, so a folder that only holds
+data shows nothing), so it also shows for the starter files of REQ-002.29 and REQ-002.31. A new starter shape has to name the
+package in an `import` statement, or the note goes silent for it. `package_facts` counts only a WRITE of `__package__`
+(an assignment, `global`, `setattr`, a dict or keyword key), never a read such as `globals().get`.
 
 ---
 
