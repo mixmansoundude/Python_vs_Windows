@@ -1,8 +1,9 @@
 """preflight_check (HP_PREFLIGHT_CHECK) -- REQ-021 static syntax check of the entry file.
 
 python preflight_check.py [--package] <entry.py>. Exit 0: valid. 1: syntax error, Python's message on
-stderr. 2: (--package) dot-import launcher note on stdout (change 6). 3: could not decide; the caller
-warns and goes on (REQ-021.4). 4: not UTF-8, no coding line, report on stderr (REQ-021.7).
+stderr. 2: (--package) the entry belongs to a package, facts as JSON on stdout for package_gate.py
+(REQ-021.8). 3: could not decide; the caller warns and goes on (REQ-021.4). 4: not UTF-8, no coding
+line, report on stderr (REQ-021.7).
 compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Payload source; sync tested.
 """
 import os
@@ -18,11 +19,10 @@ NOT_UTF8 = """*** [ERROR] REQ-021: Your Python program file is not saved as UTF-
 """
 
 
-def package_note(path):
+def package_facts(path):
     import ast
+    import json
     import keyword
-    import os
-    import re
 
     def ident(name):
         # ASCII letters, digits and _, not a keyword.
@@ -36,7 +36,12 @@ def package_note(path):
     tree = ast.parse(data)
     # Top-level dot imports only, not under try/if or in a function.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
-    if not hit:
+    # A file that sets its own __package__ (PEP 366) can start as a plain script; in a def that takes a global.
+    own = [tree]
+    for x in own:
+        own += [y for y in ast.iter_child_nodes(x) if not hasattr(y, 'decorator_list')]
+    if not hit or any(getattr(x, 'id', 0) == '__package__' and isinstance(x.ctx, ast.Store) for x in own) or any(
+            '__package__' in [getattr(x, 'value', 0)] + (getattr(x, 'names', 0) or []) for x in ast.walk(tree)):
         return 0
     # The parsed import, not the line: no comment or other code goes to the log.
     h = hit[0]
@@ -74,29 +79,22 @@ def package_note(path):
     if simple:
         lines = ['from %s import main' % target, 'main()']
     else:
-        lines = ['import runpy', 'runpy.run_module("%s", run_name="__main__")' % target]
-    name = 'run_%s.py' % names[0]
-    out = ['',
-           'Note: %s in the "%s" folder belongs to a Python package.' % (fname, os.path.basename(folder)),
-           '  Line %d: %s' % (hit[0].lineno, text),
-           '  A dot import like this only works when the folder is loaded as a package. Run as a loose',
-           '  script, Python stops with "attempted relative import with no known parent package".']
-    for old, new in zip(parts, names):
-        if old != new:
-            out.append('  Rename the folder "%s" to "%s" first: a package name may hold only letters,' % (old, new))
-            out.append('  digits and underscores.')
+        # The function is never called: PyInstaller finds modules by import statements, not by a string.
+        lines = ['import runpy', 'def _pvw_bundle(): import %s as _pvw_main' % target,
+                 'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target]
+    fix = [['folder', x, y] for x, y in zip(parts, names) if x != y]
     if names[-1] != mod:
-        out.append('  Rename the file "%s" to "%s.py" first, for the same reason.' % (fname, names[-1]))
-    out += ['  To run it, save these two lines as %s in the folder above the "%s" folder:' % (name, parts[0]),
-            '      ' + lines[0], '      ' + lines[1],
-            '  Then copy run_setup.bat next to %s and run: run_setup.bat %s' % (name, name), '']
-    sys.stdout.write('\n'.join(out).encode('ascii', 'backslashreplace').decode('ascii') + '\n')
+        fix.append(['file', fname, names[-1] + '.py'])
+    json.dump({'file': fname, 'folder': os.path.basename(folder), 'line': h.lineno, 'text': text, 'lines': lines,
+               'name': 'run_%s.py' % names[0], 'top': parts[0], 'above': d, 'levels': len(parts), 'fix': fix,
+               'module': target[:-9] if target.endswith('.__main__') else target,
+               'inline': b'# /// script' in data}, sys.stdout)
     return 2
 
 
 try:
     if len(sys.argv) == 3 and sys.argv[1] == '--package':
-        sys.exit(package_note(sys.argv[2]))
+        sys.exit(package_facts(sys.argv[2]))
     if len(sys.argv) != 2:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:

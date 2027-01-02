@@ -198,6 +198,9 @@ choice should never come out empty. A person who names a file should get that fi
   `__init__.py`, write a launcher file that starts that target.
 - **REQ-002.30** [major] The bootstrapper **shall** use the launcher file of REQ-002.29 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.41** [major] The bootstrapper **shall**, when the folder holds no `.py` file and REQ-002.29 or REQ-002.31 would write a
+  launcher file in its folder `src` if the `pyproject.toml` file were there too, name the folder `src` and the files to copy into it.
+- **REQ-002.42** [minor] The bootstrapper **shall not**, with the message of REQ-002.41, name another folder to run from.
 - **REQ-002.31** [major] The bootstrapper **shall**, when the folder holds no `.py` file, REQ-002.29 wrote no
   launcher file, and exactly one folder here holds both an `__init__.py` and a `__main__.py`, with a name that is an
   ASCII Python identifier and not a Python keyword, write a launcher file that runs that package as
@@ -205,7 +208,7 @@ choice should never come out empty. A person who names a file should get that fi
 - **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
   REQ-002.2.
 - **REQ-002.40** [minor] The bootstrapper **shall**, when the folder holds a Jupyter notebook (`.ipynb`) and no
-  `.py` file, say how to save the notebook as a `.py` file.
+  `.py` file, and the message of REQ-002.41 is not given, say how to save the notebook as a `.py` file.
 - **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
   file that another candidate file of the folder imports, unless skipping would leave no candidate.
 - **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
@@ -273,11 +276,17 @@ choice should never come out empty. A person who names a file should get that fi
 >   parse), because the batch file cannot tell whether Python could run it; the run then ends as REQ-002.1 says.
 >   Hidden folders count too. A package named `dist` or `__pycache__` also writes nothing, because the EXE reuse
 >   check (`tools/fast_check.ps1`) leaves those folders out and would never rebuild the EXE after a change there. A
->   package one folder further down (a `src` layout) is not looked for. The launcher relies on `runpy`, which a
+>   package one folder further down (a `src` layout) gets the message of REQ-002.41 and no launcher. The launcher relies on `runpy`, which a
 >   PyInstaller EXE supports. It does not work in a Nuitka build (`PVW_BUILDER`, REQ-009.17, or the fallback when the
 >   PyInstaller build fails): Nuitka compiles modules to machine code, and the EXE stops at start with
 >   `'nuitka_module_loader' object has no attribute 'get_code'` (seen with Nuitka 4.4.4 on Linux; no Windows row shows
 >   it).
+> - REQ-002.41 and REQ-002.42 (the tutorial program `src_layout_greeter` of PR #617): the Python Packaging User Guide puts a program in
+>   `src\<package>` next to `pyproject.toml`. The older hints named the package folder itself, or a `tests` folder that happens to hold a
+>   `.py` file, and the program cannot start from either. The two launcher subroutines answer whether they could start it from `src`
+>   (`HP_LOOK_IN`), so nothing is said when they could not. `pyproject.toml`, `requirements.txt` and `runtime.txt` are named when they are
+>   there, because setup reads them only in its own folder. A `requirements.txt` with a `-r` or `-c` line gets one more line, because such a
+>   path starts at the folder of `requirements.txt`. Rows `self.srchint.*` (`tests/selfapps_src_hint.ps1`, contract-uv lane).
 > - REQ-002.33 (backlog Item 136, the `pandas_excel_tutorial` real-world program): a tutorial with `excel_files.py`
 >   and the helper module `countries.py` it imports, neither with a guard, ran `countries.py`, which defines a
 >   function and prints nothing, because it sorts first. A file counts as imported when another candidate (not a
@@ -711,6 +720,10 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
     the name adds no constraint.
   - **REQ-005.1.20** [major] The bootstrapper **shall**, when it merges the inputs and one input holds two or more lines for
     a package of which one pins an exact version, use the last such pin for that input.
+  - **REQ-005.1.21** [major] The bootstrapper **shall**, when it rewrites `requirements.txt`, keep every comment line of the
+    file.
+  - **REQ-005.1.22** [major] The bootstrapper **shall**, when it rewrites `requirements.txt` and keeps the package of a
+    line that ends with a comment, keep that comment on a line of the same package.
   - Notes (not requirements): a folder that was last run before the merge existed has no record, so its first run
     after the change is a cold run (the union). The run that deletes a package from one input while `pyproject.toml`, which
     the bootstrapper does not rewrite, or an input changed since its record still lists it brings the package back, with
@@ -727,6 +740,33 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
     failed install changes nothing there and keeps the records (REQ-005.1.6). Tests:
     `tests/test_dep_merge.py` (unit), `self.depsource.*` (cold runs), `self.depmerge.later.*` (later runs),
     `self.pep723.pyproject.merge`, `self.realapp.edit_rerun`.
+
+---
+
+- **REQ-005.17** [major] The bootstrapper **shall**, when `requirements.txt` starts with a UTF-16 byte order mark, save the
+  file as UTF-8 with the same lines before it reads a dependency from it.
+- **REQ-005.18** [minor] The bootstrapper **shall**, when it saves the file as REQ-005.17 describes, say so on the console with
+  the PowerShell command that writes the file in an encoding it can read.
+- **REQ-005.19** [major] The bootstrapper **shall** put a `#` in front of each line of `requirements.txt` that holds only the name
+  of a module of the standard library, with or without a version and a comment.
+- **REQ-005.20** [minor] The bootstrapper **shall**, when it changes a line as REQ-005.19 describes, name the module, its line
+  number and the reason on the console.
+- **REQ-005.21** [minor] The bootstrapper **shall**, when the text behind a UTF-16 byte order mark is not UTF-16, leave
+  `requirements.txt` as it is and name the Notepad steps that save it as UTF-8 on the console.
+- **REQ-005.22** [major] The bootstrapper **shall**, when it cannot make the check that REQ-005.17 and REQ-005.19 need, say so on
+  the console and continue the run with `requirements.txt` as it is.
+
+  > **Note (non-normative).** `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16. uv and pip read that, but the
+  > dependency scan (REQ-005.12) added its finds as plain bytes, after which uv refused the file and its pins were lost. A file
+  > that an older version of the bootstrapper damaged this way is read again. PyPI has no `os` and no `tkinter`, and one name
+  > without a package stops the install of the whole list. For a few names (`pathlib`, `typing`, `datetime`) it has an old or an
+  > unrelated package, which the program would not import, because the standard library is searched first; those lines are skipped
+  > too. The names are the ones the interpreter of the run reports, so `distutils` counts on Python 3.11 and not on 3.12. The
+  > comparison ignores capitals, apart from `DateTime`, which is Zope's package. A line with a marker, a URL, an extra or an
+  > option, or one continued with a backslash, is left as it is, and this check deletes no line. Only `requirements.txt` is checked, not `pyproject.toml` or a PEP 723
+  > header. Mechanism: `:req_file_check`, `tools/req_file_check.py`, before the lists are joined and merged. Tests:
+  > `self.reqfile.utf16`, `self.reqfile.names`, `self.reqfile.nohelper`, `self.reqfile.helperfails` (`tests/selfapps_req_file.ps1`),
+  > `tests/test_req_file_check.py`.
 
 ---
 
@@ -1297,8 +1337,8 @@ bootstrapper should therefore run the program once per invocation and should ask
   and no step of the Miniconda tier has failed and the question of REQ-018.60 does not follow at the end of the
   run, ask the user once, with no time limit, whether the program worked anyway, with "no" as the default, and say
   in that question that a yes makes later setups start with Miniconda.
-- **REQ-018.50** [major] The bootstrapper **shall** record the build as confirmed by the user, and the Miniconda
-  provider under REQ-009.9, only when the user answers yes to the question of REQ-018.49 explicitly.
+- **REQ-018.50** [major] The bootstrapper **shall**, after the question of REQ-018.49, record the build as confirmed
+  by the user, and the Miniconda provider under REQ-009.9, only when the user answers yes to that question explicitly.
 - **REQ-018.51** [major] The bootstrapper **shall**, on a yes to the question of REQ-018.49, end the run with the
   summary of a verified build instead of the warning that the build could not be verified, with a note that the
   verification run exited with its exit code and that the user said it worked.
@@ -1495,13 +1535,29 @@ program that is valid.
 - **REQ-021.3** [major] The report under REQ-021.2 **shall** state that the error is in the user's program
   and not in dependency installation or in the EXE build.
 - **REQ-021.4** [critical] When the entry file's syntax is valid, the bootstrapper **shall** continue the
-  run, whatever the state of the folder.
+  run, whatever the state of the folder, except for an entry file of REQ-021.8.
 - **REQ-021.5** [minor] When the entry file's syntax is valid, the bootstrapper **shall** leave the folder
   unchanged, except for working files.
 - **REQ-021.6** [major] The bootstrapper **shall** treat as a syntax error every error that the Python
   compiler of the selected interpreter reports when it compiles the entry file.
 - **REQ-021.7** [major] The report under REQ-021.2 **shall**, when the entry file holds bytes that are not UTF-8
   and declares no source encoding, state that the file is not saved as UTF-8.
+- **REQ-021.8** [major] The bootstrapper **shall**, when the entry file has a relative import among its top-level
+  statements and does not set `__package__`, show why Python cannot start the file from its own folder and the steps
+  that start it from the folder above its package, before it installs any of the program's packages.
+- **REQ-021.9** [major] The bootstrapper **shall**, after the steps of REQ-021.8, when it can do them, ask whether to do
+  all of them, to write the starter file only, or to do nothing.
+- **REQ-021.10** [major] When the user chooses all steps of REQ-021.9, the bootstrapper **shall** write a starter file
+  and a copy of itself in the folder above the package, and start that copy with the starter file as the entry file and
+  the same program arguments.
+- **REQ-021.11** [major] When the user chooses the starter file only at REQ-021.9, the bootstrapper **shall** write the
+  starter file, with the lines it has shown, in the folder above the package.
+- **REQ-021.12** [critical] The bootstrapper **shall not**, for REQ-021.10 and REQ-021.11, replace a file that is
+  already in the folder above the package.
+- **REQ-021.13** [major] The bootstrapper **shall** treat the question of REQ-021.9 as answered with nothing when the
+  answer is empty or not one of the choices and, without waiting, in a non-interactive run.
+- **REQ-021.14** [major] The bootstrapper **shall**, after REQ-021.8, end the run in the entry file's folder without
+  installing the program's packages, building an EXE or starting the entry file there.
 - **REQ-021.15** [major] The bootstrapper **shall**, when Python stops at syntax that came with a later Python version than
   the selected interpreter, report the version the program needs, and what to put in `runtime.txt`, in place of the
   report under REQ-021.2.
@@ -1543,6 +1599,29 @@ program that is valid.
 >   call it a syntax error; the run still stops, as REQ-021.6 asks. It also covers a file whose only non-UTF-8
 >   bytes sit in a comment, which `compile()` accepts but `python file.py` rejects. A file that declares an
 >   encoding is left to the compiler. Found by the real-world program `notepad_ansi` (PR #566).
+> - REQ-021.8 to REQ-021.14: a file with `from .x import y` at its top level belongs to a package, and Python always
+>   stops it with `attempted relative import with no known parent package` when it is started as a script, as the
+>   bootstrapper starts it. markitdown's `__main__.py` is one. The syntax is valid, so REQ-021.4 used to let the run
+>   install every package first and then fail. A dot import inside `try:`, an `if` block or a function does not count,
+>   and neither does a file that sets its own `__package__` (PEP 366), because such a file may start. A name of that kind
+>   inside a class or a function is not the file's own.
+> - REQ-021.12: the files above are compared again after the answer, because the question can stay open for a long time,
+>   and they are only ever created, never opened for writing when they exist.
+> - Mechanism: `:package_gate` runs right after the entry file is chosen, when the interpreter exists and no package is
+>   installed yet. `~preflight_check.py --package` decides and writes the facts, `~package_gate.py`
+>   (`tools/package_gate.py`) prints the screen and does the writing. A check that cannot decide logs a `[WARN]` or
+>   says nothing, and the run continues. Once it has said that the file belongs to a package the run always stops, also
+>   when the screen cannot be printed: two lines then say to start the program from the folder above.
+> - The starter file is `run_<package>.py`. It holds `from <package>.<module> import main` and `main()` when that does
+>   the same as starting the file, and otherwise starts the file with `runpy`, with a never-called import that lets
+>   PyInstaller find the package. It works from the folder ABOVE the package, so it goes there, and so does the copy.
+> - All steps are not offered when a different `run_setup.bat` is above. No choice is offered, only the steps, when a
+>   different `run_<package>.py` is above, a folder or file name has to change first, or the folder above is the top
+>   folder of a drive.
+> - The run that ends by REQ-021.14 writes `state` `error` and `exitCode` 1 in the entry file's folder, because nothing
+>   was set up there. After the choice of all steps the exit code is the one of the new run, whose log and status file are
+>   in the folder above.
+> - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
 
 ---
 
@@ -1645,6 +1724,7 @@ program that is valid.
 - **REQ-016.17** [minor] The bootstrapper **shall**, with the note of REQ-016.15, quote the program's `XLRDError` line.
 - **REQ-016.18** [minor] The bootstrapper **shall not** show the reminder of how to pass launch arguments with the note of REQ-016.15.
 - **REQ-016.19** [minor] The bootstrapper **shall**, with the note of REQ-016.15, say that `xlrd==1.2.0` fails on Python 3.9 and later when the defusedxml package is installed.
+- **REQ-016.20** [minor] The bootstrapper **shall**, in the briefings of REQ-016.1, REQ-016.7 and REQ-027, when the entry file is named `run_<name>.py` and a folder `<name>` is next to it, say that a package often needs options and show the command that lists them and the command that passes them.
 
 > **Notes (non-normative).**
 > - Rationale: the audience is a beginner who was handed Python code. A frozen EXE brings two common confusions (a window that flashes shut, output that appears late) and a slow first appearance that looks like a hang. A partial or failed dependency install can still reach the briefing, so the caveat does not vouch for the installation.
@@ -2179,10 +2259,10 @@ PY
 
 Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` with the new base64 text. The batch file comments point back to this section when further guidance is needed.
 
-**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2026-12-27;
+**Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2027-01-02;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 38 embedded `HP_*` payloads, 36 have a canonical `tools/`
-source file (29 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 40 embedded `HP_*` payloads, 38 have a canonical `tools/`
+source file (31 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely

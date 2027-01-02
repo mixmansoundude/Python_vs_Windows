@@ -108,9 +108,17 @@ and after the fix on purpose: a `return` outside a function is accepted by ast.p
 compiler, so it pins that the in-memory check stays as strict as py_compile was),
 self.preflight.no_powershell, self.preflight.ps_check_fail, self.preflight.lf_only,
 self.preflight.cwd_not_writable, self.preflight.ps_capability_fail,
-self.preflight.package, self.preflight.package.launcher (real and conda-full lanes -- selfapps_preflight.ps1;
-REQ-021.4, change 6: an entry file with an unguarded module-level dot import prints a note that it belongs to a package,
-with a two-line launcher, and the run continues; the launcher row runs those two lines and needs the program's output),
+self.preflight.package, self.preflight.package.launcher, self.preflight.package.starter, self.preflight.package.above,
+self.preflight.package.keep (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.8 to REQ-021.14 and REQ-016.20:
+an entry file with an unguarded module-level dot import belongs to a package. First row: an automated run shows the
+steps before anything is installed, changes nothing above and stops with state error, exit 1; the cut-out gate also runs
+with a screen helper that fails, which still stops, and with no check, which goes on. `.launcher` does the
+printed steps by hand and needs the program's output, state ok and the note about options, which it also cuts out of
+run_setup.bat and runs for an entry given with its full path. `.starter` answers S through
+`HP_TEST_PACKAGE_ANSWER`: only the starter file, with the printed lines; and it runs the cut-out answer lines with nine
+answers, where only a whole A or S counts. `.above` answers A from another folder, with
+arguments, below `R&D files`: starter and copy written, that run ends ok, and its EXE prints the package's output.
+`.keep` answers A with a different starter file already above: it is kept and no choice is offered),
 self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
@@ -196,6 +204,20 @@ find the file specified." and the running line was written into a file named `30
 
 ```
 self.conda.base.update, self.conda.base.update.skip, self.conda.base.update.failed, self.conda.base.update.crashed
+```
+
+## contract-uv lane rows: a `uv venv` that fails reaches Miniconda (`selfapps_uv_venv_fail.ps1`, gating, Item 141)
+
+README REQ-009 (an environment creation that fails cascades to the next provider tier) for the uv tier. One real
+bootstrap of a folder whose `runtime.txt` names `python-3.7`: uv has no Python 3.7 for Windows, so `uv venv` fails.
+The bootstrapper then has to install Miniconda, which the uv-first start had not downloaded, and run the program under
+Python 3.7. The row requires the uv-first line, the `UV_FALLBACK reason=venv_create_failed` line, Miniconda installed
+into the run's own empty `PUBLIC` (the launch file records it with `set PUBLIC>`), the conda provider line, the
+interpreter under that Miniconda's environment, the program's `VENVFAIL_APP_RAN 3.7` line in `~run.out.txt`, state `ok`
+with exit code 0 and `runtime.txt` unchanged. It is skipped (pass, `skip`) under `HP_FORCE_CONDA_ONLY` and off Windows.
+
+```
+self.uv.venvfail.conda
 ```
 
 ## contract-uv lane rows (flag-triggered)
@@ -1296,6 +1318,32 @@ self.workdir.repair
 self.workdir.optbuild
 ```
 
+## selfapps-py37-entry NDJSON rows (selfapps_py37_entry.ps1, conda-full lane only, gating, Item 142)
+
+README REQ-002.11 (a single substantive `__main__` guard decides), REQ-002.12 (the alphabetical fallback) and REQ-004.1
+(`runtime.txt` picks the interpreter). `~find_entry.py` runs under the environment's own interpreter, so a `runtime.txt`
+of `python-3.7` makes it run under 3.7, which uv has no Windows build of and conda provides. Two real bootstraps with
+conda forced, each in its own folder: `.guard` holds a helper file that sorts before the program and a program whose
+work sits under `if __name__ == "__main__":`, and the program must be chosen and run; `.unparseable` holds a plain script
+and a file that does not parse (a Python 2 `print` statement), and the run must reach the alphabetical fallback log line
+and run the script instead of stopping at "No entry script detected". Each row requires the console's `Interpreter:` line,
+the `Chosen entry:` line, the program's marker in `~run.out.txt`, `python 3.7` from the program itself, state `ok` with
+exit code 0 and `runtime.txt` unchanged. Details carry finished, seconds, exit code, state and, only when something is
+wrong, `problems` and a console excerpt. Each bootstrap has a 30 minute limit. Skips on non-Windows.
+
+```
+self.entry.py37.guard
+self.entry.py37.unparseable
+```
+
+## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
+
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+
+```
+self.embed.sdist.build
+```
+
 ## selfapps-dep-source-matrix NDJSON rows (selfapps_dep_source_matrix.ps1, real lane only, gating)
 
 Gap T2 of `docs/plan-test-suite-gaps.md` (README REQ-005.1, "Source Resolution (authoritative order)"; Item 89: the
@@ -1356,7 +1404,9 @@ first run to have agreed (`baselineOk`), so a broken first run cannot hide behin
 list stay installed in the environment (documented, harmless), so the rows assert the lists and the log, not an absence
 from `~dependency_installed.txt`. Skips on non-Windows. `.second_line` (REQ-005.1.20, Item 138) runs `requirements.txt` =
 `six`, appends `six==1.16.0` below it and requires 1.16.0 installed and the pin still in the file and in the header. `.two_bounds` (REQ-005.1.19) starts with `six>=1.16.0` and `six<1.17.0` on two lines and
-requires both bounds in `requirements.txt` and in the header after a second run that changes nothing.
+requires both bounds in `requirements.txt` and in the header after a second run that changes nothing. `.comments`
+(REQ-005.1.21 and .22, Item 145) reads the same two runs: the comment line above the two lines and both end-of-line comments are
+still in `requirements.txt` after the second run merged it with the header.
 
 ```
 self.depmerge.later.baseline
@@ -1369,6 +1419,7 @@ self.depmerge.later.header_add
 self.depmerge.later.delete_last
 self.depmerge.later.second_line
 self.depmerge.later.two_bounds
+self.depmerge.later.comments
 ```
 
 ## selfapps-log-rotate NDJSON rows (selfapps_log_rotate.ps1, real lane only, gating)
@@ -2543,6 +2594,20 @@ self.nivisa.signals.nonint
 self.nivisa.signals.control
 ```
 
+## selfapps-src-hint NDJSON rows (selfapps_src_hint.ps1, contract-uv lane only)
+
+README REQ-002.41 and REQ-002.42: `run_setup.bat` next to a `src` folder that holds the program as a package. `.scripts` has its command in
+`pyproject.toml` and a decoy `tests` folder, `.followed` copies the files the window names into `src` and bootstraps there (`run_greet.py`, an EXE that
+greets), `.main` has a `__main__.py` and a `requirements.txt`, `.quiet` has two commands, which setup could not start from `src` either, so only the
+older hint shows. `details.hint` holds the lines. All rows skip with `skip=true` off Windows.
+
+```
+self.srchint.scripts
+self.srchint.followed
+self.srchint.main
+self.srchint.quiet
+```
+
 ## selfapps-stop-pause NDJSON rows (selfapps_stop_pause.ps1, contract-uv lane only, GATING)
 
 Item 130, README REQ-016.8: the terminal window stays open at the end of a run, whether the run succeeded or failed, until the user
@@ -2742,6 +2807,27 @@ never imports stays out of the EXE: `self.collect.unused` reads the EXE's own li
 
 ```
 self.collect.unused
+```
+
+## selfapps-req-file NDJSON rows (selfapps_req_file.ps1, contract-uv lane only, GATING)
+
+README REQ-005.17 to .22, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
+52106223009). Four default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_names`, `_nohelper`, `_helperfails`).
+`self.reqfile.utf16`: requirements.txt holds `six==1.16.0` in UTF-16, as Windows PowerShell writes `pip freeze > requirements.txt`,
+and the program also imports colorama, which the scan adds. `self.reqfile.names`: requirements.txt lists `os`, `tkinter` and
+`datetime` beside `six==1.16.0`. `self.reqfile.nohelper`: the check cannot be written (`HP_TEST_FORCE_EMIT_FAIL`), the window says so
+and the run goes on. `self.reqfile.helperfails`: the same when the check stops with exit code 3 (a folder has the name of its
+temporary file). Each passes only when the file is plain text with every line it had (the module names behind a
+`#`), the window says what was changed and why, the first install succeeded, the warnfix repair installed nothing, the EXE's
+verification run exited 0 with six 1.16.0, and the bootstrap ended with state `ok` and exit code 0. `details.problems` names each
+broken rule, `details.requirements` is the final file. All skip with `skip=true` off Windows. The judge
+(`Get-ReqFileProblems`) is run on synthetic runs by `tests/test_req_file_row.py`.
+
+```
+self.reqfile.utf16
+self.reqfile.names
+self.reqfile.nohelper
+self.reqfile.helperfails
 ```
 
 ## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)

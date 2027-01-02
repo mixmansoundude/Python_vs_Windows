@@ -74,6 +74,20 @@ check could not run` and goes on. The `helper.find_entry.syntax` row says which 
 at top level first (`if errorlevel N` is signed, so a negative code would read as 0).
 The `HP_CI_SKIP_ENV` path still runs one `py_compile` on `~find_entry.py` and discards the result.
 
+**A third caller: `:package_gate`** (README REQ-021.8 to REQ-021.14), right after `:determine_entry` on the main line and
+before any package is installed. `~preflight_check.py --package` (exit 2) writes the facts to `~package_facts.json`,
+`~package_gate.py` (`HP_PACKAGE_GATE`) prints the screen from them and does the writing for A and S. **It is the one
+place where an entry file with valid syntax stops the run**, so what `--package` reports has to be a file that can never
+start as a script: a new exception belongs in `package_facts` (as a file that sets `__package__` does), not in the
+batch file. After exit 2 the run stops whatever happens next: a screen that fails goes to `:pg_no_screen`, not to
+`:pg_undecided`. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
+`HP_NONINTERACTIVE` (both: nothing), then `set /p` after the pending keys are discarded. After A the main line runs
+`endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
+**without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
+sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
+folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name and the folder
+next to it, so it also shows for the starter files of REQ-002.29 and REQ-002.31.
+
 ---
 
 ## `run_tests.bat`, the "Run tests (run_tests.bat)" CI step and the two NDJSON snapshots (Item 84)
@@ -93,8 +107,10 @@ The `HP_CI_SKIP_ENV` path still runs one `py_compile` on `~find_entry.py` and di
   unexpected or duplicate lane, fails the "Aggregate self-test verdicts" check (a required check). `model-quick-fix` and
   `publish_diag` keep `if: ${{ always() }}`, so the iterate gate and the Pages publish still run when it fails
   (run `40123300274`, with a throwaway red row in `contract-uv-fail`: the aggregate job failed at that step and the
-  Pages publish still succeeded). Only the pre-harness rows count there; the
-  post-harness `batch.*` and self-test rows are gated per lane by "Gate on NDJSON results". A row that records a
+  Pages publish still succeeded). The lane verdict covers the pre-harness rows only. The post-harness `batch.*` and
+  self-test rows are failed per lane by "Gate on NDJSON results", which `continue-on-error` hides on six lanes, so the
+  aggregate step's `--stage post` check of `tools/check_expected_rows.py` fails on any `pass:false` row in that file too,
+  listed or not (Item 35, PR #600). A row that records a
   finding writes `pass:true` plus a `details` flag, because `pass:false` is the row-level failure signal the verdict
   reads (a missing, unexpected or duplicate lane fails it separately).
   `tests/test_aggregate_gate.py` pins the step, the lane list (equal to the matrix) and the `always()` jobs; do not
@@ -231,6 +247,8 @@ pre-harness snapshot, so the first lists could not see about 119 ids per lane (a
   call must not answer for a second one that never started); `$value` ANDs `$rc`, `$rowsRc` and `$postRc`. The gate row
   `diag.selftest_gate.verdict` carries `post_rows_exit` next to `expected_rows_exit`; the step summary has "Expected
   post-harness rows" and the report artifact `expected-post-rows.txt`/`.json`. The console tag is `expected-post-rows:`.
+- **Failed rows (this stage only)**: a row with `pass:false` in the post file fails the check (`expected-post-rows: FAILED
+  ROW lane=... id=...`), listed or not and waiver or not. The first stage does not look at `pass`: the lane verdict does that.
 - **Same rules as the first stage**: ids not counts, a conditional row is not listed, the cache lane's waiver rows
   (`self.cache.corrupted`, `self.cache.bootstrap.failed` are written to BOTH files, and "Run tests" is skipped then) waive that
   lane's post list too. Regenerate with `generate --stage post --results <one dir per run> ... --baseline
@@ -1010,6 +1028,16 @@ in Python until SOME interpreter exists on disk (the one this tier itself is ext
 execution > dynamic resolution" principle as the pipreqs 0.4.13 pin). Integrity via embedded SHA256
 computed once at pin-time, never fetched over the same network path as the download.
 
+**get-pip.py is not enough for the embedded Python: `setuptools` and `wheel` go in too (Item 146).**
+From Python 3.12 on get-pip.py installs pip alone, and pip builds a package that ships no wheel
+(`docopt`, which pipreqs needs) in a temporary folder that it puts on `PYTHONPATH`; the embeddable
+`._pth` file makes the interpreter ignore that, so the build sees only what the interpreter itself
+holds (`error: backend-unavailable ... No module named 'setuptools'`). `:try_embed_fallback`
+therefore installs both right after pip, and only warns when that fails. A new place that runs a fresh
+embeddable Python has the same need. Row `self.embed.sdist.build` (`tests/selfapps_embed_sdist.ps1`,
+real lane, gating; README REQ-009) builds `docopt==0.6.2` on the newest table entry; a failed
+install of pipreqs must name `~setup.log`, not guess a cause.
+
 **Offline-mode test-flag exception touches two call sites**: `HP_TEST_FORCE_EMBED_REAL=1` punches a
 hole through `HP_OFFLINE_MODE=1` at both `:try_embed_fallback`'s own check AND
 `:download_get_pip` (reused from REQ-023b) via an intermediate `HP_GETPIP_SKIP_OFFLINE` OR
@@ -1388,6 +1416,10 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   hold `<>|&%^`), `~dep_merge.removed.txt` (names to remove from a header we wrote) and `~dep_merge.changed.txt` (a list
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
+- **`requirements.txt` is put right before that** (`:req_file_check`, `tools/req_file_check.py`, `HP_REQ_FILE_CHECK`; README
+  REQ-005.17 to .22). A UTF-16 file is saved as UTF-8, because `autopep_merge.py`, `prep_requirements.py` and `dep_join.py` read
+  and append bytes, and a line that names one of Python's own modules gets a `#`. A step that reads or adds to
+  `requirements.txt` therefore belongs after this call. The four rows `self.reqfile.*` and the demo doc hold its wording.
 - **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
   README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
   merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
@@ -1419,7 +1451,15 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
 - **Coupled strings**: the report lines `Dependency lists merged`, `Conflict for`, `Removed`, `was removed from ... still lists
   it, so it stays`, the INFO `Dependency lists recorded for the next run`, the WARN `could not be merged` are matched by
   `self.depsource.*`, `self.pep723.pyproject.merge` and `self.depmerge.later.*`; the old `found; overrides requirements.txt`
-  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin about 240 characters.
+  wording is gone (`tests/test_dep_merge.py` pins it). Payload margin 4 characters.
+- **The rewrite keeps the user's file (Item 145, README REQ-005.1.21)**: `layout()` walks the old `requirements.txt`
+  and puts each merged line where the user's line for that package was, with its comment; comment and blank lines
+  stay; a package no list keeps loses its line and its end-of-line comment; lines only another list had go last.
+  `dep_join.py` moves the comments of joined lines to the one line that is left. A file that is not UTF-8 is read as
+  cp1252 and written as UTF-8, because `uv pip install -r` refuses anything else (checked with uv 0.11.32).
+  **So every other reader of `requirements.txt` sees comments**: `pep723_writeback.read_packages` strips them (`uv add`
+  refuses them), `prep_requirements.split_marker` strips them before the conda list and the heuristic rules, and
+  `dep_join.py` matches a line with `lstrip()` so the comment's last byte survives. A new reader strips ` #...` too.
 - **Not changed on purpose**: the fast path (an unchanged folder never reaches the merge), REQ-004 version precedence, and the
   pipreqs fallback (only when nothing is declared). **Item 91**: the Item 65 runtime-install offer appends its package to
   `requirements.txt` for every dependency source; `:dep_merge_snapshot` records the file as it stands at `:success`, appended
@@ -1454,6 +1494,15 @@ parser, and exits 0/empty on malformed TOML) ever gets a chance to detect and wa
 `HP_PYPROJ_DEPS` then naturally detects the malformed TOML on its own normal pass. Regex fallback:
 `re.search(r'^\[project\s*$', txt, re.MULTILINE)` (must not assume `tomllib` -- see the embedded-
 helper baseline in `docs/agent-lessons-learned.md`).
+
+**The conda step after a failed `uv venv` needs Miniconda installed (Item 141).** A uv-first run skips the Miniconda
+download, so when `uv venv` fails and the `--no-project` retry does not help (a `runtime.txt` that asks for a Python uv
+has no build of, such as 3.7 on Windows), `:uv_venv_fail` calls `:cascade_acquire_conda` before `:try_conda_create`
+(only when no `CONDA_BAT` is set, so `PVW_CONDA_EXE` stands) and clears `HP_UV_PROVIDING_PYTHON`. Without the call the
+create ran `call "" create` and no conda was ever tried. Only that fall-through gets the two lines; the `goto
+:try_conda_create` of a run with no uv and of `:cascade_from_uv` do not pass through them. Rows:
+`self.uv.venvfail.conda` (`tests/selfapps_uv_venv_fail.ps1`, contract-uv). `self.pvw.workspace.invalid` gives its run a
+`PUBLIC` of its own, because that path installs Miniconda now.
 
 ### Three TOML readers, one oracle (Item 79)
 
@@ -1831,14 +1880,11 @@ override, the `-not $sawOutput` condition of the `Kill()`, or the console lines 
 force-stopped only if the program has printed nothing 30 seconds after it started. `tests/test_exe_smokerun.py` proves both halves on the
 runner alone with the wait cut to a fraction of a second; the two rows run the real wait, an EXE the bootstrapper built and the console
 the user reads (contract-uv lane, gating, 15-minute limit per run, one default uv bootstrap each in `tests/~selftest_launchcap_<name>`).
-- **What is measured, and why not the length of the bootstrap.** A PyInstaller onefile EXE is two processes and the runner's `Kill()` ends
-  the bootloader only. The poll loop (`while ((-not $p.HasExited) -or (-not $outDone) -or (-not $errDone))`) has no bound of its own and
-  waits for both pipes to end, which the program below the bootloader holds until it ends, so the bootstrap lasts until that program is
-  done and says nothing about when the stop happened (CLAUDE.md Item 110). The runner prints the id of the process it started; the
+- **What is measured, and why not the length of the bootstrap.** A PyInstaller onefile EXE is two processes. The length of a bootstrap
+  says nothing exact about when the stop happened. The runner prints the id of the process it started; the
   script opens that process by id as soon as the line is on the console and takes the stop from the process's own start and end time
   (`lifetimeSource` says whether it had to fall back to the polled time). The row does not judge whether the program below the
-  bootloader ends (`programSurvivedStop` is recorded only): no shall names it, and a later fix of Item 110 that ends the whole tree
-  keeps both rows true.
+  bootloader ends (`programSurvivedStop` is recorded only): no shall names it. Since PR #577 the runner stops the whole tree.
 - **Silent**: a program that prints nothing for 75 seconds. The EXE must live 28 to 45 seconds, the console must say
   `[INFO] Entry smoke exit=-1` and `[STATUS] Run Status: TIMED OUT (hit the ~30s verification cap`.
 - **Output**: a program that prints `Launch cap name? ` and waits. The script keeps the bootstrap's redirected standard input (started
@@ -2565,11 +2611,9 @@ therefore asks ONE question before its first extra start (maintainer decision 20
   100.1 s on the program's own clock, the loop's -1 and the TIMED OUT line only after that). The PowerShell text lives inside one
   `-Command "..."` of a `for /f` line, so it holds no `"`, `%`, `^`, `!`, `<`, `>` or `&` (a unit test names the character). The same
   Kill-only shape was in `:offer_optimized_build`'s verification line too; Item 110 slice (a) gave that line the same text (see the next
-  paragraph). It is still in `tools/exe_smokerun.ps1` (see "Active Backlog" Item 110 in CLAUDE.md, slice (b)): the smoke runner's poll
-  loop waits for both pipes to end with no bound, so after its `Kill()` the run lasts until the program below the bootloader ends
-  (Item 124's `self.launch.cap.silent` measures the bootloader's own life instead and records `programSurvivedStop`, see "The 30 second
-  cap is read from that Process ID line"); the smoke runner's orphan may be wanted for the window question of the last-chance offer, so it
-  was not changed. `tests/selfapps_repair_cap.ps1` (`self.repair.cap`,
+  paragraph). `tools/exe_smokerun.ps1` had the same shape and now stops the tree too
+  (PR #577, see "The stop is a tree stop").
+  `tests/selfapps_repair_cap.ps1` (`self.repair.cap`,
   contract-uv lane, gating) measures the program's own clock through a ledger at an absolute path (its first line to its last must span
   10 to 45 seconds and it must never reach `done`) and lists the processes still running from `dist` after the bootstrap returns;
   `tests/test_repair_cap.py` pins the line's pieces and their order (reads started before the wait, `WaitForExit(30000)`, the
