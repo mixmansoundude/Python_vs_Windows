@@ -1110,7 +1110,7 @@ replace the stdlib rule with "try the install and see": `multiprocessing` exists
 unbuildable Python 2 backport. A bare undotted name is deliberately not skipped just because it resolves
 (that would blunt the cascade signal). Unit tests of this filter must patch `importlib.util.find_spec`
 (`tests/test_parse_warn.py::_parse_lines`), or they pass or fail depending on what the machine has
-installed. `HP_PARSE_WARN` is only ~95 characters under the 8191 limit (after the importer rule and its
+installed. `HP_PARSE_WARN` is only ~40 characters under the 8191 limit (after the importer rule and its
 review fixes): shrink the source or split the payload before the next change, and keep rationale text in
 `docs/agent-closed-backlog.md`, not in the source.
 
@@ -1162,7 +1162,7 @@ optimized-build questions, and must not clear `HP_EXE_EXIT` (the outer call read
 a new prompt or cleanup to those subroutines, check it against that flag. A per-bootstrap guard
 (`HP_RTI_OFFERED`) is separate and is what stops a cascade tier from asking twice.
 
-**`HP_RUNTIME_MODULE_SCAN` has 354 characters of payload headroom left.** The slice 2 modes (package table,
+**`HP_RUNTIME_MODULE_SCAN` has 10 characters of payload headroom left.** The slice 2 modes (package table,
 requirements append) took most of it; check `tools/sync_payload.py`'s margin line before the next addition.
 
 ---
@@ -1247,6 +1247,9 @@ exists, and so proves nothing (Item 82). Find the prompt's heading first and sea
 user already saw scroll past. A second Item 82 detail: `set /p` on an empty line leaves the variable
 unchanged, and `%VAR:~0,1%` of an undefined variable is not a reliable empty string in a batch file, so compare
 against the letters you accept (W, C) and let everything else mean the default.
+When another `%NAME%` follows on the same line it is worse: with the variable undefined the percent signs pair up wrongly, the
+line becomes a syntax error and cmd ends the whole run with exit code 255 (run `52075743695`, PR #609). Put `if not defined ... exit /b 0` on the
+line before.
 **Confirmed on Windows (run `42231671003`, PR #523):** the connectivity prompt and the system-Python consent gate each tested
 `"%CHOICE:~0,1%"==""` for an empty answer; with no answer (standard input closed) neither branch ever ran, both fell through to
 the decline path and logged the wrong line ("user declined" instead of "empty input; declining"). The two rows
@@ -1410,7 +1413,8 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (268-char
 margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
-(`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 4, see the payload table in CLAUDE.md); `tools/sync_payload.py`
+(`HP_OLD_PYTHON` 7, `HP_RUNTIME_MODULE_SCAN` 10, `HP_RUN_ADVICE` 15, `HP_NEED_ADVICE` 18, `HP_DEP_MERGE` 24,
+`HP_START_ADVICE` 25, `HP_PARSE_WARN` 39, `HP_AUTOPEP_MERGE` 52, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
 import base64
