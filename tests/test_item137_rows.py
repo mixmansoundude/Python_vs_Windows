@@ -104,6 +104,34 @@ class TheAnnouncementsStandAheadOfTheirSteps(unittest.TestCase):
             self.assertEqual(found, ["%s: 0 announcements, not one" % step])
 
 
+# The workspace.invalid run installs Miniconda into a PUBLIC folder of its own, which stayed on the runner afterwards. The
+# removal uses Remove-Item because a native command here would change the exit code the step reads.
+REMOVAL = "Remove-Item -LiteralPath $wsInvalidPublic -Recurse -Force -ErrorAction SilentlyContinue"
+RUN_LINE = 'cmd /c "run_setup.bat > ~wsinvalid_bootstrap.log 2>&1"'
+
+
+def scratch_folder_problems(text):
+    text = norm(text)
+    if text.count(REMOVAL) != 1:
+        return ["$wsInvalidPublic is not removed exactly once"]
+    run = text.find(RUN_LINE)
+    if run < 0 or text.index(REMOVAL) < run:
+        return ["$wsInvalidPublic is removed before the bootstrap that fills it has run"]
+    return []
+
+
+class TheScratchFolderOfTheRunIsRemoved(unittest.TestCase):
+    def test_the_private_public_folder_is_removed_after_the_bootstrap(self):
+        self.assertEqual(scratch_folder_problems(PVW.read_text(encoding="ascii")), [])
+
+    def test_each_rule_can_fail(self):
+        good = "New-Item $wsInvalidPublic\n" + RUN_LINE + "\nif (x) { " + REMOVAL + " }\n"
+        self.assertEqual(scratch_folder_problems(good), [])
+        self.assertTrue(any("not removed" in p for p in scratch_folder_problems(mutate(good, REMOVAL, "Write-Host ok"))))
+        early = REMOVAL + "\n" + RUN_LINE + "\n"
+        self.assertTrue(any("before the bootstrap" in p for p in scratch_folder_problems(early)))
+
+
 class RowsAreTagged(unittest.TestCase):
     def test_each_row_names_its_shall_at_its_call_site(self):
         expected = (

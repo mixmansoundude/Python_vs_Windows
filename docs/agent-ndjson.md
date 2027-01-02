@@ -1350,7 +1350,8 @@ self.entry.py37.unparseable
 
 ## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
 
-One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel. The run has a pip
+cache of its own, and the row also needs the wheel docopt built in it, so a wheel left by another scenario cannot pass it.
 
 ```
 self.embed.sdist.build
@@ -1619,6 +1620,8 @@ folder.`: the first run of these rows (PR #507, run `40074772192`) showed all of
 minor and no WARN, because a chain with neither uv nor Miniconda reaches the embed tier before `~detect_python.py` has run, so
 the tier saw no request; it now runs that helper under its own fresh interpreter. Skips on non-Windows and under
 `HP_FORCE_CONDA_ONLY=1`.
+
+`floor` also requires (Item 152) that the swap line says `swapped to Python`, never `swapped to requested Python`.
 
 `isolated` (Item 120, a `python-3.99` request like `ceiling`, run with a decoy Miniconda): every run of the script gets its own
 `PUBLIC` (`<work>_public`, set inside `Invoke-Bootstrap`, so the product never sees the runner's real
