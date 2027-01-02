@@ -74,6 +74,11 @@ def script_problems(text):
         "$launch.Add('set \"HP_TEST_FORCE_EMBED_REAL=1\"')",
         "$launch.Add('set \"PUBLIC=' + $pub + '\"')",
         "$launch.Add('set PUBLIC> ~embsd_public.txt')",
+        "$launch.Add('set \"PIP_CACHE_DIR=' + $pipCache + '\"')",
+        "$launch.Add('set \"PIP_NO_CACHE_DIR=\"')",
+        "'docopt-0.6.2-*.whl'",
+        "-BuiltWheels",
+        "rd /s /q $pipCache",
         "$launch.Add('call run_setup.bat > ~embsd_bootstrap.log 2>&1 < nul')",
         "$_.Name -match '^(HP_|PVW_)'",
         "& taskkill.exe /F /T /PID $p.Id",
@@ -111,7 +116,7 @@ class JudgingRunsInPwsh(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         base = {"Console": GOOD_CONSOLE, "SetupLog": GOOD_SETUP, "Installed": GOOD_INSTALLED, "RunOut": GOOD_RUN,
-                "State": "embed_env", "ExitCode": 0, "PublicWant": WORK, "PublicSeen": WORK}
+                "State": "embed_env", "ExitCode": 0, "PublicWant": WORK, "PublicSeen": WORK, "BuiltWheels": 1}
 
         def run(name, **over):
             return case(name, "Get-EmbedSdistProblems", **dict(base, **over))
@@ -123,6 +128,9 @@ class JudgingRunsInPwsh(unittest.TestCase):
             run("old_python", Console=GOOD_CONSOLE.replace("3.15.1", "3.11.9")),
             run("no_host_python", Console=GOOD_CONSOLE.replace("[INFO] Host Python: 3.15.1", "")),
             run("runner_public", PublicSeen="C:\\Users\\Public"),
+            # pip keeps a wheel it built from a source archive in its cache and installs from there the next time, so the
+            # row must show that this run built it.
+            run("no_wheel", BuiltWheels=0),
             run("no_pipreqs", SetupLog="[WARN] pipreqs install failed (Python version incompatible with pipreqs).\r\n"),
             run("docopt_not_installed", Installed="pipreqs==0.4.13\r\n"),
             run("another_docopt", Installed="docopt==0.6.20\r\n"),
@@ -130,7 +138,7 @@ class JudgingRunsInPwsh(unittest.TestCase):
             run("state_error", State="error"),
             run("exit_one", ExitCode=1),
             run("today", SetupLog="[WARN] pipreqs install failed (Python version incompatible with pipreqs).\r\n",
-                Installed="", RunOut="", State="error"),
+                Installed="", RunOut="", State="error", BuiltWheels=0),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             cls.out = run_cases(SCRIPT, ["Get-EmbedSdistProblems"], cases, tmp)
@@ -148,6 +156,7 @@ class JudgingRunsInPwsh(unittest.TestCase):
             ("old_python", "not 3.12 or newer (3.11)"),
             ("no_host_python", "not 3.12 or newer (3.-1)"),
             ("runner_public", "the bootstrapper saw PUBLIC="),
+            ("no_wheel", "was not built from its source archive"),
             ("no_pipreqs", "pipreqs could not be installed"),
             ("docopt_not_installed", "docopt==0.6.2 is not installed"),
             ("another_docopt", "docopt==0.6.2 is not installed"),
@@ -159,7 +168,7 @@ class JudgingRunsInPwsh(unittest.TestCase):
 
     def test_the_run_of_today_is_red(self):
         for needle in ("pipreqs could not be installed", "docopt==0.6.2 is not installed",
-                       "did not run with docopt", "state error"):
+                       "did not run with docopt", "state error", "was not built from its source archive"):
             self.assertNamed("today", needle)
 
 
@@ -197,6 +206,8 @@ class SyntheticRulesCanFail(unittest.TestCase):
         for old, new, needle in (
             ("-Value 'docopt==0.6.2'", "-Value 'colorama'", "docopt==0.6.2"),
             ("$launch.Add('set \"HP_TEST_FORCE_EMBED_REAL=1\"')", "", "HP_TEST_FORCE_EMBED_REAL"),
+            ("$launch.Add('set \"PIP_CACHE_DIR=' + $pipCache + '\"')", "", "PIP_CACHE_DIR"),
+            ("'docopt-0.6.2-*.whl'", "'*.whl'", "docopt-0.6.2-*.whl"),
             (" 2>&1 < nul')", " 2>&1')", "< nul"),
             ("& taskkill.exe /F /T /PID $p.Id", "Stop-Process -Id $p.Id", "taskkill"),
             ("exit 0\n", "exit $LASTEXITCODE\n", "exit 0"),
