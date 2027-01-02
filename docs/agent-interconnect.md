@@ -1985,6 +1985,8 @@ heading or log line breaks the rows by design.
   data of pgzero and the game's folders into the EXE: `HP_GAME_P` for PyInstaller (in `HP_PYI_COLLECT`), `HP_GAME_N` for the two Nuitka builds.
   A new build command needs one of them. It does not look whether pgzero is installed, because the rebuild after a repair uses the
   same options and both tools only warn about a package that is missing.
+- The `import pgzrun` line goes below a line that names the file's encoding (PEP 263: line 1, or line 2 below a comment) and below an
+  import from `__future__`: above the first, Python stops reading the name and the file no longer compiles.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
 - `HP_RUN_ADVICE` has 15 characters left under the 8191 limit. The helpers print the lines, so the demo doc ratchet does not see

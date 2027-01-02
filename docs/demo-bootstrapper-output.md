@@ -2957,6 +2957,14 @@ starts such a game, so its file has no import and no start. Before, only the `RU
 *** Save the file and run this batch again. ***
 ```
 
+A file whose first line names its encoding, such as `# coding: cp1252`, gets the import right below that line, because Python reads the
+name only there (the same goes for such a line in second place, below a `#!` line):
+
+```
+*** Put this line right below line 1, the line with "coding": ***
+      import pgzrun
+```
+
 With the lines in place setup installs pgzero and says before the EXE is built (README REQ-007.30 and REQ-007.31):
 
 ```

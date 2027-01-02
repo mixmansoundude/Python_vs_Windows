@@ -9,6 +9,7 @@ Must parse on Python 3.7. Payload source; sync tested.
 """
 import ast
 import os
+import re
 import symtable
 import sys
 import tokenize
@@ -68,9 +69,20 @@ def advice(entry, text, tree):
         name, 'two more lines' if len(lines) == 2 else 'one more line'),
         '*** The command pgzrun does not need them. An EXE and a plain start with Python do. ***',
         '*** Open %s in the editor you wrote it with, or in Notepad. ***' % name]
+    # Python reads the line that names the file's encoding only as line 1, or as line 2 below an empty line or a comment (PEP 263).
+    coding = 0
+    for number, line in enumerate(text.split('\n')[:2], 1):
+        if re.match(r'[ \t\f]*#.*?coding[:=][ \t]*[-\w.]', line):
+            coding = number
+        if coding or not re.match(r'[ \t\f]*(?:#|$)', line):
+            break
     # Python wants "from __future__ import" before every other import.
     future = max([getattr(n, 'end_lineno', n.lineno) for n in tree.body if isinstance(n, ast.ImportFrom) and n.module == '__future__'] or [0])
-    top = 'right below line %d, the line with "from __future__ import"' % future if future else 'at the very top'
+    top = 'at the very top'
+    if future:
+        top = 'right below line %d, the line with "from __future__ import"' % future
+    elif coding:
+        top = 'right below line %d, the line with "coding"' % coding
     for line in lines:
         out += ['*** Put this line %s: ***' % (top if line[:6] == 'import' else 'at the very end'), '      ' + line]
     return out + ['*** Save the file and run this batch again. ***']
