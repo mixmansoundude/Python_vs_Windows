@@ -5407,6 +5407,9 @@ the .py files in and under that folder to decide which packages to install.
   Your choice, A or S or N [N]: _
 ```
 
+Keys pressed while setup worked are discarded before the screen is shown, and a key pressed once it is on screen
+is the answer (README REQ-021.20).
+
 The `It also holds` lines show only when the folder above has other `.py` files, or folders with some in them. The
 `It does not read` lines show only when that folder has no `requirements.txt` and no `pyproject.toml`, and the package
 folder or the folder one further up has one. When the entry file itself holds a PEP 723 package list, the new run would

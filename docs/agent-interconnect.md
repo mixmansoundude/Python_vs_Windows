@@ -81,7 +81,8 @@ place where an entry file with valid syntax stops the run**, so what `--package`
 start as a script: a new exception belongs in `package_facts` (as a file that sets `__package__` does), not in the
 batch file. After exit 2 the run stops whatever happens next: a screen that fails goes to `:pg_no_screen`, not to
 `:pg_undecided`. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
-`HP_NONINTERACTIVE` (both: nothing), then `set /p` after the pending keys are discarded. After A the main line runs
+`HP_NONINTERACTIVE` (both: nothing), then `set /p`. The pending keys are discarded before the screen's first line, not
+before the read (README REQ-021.20, the same reason as REQ-018.42's questions below). After A the main line runs
 `endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
 **without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
 sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
@@ -2114,7 +2115,9 @@ automated run starts no extra process, and it reads nothing when standard input 
 `choice` questions, and `choice.exe` discards the pending keys itself (run `51463600580`: `self.typedkeys.runtimeinstall` and
 `.repair` passed on the unfixed batch file while `.optbuild` failed), so they carry no such line. A new question after a run gets the
 line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in
-`tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`.
+`tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`. The package-folder
+question (`:package_gate`, README REQ-021.20) follows setup work and not a run, and has the same line, entry and
+scenario.
 
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter

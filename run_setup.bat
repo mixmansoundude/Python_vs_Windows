@@ -5357,6 +5357,9 @@ if not "%HP_PKG_RC%"=="2" goto :pg_cleanup
 if exist "~package_gate.py" del "~package_gate.py" >nul 2>&1
 call :emit_from_base64 "~package_gate.py" HP_PACKAGE_GATE
 if not exist "~package_gate.py" goto :pg_no_screen
+rem as README REQ-021.20: discard keys pressed while setup worked, before the screen shows, so an answer typed once the
+rem question shows is kept; reads nothing when the input is redirected
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 echo.
 echo *** This program can't start from this folder. ***
 echo *** If setup went on, it would be sure to fail. ***
@@ -5391,8 +5394,6 @@ goto :pg_gate_resolve
 call :log "[INFO] Package folder: automated run, no question asked; nothing was changed."
 goto :pg_stopped
 :pg_gate_interactive
-rem as README REQ-018.42: discard keys pressed while setup worked; reads nothing when the input is redirected
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 if "%HP_PKG_RC%"=="0" set /p "HP_PKG_RAW=  Your choice, A or S or N [N]: "
 if "%HP_PKG_RC%"=="4" set /p "HP_PKG_RAW=  Your choice, S or N [N]: "
 :pg_gate_resolve
