@@ -376,6 +376,29 @@ class SimulatorBundled(unittest.TestCase):
                     self.assertEqual((proc.returncode, proc.stdout.strip()), (0, want), proc.stderr)
 
     @unittest.skipIf(importlib.util.find_spec("pyvisa_sim"), "this machine has pyvisa_sim")
+    def test_only_the_flags_come_out_of_the_users_packages(self):
+        # CodeRabbit, PR 631: setup hands the last line this prints to PyInstaller, so what a .pth file of the user's own
+        # packages prints must not get there; and with PYTHONNOUSERSITE set, that Python does not use those packages.
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as app:
+            env = dict(os.environ, PYTHONUSERBASE=home, PYTHONPATH="")
+            env.pop("PYTHONNOUSERSITE", None)
+            ask = [sys.executable, "-I", "-c", "import site; print(site.getusersitepackages())"]
+            user_site = Path(subprocess.run(ask, env=env, capture_output=True, text=True, check=True).stdout.strip())
+            user_site.mkdir(parents=True)
+            (user_site / "noisy.pth").write_text("import sys; sys.stdout.write('from a pth file\\n')\n", encoding="ascii")
+            (user_site / "pyvisa_sim.py").write_text("", encoding="ascii")
+            (Path(app) / "~visa_sim.py").write_bytes(SOURCE.read_bytes())
+            cases = {"asked": (ASKS, {}, self.FLAGS),
+                     "not asked": ("import pyvisa\npyvisa.ResourceManager()\n", {}, ""),
+                     "user packages off": (ASKS, {"PYTHONNOUSERSITE": "1"}, "")}
+            for name, (code, extra, want) in cases.items():
+                with self.subTest(name):
+                    (Path(app) / "app.py").write_text(code, encoding="ascii")
+                    proc = subprocess.run([sys.executable, "-I", "~visa_sim.py", "--sim-flags", "--user-site"], cwd=app,
+                                          env=dict(env, **extra), capture_output=True, text=True)
+                    self.assertEqual((proc.returncode, proc.stdout.strip()), (0, want), proc.stderr)
+
+    @unittest.skipIf(importlib.util.find_spec("pyvisa_sim"), "this machine has pyvisa_sim")
     def test_asked_but_not_installed(self):
         self.assertEqual(self._flags(ASKS, installed=False), "")
 

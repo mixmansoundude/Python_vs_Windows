@@ -26,6 +26,11 @@ def _label(text, name):
     return m.group(1) if m else None
 
 
+def _pip_without_isolated(body):
+    run = "\n".join(l for l in body.splitlines() if not re.search(r"(?i)\becho\b", l))
+    return [l for l in run.splitlines() if " -m pip " in l and "--isolated" not in l]
+
+
 def _uv_install_block(text):
     i = text.find('"%HP_UV_EXE%" pip install --python "%HP_PY%" -r requirements.txt > "~uv_install.txt" 2>&1')
     return text[i:i + 1600] if i >= 0 else None
@@ -123,10 +128,20 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
 
     def test_pip_is_isolated(self):
         self.assertIn('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
-        run = "\n".join(l for l in self.body.splitlines() if not re.search(r"(?i)\becho\b", l))
         # CodeRabbit, PR 628: the old assertion let options stand between the interpreter and -m. The echo lines show the
         # command; they do not run it.
-        self.assertEqual([l for l in run.splitlines() if " -m pip " in l and "--isolated" not in l], [])
+        self.assertEqual(_pip_without_isolated(self.body), [])
+
+    def test_the_isolation_check_reads_commands_only(self):
+        # CodeRabbit, PR 631: "--isolated" in a trailing rem hid an added pip command, an "& echo" after one hid it too,
+        # and a rem line counted as a command.
+        for added in ('"%HP_PY%" -m pip install x & rem --isolated', '"%HP_PY%" -m pip install x & echo done'):
+            with self.subTest(added=added):
+                self.assertEqual(len(_pip_without_isolated(added)), 1)
+        for quiet in ("rem python -m pip install shows the command", 'echo  run: "%HP_PY%" -m pip install x',
+                      'if defined HP_UV_IDX echo  run: "%HP_PY%" -m pip install x'):
+            with self.subTest(quiet=quiet):
+                self.assertEqual(_pip_without_isolated(quiet), [])
 
     def test_only_code_zero_clears_the_failure(self):
         lines = [l.strip() for l in self.body.splitlines()]

@@ -65,6 +65,7 @@ class FreshnessBehavior(unittest.TestCase):
         (self.root / "requirements.txt").write_text("requests==2.0\n")
 
     def tearDown(self):
+        self.doCleanups()  # release a file make_unreadable holds, or Windows cannot remove the folder (CodeRabbit, PR 631)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_check_with_no_stored_hash_is_not_fresh(self):
