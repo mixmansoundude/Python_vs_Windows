@@ -89,8 +89,7 @@ def package_facts(path):
     if simple:
         lines = ['from %s import main' % target, 'main()']
     else:
-        # Never called: PyInstaller needs the import statement.
-        lines = ['import runpy', 'def _pvw_bundle(): import %s as _pvw_main' % target,
+        lines = ['import runpy', 'def _pvw_bundle(): import %s as _pvw_main  # never called; puts the package in the EXE' % target,
                  'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target]
     fix = [['folder', x, y] for x, y in zip(parts, names) if x != y]
     if names[-1] != mod:

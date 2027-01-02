@@ -64,7 +64,7 @@ in `tests/harness.ps1`, `BatchCallSite` in `tests/test_preflight_check.py`). The
 
 **Exit 1 also runs `:syntax_hint`** (`tools/syntax_hint.py`, `HP_SYNTAX_HINT`, README REQ-021.18 and .19): it prints the
 hint for a pasted `pip install` line or a `"C:\Users"` string between Python's message and `Fix the syntax error shown
-above`, or nothing. It is a helper of its own because `preflight_check.py` has about 100 characters left before the
+above`, or nothing. It is a helper of its own because `preflight_check.py` has about 60 characters left before the
 8191 limit. `selfapps_preflight.ps1` reads the changed line back from the console as the only hint line with no `***`.
 
 **A second caller of the same helper: `:verify_find_entry_helper`** (checks the bootstrapper's own

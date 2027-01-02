@@ -277,7 +277,8 @@ choice should never come out empty. A person who names a file should get that fi
 >   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
 >   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
 >   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` (as `_pvw_main`, so a package named `__debug__` still parses) and is never called (PyInstaller
->   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   finds what to bundle by import statements, and `runpy` names the package only as a string; the line carries the
+>   comment `# never called; puts the package in the EXE`), and
 >   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
 >   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
 >   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
@@ -1680,7 +1681,12 @@ program that is valid.
 >   when the screen cannot be printed: two lines then say to start the program from the folder above.
 > - The starter file is `run_<package>.py`. It holds `from <package>.<module> import main` and `main()` when that does
 >   the same as starting the file, and otherwise starts the file with `runpy`, with a never-called import that lets
->   PyInstaller find the package. It works from the folder ABOVE the package, so it goes there, and so does the copy.
+>   PyInstaller find the package, and a comment on that line says so. It works from the folder ABOVE the package, so it
+>   goes there, and so does the copy. A file already there that differs from the shown lines only in comments, line ends
+>   or blank lines counts as the same file.
+> - A folder or file name that holds a character other than an English letter, a digit or `_` has to change first. A name
+>   with accented letters is one Python could import, so the screen gives its own reason: accented letters can break
+>   later steps like the EXE build. The same sentence is shown for other letters that are not English.
 > - All steps are not offered when a different `run_setup.bat` is above. No choice is offered, only the steps, when a
 >   different `run_<package>.py` is above, a folder or file name has to change first, or the folder above is the top
 >   folder of a drive.
