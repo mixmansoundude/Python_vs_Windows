@@ -5967,7 +5967,8 @@ Hint: your program is in the folder src, and this script only starts a program i
 has no `.py` file at the top and no `pyproject.toml`: its program is the `rpchecker` package, whose `__main__.py`
 imports `rpchecker.checker` by the package name. When exactly one folder here holds both `__init__.py` and
 `__main__.py`, and its name can be imported, the run writes `run_rpchecker.py` (`import runpy`, a never-called
-`_pvw_bundle` that imports `rpchecker.__main__` so PyInstaller bundles the package, and
+`_pvw_bundle` that imports `rpchecker.__main__` so PyInstaller bundles the package, with the comment
+`# never called; puts the package in the EXE` on that line, and
 `runpy.run_module("rpchecker", run_name="__main__", alter_sys=True)`), counts it, and goes on as for one dropped
 file, so the `__main__.py` hint above does not print (rows `self.entry.package_main` and its `.two` control in
 `tests/selfapps_entry.ps1`; source excerpt of `:package_main_launcher`):
@@ -6082,6 +6083,9 @@ step 2 adds `A different one is there. Replace it only if this one is newer.`, A
 `Your choice, S or N [N]:`. With a different `run_markitdown.py` there, step 1 adds `A different file of that name is
 there, and setup does not replace it.` and there is no question. The same holds when a name has to change first
 (`1. Rename the folder "my-app" to "my_app". A name that Python can import holds only letters, digits and underscores.`)
+A name with accented letters is renamed too, and the reason reads differently, because Python itself could import it
+(a folder `cafe` with an accent on the e is shown as `caf\xe9`, since the screen is written in ASCII):
+`1. Rename the folder "caf\xe9" to "caf_". Accented letters can break later steps like the EXE build.`
 or when the folder above is the top folder of a drive (`1. Move the "markitdown" folder into a new folder.`):
 
 ```
@@ -6093,13 +6097,14 @@ or when the folder above is the top folder of a drive (`1. Move the "markitdown"
 **Which starter lines.** `main()` is used only when the file has a top-level `main()` that takes no arguments, nothing
 else in the file calls `main()` or tests `__name__`, and the file either has no startup block or ends with
 exactly `if __name__ == "__main__":` followed by one `main()` call. Otherwise the starter file has three lines:
-`import runpy`, `def _pvw_bundle(): import <package>.<module> as _pvw_main` (never called; it lets PyInstaller find the
-package for the EXE) and `runpy.run_module("<package>.<module>", run_name="__main__", alter_sys=True)`, which runs the
+`import runpy`, `def _pvw_bundle(): import <package>.<module> as _pvw_main  # never called; puts the package in the EXE`
+(the function lets PyInstaller find the package for the EXE) and
+`runpy.run_module("<package>.<module>", run_name="__main__", alter_sys=True)`, which runs the
 file's own startup block. For a nested package (`outer\inner\cli.py` with `from ..shared import VALUE`) the starter
 names the whole path, `outer.inner.cli`, and goes in the folder above `outer`. The `Line` row shows the import as Python
 reads it, not the whole source line, so a comment on that line stays out of the log. The check looks only at top-level
 statements: a dot import inside `try:`, an `if` block or a function shows no screen, and neither does a file that sets
-its own `__package__`. If the check cannot finish, the run goes on:
+its own `__package__` (one that only reads the name is still reported). If the check cannot finish, the run goes on:
 
 ```
 [WARN] REQ-021: the check for a package's entry file could not finish; continuing without it.
@@ -6115,8 +6120,8 @@ If the check did find a package and only the screen fails, the run stops all the
 ```
 
 **46c. The end of a run that used a starter file (README REQ-016.20).** When the entry is `run_<name>.py` with a folder
-`<name>` next to it, whether you wrote it or setup did (46a or 46b), both briefings add this after the commands that run
-the program:
+`<name>` next to it and it imports from that folder, whether you wrote it or setup did (46a or 46b), both briefings add
+this after the commands that run the program (a `run_report.py` that only reads files in a folder `report` gets no note):
 
 ```
  NOTE: your program is a package, and a package often needs to be told

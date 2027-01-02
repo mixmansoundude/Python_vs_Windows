@@ -777,7 +777,8 @@ $expectedR = 'run_pkgmain.py'
 $launcherR = Join-Path -Path $rootR -ChildPath 'run_pkgmain.py'
 $launcherRText = ''
 if (Test-Path -LiteralPath $launcherR) { $launcherRText = Get-Content -LiteralPath $launcherR -Raw -Encoding Ascii }
-$launcherROk = $launcherRText.Contains('runpy.run_module("pkgmain", run_name="__main__", alter_sys=True)') -and $launcherRText.Contains('import pkgmain.__main__')
+$launcherROk = $launcherRText.Contains('runpy.run_module("pkgmain", run_name="__main__", alter_sys=True)') -and $launcherRText.Contains('import pkgmain.__main__') -and
+    $launcherRText.Contains('def _pvw_bundle():  # never called; puts the package in the EXE')
 # The CI-skip path runs the chosen entry with the system Python into ~run.out.txt, so the row reads that output: the
 # launcher has to run __main__.py as the main module (its guard runs, both imports work), not just hold the right text.
 $runOutR = Join-Path -Path $rootR -ChildPath '~run.out.txt'

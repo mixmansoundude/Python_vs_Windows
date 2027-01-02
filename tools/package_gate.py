@@ -1,12 +1,9 @@
-"""package_gate (HP_PACKAGE_GATE) -- REQ-021.8 to REQ-021.12: the screen for an entry file that belongs to a package.
-
-Arguments and exit codes: see :package_gate in run_setup.bat. No 3.10+ syntax. Payload source; sync tested.
-"""
+"""HP_PACKAGE_GATE, REQ-021.8 to .12. See :package_gate in run_setup.bat. No 3.10+ syntax."""
 import json
 import os
 import sys
 
-# Left out by the import scan too (HP_PIPREQS_IGNORE).
+# As HP_PIPREQS_IGNORE.
 SKIP = {'venv', 'env', 'build', 'dist', 'tests', '__pycache__'}
 HERE = 'It is there already.'
 OTHER = 'A different file of that name is there, and setup does not replace it.'
@@ -14,7 +11,7 @@ seen = 0
 
 
 def has_py(folder):
-    # True also when there is too much to look through.
+    # Too much to look through counts too.
     global seen
     for _, dirs, files in os.walk(folder):
         seen += len(dirs) + len(files) + 1
@@ -51,8 +48,8 @@ def state(path, want, norm=bytes):
 
 
 def code(data):
-    # Indentation counts, line ends and blank lines do not.
-    return [x.rstrip() for x in data.splitlines() if x.strip()]
+    # Indentation counts; line ends, blank lines and comments do not.
+    return [y for y in (x.split(b'#')[0].rstrip() for x in data.splitlines()) if y]
 
 
 def say(text):
@@ -95,8 +92,12 @@ def main():
 
     root = os.path.dirname(above) == above
     where = 'that new folder' if root else above
-    steps = [['Rename the %s "%s" to "%s". A name that Python can import' % tuple(x),
-              'holds only letters, digits and underscores.'] for x in k['fix']]
+    steps = []
+    for x in k['fix']:
+        s = x[1][:-3] if x[0] == 'file' else x[1]
+        why = (('', 'Accented letters can break later steps like the EXE build.') if s.isidentifier() and not s.isascii()
+               else (' A name that Python can import', 'holds only letters, digits and underscores.'))
+        steps.append(['Rename the %s "%s" to "%s".' % tuple(x) + why[0], why[1]])
     if root:
         steps.append(['Move the "%s" folder into a new folder. Setup should not run in' % top,
                       'the top folder of a drive.'])

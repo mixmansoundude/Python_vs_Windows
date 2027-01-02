@@ -381,12 +381,16 @@ if ($pkgLauncherShown) {
     $lnD['programRan'] = Test-Has ((Read-Text (Join-Path $pkgRoot '~run.out.txt')) + "`n" + $lnConsole) 'PKG_LAUNCHER_OK 4.5.6'
     $lnD['noPackageScreen'] = -not (Test-Has $lnConsole $pkgHeading)
     $lnD['helpNote'] = (Test-Has $lnConsole 'your program is a package') -and (Test-Has $lnConsole 'run_setup.bat "run_mypkg.py" --help')
-    # The note alone, for the three ways an entry can be named: its full path (a drag), another file, no folder next to it.
-    $lnNotes = @(Invoke-BatPiece -Name '~pkghelp_piece.cmd' -From ':pfb_package_help' -To ':print_no_exe_briefing' -Head '' -Tail '' `
-        -Var 'HP_ENTRY' -Values @((Join-Path $pkgRoot 'run_mypkg.py'), (Join-Path $pkgRoot 'mypkg.py'), 'run_other.py'))
+    # The note alone, for the ways an entry can be named: its full path (a drag), another file, no folder next to it, and
+    # a run_<name>.py that only sits beside a folder of data and does not import it.
+    New-Item -ItemType Directory -Force -Path (Join-Path $pkgRoot 'data') | Out-Null
+    Set-Content -Path (Join-Path $pkgRoot 'run_data.py') -Value 'print(1)' -Encoding ASCII
+    $lnNotes = @(Invoke-BatPiece -Name '~pkghelp_piece.cmd' -From ':pfb_package_help' -To ':print_no_exe_briefing' `
+        -Head "set `"HP_PY=$($pkgPy.Source)`"`n" -Tail '' `
+        -Var 'HP_ENTRY' -Values @((Join-Path $pkgRoot 'run_mypkg.py'), (Join-Path $pkgRoot 'mypkg.py'), 'run_other.py', 'run_data.py'))
     $lnD['notesByEntry'] = (@($lnNotes | ForEach-Object { [string](Test-Has $_ 'run_setup.bat "run_mypkg.py" --help') }) -join ',')
     $lnPass = ($lnD['state'] -eq 'ok') -and $lnD['programRan'] -and $lnD['noPackageScreen'] -and $lnD['helpNote'] -and
-        ($lnD['notesByEntry'] -eq 'True,False,False') -and ($lnNotes[1] -eq '') -and ($lnNotes[2] -eq '')
+        ($lnD['notesByEntry'] -eq 'True,False,False,False') -and ($lnNotes[1] -eq '') -and ($lnNotes[2] -eq '') -and ($lnNotes[3] -eq '')
 }
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.launcher'
@@ -467,7 +471,8 @@ $abD = [ordered]@{
     notBuiltHere   = -not (Test-Path -LiteralPath (Join-Path $abDir 'dist'))
     filesUnchanged = (Get-PkgFilesText $abDir $abFiles) -ceq $abBefore
 }
-$abPass = ($abExit -eq 0) -and (Test-Has $abD.starterText 'runpy.run_module("tool.cli"') -and $abD.copyIdentical -and ($abD.stateAbove -eq 'ok') -and
+$abPass = ($abExit -eq 0) -and (Test-Has $abD.starterText 'runpy.run_module("tool.cli"') -and
+    (Test-Has $abD.starterText 'as _pvw_main  # never called; puts the package in the EXE') -and $abD.copyIdentical -and ($abD.stateAbove -eq 'ok') -and
     ($abD.stateHere -eq 'error') -and $abD.argumentsKept -and ($abExe.Count -eq 1) -and $abD.exeRunsAlone -and $abD.helpNote -and $abD.notBuiltHere -and $abD.filesUnchanged
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.above'

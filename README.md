@@ -277,7 +277,8 @@ choice should never come out empty. A person who names a file should get that fi
 >   imports the package's own modules by the package name. Copying `run_setup.bat` into the package folder (the
 >   `__main__.py` hint's advice) breaks those imports. The launcher file is `run_<package>.py`: a comment line,
 >   `import runpy`, a function `_pvw_bundle` that only imports `<package>.__main__` (as `_pvw_main`, so a package named `__debug__` still parses) and is never called (PyInstaller
->   finds what to bundle by import statements, and `runpy` names the package only as a string), and
+>   finds what to bundle by import statements, and `runpy` names the package only as a string; the line carries the
+>   comment `# never called; puts the package in the EXE`), and
 >   `runpy.run_module("<package>", run_name="__main__", alter_sys=True)`. A folder with only `__main__.py` is not a
 >   package and does not count. Two packages that each have one write nothing, and so does a package folder whose name
 >   is not an ASCII identifier (`my-tool`, an accented name) or is a keyword (`class`, whose import line would not
@@ -1667,7 +1668,10 @@ program that is valid.
 >   bootstrapper starts it. markitdown's `__main__.py` is one. The syntax is valid, so REQ-021.4 used to let the run
 >   install every package first and then fail. A dot import inside `try:`, an `if` block or a function does not count,
 >   and neither does a file that sets its own `__package__` (PEP 366), because such a file may start. A name of that kind
->   inside a class or a function is not the file's own.
+>   inside a class or a function is not the file's own, and neither is a parameter or an attribute of another
+>   object. Reading the name, as `globals().get("__package__")` does, sets nothing, so such a file is still reported.
+> - REQ-016.20: a file such as `run_report.py` can stand next to a folder `report` that only holds data, which is why
+>   the note also asks for the import. The interpreter reads the imports of the entry file and runs none of it.
 > - REQ-021.12: the files above are compared again after the answer, because the question can stay open for a long time,
 >   and they are only ever created, never opened for writing when they exist.
 > - Mechanism: `:package_gate` runs right after the entry file is chosen, when the interpreter exists and no package is
@@ -1677,7 +1681,12 @@ program that is valid.
 >   when the screen cannot be printed: two lines then say to start the program from the folder above.
 > - The starter file is `run_<package>.py`. It holds `from <package>.<module> import main` and `main()` when that does
 >   the same as starting the file, and otherwise starts the file with `runpy`, with a never-called import that lets
->   PyInstaller find the package. It works from the folder ABOVE the package, so it goes there, and so does the copy.
+>   PyInstaller find the package, and a comment on that line says so. It works from the folder ABOVE the package, so it
+>   goes there, and so does the copy. A file already there that differs from the shown lines only in comments, line ends
+>   or blank lines counts as the same file.
+> - A folder or file name that holds a character other than an English letter, a digit or `_` has to change first. A name
+>   with accented letters is one Python could import, so the screen gives its own reason: accented letters can break
+>   later steps like the EXE build. The same sentence is shown for other letters that are not English.
 > - All steps are not offered when a different `run_setup.bat` is above. No choice is offered, only the steps, when a
 >   different `run_<package>.py` is above, a folder or file name has to change first, or the folder above is the top
 >   folder of a drive.
@@ -1796,7 +1805,7 @@ program that is valid.
 - **REQ-016.17** [minor] The bootstrapper **shall**, with the note of REQ-016.15, quote the program's `XLRDError` line.
 - **REQ-016.18** [minor] The bootstrapper **shall not** show the reminder of how to pass launch arguments with the note of REQ-016.15.
 - **REQ-016.19** [minor] The bootstrapper **shall**, with the note of REQ-016.15, say that `xlrd==1.2.0` fails on Python 3.9 and later when the defusedxml package is installed.
-- **REQ-016.20** [minor] The bootstrapper **shall**, in the briefings of REQ-016.1, REQ-016.7 and REQ-027, when the entry file is named `run_<name>.py` and a folder `<name>` is next to it, say that a package often needs options and show the command that lists them and the command that passes them.
+- **REQ-016.20** [minor] The bootstrapper **shall**, in the briefings of REQ-016.1, REQ-016.7 and REQ-027, when the entry file is named `run_<name>.py`, a folder `<name>` is next to it and the file imports `<name>` or a module of it, say that a package often needs options and show the command that lists them and the command that passes them.
 - **REQ-016.21** [minor] The bootstrapper **shall**, in the briefings of REQ-016.10 and REQ-016.11, when no pattern of REQ-016.10, REQ-016.14 or REQ-016.15 matches, the program's saved error output holds no line that starts with `Traceback (most recent call last):` and a line of its saved standard output starts with `usage:` (in any case), show how to pass launch arguments through the bootstrapper before it quotes at most two of the program's own lines.
 - **REQ-016.22** [minor] The bootstrapper **shall**, when the standalone EXE exists, with the note of a usage line (REQ-016.10, REQ-016.21) and the note of REQ-016.14, say that a program that needs only a file can be started by dropping the file onto the EXE.
 - **REQ-016.25** [major] The bootstrapper **shall**, when a run built an EXE of a program whose code saves a file in a folder it takes from `__file__`, name in the briefing the line that saves the file and say that the EXE does not keep that file.

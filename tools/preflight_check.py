@@ -1,10 +1,9 @@
-"""preflight_check (HP_PREFLIGHT_CHECK) -- REQ-021 static syntax check of the entry file.
+"""HP_PREFLIGHT_CHECK: the REQ-021 syntax check of the entry file.
 
-python preflight_check.py [--package] <entry.py>. Exit 0: valid. 1: syntax error, Python's message on
-stderr. 2: (--package) the entry belongs to a package, facts as JSON on stdout for package_gate.py
-(REQ-021.8). 3: could not decide; the caller warns and goes on (REQ-021.4). 4: not UTF-8, no coding
-line, report on stderr (REQ-021.7).
-compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Payload source; sync tested.
+[--package] <entry.py>. Exit 0: valid. 1: syntax error on stderr. 2: (--package) belongs to a
+package, facts as JSON for package_gate.py (REQ-021.8). 3: cannot decide, the caller goes on
+(REQ-021.4). 4: not UTF-8 and no coding line, report on stderr (REQ-021.7).
+compile() in memory: no .pyc, no user code runs. No 3.10+ syntax.
 """
 import os
 import re
@@ -25,7 +24,7 @@ def package_facts(path):
     import keyword
 
     def ident(name):
-        # ASCII letters, digits and _, not a keyword.
+        # Not a keyword.
         fixed = re.sub(r'[^A-Za-z0-9_]', '_', name)
         if not fixed or fixed[0].isdigit() or keyword.iskeyword(fixed):
             fixed = 'pkg_' + fixed
@@ -34,23 +33,35 @@ def package_facts(path):
     with open(path, 'rb') as f:
         data = f.read()
     tree = ast.parse(data)
-    # Top-level dot imports only, not under try/if or in a function.
+    # Dot imports not under if, try or def.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
-    # A file that sets its own __package__ (PEP 366) can start as a plain script; in a def that takes a global.
+    # Only a write counts (PEP 366).
+    P = '__package__'
     own = [tree]
     for x in own:
         own += [y for y in ast.iter_child_nodes(x) if not hasattr(y, 'decorator_list')]
-    if not hit or any(getattr(x, 'id', 0) == '__package__' and isinstance(x.ctx, ast.Store) for x in own) or any(
-            '__package__' in [getattr(x, 'value', 0)] + (getattr(x, 'names', 0) or []) for x in ast.walk(tree)):
+
+    def sets(x):
+        store = isinstance(getattr(x, 'ctx', 0), ast.Store)
+        seen = [x.slice] if store and hasattr(x, 'slice') else getattr(x, 'keys', [])
+        f = getattr(x, 'func', 0)
+        if getattr(f, 'attr', getattr(f, 'id', '')).strip('_') in ('setattr', 'setitem', 'update'):
+            seen = x.args
+        return (isinstance(x, ast.keyword) and x.arg == P or P in getattr(x, 'names', [])
+                or store and getattr(x, 'attr', 0) == P and '__name__' in ast.dump(x.value)
+                or any(repr(P) in ast.dump(y) for y in seen if y))
+
+    if not hit or any(getattr(x, 'id', 0) == P and isinstance(x.ctx, ast.Store) for x in own) or any(
+            map(sets, ast.walk(tree))):
         return 0
-    # The parsed import, not the line: no comment or other code goes to the log.
+    # Parsed, so no comment reaches the log.
     h = hit[0]
     text = 'from %s%s import %s' % ('.' * h.level, h.module or '', ', '.join(
         x.name + (' as ' + x.asname if x.asname else '') for x in h.names))
     path = os.path.abspath(path)
     fname = os.path.basename(path)
     folder = os.path.dirname(path)
-    # Climb every __init__.py folder, and at least as many as the deepest dot import needs.
+    # Up past every __init__.py, at least as far as the deepest dot import.
     parts = []
     d = folder
     need = max(n.level for n in hit)
@@ -71,16 +82,14 @@ def package_facts(path):
             and ast.dump(c) == ast.dump(ast.parse('main()').body[0])):
         rest = rest[:-1]
     m = [n.args for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main']
-    # main() alone, only if main takes no arguments and, beyond one final exact
-    # `if __name__ == '__main__': main()`, nothing calls main() or tests __name__.
+    # main() alone: no arguments, and only one final main guard calls it.
     simple = m and not (m[-1].args or getattr(m[-1], 'posonlyargs', 0) or m[-1].kwonlyargs) and not any(
         getattr(getattr(x, 'func', 0), 'id', 0) == 'main' or isinstance(n, ast.If) and '__name__' in ast.dump(n.test)
         for n in rest if not isinstance(n, (ast.FunctionDef, ast.ClassDef)) for x in ast.walk(n))
     if simple:
         lines = ['from %s import main' % target, 'main()']
     else:
-        # The function is never called: PyInstaller finds modules by import statements, not by a string.
-        lines = ['import runpy', 'def _pvw_bundle(): import %s as _pvw_main' % target,
+        lines = ['import runpy', 'def _pvw_bundle(): import %s as _pvw_main  # never called; puts the package in the EXE' % target,
                  'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target]
     fix = [['folder', x, y] for x, y in zip(parts, names) if x != y]
     if names[-1] != mod:
@@ -99,7 +108,7 @@ try:
         sys.exit(3)
     with open(sys.argv[1], 'rb') as f:
         data = f.read()
-    # REQ-021.7: no coding line as Python reads it (PEP 263: line 2 only after a blank or comment line 1).
+    # REQ-021.7, PEP 263: line 2 counts only after a blank or comment line.
     L = data.splitlines()[:2] + [b'', b'']
     R = br'(\xef\xbb\xbf)?[ \t\f]*#.*?coding[:=][ \t]*[-\w.]'
     if not (re.match(R, L[0]) or re.match(br'(\xef\xbb\xbf)?[ \t\f]*(#|$)', L[0]) and re.match(R, L[1])):
@@ -121,5 +130,5 @@ try:
 except SystemExit:
     raise
 except Exception:
-    # Not BaseException: Ctrl+C must stop the check.
+    # Not BaseException: Ctrl+C stops it.
     sys.exit(3)

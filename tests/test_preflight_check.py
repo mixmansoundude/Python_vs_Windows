@@ -337,7 +337,8 @@ class PackageFacts(Fixture):
         return ran.stdout
 
     def assert_runpy(self, facts, target):
-        self.assertEqual(facts["lines"], ["import runpy", "def _pvw_bundle(): import %s as _pvw_main" % target,
+        self.assertEqual(facts["lines"], ["import runpy", "def _pvw_bundle(): import %s as _pvw_main"
+                                          "  # never called; puts the package in the EXE" % target,
                                           'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target])
 
     def test_markitdown_shape_gives_the_two_line_starter(self):
@@ -508,6 +509,54 @@ class PackageFacts(Fixture):
             loose = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
             self.assertIn("attempted relative import with no known parent package", loose.stderr)
             self.assertEqual(self.facts(entry)["name"], "run_cpkg.py")
+
+    def test_a_parameter_or_another_object_named_like_it_does_not_count(self):
+        # CodeRabbit, PR #630: a parameter and an instance attribute are not the module's __package__.
+        pkg = self.package("opkg", {"__init__.py": "", "util.py": "X = 1\n"})
+        for text in ("def f(__package__):\n    pass\n", "f = lambda __package__: 0\n",
+                     "class Config:\n    pass\nc = Config()\nc.__package__ = 'opkg'\n"):
+            entry = pkg / "app.py"
+            entry.write_text(text + "from .util import X\n", encoding="ascii")
+            loose = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("attempted relative import with no known parent package", loose.stderr, text)
+            r = run_check("--package", str(entry))
+            self.assertEqual(r.returncode, 2, "%s -> %s %s" % (text, r.returncode, r.stderr))
+            self.assertEqual(json.loads(r.stdout)["name"], "run_opkg.py")
+
+    def test_file_that_writes_its_package_name_another_way_is_not_reported(self):
+        # Each of these really starts the file as a plain script, so stopping it would stop a valid program.
+        pkg = self.package("waysp", {"__init__.py": "", "v.py": "X = 6\n"})
+        for n, line in enumerate(("sys.modules[__name__].__package__ = 'waysp'",
+                                  "setattr(sys.modules[__name__], '__package__', 'waysp')",
+                                  "sys.modules[__name__].__setattr__('__package__', 'waysp')",
+                                  "globals().__setitem__('__package__', 'waysp')",
+                                  "globals().update(__package__='waysp')",
+                                  "globals().update(dict(__package__='waysp'))",
+                                  "globals().update({'__package__': 'waysp'})",
+                                  "globals().update([('__package__', 'waysp')])",
+                                  "vars()['__package__'] = 'waysp'")):
+            entry = pkg / ("app%d.py" % n)
+            entry.write_text("import os, sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n"
+                             "import waysp\n" + line + "\nfrom .v import X\nprint('PEP366_OK', X)\n", encoding="ascii")
+            ran = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("PEP366_OK 6", ran.stdout, ran.stderr)
+            r = run_check("--package", str(entry))
+            self.assertEqual((r.returncode, r.stdout), (0, ""), line)
+
+    def test_file_that_only_reads_its_package_name_is_reported(self):
+        # CodeRabbit, PR #625: a read sets nothing, so the file still cannot start from its own folder.
+        pkg = self.package("readp", {"__init__.py": "", "v.py": "X = 1\n"})
+        for line in ("globals().get('__package__')", "now = globals()['__package__']",
+                     "getattr(os, '__package__', None)", "hasattr(os, '__package__')",
+                     "print('__package__')", "found = '__package__' in globals()",
+                     "globals().setdefault('__package__', 'readp')"):
+            entry = pkg / "app.py"
+            entry.write_text("import os\n" + line + "\nfrom .v import X\n", encoding="ascii")
+            loose = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("attempted relative import with no known parent package", loose.stderr, line)
+            r = run_check("--package", str(entry))
+            self.assertEqual(r.returncode, 2, "%s -> %s %s" % (line, r.returncode, r.stderr))
+            self.assertEqual(json.loads(r.stdout)["name"], "run_readp.py")
 
     def test_plain_script_exits_0_and_prints_nothing(self):
         entry = self.write("entry.py", "import os\nfrom os import path\nprint(path.sep)\n")

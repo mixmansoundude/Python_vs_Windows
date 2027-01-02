@@ -191,6 +191,21 @@ class Screen(unittest.TestCase):
         starter.write_text(shown.replace("(): ", "():\n    ") + "    " + run, encoding="ascii")
         self.assertEqual(self.gate("show", pkg).returncode, 5)
 
+    def test_a_starter_that_differs_only_in_comments_is_the_same_file(self):
+        pkg = self.package("tool")
+        (pkg / "__main__.py").write_text("from .__about__ import __version__\nprint('OK')\n", encoding="ascii")
+        starter = self.above / "run_tool.py"
+        bundle = "def _pvw_bundle(): import tool.__main__ as _pvw_main"
+        run = 'runpy.run_module("tool.__main__", run_name="__main__", alter_sys=True)\n'
+        # As shown now, and with other comments or none of them.
+        for text in ("import runpy\n" + bundle + "  # never called; puts the package in the EXE\n" + run,
+                     "# mine\nimport runpy\n\n" + bundle + "\n" + run + "# end\n"):
+            starter.write_text(text, encoding="ascii")
+            self.assertIn("It is there already.", self.gate("show", pkg).stdout, text)
+        # A changed line is another file, whatever its comment says.
+        starter.write_text("import runpy\n" + bundle + "\n" + run.replace("True", "False  # True"), encoding="ascii")
+        self.assertEqual(self.gate("show", pkg).returncode, 5)
+
     def test_a_folder_with_the_name_of_a_file_is_a_different_file(self):
         self.copy.mkdir()
         self.assertEqual(self.gate("show").returncode, 4)
@@ -206,6 +221,23 @@ class Screen(unittest.TestCase):
 
     def test_the_screen_says_that_setup_writes_requirements_txt(self):
         self.assertIn("writes or updates requirements.txt", " ".join(self.gate("show").stdout.split()))
+
+    def test_a_name_with_accented_letters_gets_its_own_reason(self):
+        # Python imports such a name, so the screen must not say it cannot.
+        pkg = self.package("caf" + chr(0xE9))
+        self.assertEqual(self.gate("show", pkg).returncode, 5)
+        log = (pkg / "~setup.log").read_text(encoding="ascii")
+        self.assertIn('  1. Rename the folder "caf\\xe9" to "caf_".\n'
+                      "     Accented letters can break later steps like the EXE build.\n", log)
+        self.assertNotIn("A name that Python can import", log)
+
+    def test_another_unfit_name_keeps_the_reason_about_python(self):
+        for name in ("my-app", "my-caf" + chr(0xE9)):
+            pkg = self.package(name)
+            self.assertEqual(self.gate("show", pkg).returncode, 5)
+            log = (pkg / "~setup.log").read_text(encoding="ascii")
+            self.assertIn("A name that Python can import\n", log, name)
+            self.assertNotIn("Accented letters", log, name)
 
     def test_a_name_outside_ascii_reaches_the_log_as_ascii(self):
         other = self.above / "caf\u00e9.py"
@@ -305,6 +337,43 @@ class OptionsNote(unittest.TestCase):
         self.assertIn(r'findstr /x /r /c:"HP_PH_NAME=run_[A-Za-z_][A-Za-z0-9_]*\.py" >nul 2>&1 || exit /b 0', body)
         self.assertIn('if not exist "%HP_PH_NAME:~4,-3%\\" exit /b 0', body)
         self.assertIn("run_setup.bat \"%HP_PH_NAME%\" --help", body)
+
+    def check_script(self):
+        body = block(":pfb_package_help", ":print_no_exe_briefing")
+        lines = [x for x in body.split("\n") if x.startswith('"%HP_PY%" -I -c "')]
+        self.assertEqual(len(lines), 1, "the note must ask the interpreter whether the entry file imports the folder")
+        m = re.fullmatch(r'"%HP_PY%" -I -c "([^"%!^]*)" "%HP_ENTRY%" "%HP_PH_NAME:~4,-3%" >nul 2>&1 \|\| exit /b 0', lines[0])
+        self.assertIsNotNone(m, lines[0])
+        # It runs after the name and folder tests, and before anything is printed.
+        self.assertLess(body.index('if not exist "%HP_PH_NAME:~4,-3%\\" exit /b 0'), body.index(lines[0]))
+        self.assertLess(body.index(lines[0]), body.index("\necho."))
+        return m.group(1)
+
+    def imports(self, text, name="mypkg"):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(tmp) / ("run_%s.py" % name)
+            entry.write_text(text, encoding="utf-8")
+            ran = subprocess.run([sys.executable, "-I", "-c", self.check_script(), str(entry), name],
+                                 capture_output=True, text=True, cwd=tmp)
+            return ran.returncode == 0
+
+    def test_every_starter_shape_counts(self):
+        # The starters of REQ-021.8, REQ-002.29 and REQ-002.31, and a file a person would write.
+        for text in ("from mypkg.__main__ import main\nmain()\n",
+                     "from mypkg import run as _pvw_entry\n_pvw_entry()\n",
+                     "import runpy\ndef _pvw_bundle(): import mypkg.__main__ as _pvw_main\n"
+                     'runpy.run_module("mypkg", run_name="__main__", alter_sys=True)\n',
+                     "# made\nimport runpy\n\n\ndef _pvw_bundle():\n    import mypkg.__main__ as _pvw_main\n",
+                     "import os, mypkg\nmypkg.go()\n",
+                     "\ufefffrom mypkg.cli import main\n"):
+            self.assertTrue(self.imports(text), text)
+
+    def test_a_folder_the_file_does_not_import_does_not_count(self):
+        # run_report.py beside a folder report that only holds data is not a package (PR #605 review).
+        for text in ("print('report')\n", "# import mypkg\n", "s = 'from mypkg import x'\n",
+                     "import mypkgs\n", "from mypkgs import x\n", "from . import mypkg\n",
+                     "from .mypkg import x\n", "from other import mypkg\n", "import other.mypkg\n"):
+            self.assertFalse(self.imports(text), text)
 
 
 if __name__ == "__main__":

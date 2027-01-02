@@ -64,7 +64,7 @@ in `tests/harness.ps1`, `BatchCallSite` in `tests/test_preflight_check.py`). The
 
 **Exit 1 also runs `:syntax_hint`** (`tools/syntax_hint.py`, `HP_SYNTAX_HINT`, README REQ-021.18 and .19): it prints the
 hint for a pasted `pip install` line or a `"C:\Users"` string between Python's message and `Fix the syntax error shown
-above`, or nothing. It is a helper of its own because `preflight_check.py` has about 100 characters left before the
+above`, or nothing. It is a helper of its own because `preflight_check.py` has about 60 characters left before the
 8191 limit. `selfapps_preflight.ps1` reads the changed line back from the console as the only hint line with no `***`.
 
 **A second caller of the same helper: `:verify_find_entry_helper`** (checks the bootstrapper's own
@@ -90,8 +90,12 @@ batch file. After exit 2 the run stops whatever happens next: a screen that fail
 `endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
 **without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
 sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
-folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name and the folder
-next to it, so it also shows for the starter files of REQ-002.29 and REQ-002.31.
+folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`) goes by the entry's name, the folder
+next to it and an `import` of that folder in the entry file (read with `ast` by `%HP_PY% -I`, so a folder that only holds
+data shows nothing), so it also shows for the starter files of REQ-002.29 and REQ-002.31. A new starter shape has to name the
+package in an `import` statement, or the note goes silent for it. `package_facts` counts only a WRITE of `__package__`
+(an assignment, `global`, `setattr`, `update`, a dict or keyword key, an attribute reached through `__name__`), never
+a read such as `globals().get`, a parameter of that name or another object's attribute.
 
 ---
 
