@@ -1,6 +1,6 @@
-"""README REQ-018.42, .44 to .48, .52 and REQ-021.20: keys pressed before a question is asked cannot answer it.
+"""README REQ-018.42, .44 to .48, .52, .66 and REQ-021.20: keys pressed before a question is asked cannot answer it.
 
-What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (nine rows, self.typedkeys.*, contract-uv lane),
+What really happens is checked on Windows by tests/selfapps_typed_keys.ps1 (ten rows, self.typedkeys.*, contract-uv lane),
 which types into a real console. This file holds what that script assumes of run_setup.bat, runs its judging function on
 synthetic runs, and pins the CI step and the registry. ASCII only.
 """
@@ -44,6 +44,8 @@ QUESTIONS = {
     "package": (":package_gate", ":compute_collect_flags",
                 'if "%HP_PKG_RC%"=="0" set /p "HP_PKG_RAW=  Your choice, A or S or N [N]: "',
                 {":log", ":emit_from_base64"}),
+    "pyswitch": (":python_switch_gate", ":write_runtime_txt",
+                 'set /p "HP_PYSW_RAW=  Your choice, A or S or N [N]: "', {":log", ":emit_from_base64"}),
 }
 
 # Three questions stand in one block, and two of them read with the same line, so each read is looked for in its own part.
@@ -64,6 +66,8 @@ ANCHORS = {
                    ('call :log "[INFO] Last chance: the run with Python exited with code %HP_LC_RERUN_RC%."', [])],
     "optbuild": [("echo *** Your app is ready. ***", ["echo."])],
     "package": [("echo *** This program can't start from this folder. ***", ["echo."])],
+    # the screen is printed by the helper, so its own line is the first thing shown
+    "pyswitch": [('"%HP_PY%" -I "~python_switch.py" show %HP_PYSW_TO% "%LOG%"', [])],
 }
 
 # Variables that decide whether the console is read: an inherited one could answer for the run, so the script clears or sets each.
@@ -86,6 +90,7 @@ DECIDERS = {
                "HP_HIC_ANSWER"],
     "package": ["HP_TEST_PACKAGE_ANSWER", "HP_TEST_FORCE_INTERACTIVE_PACKAGE", "HP_CI_LANE", "HP_NONINTERACTIVE",
                 "HP_ENTRY", "HP_PY"],
+    "pyswitch": ["HP_TEST_PYSWITCH_ANSWER", "HP_CI_LANE", "HP_NONINTERACTIVE", "HP_PYSW_TO", "HP_PYSW_SAID", "HP_PY"],
 }
 
 # Every line the script's rows look for, as it appears in the batch file's call :log.
@@ -105,6 +110,8 @@ EXPECTED_LOG_TEXTS = [
     "Repair loop: accepted.",
     "Package folder: nothing was changed. The steps are listed above.",
     "Package folder: step 1 is done.",
+    "Another Python: nothing was changed. The steps are listed above.",
+    "%HP_PYSW_TO%. Run this batch again when you are ready.",
 ]
 
 ROWS = {
@@ -117,6 +124,7 @@ ROWS = {
     "self.typedkeys.runtimeinstall": "REQ-018.47",
     "self.typedkeys.repair": "REQ-018.48",
     "self.typedkeys.package": "REQ-021.20",
+    "self.typedkeys.pyswitch": "REQ-018.66",
 }
 
 UPLOADS = [
@@ -344,7 +352,7 @@ class TheJudgeOnSyntheticRuns(unittest.TestCase):
 def good_batch():
     """A batch file in the shape the rules ask for, so that each rule is shown to fail on its own."""
     lines = []
-    for name in ("checkpoint", "optbuild", "lastchance", "window", "conda", "runtimeinstall", "repair", "package"):
+    for name in ("checkpoint", "optbuild", "lastchance", "window", "conda", "runtimeinstall", "repair", "package", "pyswitch"):
         start, end, read_line, _calls = QUESTIONS[name]
         start, end = SECTIONS.get(name, (start, end))
         lines.append(start)

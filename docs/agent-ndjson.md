@@ -2342,6 +2342,7 @@ self.typedkeys.optbuild
 self.typedkeys.runtimeinstall
 self.typedkeys.repair
 self.typedkeys.package
+self.typedkeys.pyswitch
 ```
 
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)

@@ -1272,6 +1272,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   already used since the user started it.
 - **REQ-018.65** [minor] The bootstrapper **shall not** ask the question of REQ-018.60 when `PVW_TARGET_PY`,
   `PVW_PYTHON_EXE` or `PVW_WORKSPACE` is set, or when `runtime.txt` already names the version.
+- **REQ-018.66** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.60 from
+  the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
+  input is redirected.
 - **REQ-018.80** [major] The bootstrapper **shall**, when uv could not install the packages of `requirements.txt` because one of them has
   no ready-made build for the Python in use, and the program then stops because a module is missing, name that package and the
   newest older Python version for `runtime.txt` that has a build of it.
@@ -1458,10 +1461,11 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
 >   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
 >   (`tests/selfapps_lastchance.ps1`, `real` lane).
-> - REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran, for example Enter or a `y` typed at
+> - REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.66: a key pressed while the program ran, for example Enter or a `y` typed at
 >   a program that no longer listened, stays in the console and would answer the next question before the user had
->   read it. Each of the seven questions that follow a run discards those keys first, before the question is
->   shown (CLAUDE.md Item 147), so a key pressed while the question is on screen is the answer. A run that asks no
+>   read it. Each of the seven questions that follow a run, and the question of REQ-018.60 about another
+>   Python, discards those keys first, before the question is shown (CLAUDE.md Item 147), so a key pressed
+>   while the question is on screen is the answer. A run that asks no
 >   one (a non-interactive run or a CI marker) starts no discard. A redirected input is not a
 >   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
 >   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each

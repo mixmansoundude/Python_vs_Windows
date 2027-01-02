@@ -1,6 +1,6 @@
 # ASCII only
-# selfapps_typed_keys.ps1 - README REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.52: a key pressed while the program ran cannot answer
-# a question that follows the run.
+# selfapps_typed_keys.ps1 - README REQ-018.42, REQ-018.44 to REQ-018.48, REQ-018.52, REQ-018.66 and REQ-021.20: a key pressed while the
+# program ran, or while setup worked, cannot answer a question that follows.
 #
 # A person who presses keys while their program runs leaves them in the console's input buffer, and the next "set /p" reads them:
 # a stray "y" and Enter answers the question before it is seen. Seven questions follow a run of the program: the last-chance
@@ -8,7 +8,8 @@
 # "did it work anyway" after an error under Miniconda (REQ-018.52), the optimized build (REQ-018.46), the install of a missing
 # package (REQ-018.47) and the repair of the EXE (REQ-018.48). The last two are timed "choice" questions; their later answer is "y", so that a run that takes it also shows that typed keys
 # reach choice. choice.exe discards the pending keys itself, so those two blocks have no flush line of their own; their rows
-# hold the behavior.
+# hold the behavior. Two more "set /p" questions are asked outside that: the package-folder question before the build
+# (REQ-021.20) and the question about another Python at the end of a run (REQ-018.66).
 # A redirected input (a pipe or a file) is not a person at a keyboard, so nothing may be discarded or read from it.
 #
 # How a key is typed. The script starts each driver with a new hidden console window of its own, whose standard input is that
@@ -20,7 +21,7 @@
 # Each question row also runs the same block with standard input redirected from a file: the answer in the file must be taken,
 # which shows that the flush reads nothing from a redirected input.
 #
-# The five "set /p" questions also run once "early": a helper that watches the console log types the non-default answer the moment
+# The seven "set /p" questions also run once "early": a helper that watches the console log types the non-default answer the moment
 # the question's last heading line is shown, as a person who reads fast does. The answer must be taken: the keys pressed before the
 # question was asked are discarded, the ones pressed after it is shown are not. The last-chance row also runs "rerun": R is
 # typed early, the program that runs again presses a stray C, and W typed the moment the question is asked again must be taken.
@@ -38,10 +39,10 @@
 # (tests/test_typed_keys.py runs it through a real pwsh on synthetic runs).
 #
 # Lane: contract-uv (the lane with the most wall-clock headroom). Gating from its first run (AGENTS.md, "New tests gate
-# immediately"). Twenty-five short driver runs.
+# immediately"). Twenty-eight short driver runs.
 # Emits: self.typedkeys.control, self.typedkeys.checkpoint, self.typedkeys.window, self.typedkeys.conda,
 # self.typedkeys.lastchance,
-# self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair, self.typedkeys.package
+# self.typedkeys.optbuild, self.typedkeys.runtimeinstall, self.typedkeys.repair, self.typedkeys.package, self.typedkeys.pyswitch
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -72,6 +73,7 @@ function Write-AllRows {
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.runtimeinstall'; req = 'REQ-018.47'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; pass = $Pass; desc = $Desc; details = $Details })
     Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.package'; req = 'REQ-021.20'; pass = $Pass; desc = $Desc; details = $Details })
+    Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.pyswitch'; req = 'REQ-018.66'; pass = $Pass; desc = $Desc; details = $Details })
 }
 
 if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
@@ -378,6 +380,18 @@ $questions = @{
                   ('if "%~1"=="~package_gate.py" copy /y "' + (Join-Path $repo 'tools\package_gate.py') + '" "%~1" >nul 2>&1'),
                   'exit /b 0')
     }
+    # The question about another Python (REQ-018.60) follows the run that named it. Its helper is the real one, run by the
+    # runner's python on a made-up runtime.txt in the run's own folder.
+    pyswitch = [pscustomobject]@{
+        Start = ':python_switch_gate'; End = ':write_runtime_txt'; Prompt = 'Your choice, A or S or N [N]:'
+        Stray = 's'; Late = 'n'; Redirected = 's'
+        Early = 's'; Trigger = "None of these changes your program's own files."
+        Files = @{ 'runtime.txt' = @('python-3.14') }
+        Setup = @('set "HP_TEST_PYSWITCH_ANSWER="', 'set "HP_PYSW_TO=python-3.9"', 'set "HP_PYSW_SAID=python-3.9"',
+                  'set "HP_PYSW_TRIED="', ('set "HP_PY=' + $runnerPython + '"'))
+        Call = @('call :python_switch_gate')
+        Stubs = @(':emit_from_base64', ('copy /y "' + (Join-Path $repo 'tools\python_switch.py') + '" "%~1" >nul 2>&1'), 'exit /b 0')
+    }
 }
 
 # The watchers that type an answer the moment a question is shown; the block starts only once each is ready (at most a minute).
@@ -609,10 +623,19 @@ $pkProblems += @(Get-RunProblems -Label 'package question' -Mode 'early' -Run $p
 if (-not $runnerPython) { $pkProblems += 'package question: no python was found on this runner' }
 $pkProblems += $controlNote
 
-foreach ($set in @($controlProblems, $cpProblems, $winProblems, $mcProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems, $pkProblems)) {
+$psConsole = Invoke-Run -Key 'pyswitch' -Mode 'console'
+$psRedirected = Invoke-Run -Key 'pyswitch' -Mode 'redirected'
+$psProblems = @(Get-RunProblems -Label 'Python switch question' -Mode 'console' -Run $psConsole -Expect 'Another Python: nothing was changed\. The steps' -Forbid 'runtime\.txt now says')
+$psProblems += @(Get-RunProblems -Label 'Python switch question' -Mode 'redirected' -Run $psRedirected -Expect 'Another Python: runtime\.txt now says python-3\.9\. Run this batch again' -Forbid 'nothing was changed\. The steps')
+$psEarly = Invoke-Run -Key 'pyswitch' -Mode 'early'
+$psProblems += @(Get-RunProblems -Label 'Python switch question' -Mode 'early' -Run $psEarly -Expect 'Another Python: runtime\.txt now says python-3\.9\. Run this batch again' -Forbid 'nothing was changed\. The steps')
+if (-not $runnerPython) { $psProblems += 'Python switch question: no python was found on this runner' }
+$psProblems += $controlNote
+
+foreach ($set in @($controlProblems, $cpProblems, $winProblems, $mcProblems, $lcProblems, $obProblems, $rtiProblems, $hicProblems, $pkProblems, $psProblems)) {
     foreach ($s in $set) { Write-Host ('PROBLEM: ' + $s) }
 }
-Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($mcProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems) + @($pkProblems)) -join "`n")
+Add-Evidence 'problems' ((@($controlProblems) + @($cpProblems) + @($winProblems) + @($mcProblems) + @($lcProblems) + @($obProblems) + @($rtiProblems) + @($hicProblems) + @($pkProblems) + @($psProblems)) -join "`n")
 
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.control'; req = 'N/A'; pass = ($controlProblems.Count -eq 0)
     desc = 'Control: keys typed into the console reach a question, both before it is asked and while it waits'
@@ -641,6 +664,9 @@ Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.repair'; req = 'REQ-018.48'; p
 Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.package'; req = 'REQ-021.20'; pass = ($pkProblems.Count -eq 0)
     desc = 'REQ-021.20: a key pressed before the package-folder question cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
     details = [ordered]@{ console = (Get-Summary $pkConsole); early = (Get-Summary $pkEarly); redirected = (Get-Summary $pkRedirected); problems = @($pkProblems) } })
+Write-NdjsonRow ([ordered]@{ id = 'self.typedkeys.pyswitch'; req = 'REQ-018.66'; pass = ($psProblems.Count -eq 0)
+    desc = 'REQ-018.66: a key pressed before the question about another Python cannot answer it, one pressed as it is shown does, and a redirected answer is taken'
+    details = [ordered]@{ console = (Get-Summary $psConsole); early = (Get-Summary $psEarly); redirected = (Get-Summary $psRedirected); problems = @($psProblems) } })
 
-if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $mcProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count + $pkProblems.Count -gt 0) { exit 1 }
+if ($controlProblems.Count + $cpProblems.Count + $winProblems.Count + $mcProblems.Count + $lcProblems.Count + $obProblems.Count + $rtiProblems.Count + $hicProblems.Count + $pkProblems.Count + $psProblems.Count -gt 0) { exit 1 }
 exit 0

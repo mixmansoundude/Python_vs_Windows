@@ -170,8 +170,11 @@ class Batch(unittest.TestCase):
         resolve = gate[gate.index("\n:ps_resolve\n"):gate.index("\n:ps_file\n")]
         self.assertTrue(resolve.rstrip().endswith("goto :ps_cleanup"))
         self.assertIn("nothing was changed", resolve)
-        flush, ask = gate[gate.index("[Console]::KeyAvailable"):].splitlines()[:2]
-        self.assertIn('set /p "HP_PYSW_RAW=  Your choice, A or S or N [N]: "', ask)
+        # Item 147: the pending keys go before the screen, so a key pressed once the question shows is kept
+        lines = gate.splitlines()
+        show = next(i for i, ln in enumerate(lines) if ln.startswith('"%HP_PY%" -I "~python_switch.py" show '))
+        self.assertIn("[Console]::KeyAvailable", lines[show - 1])
+        self.assertEqual(sum("[Console]::KeyAvailable" in ln for ln in lines), 1)
         for ln in gate.splitlines():
             if ln.startswith('"%HP_PY%"'):
                 self.assertTrue(ln.startswith('"%HP_PY%" -I '), ln)
