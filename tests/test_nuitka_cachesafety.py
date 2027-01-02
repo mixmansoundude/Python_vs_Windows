@@ -21,7 +21,8 @@ ROW = "self.nuitka.cachesafety"
 PROD_FLAGS = "-m nuitka --onefile --assume-yes-for-downloads --remove-output --output-dir=dist"
 # The whole line, not only its start: an option inserted after --output-dir=dist (or after the output name) changes
 # the build the safety script is supposed to be measuring.
-PROD_LINE = re.compile(r'^\s*"%HP_PY%" ' + re.escape(PROD_FLAGS) + r' -o "[^"]+" "%HP_ENTRY%" >> "%LOG%" 2>&1\s*$')
+# HP_GAME_N is empty except for a Pygame Zero game, whose files it adds (README REQ-007.30), so other programs keep the measured shape.
+PROD_LINE = re.compile(r'^\s*"%HP_PY%" ' + re.escape(PROD_FLAGS) + r'(?: %HP_GAME_N%)? -o "[^"]+" "%HP_ENTRY%" >> "%LOG%" 2>&1\s*$')
 
 
 def lines_of(text):

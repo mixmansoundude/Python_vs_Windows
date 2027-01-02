@@ -145,6 +145,10 @@ class TranslationTableTest(unittest.TestCase):
     def test_usb_maps_to_pyusb(self):
         self._assert_maps("usb", "pyusb")
 
+    def test_pgzrun_maps_to_pgzero(self):
+        # No package index has a pgzrun; it is a module of Pygame Zero.
+        self._assert_maps("pgzrun", "pgzero")
+
     def test_attr_maps_to_attrs(self):
         self._assert_maps("attr", "attrs")
 
@@ -236,7 +240,7 @@ class Pywin32ModulesTest(unittest.TestCase):
 # completeness test below fails, enforcing full table coverage.
 _TESTED_KEYS = frozenset({
     "cv2", "PIL", "Image", "sklearn", "bs4", "serial", "yaml", "git",
-    "wx", "dateutil", "dotenv", "Crypto", "OpenSSL", "jwt", "usb",
+    "wx", "dateutil", "dotenv", "Crypto", "OpenSSL", "jwt", "usb", "pgzrun",
     "attr", "win32api", "win32con", "win32com", "win32gui", "win32file",
     "win32process", "win32event", "pywintypes", "pythoncom", "winerror",
     "fitz", "docx", "pptx", "pydantic_core", "skimage", "Cryptodome", "zmq",

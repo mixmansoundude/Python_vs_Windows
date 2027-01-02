@@ -2411,17 +2411,21 @@ self.caveat.sentences
 
 ## selfapps-run-advice NDJSON rows (selfapps_run_advice.ps1, contract-uv lane only)
 
-README REQ-018.70 to REQ-018.76 and REQ-002.40: advice for a program that could not run for a reason that can be named. Five folders under
+README REQ-018.70 to REQ-018.76, REQ-018.85 and REQ-002.40: advice for a program that could not run for a reason that can be named. Six folders under
 `tests\~selftest_run_advice`. `.path` opens a file on a drive the runner does not have, `.encoding` reads a CSV in cp1252 with a plain
 `open()`. For both the advice must come before the first question about the run and again after the briefing, with no general hint
 next to it, and the `.followed` row does what the advice says, word for word, and bootstraps again: a full success with the right
 output and no advice. `.streamlit` must end with the steps that start the app, the briefing must not name the EXE or a plain start, and
-`.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.notebook` is a folder with
+`.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.pgzero` is a
+Pygame Zero game with a picture under Python 3.13 (pygame has no newer build): the advice shows two lines, and `.pgzero.followed` puts them where it says,
+wants pgzero and not pgzrun in `requirements.txt` (REQ-005.15) and an EXE that loads the picture (REQ-007.30). Both run a second time with a
+copy saved in the Windows code page with a `# coding:` first line, without the `requirements.txt` check: autopep723, which adds a later
+change's package to that file, reads UTF-8 only. `.notebook` is a folder with
 only `R&D report.ipynb`: six lines, the name not printed, state `no_python_files`. `.quiet` misses a file it names without a path
 and keeps the older `[HINT]` lines. `details.problems` lists what is wrong, `details.advice` the lines shown. Evidence: `~adv_<case>_*`.
 The path in `.path` has an accent. `.streamlit.command` asks for the page over the connection a browser opens, because Streamlit runs
 `app.py` only then: the title that it sets must come back.
-`tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/streamlit_run.py` on many more shapes of program. All rows skip with
+`tests/test_run_advice.py` runs `tools/run_advice.py`, `tools/streamlit_run.py` and `tools/pgzero_game.py` on many more shapes of program. All rows skip with
 `skip=true` off Windows.
 
 ```
@@ -2431,6 +2435,8 @@ self.advice.encoding
 self.advice.encoding.followed
 self.advice.streamlit
 self.advice.streamlit.command
+self.advice.pgzero
+self.advice.pgzero.followed
 self.advice.notebook
 self.advice.quiet
 ```
