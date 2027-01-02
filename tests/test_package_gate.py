@@ -247,10 +247,14 @@ class BatchCallSite(unittest.TestCase):
             'findstr /x /i /r /c:"HP_PKG_RAW= *A *" >nul && goto :pg_all')]
         self.assertTrue(s < only < a)
 
-    def test_pending_keys_are_discarded_before_the_question(self):
-        flush, first, second = self.gate[self.gate.index("[Console]::KeyAvailable"):].splitlines()[:3]
-        self.assertIn('set /p "HP_PKG_RAW=  Your choice, A or S or N [N]: "', first)
-        self.assertIn('set /p "HP_PKG_RAW=  Your choice, S or N [N]: "', second)
+    def test_pending_keys_are_discarded_before_the_question_shows(self):
+        # REQ-021.20: a key pressed once the screen shows is the answer, so the one discard stands before its first line
+        self.assertEqual(self.gate.count("[Console]::KeyAvailable"), 1)
+        lines = self.gate.splitlines()
+        at = next(i for i, ln in enumerate(lines) if "[Console]::KeyAvailable" in ln)
+        self.assertTrue(lines[at].startswith("if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell "),
+                        lines[at])
+        self.assertEqual(lines[at + 1:at + 3], ["echo.", "echo *** This program can't start from this folder. ***"])
 
     def test_the_new_start_drops_this_runs_values_and_is_not_a_call(self):
         after = BAT[BAT.index("\n:package_gate_above\n"):BAT.index("\n:package_gate_done\n")]

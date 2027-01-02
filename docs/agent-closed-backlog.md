@@ -8890,7 +8890,6 @@ The DLL-bundling row first fired in real CI with PR #452. Its promotion needed n
 missing row or a failed rebuild turns a required check red. Seen passing twice (`state: repaired`) in the `cache` lane of
 run 51343022834.
 
-
 ### Item 141 (filed 2026-12-25, PR #601; a failed `uv venv` never reached Miniconda)
 
 Found by reading the code. A uv-first run skips the Miniconda download, so when `uv venv` failed and the retry did not
@@ -8915,6 +8914,35 @@ ignores. So `docopt`, which pipreqs needs, could not build (`No module named 'se
 Python version. Red row `self.embed.sdist.build` (real lane), run 51901640616. Fix: `:try_embed_fallback` installs
 `setuptools` and `wheel` right after pip and warns if that fails; the pipreqs failure line names `~setup.log` instead of
 a cause.
+
+### Item 147 (filed 2026-12-26; a key pressed after a `set /p` question was on screen was thrown away)
+
+The five questions that follow a run (checkpoint, optimized build, last-chance menu, window, Miniconda) discarded the
+pending keys directly before the read, which is after the question is on screen, so an answer typed at once was lost and
+a bare Enter then meant no. The reply on PR 589 that this gap was too small to move the line for was the reviewing
+session's own judgment, not a maintainer decision; it was filed here to be fixed. Fix: the same
+line runs before each question's first shown line, and before the last-chance offer is shown again after `R`, and it is
+skipped on automated runs, which never read the console. Rows: the early and rerun runs of `self.typedkeys.*`
+(`tests/selfapps_typed_keys.ps1`, contract-uv lane). Red first: run 53148936078 (tests alone, head 50863c2), where the
+checkpoint, optimized build, last-chance, window and Miniconda rows failed and `self.typedkeys.control` passed.
+
+The package-folder question of Item 151 (PR 605) had the same shape and got the same line before its screen (README
+REQ-021.20, row `self.typedkeys.package`). Red first: run 53221293427 (head 72056a6), where that row failed because a
+key typed once the screen showed was thrown away, and the two drain-position unit tests failed.
+
+The question about another Python (PRs 606, 609 and 620, `:python_switch_gate`) came to main in batch 9 with its
+line directly before the read, and got the same move (README REQ-018.66, row `self.typedkeys.pyswitch`). Red first:
+run 53315844827 (head d70c82e).
+
+### Item 148 (filed 2026-12-26; a failed write of `~provider.state.json` was reported as remembered)
+
+Filed as a guess from reading the code, and reproduced on Windows by run 53148936078 (`self.provider.writefail`, real
+lane). The block tested `if errorlevel 1` after `echo ...> "~provider.state.json"`. A redirect that fails leaves
+ERRORLEVEL alone, so a read-only file and a folder of that name both got the success line, with only Windows' own
+`Access is denied.` on the console. The same test was wrong the other way round: a 1 left by an earlier command stayed
+after a write that worked, so the warning was printed for a file that had been written. Fix: `|| goto :pm_write_failed`
+on the write line, which sees that line's own result. Two writes of `runtime.txt` use the same `if errorlevel 1` shape and
+were not changed here.
 
 ### Item 150 (filed 2026-12-26, PR #603; the `__main__.py` hint sent a user to run setup from inside a package)
 

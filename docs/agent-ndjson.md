@@ -2324,8 +2324,9 @@ self.consent.cancel.repair
 ## selfapps-typed-keys NDJSON rows (selfapps_typed_keys.ps1, contract-uv lane only, GATING)
 
 README REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.52: a key pressed while the program ran cannot answer a question that follows the
-run. The script cuts `:run_postexec_checkpoint`, `:last_chance_offer`, `:offer_optimized_build`, `:runtime_install_offer` and
-`:hidden_import_consent` out of `run_setup.bat`, runs each under cmd.exe in a hidden
+run. README REQ-021.20: the same for the package-folder question (REQ-021.9), which follows setup's own work. The script cuts
+`:run_postexec_checkpoint`, `:last_chance_offer`, `:offer_optimized_build`, `:runtime_install_offer`,
+`:hidden_import_consent` and `:package_gate` out of `run_setup.bat`, runs each under cmd.exe in a hidden
 console of its own and types into that console's input buffer (`WriteConsoleInputW`, which is what a keyboard does): a stray
 answer from inside the driver before the question, and the real answer from outside once the question has waited six seconds.
 A question row passes when the stray keys did not answer it, the later answer did, and a second run with standard input
@@ -2343,6 +2344,8 @@ self.typedkeys.lastchance
 self.typedkeys.optbuild
 self.typedkeys.runtimeinstall
 self.typedkeys.repair
+self.typedkeys.package
+self.typedkeys.pyswitch
 ```
 
 ## selfapps-dep-merge-edges NDJSON rows (selfapps_dep_merge_edges.ps1, contract-uv lane only, GATING)
@@ -3097,7 +3100,10 @@ the normal uv run, nothing about memory or the switch in any output, and a plain
 and the value is never echoed or turned into a file); `self.provider.miniconda_gone` (the file names conda but
 `PUBLIC` points where no Miniconda is: cleared with a visible line, normal order); `self.provider.unreadable` (a
 file the bootstrapper cannot read is ignored with a visible warning and kept); `self.provider.fastpath` (a valid
-cached EXE is reused before provider selection, so `PVW_PROVIDER=conda` changes nothing for that run). Uv lane
+cached EXE is reused before provider selection, so `PVW_PROVIDER=conda` changes nothing for that run);
+`self.provider.writefail` (Item 148: the block that writes the file, cut out of `run_setup.bat`: a folder that can be
+written, with and without an earlier errorlevel of 1, a read-only file and a folder of that name; no success line for a
+failed write and no warning for a good one). Uv lane
 (non-gating because they download Miniconda and solve a conda environment, which can fail for transient reasons):
 `self.provider.forced` (switch with Miniconda not yet installed in a fresh `PUBLIC`, an existing `.uv_env` and an
 exact pin the bootstrapper itself wrote earlier: Miniconda acquired, uv venv not reused, the stale pin ignored,
@@ -3115,6 +3121,7 @@ commit that adds them (no memory and no switch exist) and green once they do.
 
 ```
 self.provider.unset
+self.provider.writefail
 self.provider.invalid
 self.provider.miniconda_gone
 self.provider.unreadable

@@ -86,7 +86,8 @@ place where an entry file with valid syntax stops the run**, so what `--package`
 start as a script: a new exception belongs in `package_facts` (as a file that sets `__package__` does), not in the
 batch file. After exit 2 the run stops whatever happens next: a screen that fails goes to `:pg_no_screen`, not to
 `:pg_undecided`. The answer order is `HP_TEST_PACKAGE_ANSWER`, `HP_TEST_FORCE_INTERACTIVE_PACKAGE`, `HP_CI_LANE` and
-`HP_NONINTERACTIVE` (both: nothing), then `set /p` after the pending keys are discarded. After A the main line runs
+`HP_NONINTERACTIVE` (both: nothing), then `set /p`. The pending keys are discarded before the screen's first line, not
+before the read (README REQ-021.20, the same reason as REQ-018.42's questions below). After A the main line runs
 `endlocal`, a `cd` that starts at `%~dp0` (`endlocal` also puts back the caller's folder) and the copied `run_setup.bat`
 **without `call`**, on one line: the new run must not inherit this run's `HP_*` values, and `call` would expand a percent
 sign in a program argument a second time. That is why it is not inside a subroutine, and why the status file of the first
@@ -2191,14 +2192,20 @@ zero-friction rule even on auto-decline, since the prompt still echoes in CI). O
 result. Cascade re-entry can offer this (and `:offer_optimized_build`'s prompt) more than once per
 bootstrap -- each cascade tier is a genuinely different build.
 
-**Every read that follows a run of the program first discards pending keys (README REQ-018.42, .44 to .48 and .52).** The checkpoint,
+**Every question that follows a run of the program first discards pending keys (README REQ-018.42, .44 to .48 and .52).** The checkpoint,
 the optimized-build offer, the window question, the Miniconda question and the last-chance offer read with `set /p`, which takes what
-is already typed, so each runs the same `[Console]::ReadKey($true)` line directly in front of the read (before `set "HP_LC_RAW="`
-for the three `:last_chance_offer` reads). It reads nothing when standard input is redirected. The runtime-install and repair questions are timed
+is already typed, so each runs the same `[Console]::ReadKey($true)` line. Item 147: the line stands directly in front of the
+question's first line on screen (and before the last-chance offer is asked again after `R`), not in front of the read, so an
+answer typed once the question shows is kept. It runs only when neither `HP_CI_LANE` nor `HP_NONINTERACTIVE` is set, so an
+automated run starts no extra process, and it reads nothing when standard input is redirected. The runtime-install and repair questions are timed
 `choice` questions, and `choice.exe` discards the pending keys itself (run `51463600580`: `self.typedkeys.runtimeinstall` and
 `.repair` passed on the unfixed batch file while `.optbuild` failed), so they carry no such line. A new question after a run gets the
 line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in
-`tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`.
+`tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`. The package-folder
+question (`:package_gate`, README REQ-021.20) follows setup work and not a run, and has the same line, entry and
+scenario. So does the question about another Python (`:python_switch_gate`, README REQ-018.66, row
+`self.typedkeys.pyswitch`): it is asked at the very end, and its line stands before `~python_switch.py show`, the
+first line of its screen.
 
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
@@ -2437,8 +2444,8 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   with the hint, before this offer runs) and `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
   failed on its own (build error) is never asked, and "later setups start with Miniconda" stays true. Only an explicit Y records
   `user_confirmed` (state `conda_confirmed`): it sets `HP_PM_PASS`, clears `HP_EXE_VERIFY_FAILED` and `HP_NOEXE_VERIFY_FAILED` and
-  sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (open question 1 of the
-  2026-12-25 section of `docs/open-questions.md`). Anything else is `conda_declined` and changes nothing; an automated run asks
+  sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (decided
+  2026-12-26). Anything else is `conda_declined` and changes nothing; an automated run asks
   nothing (`conda_automated`), with `HP_TEST_CONDAOK_ANSWER` and `HP_TEST_FORCE_INTERACTIVE_CONDAOK` for tests. The same gate
   order and key discard as the window question. Rows: `self.lastchance.conda_yes` / `.conda_enter` / `.cascade_again` (uv lane)
   and `self.typedkeys.conda` (contract-uv); `tests/test_conda_confirm.py` pins the block.
@@ -2752,6 +2759,9 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `:provider_memory_note_pass` (called by `:last_chance_offer` for a fresh exit 0, never the fast path) or
   `user_confirmed` from `:lc_window_yes` or `:lc_conda_yes`; it is reset next to `HP_LC_EXIT` at the start of every attempt and is NOT
   cleared by `:lc_cleanup` (it must live until `:success`). A plain uv pass, a failed run and a declined run write nothing.
+  A write that fails is caught by `|| goto :pm_write_failed` on the write line itself, never by `if errorlevel` (Item 148).
+  `self.provider.writefail` cuts the block from `:provider_memory_write` to `:runtime_txt_writeback_release`, so the new
+  label stays inside that span and the block may reach only `:log` and the variables the row's driver sets.
 - **Visible by design**: every run that starts from the file logs `Provider memory: starting with conda ... delete
   ~provider.state.json`, the write logs the same reset hint, and the failed forced solve logs `PVW_PROVIDER=conda is set,
   so no other provider was tried` (README REQ-009 should say a forced failure never cascades).

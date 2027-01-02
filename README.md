@@ -1278,6 +1278,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   already used since the user started it.
 - **REQ-018.65** [minor] The bootstrapper **shall not** ask the question of REQ-018.60 when `PVW_TARGET_PY`,
   `PVW_PYTHON_EXE` or `PVW_WORKSPACE` is set, or when `runtime.txt` already names the version.
+- **REQ-018.66** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.60 from
+  the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
+  input is redirected.
 - **REQ-018.80** [major] The bootstrapper **shall**, when uv could not install the packages of `requirements.txt` because one of them has
   no ready-made build for the Python in use, and the program then stops because a module is missing, name that package and the
   newest older Python version for `runtime.txt` that has a build of it.
@@ -1454,8 +1457,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 > - REQ-018.49 to REQ-018.52 (decided 2026-12-25): a program that ends with a non-zero exit code may still have done
 >   its job, and on the Miniconda tier there is no later provider to try, so the run ended without asking and the next
 >   full setup started with uv again. The question is asked once, by the same rules as the window question of
->   REQ-018.28 (no time limit, a bare Enter is no, an automated run is not asked). Whether a yes should also end
->   with the plain summary is open question 1 of the 2026-12-25 section of `docs/open-questions.md`. Rows:
+>   REQ-018.28 (no time limit, a bare Enter is no, an automated run is not asked). A yes also ends with the plain summary
+>   and the note of the exit code, as `[W]` does (decided 2026-12-26). Rows:
 >   `self.lastchance.conda_yes`, `.conda_enter` and `.cascade_again` (`tests/selfapps_lastchance.ps1`, `uv` lane) and
 >   `self.typedkeys.conda` (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane).
 > - REQ-018.40 to REQ-018.42 (decided 2026-12-17, the answer to open question 1 of the field feedback of 2026-12-03):
@@ -1464,9 +1467,12 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   declined the post-execution checkpoint, or who wants to see the program once more, decide after a run that did not
 >   come from the EXE. Rows: `self.lastchance.worked` and `.errline` (the ending), `self.lastchance.rerun`
 >   (`tests/selfapps_lastchance.ps1`, `real` lane).
-> - REQ-018.42 and REQ-018.44 to REQ-018.48: a key pressed while the program ran, for example Enter or a `y` typed at
+> - REQ-018.42, REQ-018.44 to REQ-018.48 and REQ-018.66: a key pressed while the program ran, for example Enter or a `y` typed at
 >   a program that no longer listened, stays in the console and would answer the next question before the user had
->   read it. Each of the six questions that follow a run discards those keys first. A redirected input is not a
+>   read it. Each of the seven questions that follow a run, and the question of REQ-018.60 about another
+>   Python, discards those keys first, before the question is shown (CLAUDE.md Item 147), so a key pressed
+>   while the question is on screen is the answer. A run that asks no
+>   one (a non-interactive run or a CI marker) starts no discard. A redirected input is not a
 >   person at a keyboard, so a script that pipes its answers keeps all of them. Rows: `self.typedkeys.*`
 >   (`tests/selfapps_typed_keys.ps1`, `contract-uv` lane), which type into a real console before and after each
 >   question.
@@ -1628,6 +1634,9 @@ program that is valid.
   in the entry file, name the line, the reason and the changed line.
 - **REQ-021.19** [minor] The report under REQ-021.2 **shall**, when Python stops at a `\` in quotes that it cannot
   read as a special character, name the line, the reason and the letter `r` that goes in front of the opening quote.
+- **REQ-021.20** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-021.9 from the
+  console, discard the keys pressed before the question was asked, and **shall not** discard anything when its input is
+  redirected.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1684,6 +1693,8 @@ program that is valid.
 > - The run that ends by REQ-021.14 writes `state` `error` and `exitCode` 1 in the entry file's folder, because nothing
 >   was set up there. After the choice of all steps the exit code is the one of the new run, whose log and status file are
 >   in the folder above.
+> - REQ-021.20: the keys pressed while setup worked are discarded before the screen's first line is shown, so a key
+>   pressed once the question is on screen is the answer, as for the questions of REQ-018.42.
 > - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
 > - REQ-021.18 and REQ-021.19 (`tools/syntax_hint.py`, run only after exit 1): two lines that beginners paste. A
 >   `!pip install` line comes from a notebook or a chatbot answer; `"C:\Users\..."` holds `\U`, which opens a character

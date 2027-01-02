@@ -19,6 +19,8 @@
 #   self.provider.unreadable      a file this bootstrapper cannot read is ignored with a warning, the normal order runs
 #   self.provider.fastpath        a valid cached EXE is reused before provider selection, so PVW_PROVIDER=conda
 #                                 changes nothing for that run
+#   self.provider.writefail       Item 148: the block that writes the file, cut out and run with a folder that can be
+#                                 written and two that cannot (read-only file, a folder of that name)
 # Group "uv" (lane uv, non-gating: they download Miniconda and solve a conda environment, which can fail for
 # transient network or provider reasons; flagged in the PR):
 #   self.provider.forced          PVW_PROVIDER=conda with Miniconda not yet installed, an existing .uv_env and an
@@ -106,6 +108,37 @@ function Read-Text {
     param([string]$Path)
     if (Test-Path -LiteralPath $Path) { return [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::ASCII) }
     return ''
+}
+
+# The lines of run_setup.bat from the label $StartLine up to, not including, the line $EndLine; $null when one is missing.
+function Get-BatBlock {
+    param([string]$StartLine, [string]$EndLine)
+    $lines = [System.IO.File]::ReadAllLines($batchPath)
+    $start = -1
+    for ($i = 0; $i -lt $lines.Length; $i++) { if ($lines[$i].Trim() -eq $StartLine) { $start = $i; break } }
+    if ($start -lt 0) { return $null }
+    for ($j = $start + 1; $j -lt $lines.Length; $j++) {
+        if ($lines[$j].Trim() -eq $EndLine) { return $lines[$start..($j - 1)] }
+    }
+    return $null
+}
+
+# What one write case got wrong. $Log is what the block said, $FileText the file afterwards ('' when there is no file).
+function Get-WriteProblems {
+    param([string]$Name, [bool]$Writable, [string]$Log, [string]$FileText)
+    $found = @()
+    $said = $Log -match 'Provider memory: conda worked for this program after uv did not'
+    $warned = $Log -match '\[WARN\] Provider memory: could not write ~provider\.state\.json'
+    if ($Writable) {
+        if ($FileText -notmatch '"provider":"conda"') { $found += "${Name}: the file was not written" }
+        if (-not $said) { $found += "${Name}: the file that was written was not reported" }
+        if ($warned) { $found += "${Name}: the file that was written was reported as not written" }
+    } else {
+        if ($FileText -match '"provider":"conda"') { $found += "${Name}: the write went through, so the case proves nothing" }
+        if ($said) { $found += "${Name}: the success line was printed although the file was not written" }
+        if (-not $warned) { $found += "${Name}: no warning that the file was not written" }
+    }
+    return $found
 }
 
 # Runs one bootstrap in <tests>\~selftest_provider_<Name>. A new folder gets a copy of run_setup.bat and app.py;
@@ -271,6 +304,76 @@ if ($runReal) {
         pass    = $fPass
         desc    = 'a valid cached EXE is reused before provider selection, so PVW_PROVIDER=conda changes nothing for that run'
         details = [ordered]@{ exitCode = $f2.RunExit; precondition = $fPrecond; overrideLogged = $fOverride; fastPathOnly = $fFast; status = $f2.Status }
+    })
+
+    # ---- writefail: Item 148, the memory file cannot be written ----
+    # The real :provider_memory_write block, cut out of run_setup.bat and run under cmd.exe with a stub :log. Cases:
+    # a folder that can be written (control), the same with an errorlevel of 1 left by an earlier command, an existing
+    # read-only file, and a folder that bears the file's name.
+    $blockLines = Get-BatBlock -StartLine ':provider_memory_write' -EndLine ':runtime_txt_writeback_release'
+    $writeProblems = @()
+    $writeDetails = [ordered]@{ blockCut = [bool]$blockLines }
+    if (-not $blockLines) {
+        $writeProblems += 'the :provider_memory_write block was not found in run_setup.bat'
+    } else {
+        foreach ($case in @('control', 'stale', 'readonly', 'folder')) {
+            $dir = Join-Path $here ('~selftest_provider_write_' + $case)
+            if (Test-Path -LiteralPath $dir) {
+                Remove-Item -Recurse -Force -LiteralPath $dir
+            }
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $statePath = Join-Path $dir '~provider.state.json'
+            $prelude = 'rem the errorlevel is 0 when the block starts'
+            if ($case -eq 'stale') { $prelude = 'cmd /c exit /b 1' }
+            if ($case -eq 'readonly') {
+                [System.IO.File]::WriteAllText($statePath, 'old', (New-Object System.Text.ASCIIEncoding))
+                (Get-Item -LiteralPath $statePath).IsReadOnly = $true
+            }
+            if ($case -eq 'folder') { New-Item -ItemType Directory -Force -Path $statePath | Out-Null }
+            $driver = @(
+                '@echo off'
+                'setlocal'
+                'cd /d "%~dp0"'
+                'set "HP_PM_PASS=exe_ok"'
+                'set "HP_ENV_MODE=conda"'
+                'set "HP_CASCADE_TRIED_UV=1"'
+                'set "HP_BOOTSTRAP_STATE=ok"'
+                'set "HP_PVW_PROVIDER_CONDA="'
+                'set "HP_FORCE_CONDA_ONLY="'
+                $prelude
+                'call :provider_memory_write'
+                'exit /b 0'
+                ':log'
+                '>>"~driver.log" echo %~1'
+                'exit /b 0'
+            ) + $blockLines
+            [System.IO.File]::WriteAllText((Join-Path $dir 'driver.cmd'), (($driver -join "`r`n") + "`r`n"), (New-Object System.Text.ASCIIEncoding))
+            Push-Location $dir
+            try {
+                $out = (cmd /c "call driver.cmd < nul 2>&1") -join ' | '
+                $rc = $LASTEXITCODE
+            } finally { Pop-Location }
+            $logText = Read-Text (Join-Path $dir '~driver.log')
+            $fileText = ''
+            if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+                $fileText = (Read-Text $statePath).Trim()
+                (Get-Item -LiteralPath $statePath).IsReadOnly = $false
+            }
+            $writable = ($case -eq 'control') -or ($case -eq 'stale')
+            $found = @(Get-WriteProblems -Name $case -Writable $writable -Log $logText -FileText $fileText)
+            $writeProblems += $found
+            $writeDetails[$case] = [ordered]@{ exitCode = $rc; file = $fileText; log = $logText.Trim(); console = $out; problems = $found }
+        }
+    }
+    $wPass = ($writeProblems.Count -eq 0)
+    if (-not $wPass) { $allPass = $false }
+    $writeDetails['problems'] = @($writeProblems)
+    Write-NdjsonRow ([ordered]@{
+        id      = 'self.provider.writefail'
+        req     = 'REQ-009.9'
+        pass    = $wPass
+        desc    = 'a memory file that cannot be written is reported as not written and never as remembered, and a written one is never reported as failed'
+        details = $writeDetails
     })
 }
 
