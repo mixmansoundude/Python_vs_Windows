@@ -1409,7 +1409,7 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (268-char
-margin), `HP_FIND_ENTRY` (199-char margin since REQ-002.33, Item 136 batch 3, which cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
+margin), `HP_FIND_ENTRY` (27-char margin; the REQ-002.33 work of Item 136 batch 3 cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments, and the Python 3.7 literal node names used 40 characters more), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
 (`HP_RUNTIME_MODULE_SCAN` 198, `HP_DEP_MERGE` 4, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
@@ -2105,3 +2105,13 @@ real-lane header row went red: `uv add --script` refuses an argument with a comm
 `prep_requirements.py` dropped a version bound from the conda list. `uv pip install -r` reads comments, which is why the
 install still worked. **Rule: when a file gains or keeps something, list its readers and give each one a test with that
 input.** A step that turns a line into a command argument must strip ` #...` itself.
+
+---
+
+## A row that says "this was built" has to rule out a pip cache (PR 601 review)
+
+`self.embed.sdist.build` requires that the embedded Python installs `docopt==0.6.2`, which ships no wheel. pip keeps the wheel
+it builds and installs it from `%LOCALAPPDATA%\pip\Cache` the next time, and another scenario of the same job builds docopt,
+so the row could pass with a broken build path. The run now has a `PIP_CACHE_DIR` of its own (`PIP_NO_CACHE_DIR` cleared, or
+the cache is off) and the row counts `wheels\...\docopt-0.6.2-*.whl` in it. pip's `--isolated` ignores `PIP_` variables, but
+only the uv tar retry (`:uv_pip_tar_retry`) passes it; the embedded tier's own pip calls do not, so the private cache works.

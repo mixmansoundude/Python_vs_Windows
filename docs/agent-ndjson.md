@@ -1338,7 +1338,8 @@ self.entry.py37.unparseable
 
 ## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
 
-One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel. The run has a pip
+cache of its own, and the row also needs the wheel docopt built in it, so a wheel left by another scenario cannot pass it.
 
 ```
 self.embed.sdist.build

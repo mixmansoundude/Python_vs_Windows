@@ -8921,5 +8921,10 @@ a cause.
 Seen while reading the console messages for Item 132. When `runtime.txt` asked for a Python the embedded table lacks, the
 tier swapped to the floor minor and said `swapped to requested Python 3.10` before the warning that the request was not in
 the table. When `PVW_BUILDER=nuitka` and the system-Python build was declined, the next line said it was skipping
-PyInstaller packaging. Red rows `self.embed.version.floor` (real lane) and `self.sysbuild.nuitka_prompt`, run RUN152.
+PyInstaller packaging. Red rows `self.embed.version.floor` (real lane) and `self.sysbuild.nuitka_prompt`, run 53222123476.
 Fix: the swap line says `swapped to Python` for a fallback minor, and the decline line names the Nuitka build.
+
+The same change closes three points CodeRabbit left on PR 601, red first in the same run (`self.pytest.unit`): the embed
+sdist row gets a pip cache of its own and requires the built wheel (pip would otherwise reuse one that another scenario
+built), `find_entry.py` counts no Python 3.7 `Num`, `Bytes` or `NameConstant` literal as work, and
+`self.pvw.workspace.invalid` removes the private `PUBLIC` folder with the Miniconda it installed.
