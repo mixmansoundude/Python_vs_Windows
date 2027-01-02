@@ -509,6 +509,19 @@ class PackageFacts(Fixture):
             self.assertIn("attempted relative import with no known parent package", loose.stderr)
             self.assertEqual(self.facts(entry)["name"], "run_cpkg.py")
 
+    def test_a_parameter_or_another_object_named_like_it_does_not_count(self):
+        # CodeRabbit, PR #630: a parameter and an instance attribute are not the module's __package__.
+        pkg = self.package("opkg", {"__init__.py": "", "util.py": "X = 1\n"})
+        for text in ("def f(__package__):\n    pass\n", "f = lambda __package__: 0\n",
+                     "class Config:\n    pass\nc = Config()\nc.__package__ = 'opkg'\n"):
+            entry = pkg / "app.py"
+            entry.write_text(text + "from .util import X\n", encoding="ascii")
+            loose = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True, cwd=str(pkg))
+            self.assertIn("attempted relative import with no known parent package", loose.stderr, text)
+            r = run_check("--package", str(entry))
+            self.assertEqual(r.returncode, 2, "%s -> %s %s" % (text, r.returncode, r.stderr))
+            self.assertEqual(json.loads(r.stdout)["name"], "run_opkg.py")
+
     def test_file_that_writes_its_package_name_another_way_is_not_reported(self):
         # Each of these really starts the file as a plain script, so stopping it would stop a valid program.
         pkg = self.package("waysp", {"__init__.py": "", "v.py": "X = 6\n"})
@@ -519,6 +532,7 @@ class PackageFacts(Fixture):
                                   "globals().update(__package__='waysp')",
                                   "globals().update(dict(__package__='waysp'))",
                                   "globals().update({'__package__': 'waysp'})",
+                                  "globals().update([('__package__', 'waysp')])",
                                   "vars()['__package__'] = 'waysp'")):
             entry = pkg / ("app%d.py" % n)
             entry.write_text("import os, sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n"
