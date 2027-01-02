@@ -197,10 +197,12 @@ class BatchSide(unittest.TestCase):
         call = "if defined HP_BUILD_OK call :web_folder_flags\n"
         self.assertEqual(BATCH.count(call), 1)
         self.assertLess(BATCH.index("call :compute_collect_flags\n"), BATCH.index(call))
-        self.assertLess(BATCH.index(call), BATCH.index('"%HP_PY%" -m PyInstaller -y'))
+        self.assertLess(BATCH.index(call), BATCH.index('"%HP_PY%" %HP_STD_PYI% -m PyInstaller -y'))
 
     def test_every_build_line_gets_the_folders(self):
-        lines = [ln.strip() for ln in BATCH.split("\n") if ln.strip().startswith('"%HP_PY%" -m ')]
+        # %HP_STD_PYI% and %HP_STD_BUILD% hold the option that keeps the user's folder out of the tool's imports.
+        run = re.compile(r'"%HP_PY%" (?:%HP_STD_[A-Z]+% )?-m ')
+        lines = [ln.strip() for ln in BATCH.split("\n") if run.match(ln.strip())]
         pyinstaller = [ln for ln in lines if " -m PyInstaller -y " in ln]
         nuitka = [ln for ln in lines if " -m nuitka --onefile " in ln]
         self.assertEqual((len(pyinstaller), len(nuitka)), (5, 2))

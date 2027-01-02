@@ -102,7 +102,7 @@ class Batch(unittest.TestCase):
             'copy /y "requirements.auto.txt" "requirements.txt"',
             'autopep723 check "%HP_ENTRY%" > "~requirements.autopep.txt"',
             'call :scan_package_names "~requirements.autopep.txt"',
-            '"%HP_PY%" "~autopep_merge.py" "~requirements.autopep.txt" "requirements.txt"')]
+            '"%HP_PY%" -I "~autopep_merge.py" "~requirements.autopep.txt" "requirements.txt"')]
         self.assertEqual(order, sorted(order))
 
 
