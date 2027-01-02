@@ -18,6 +18,8 @@
 #                             standard-imghdr and standard-chunk, and telnetlib, loaded by a name joined at run time so that no
 #                             scan sees it, is named with its package.
 #   self.oldpy.followed.conda REQ-004.13 under Miniconda.
+#   self.oldpy.followed.locked REQ-004.13: a file in .uv_env is held open while runtime.txt is changed. The environment stays
+#                             and the run says to close the program and run again; that next run sets it up with 3.9.
 #   self.oldpy.switch         REQ-018.59 to .61: the mapping program again, answer A. One start of the batch file changes runtime.txt,
 #                             sets the environment up again and runs the program on 3.9 with the same file and arguments.
 #   self.oldpy.switch.file    REQ-018.62 and REQ-021.17: the match program, answer S. Nothing was installed before the report,
@@ -183,6 +185,7 @@ if (-not $isWin) {
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.too_old'; req = 'REQ-021.15'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.hint'; req = 'REQ-018.53'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.followed'; req = 'REQ-004.13'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.followed.locked'; req = 'REQ-004.13'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.newer'; req = 'REQ-018.55'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.oldpy.python2_name'; req = 'REQ-018.58'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.removed.module'; req = 'REQ-018.57'; pass = $true; desc = 'skipped on non-Windows'; details = $skip })
@@ -202,7 +205,7 @@ if ($scenario -eq 'conda') {
     $first = Invoke-Bootstrap -Dir $dir -Console '~oldpy_first.log' -CondaOnly $true
     $f = Invoke-Followed -Dir $dir -CondaOnly $true
     $bad = @($f.problems)
-    if (-not $first.console.Contains($olderHint)) { $bad += 'the first bootstrap showed no hint' }
+    $bad += @(Get-ConsoleProblems -Run $first -Has @($olderHint))
     Write-NdjsonRow ([ordered]@{
         id = 'self.oldpy.followed.conda'; req = 'REQ-004.13'; pass = ($bad.Count -eq 0)
         desc = 'runtime.txt changed as the hint says: the conda environment is set up again with that Python and the program runs'
@@ -269,6 +272,29 @@ Write-NdjsonRow ([ordered]@{
     id = 'self.oldpy.followed'; req = 'REQ-004.13'; pass = ($f.problems.Count -eq 0)
     desc = 'runtime.txt changed as the hint says: .uv_env is set up again with that Python and the program runs'
     details = (Get-Details -Problems $f.problems -Run $f.run)
+})
+
+# ---- the same change while a file in the environment is in use ----
+$dir = New-AppFolder -Name '~selftest_oldpy_locked' -Code @('print("LOCKED_OK")')
+$first = Invoke-Bootstrap -Dir $dir -Console '~oldpy_first.log'
+$bad = @(Get-ConsoleProblems -Run $first)
+$python = Join-Path $dir '.uv_env\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $python)) { $bad += 'precondition: the first bootstrap built no .uv_env' }
+$hold = Join-Path $dir '.uv_env\~hold.txt'
+Set-Content -LiteralPath $hold -Value 'held' -Encoding Ascii
+Set-Content -LiteralPath (Join-Path $dir 'runtime.txt') -Value 'python-3.9' -Encoding Ascii
+$lock = [System.IO.File]::Open($hold, 'Open', 'Read', 'Read')
+try { $held = Invoke-Bootstrap -Dir $dir -Console '~oldpy_held.log' } finally { $lock.Close() }
+$bad += @(Get-ConsoleProblems -Run $held -Has @('so .uv_env stays as it is. Close the programs that use it and run this batch again.'))
+$again = Invoke-Bootstrap -Dir $dir -Console '~oldpy_again.log'
+$bad += @(Get-ConsoleProblems -Run $again -Has @('so .uv_env is set up again.'))
+$version = if (Test-Path -LiteralPath $python) { [string](& $python --version 2>&1) } else { 'missing' }
+if ($version -notmatch '^Python 3\.9\.') { $bad += "the environment holds $version, expected Python 3.9" }
+if ($bad.Count) { $failed = $true }
+Write-NdjsonRow ([ordered]@{
+    id = 'self.oldpy.followed.locked'; req = 'REQ-004.13'; pass = ($bad.Count -eq 0)
+    desc = 'a file of .uv_env in use: the next run, with the file free, sets the environment up with the Python of runtime.txt'
+    details = (Get-Details -Problems $bad -Run $again)
 })
 
 # ---- the same program, and the bootstrapper follows its own advice ----

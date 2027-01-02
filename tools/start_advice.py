@@ -1,5 +1,4 @@
-"""HP_START_ADVICE <entry> <error output> [arguments]: how to start a web app, a site or tests. README REQ-018.75, .90 to .92.
-Exit 4: printed, 0: another program, 3: undecided. Starts nothing."""
+"""How to start a web app, a site or tests (REQ-018.75, .90). Exit 4: printed."""
 import ast
 import glob
 import importlib.util
@@ -66,10 +65,12 @@ def main(entry, errors, args):
       err = f.read().decode('utf-8', 'replace')
     failed = 'Traceback (most recent' in err or os.environ.get('HP_SMOKE_RC') != '0'
 
-  # streamlit.web or the command streamlit in the code: it starts itself.
-  if 'streamlit' in mods and not re.search(r"streamlit\.web|web\.(cli|bootstrap)|'streamlit(\.exe)?'\)?, .*'run'", code):
+  # Not if it starts itself, or a file error comes first.
+  if 'streamlit' in mods and not (re.search(r"streamlit\.web|web\.(cli|bootstrap)|'streamlit(\.exe)?'\)?, .*'run'", code)
+      or re.search(r"UnicodeDecodeError: 'utf-8'|(FileNotFoundError|Cannot save).*['\"](\w:|\\\\)", err)):
     return say('HINT: this is a Streamlit app, a web page that only Streamlit can start.',
-               'Neither the .exe nor a plain start with Python shows the page. To open it:', '-m streamlit run "%s"' % name,
+               'Neither the .exe nor a plain start with Python shows the page. To open it:',
+               '-m streamlit run "%s"' % name + ' --' * bool(args) + ''.join(' "%s"' % a for a in args),
                '3. If it asks for an email address, just press Enter. The page then opens in your browser.',
                'To stop the app, close that window.')
 
@@ -87,7 +88,7 @@ def main(entry, errors, args):
                *[x for e in exe[:len(exe) == 1] for x in ('The .exe can show the site only with --noreload, and it can lose what the site saves:',
                                           '      dist\\%s runserver --noreload' % os.path.basename(e))])
 
-  if failed:  # Then the error comes first.
+  if failed:
     return 0
   for kind, server, start, page in (('FastAPI', 'uvicorn', '-m uvicorn "%s:%s"', '8000/docs'),
                                     ('Flask', 'flask', '-m flask --app "%s.py:%s" run', '5000')):

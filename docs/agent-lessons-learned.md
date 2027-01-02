@@ -1413,8 +1413,8 @@ silently: `bootstrap.log` has only 1-3 early lines, the CI job completes in ~1s.
 **Budget**: max b64 content = 8191 - `len('set "HP_VARNAME=')` - 1 (closing quote). Current
 tightest margins (re-verify before expanding any payload): `HP_PREP_REQUIREMENTS` (268-char
 margin), `HP_FIND_ENTRY` (27-char margin; the REQ-002.33 work of Item 136 batch 3 cut the module docstring to a pointer at README REQ-002, shares one import scan, `_roots`, between the test-module rule and the helper rule, and shortened two comments, and the Python 3.7 literal node names used 40 characters more), `HP_COLLECT_SUBMODULES` (459-char margin) -- others have 354 or more
-(`HP_OLD_PYTHON` 7, `HP_RUNTIME_MODULE_SCAN` 10, `HP_RUN_ADVICE` 15, `HP_DEP_MERGE` 16, `HP_NEED_ADVICE` 18,
-`HP_START_ADVICE` 25, `HP_AUTOPEP_MERGE` 28, `HP_PARSE_WARN` 39, see the payload table in CLAUDE.md); `tools/sync_payload.py`
+(`HP_START_ADVICE` 1, `HP_RUNTIME_MODULE_SCAN` 10, `HP_OLD_PYTHON` 15, `HP_DEP_MERGE` 16, `HP_AUTOPEP_MERGE` 28,
+`HP_PARSE_WARN` 39, `HP_RUN_ADVICE` 47, `HP_NEED_ADVICE` 230, see the payload table in CLAUDE.md); `tools/sync_payload.py`
 prints the margin and refuses to write a line over the limit, so run it BEFORE writing a test that pins the new text.
 ```python
 import base64

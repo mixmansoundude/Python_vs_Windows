@@ -1,10 +1,5 @@
-"""need_advice (HP_NEED_ADVICE): a program that stopped because this computer lacks a key or a browser. README REQ-018.95 to .97.
-
-need_advice.py <entry> <error output> [arguments]. Exit 2: the steps for an environment variable are printed. 4: the steps for
-Playwright's browser, whose EXE cannot work. 0: another error. 3: undecided. Starts nothing, never looks at a value.
-Must parse on Python 3.7. Payload source; sync tested. Indents of 2 save room.
-"""
-import glob
+"""<entry> <error output> [arguments]: a program stopped for lack of a key or a browser (REQ-018.95). Reads no value.
+Exit 2: steps for a variable, 4: for Playwright, 0: other."""
 import os
 import re
 import subprocess
@@ -21,18 +16,16 @@ def show(lines):
 
 
 def variable(entry, trace, error):
-  """The name of the environment variable the program did not find, or nothing."""
   name = re.match(r"KeyError: '([A-Za-z_]\w*)'\s*$", error.split('\n')[0])
   if name:
-    # Only when the program's own code asks for it: a KeyError is mostly about something else.
-    for path in {entry} | set(glob.glob('[!~]*.py')):
-      with open(path, 'rb') as f:
-        if re.search(r"environ\[\s*[rbu]?['\"]%s['\"]\s*\]" % name.group(1), f.read().decode('utf-8', 'replace')):
-          return name.group(1)
-    return ''
+    # Only when os.environ raised it: a KeyError is mostly about something else.
+    return name.group(1) if re.search(r'[" \\/]os(\.pyc?|>)", line \d+, in __getitem__\n(    .*\n)*KeyError', trace) else ''
   if re.search(r'environment[ _]variable|env(ironment)? var', error, re.I):
-    names = re.findall(r'\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN|SECRET|PASSWORD)\b', error)
-    return names[0] if names else ''
+    # The message may say which one is missing. Without that, only a word that is a secret by its ending counts.
+    said = (re.search(r'\b([A-Z][A-Z0-9_]+) (?:environment variable )?is (?:not set|missing)|[Mm]issing environment variable:? '
+                      r'([A-Z][A-Z0-9_]+)|variable not set: ([A-Z][A-Z0-9_]+)', error) or
+            re.search(r'\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN|SECRET|PASSWORD))\b', error))
+    return said.group(said.lastindex) if said else ''
   for words, package, name in UNNAMED:
     if words in error and re.search(r'\b%s\b' % package, trace):
       return name

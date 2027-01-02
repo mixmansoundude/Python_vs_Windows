@@ -4,6 +4,7 @@ README REQ-018.53 to REQ-018.58, REQ-021.15, REQ-021.16 and REQ-004.13. The help
 interpreter replaced, so every rule runs on any host; the error lines are the ones CPython 3.8 to 3.15 printed for the same
 programs. The real bootstraps are in tests/selfapps_old_python.ps1.
 """
+import ast
 import base64
 import importlib.util
 import os
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 TOOLS = REPO / "tools"
@@ -126,6 +128,28 @@ class OlderPython(unittest.TestCase):
         self.assertNotIn("internet", hint("import binhex\n", "No module named 'binhex'", mode="conda"))
 
 
+class OlderPythonEdges(unittest.TestCase):
+    def test_the_fallback_import_in_a_handler_counts(self):
+        code = "try:\n    import tomli as toml\nexcept ImportError:\n    import tomllib as toml\n"
+        self.assertIn("Put python-3.11 in", hint(code, "ModuleNotFoundError: No module named 'tomllib'", me=10))
+
+    @unittest.skipIf(sys.version_info < (3, 12), "the host must parse the f-string")
+    def test_a_nested_f_string_does_not_lower_the_oldest_python(self):
+        real = ast.parse
+
+        def parse(src, *args, **kw):  # app.py stands for a program that needs 3.13
+            if b"needs_313" in src and kw.get("feature_version", (3, 13)) < (3, 13):
+                raise SyntaxError("3.13")
+            return real(src, *args, **kw)
+
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "app.py").write_text("import helper\nneeds_313 = 1\n", encoding="utf-8")
+            Path(d, "helper.py").write_text('d = {"a": 1}\nprint(f"{d["a"]}")\n', encoding="utf-8")
+            mod = load("old_python", 14)
+            with mock.patch.object(ast, "parse", parse):
+                self.assertEqual(mod.uses(os.path.join(d, "app.py"))[1], 13)
+
+
 class NoHint(unittest.TestCase):
     def test_ordinary_mistakes(self):
         for code, error in (
@@ -186,7 +210,7 @@ class SyntaxAge(unittest.TestCase):
         import io
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "app.py")
-            Path(path).write_text(code, encoding="utf-8")
+            Path(path).write_bytes(code.encode("utf-8"))
             mod, buf = load("syntax_age", me), io.StringIO()
             with contextlib.redirect_stdout(buf):
                 rc = mod.main(path, "uv")
@@ -216,6 +240,23 @@ class SyntaxAge(unittest.TestCase):
                      """x = 'say t"a"' +""", """x = 1 + * "not \\" t'a'\"""", """x = 'it\\'s t"a"' +""", """x = "it's" 't"a"'""", "def f(a=1/2:", 'def f(p="/"', "x = 1 # (n := 3)", 'x = 1 # f"{d["a"]}"'):
             with self.subTest(line=line):
                 self.assertEqual(mod.newer(line)[0], 0)
+
+    def test_a_backslash_inside_an_f_string_field_needs_3_12(self):
+        mod = load("syntax_age")
+        for line in (r'''print(f"{'\n'.join(x)}")''', r'''s = f"{x.replace('\\', '/')}"'''):
+            with self.subTest(line=line):
+                self.assertEqual(mod.newer(line)[0], 12)
+        for line in (r'''print(f"a\n{x}")''', r'''print(f"{{\n}}")''', r'''print(f"{x}\n{y}")''', r'''x = "{\n}"'''):
+            with self.subTest(line=line):
+                self.assertEqual(mod.newer(line)[0], 0)
+
+    def test_only_a_real_line_break_ends_a_line(self):
+        # Python counts lines at line breaks only: a form feed or U+2028 is no end of a line.
+        for code in ('x = 1\n\f\nprint "hello"\n', '# a\u2028b\nprint "hello"\n', 'x = 1\r\nprint "hello"\r\n',
+                     'x = 1\rprint "hello"\r'):
+            with self.subTest(code=code):
+                rc, text = self._run(code, 14)
+                self.assertEqual(rc, 4, text)
 
     def test_the_advice_is_the_same_in_both_helpers(self):
         a, b = load("syntax_age"), load("old_python")
@@ -316,6 +357,11 @@ class Batch(unittest.TestCase):
         # The record goes first: a run that is stopped in between must not leave it for the next environment.
         self.assertLess(body.index('del /f /q "~environment.lock.txt"'), body.index('move "%HP_UV_ENV_PATH%"'))
         self.assertIn('if exist "~environment.lock.txt" goto :uv_env_other_kept', body)
+
+    def test_a_kept_environment_is_not_recorded_as_built_for_the_new_python(self):
+        # "Close the programs and run again" only works when the next run does not reuse the EXE of this one.
+        self.assertIn('set "HP_UVENV_KEPT=1"', self._sub("uv_env_other_kept"))
+        self.assertIn('if defined HP_UVENV_KEPT if "%HP_ENV_MODE%"=="uv" exit /b 0', self._sub("write_fast_hash"))
 
     def test_the_version_check_of_the_uv_environment(self):
         line = next(x for x in self.bat.splitlines() if "os.environ['PYSPEC']" in x)

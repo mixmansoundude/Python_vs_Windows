@@ -240,6 +240,26 @@ class NotUtf8(Base):
         text, out = self.changed(self.PROGRAM, {'guests.csv': CSV_1252.decode('cp1252').encode('utf-16')}, UTF8_ERROR % ('ff', 0))
         self.assertIn('open("guests.csv", encoding="utf-16")', text)
 
+    def test_only_the_encoding_is_replaced(self):
+        # Other arguments that hold the same word as the encoding stay as they are.
+        for name, program, line, error in (
+                ('pandas', 'import pandas as pd\nprint(pd.read_csv("guests.csv", header=None, encoding=None))\n',
+                 'pd.read_csv("guests.csv", header=None, encoding="cp1252")', PANDAS_ERROR % ('e9', 20)),
+                ('by place', 'f = open("guests.csv", "r", -1, None, None)\nf.read()\n',
+                 'open("guests.csv", "r", -1, "cp1252", None)', UTF8_ERROR % ('e9', 20))):
+            with self.subTest(name):
+                _, out = self.changed(program, error=error)
+                self.assertIn('      new:  %s\n' % line, out)
+
+    def test_a_module_that_only_shares_a_name_is_not_read(self):
+        # "from helpers import load_data" reads helpers.py, not a file load_data.py that lies next to it.
+        files = {'app.py': 'from helpers import load_data\nload_data()\n',
+                 'helpers.py': 'def load_data():\n    return open("guests.csv").read()\n',
+                 'load_data.py': 'print "an old script"\n', 'guests.csv': CSV_1252}
+        code, out = self.advice(files, UTF8_ERROR % ('e9', 20))
+        self.assertEqual(code, 2, out)
+        self.assertIn('*** Change line 2 of helpers.py', out)
+
     def test_nothing_when_the_change_would_be_a_guess(self):
         for name, files, error in (
                 ('a workbook read as text', {'app.py': 'print(open("a.xlsx").read())\n', 'a.xlsx': b'PK\x03\x04\xe9\x00'}, UTF8_ERROR % ('e9', 4)),
@@ -287,6 +307,19 @@ class StreamlitApp(Base):
     def test_code_it_cannot_read(self):
         self.write({'app.py': 'print "x"\n'})
         self.assertEqual(self.tool(START, 'app.py', '~run.err.txt'), (3, ''))
+
+    def test_a_file_error_comes_first(self):
+        # A path of another computer stops the app in the browser too, so that advice comes before the start command.
+        self.write({'app.py': self.APP, '~run.err.txt': MISSING % r'C:\Users\sam\budget.csv'})
+        self.assertEqual(self.tool(START, 'app.py', '~run.err.txt'), (0, ''))
+        self.write({'~run.err.txt': MISSING % 'budget.csv'})
+        self.assertEqual(self.tool(START, 'app.py', '~run.err.txt')[0], 4)
+
+    def test_the_arguments_are_passed_on(self):
+        self.write({'app.py': self.APP})
+        code, out = self.tool(START, 'app.py', '~run.err.txt', 'my report.csv', 'a&b')
+        self.assertEqual(code, 4, out)
+        self.assertIn(' -m streamlit run "app.py" -- "my report.csv" "a&b"\n', out)
 
 
 class Batch(unittest.TestCase):
@@ -360,6 +393,22 @@ class Batch(unittest.TestCase):
                      '*** HINT: guests.csv is not saved as UTF-8, the encoding your program reads it in. ***',
                      '*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***'):
             self.assertIn('\n%s\n' % line, doc)
+
+
+class Endings(unittest.TestCase):
+    setUpClass = classmethod(Batch.setUpClass.__func__)
+    block = Batch.block
+
+    def test_a_yes_to_did_it_work_keeps_the_advice(self):
+        # REQ-018.74: the advice of the failed run comes again after the briefing, also when the user said it worked.
+        lines = self.block(':run_advice_last', ':pfb_streamlit').split('\n')
+        self.assertIn('if not defined HP_LC_WORKED_EXIT if not defined HP_EXE_VERIFY_FAILED if not defined '
+                      'HP_NOEXE_VERIFY_FAILED set "HP_ADVICE_ERR=~no_failed_run.txt"', lines)
+
+    def test_the_notebook_hint_deletes_only_install_lines(self):
+        block = self.block(':check_notebook_hint', ':check_subfolder_hint')
+        self.assertIn('such as !pip install', block)
+        self.assertNotIn('work only in a notebook, so delete them', block)
 
 
 @unittest.skipUnless(os.name == 'nt' and shutil.which('cmd'), 'runs the batch subroutine through cmd.exe, Windows only')

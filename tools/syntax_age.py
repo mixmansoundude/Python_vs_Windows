@@ -13,6 +13,7 @@ NEW = ((14, r'''(?i).*\b(t|tr|rt)["']''', 'a t-string'),
        (12, r'type\s+\w+(\[.*\])?\s*=[^=]', 'a type statement'),
        (12, r'(async\s+)?def\s+\w+\[|class\s+\w+\[', 'type parameters in square brackets'),
        (12, r'''.*\b[fF](["'])((?!\1)[^{}])*\{((?!\1)[^{}])*\1((?!\1)[^{}])*\1((?!\1)[^{}])*\}''', 'the same quotes inside an f-string'),
+       (12, r'''.*\b[fF](["'])(?:\{\{|\}\}|\{[^{}\\]*\}|\\.|(?!\1)[^{}\\])*\{(?!\{)[^{}]*\\''', 'a backslash inside an f-string\'s braces'),
        (11, r'except\s*\*', 'except*'),
        (10, r'(match|case)\s.+:\s*(#.*)?$', 'a match statement'),
        (8, r'.*[(\s]\w+\s*:=', 'the := operator'),
@@ -25,7 +26,7 @@ PY2 = ((r'print\s+[^(=\s]', 'print "hello"', 'print("hello")'),
 
 def newer(line):
     # Version and name of the new syntax in a line, 0 for none. A comment says nothing about it, and of the text in quotes
-    # only the f-string row needs it.
+    # only the f-string rows need it.
     quoted = r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')'''
     code = re.sub(quoted + '|#.*', r'\1', line)
     bare = re.sub(quoted, lambda m: m.group()[0] * 2, code)
@@ -53,7 +54,9 @@ def main(entry, mode):
         return 0
     except SyntaxError as exc:
         no = exc.lineno or 1
-    line = (data.decode('utf-8', 'replace').splitlines() + [''] * no)[no - 1].strip()
+    # Only a line break ends a line for Python: splitlines() also ends one at a form feed and a few other characters.
+    text = data.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n')
+    line = (text.split('\n') + [''] * no)[no - 1].strip()
     for bad, a, b in PY2:
         if re.match(bad, line):
             say('HINT: this looks like Python 2 code, and run_setup.bat runs programs with Python 3.',

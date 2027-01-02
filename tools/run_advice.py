@@ -1,5 +1,5 @@
-"""HP_RUN_ADVICE <entry> <error output>: a path of another computer, or a file not in UTF-8. README REQ-018.70.
-Exit 2: printed. Runs nothing."""
+"""<entry> <error output>: a path of another computer, or a file not in UTF-8 (REQ-018.70).
+Exit 2: printed."""
 import ast
 import locale
 import ntpath
@@ -9,13 +9,12 @@ import sys
 import tokenize
 
 
-def say(*lines):  # Indents of 2 save room.
+def say(*lines):
   for x in lines:
     print(x if x[:2] == '  ' else '*** %s ***' % x)
 
 
 def program(entry):
-  # It and the files next to it that it imports.
   todo, out = [entry], []
   for path in todo:
     with tokenize.open(path) as f:
@@ -24,7 +23,7 @@ def program(entry):
     out.append((os.path.basename(path), src, tree))
     for n in ast.walk(tree):
       if isinstance(n, (ast.Import, ast.ImportFrom)):
-        for m in [getattr(n, 'module', '') or ''] + [a.name for a in n.names]:
+        for m in [n.module] if getattr(n, 'module', 0) else [a.name for a in n.names]:
           near = os.path.join(os.path.dirname(entry), m.split('.')[0] + '.py')
           if near not in todo and os.path.isfile(near):
             todo.append(near)
@@ -93,7 +92,8 @@ def encoding(files, err, byte, at):
         continue
       arg = args[0] if what != 'read_text' else (getattr(f.value, 'args', 0) or [0])[0]
       now = ast.get_source_segment(src, n)
-      new = now.replace(old, '"%s"' % code) if old else re.sub(
+      key = r'encoding\s*=\s*' * ('encoding' in kw)
+      new = re.sub('(%s)' % key + old, r'\1"%s"' % code, now, count=1) if old else re.sub(
         r',?((\s+#.*\n)?\s*\))$', r', encoding="%s"\1' % code, now).replace('(, ', '(')
       found.append((text(arg, names), name, n.lineno, now, new, old))
   sure, unread = [], []
