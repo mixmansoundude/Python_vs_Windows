@@ -123,6 +123,12 @@ arguments, below `R&D files`: starter and copy written, that run ends ok, and it
 self.preflight.encoding (real and conda-full lanes -- selfapps_preflight.ps1; REQ-021.7: an entry saved by Notepad
 in the ANSI code page, cp1252 with no coding line, is reported as not saved as UTF-8, names line 2, says Save As, is in
 the setup log, state error, no build, and the syntax-error heading is absent; from the real-world row notepad_ansi, PR #566),
+self.preflight.syntax.pasted_pip, self.preflight.syntax.pasted_path, self.preflight.syntax.pasted_fixed (real and conda-full lanes --
+selfapps_preflight.ps1; REQ-021.18 and .19: one program with a pasted `!pip install` line and a "C:\Users" string is
+bootstrapped three times; the first two runs must stop with a hint that names the line and prints the changed line, on
+the console and in the setup log, and the third, with only those two lines put in, must run and have the package),
+self.preflight.syntax.hint_emit_fail (same lanes and script; REQ-021.2: with HP_TEST_FORCE_EMIT_FAIL=HP_SYNTAX_HINT the report
+stays whole and has no hint; green before and after by design),
 self.entrysmoke.no_interpreter_guard,
 self.nointerp.onestop (conda-full lane -- selfapps_entrysmoke_no_interpreter.ps1; README REQ-016.8, Item 46: one stop, one key press),
 self.cascade.detect, self.cascade.consent, self.cascade.timed, self.cascade.nonint,
@@ -1345,7 +1351,8 @@ self.entry.py37.unparseable
 
 ## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
 
-One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel. The run has a pip
+cache of its own, and the row also needs the wheel docopt built in it, so a wheel left by another scenario cannot pass it.
 
 ```
 self.embed.sdist.build
@@ -1614,6 +1621,8 @@ folder.`: the first run of these rows (PR #507, run `40074772192`) showed all of
 minor and no WARN, because a chain with neither uv nor Miniconda reaches the embed tier before `~detect_python.py` has run, so
 the tier saw no request; it now runs that helper under its own fresh interpreter. Skips on non-Windows and under
 `HP_FORCE_CONDA_ONLY=1`.
+
+`floor` also requires (Item 152) that the swap line says `swapped to Python`, never `swapped to requested Python`.
 
 `isolated` (Item 120, a `python-3.99` request like `ceiling`, run with a decoy Miniconda): every run of the script gets its own
 `PUBLIC` (`<work>_public`, set inside `Invoke-Bootstrap`, so the product never sees the runner's real
@@ -2106,6 +2115,36 @@ self.realapp.fastpath_rerun
 self.realapp.edit_rerun
 ```
 
+## selfapps-old-python NDJSON rows (selfapps_old_python.ps1, real lane, one row in justme-test, GATING)
+
+README REQ-004.13, REQ-018.53 to REQ-018.58, REQ-021.15 and REQ-021.16. Small programs that need another Python than the run
+gives them, one or two real bootstraps each. `details.problems` lists what was missing on the console or in `~run.out.txt`.
+`self.oldpy.followed` and `self.oldpy.followed.conda` bootstrap the folder a second time after `runtime.txt` was changed as the hint
+says, so they fail when the advice does not work. `self.removed.module` needs `imghdr` and `chunk` from `standard-imghdr` and
+`standard-chunk` (the PyPI package `chunk` is something else). The `self.oldpy.switch*` rows (README REQ-018.59 to REQ-018.65,
+REQ-021.17) answer the question that follows the hint through `HP_TEST_PYSWITCH_ANSWER`: A (`self.oldpy.switch`, `.conda`) is one start
+that ends with the program on the other Python, S (`.file`), N and a run without answers (`.declined`), and no question (`.once`). `self.oldpy.no_build`
+(README REQ-018.80, .81) is the same start for pygame on Python 3.14, which has no ready-made build there, and a second program that only prints
+that it needs pygame and gets the same question (answer S); it skips itself with
+`reason=package-has-a-build` once PyPI has one. Skips with `skip=true, reason=non-windows-host` off Windows.
+
+```
+self.oldpy.python2
+self.oldpy.too_old
+self.oldpy.hint
+self.oldpy.followed
+self.oldpy.newer
+self.oldpy.python2_name
+self.removed.module
+self.oldpy.followed.conda
+self.oldpy.switch
+self.oldpy.switch.file
+self.oldpy.switch.declined
+self.oldpy.switch.once
+self.oldpy.switch.conda
+self.oldpy.no_build
+```
+
 ## selfapps-runtime-modnotfound NDJSON rows (selfapps_runtime_modnotfound.ps1, real lane only, GATING)
 
 CLAUDE.md Item 65 slice 1 regression test, README REQ-018. One real bootstrap of a fixture that
@@ -2474,6 +2513,63 @@ self.caveat.runline
 self.caveat.sentences
 ```
 
+## selfapps-run-advice NDJSON rows (selfapps_run_advice.ps1, contract-uv lane only)
+
+README REQ-018.70 to REQ-018.76 and REQ-002.40: advice for a program that could not run for a reason that can be named. Five folders under
+`tests\~selftest_run_advice`. `.path` opens a file on a drive the runner does not have, `.encoding` reads a CSV in cp1252 with a plain
+`open()`. For both the advice must come before the first question about the run and again after the briefing, with no general hint
+next to it, and the `.followed` row does what the advice says, word for word, and bootstraps again: a full success with the right
+output and no advice. `.streamlit` must end with the steps that start the app, the briefing must not name the EXE or a plain start, and
+`.streamlit.command` runs the printed command (with `--server.headless` and a free port) and fetches the page. `.notebook` is a folder with
+only `R&D report.ipynb`: six lines, the name not printed, state `no_python_files`. `.quiet` misses a file it names without a path
+and keeps the older `[HINT]` lines. `details.problems` lists what is wrong, `details.advice` the lines shown. Evidence: `~adv_<case>_*`.
+The path in `.path` has an accent. `.streamlit.command` asks for the page over the connection a browser opens, because Streamlit runs
+`app.py` only then: the title that it sets must come back.
+`tests/test_run_advice.py` runs `tools/run_advice.py` and `tools/start_advice.py` on many more shapes of program. All rows skip with
+`skip=true` off Windows.
+
+```
+self.advice.path
+self.advice.path.followed
+self.advice.encoding
+self.advice.encoding.followed
+self.advice.streamlit
+self.advice.streamlit.command
+self.advice.notebook
+self.advice.quiet
+```
+
+## selfapps-start-advice NDJSON rows (selfapps_start_advice.ps1, contract-uv lane only)
+
+README REQ-018.73, .74, .76 and .90 to .97: programs that a plain start does not start, or that lack a key or a browser. Seven folders under
+`tests\~selftest_start_advice`. `fastapi` is bootstrapped three times: without a web server in `requirements.txt` (`.missing`), with the
+package the window named (`.fastapi`, `.fastapi.command` fetches the page), and as a copy in another place (`.again`, the reused EXE and the page again). `.flask`, `.django` and
+`.django.exe` start the printed command and fetch the page at the printed address, `.tests` runs the printed command and wants two passed
+tests, `.noexe` is the same program with both EXE builds forced to fail. No window may claim a success (`Test-NoSuccess` in the script lists the
+texts). `self.need.key` uses the real openai package and a made-up value that the printed `setx` line stores; `.followed` also looks for that
+value in every file of the folder. `self.need.browser.followed` downloads Playwright's Chromium with the printed command (three tries), so it needs
+its server. `details.problems` lists what is wrong, `details.seen` the lines shown. Evidence: `~adv_<case>_*`. `tests/test_start_advice.py` runs
+the two helpers on many more shapes of program. All rows skip with `skip=true` off Windows.
+The folder of `.flask` has an accent in its name, and the printed command must do without that folder. Before the value of
+`self.need.key.followed` reaches the program, a run without it has to say that Windows already keeps one. `self.need.browser` has a
+`LOCALAPPDATA` of its own, so a browser of the computer is neither used nor added to.
+
+```
+self.start.missing
+self.start.fastapi
+self.start.fastapi.command
+self.start.again
+self.start.flask
+self.start.tests
+self.start.noexe
+self.start.django
+self.start.django.exe
+self.need.key
+self.need.key.followed
+self.need.browser
+self.need.browser.followed
+```
+
 ## selfapps-std-names NDJSON rows (selfapps_std_names.ps1, contract-uv lane only)
 
 README REQ-007.22 to .24 and REQ-016.30 to .32: a `.py` file of the program's folder that has the name of a module that comes with
@@ -2815,8 +2911,10 @@ self.collect.unused
 
 ## selfapps-req-file NDJSON rows (selfapps_req_file.ps1, contract-uv lane only, GATING)
 
-README REQ-005.17 to .22, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
-52106223009). Four default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_names`, `_nohelper`, `_helperfails`).
+README REQ-005.17 to .25, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
+52106223009). Five default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_ansi`, `_names`, `_nohelper`,
+`_helperfails`). `self.reqfile.ansi` (Item 149): requirements.txt is cp1252 with accented comments, which uv refuses. A run that
+changes the file must also keep it as it was in `requirements.original.txt`; a run that does not must write no such file.
 `self.reqfile.utf16`: requirements.txt holds `six==1.16.0` in UTF-16, as Windows PowerShell writes `pip freeze > requirements.txt`,
 and the program also imports colorama, which the scan adds. `self.reqfile.names`: requirements.txt lists `os`, `tkinter` and
 `datetime` beside `six==1.16.0`. `self.reqfile.nohelper`: the check cannot be written (`HP_TEST_FORCE_EMIT_FAIL`), the window says so
@@ -2829,6 +2927,7 @@ broken rule, `details.requirements` is the final file. All skip with `skip=true`
 
 ```
 self.reqfile.utf16
+self.reqfile.ansi
 self.reqfile.names
 self.reqfile.nohelper
 self.reqfile.helperfails

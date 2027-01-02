@@ -62,6 +62,11 @@ cannot (Item 83). Coupled by exact strings: `Your Python program has a syntax er
 in `tests/harness.ps1`, `BatchCallSite` in `tests/test_preflight_check.py`). The call to `:define_helper_payloads`
 (see the first section) already precedes this subroutine.
 
+**Exit 1 also runs `:syntax_hint`** (`tools/syntax_hint.py`, `HP_SYNTAX_HINT`, README REQ-021.18 and .19): it prints the
+hint for a pasted `pip install` line or a `"C:\Users"` string between Python's message and `Fix the syntax error shown
+above`, or nothing. It is a helper of its own because `preflight_check.py` has about 100 characters left before the
+8191 limit. `selfapps_preflight.ps1` reads the changed line back from the console as the only hint line with no `***`.
+
 **A second caller of the same helper: `:verify_find_entry_helper`** (checks the bootstrapper's own
 `~find_entry.py` before entry selection) emits `~preflight_check.py` itself and runs it on the helper. It used to
 run `py_compile` too, so an unwritable `__pycache__` failed it and the run stopped with `Could not determine entry
@@ -1434,9 +1439,11 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   differs from its record). One input and no records: nothing to merge, the old single-list copy (`:dm_single`). Any helper
   failure: `:dm_fallback` warns and uses the highest ranked list alone (exactly the old behavior), the run goes on.
 - **`requirements.txt` is put right before that** (`:req_file_check`, `tools/req_file_check.py`, `HP_REQ_FILE_CHECK`; README
-  REQ-005.17 to .22). A UTF-16 file is saved as UTF-8, because `autopep_merge.py`, `prep_requirements.py` and `dep_join.py` read
-  and append bytes, and a line that names one of Python's own modules gets a `#`. A step that reads or adds to
-  `requirements.txt` therefore belongs after this call. The four rows `self.reqfile.*` and the demo doc hold its wording.
+  REQ-005.17 to .25). A UTF-16 file, or an ANSI one with no zero byte, is saved as UTF-8, because `autopep_merge.py`,
+  `prep_requirements.py` and `dep_join.py` read and append bytes and uv refuses cp1252, and a line that names one of Python's own
+  modules gets a `#`. The untouched file is saved once as `requirements.original.txt` (no `~`, because the briefing calls `~`
+  files safe to delete) before the change; if that copy cannot be written the file is not changed. A step that reads or adds to
+  `requirements.txt` therefore belongs after this call. The rows `self.reqfile.*` and the demo doc hold its wording.
 - **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
   README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
   merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
@@ -2047,6 +2054,35 @@ state `ok` and exit code 0. Both read the console text with whitespace flattened
 several `echo` lines), so a reworded or re-wrapped sentence only needs the test string updated, but a changed
 heading or log line breaks the rows by design.
 
+## Advice after a run that could not work (`:run_advice`, README REQ-018.70 to .76 and .90 to .97) is worked out twice and shown twice
+
+**Touch `:exe_smokerun_hints`, `:run_advice`, `:pfb_streamlit`, `:noexe_streamlit`, `:pfb_not_started`, `:noexe_not_started`, `tools/run_advice.py`,
+`tools/start_advice.py` or `tools/need_advice.py`, must understand these.**
+- `:run_advice <error output>` sets `HP_ADVICE` and, when neither the EXE nor a plain start starts the program, `HP_ADVICE_APP`, and leaves the
+  lines in `~run_advice.txt`. It asks `need_advice.py` (a key, Playwright's browser) first, then `start_advice.py` (a web app, a Django site, tests),
+  then `run_advice.py`, because a web app that stops on a missing key needs the key. It runs after each run of the program and once more at `:success`, because the last run decides what is said at the end. `:run_advice_once` shows it once
+  before the questions, `:run_advice_show` always, after the briefing.
+- At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
+- After a failed run `:run_advice_last` keeps what is there: the repair loop and the second run have their own output files, not `~run.err.txt`.
+- The three helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
+  the log. The saved error output is ASCII with `?` for other letters, so `low()` in `run_advice.py` compares paths with `?` for those.
+- `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
+  word there too (`tests/test_start_advice.py` holds the known errors and programs against those lines).
+- `start_advice.py` reads `HP_SMOKE_RC` from the environment: argparse and `sys.exit('...')` fail without a traceback. A run of the EXE leaves it
+  empty, and hands its error file over only when it failed. A run that ended well is handed over with a file name that does not exist, or with 0.
+- With the environment in the program's folder the printed lines start with `.uv_env\...`, without that folder. A copied or moved folder can reuse
+  its EXE and then shows `~start_steps.txt` again, so a full path would name the old place (`self.start.again` runs in such a copy).
+- A check run that ends with 0 calls `:run_advice` too (`:smokerun_ok`), with a file name that does not exist. With `HP_ADVICE_APP` and exit code 0 the
+  checkpoint and the optimized build are skipped, and the two briefings open with their `not_started` heading. `~bootstrap.status.json` stays ok.
+- `~start_steps.txt` keeps the lines for `HP_ADVICE_APP`. The cached-EXE fast path has no interpreter, so `:run_advice_last` shows that file. A run that
+  has an interpreter deletes it first, so it cannot outlive a change of the program.
+- The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
+  header, and quotes the wrong line after it, so it is not used.
+- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 25, `HP_NEED_ADVICE` 18. The helpers print the lines, so the demo doc ratchet does not see
+  them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
+
+---
+
 ## Four rows read the post-flight briefing's console text, and one cuts the NI-VISA gate out of the batch file (Item 111)
 
 **Touch `:print_postflight_briefing` (a heading, the keep or delete list, the two lines `Your standalone application is ready:` and
@@ -2291,7 +2327,9 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   `opencv-python`). Any other name is installed as is, which is why the prompt lists every package first.
   `:scan_runtime_missing_module` also runs `--packages` over the modules it found (to `~runtime_module_scan.pkg.txt`,
   deleted at its end), so the REQ-018.11 warning and the end reminder name the package when it differs (`cgi` ->
-  `legacy-cgi`). Touch the table, touch both payloads: `HP_PARSE_WARN` is within about 25 characters of the CMD
+  `legacy-cgi`). The modules that Python 3.12 and 3.13 removed stand in three tables, here, in `parse_warn.py` and in
+  `autopep_merge.py` (autopep723 lists the module name, and one name that PyPI does not have fails the whole install);
+  `tests/test_old_python.py` holds them equal. Touch the table, touch all three payloads: `HP_PARSE_WARN` is within about 40 characters of the CMD
   8191-character line limit, so a longer `TRANSLATIONS` needs the table shortened elsewhere first.
 - **Install** (`:rti_install_one`): `uv pip install --python`, `conda install --override-channels -c
   conda-forge`, or `python -m pip install`, the same dispatch the warnfix repair uses. Successes are written
@@ -2348,7 +2386,7 @@ one `[INFO] Runtime install: not offered` line and write state `not_offered`.
   fails without breaking any other build; absence changes nothing (README REQ-019). The driver never runs the real `choice`
   (`tests/selfapps_choice_cancel.ps1`, Item 105, answers 0 and 255 as well), and the status of a bootstrap after a failed rebuild
   is recorded in the row's details, not asserted.
-- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 198 characters left under the 8191 limit. Item 82's
+- **Payload margin**: `HP_RUNTIME_MODULE_SCAN` has 10 characters left under the 8191 limit. Item 82's
   last-error-line extraction does not fit; give it its own payload or shrink this one first.
 - **Not covered**: a native DLL a newly installed conda package needs is not bundled (`:dll_bundle_recover`
   does not run again), and with a `pyproject.toml` or PEP 723 dependency source the package stays installed
@@ -2397,8 +2435,9 @@ returns, so `:provider_cascade` needed no change, and the conda tier's own run i
   `HP_EXE_SMOKERUN` has 1093 characters of margin left (Item 87 trimmed its header comment while adding the launch guard).
 - **The Miniconda question (Item 144, README REQ-018.49 to .52, `:lc_conda`)**: the cascade's conda tier ran the program and it
   ended with a real non-zero exit, and there is no later tier, so ask once "Did it work anyway? If yes, later setups start with
-  Miniconda." The route is one line, after the `-1` test: `HP_ENV_MODE=conda`, `HP_CASCADE_TRIED_UV`, no `HP_CASCADE_APPROVED` and
-  `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
+  Miniconda." The route is one line, after the `-1` test: `HP_ENV_MODE=conda`, `HP_CASCADE_TRIED_UV`, no `HP_CASCADE_APPROVED`, no
+  `HP_PYSW_TO` (the question about another Python follows at the end, and one question is enough; `:python_switch_target` sets it
+  with the hint, before this offer runs) and `HP_BOOTSTRAP_STATE=ok`. The state matters: `:provider_memory_write` records nothing after an error, so a run whose conda tier
   failed on its own (build error) is never asked, and "later setups start with Miniconda" stays true. Only an explicit Y records
   `user_confirmed` (state `conda_confirmed`): it sets `HP_PM_PASS`, clears `HP_EXE_VERIFY_FAILED` and `HP_NOEXE_VERIFY_FAILED` and
   sets `HP_LC_WORKED_EXIT`, so the run ends with the plain panel and the note of the exit code, as `W` does (open question 1 of the
@@ -2522,6 +2561,40 @@ which is filled from text that a run already printed:
   that line (`:warn_user_code_launch`) or be counted as an unannounced start. Rows: `self.launch.count.failed_run`,
   `self.launch.count.repaired_run`, `self.hint.datafile.capture`, `self.hint.final_failure` (`tests/selfapps_hint_norerun.ps1`,
   real and conda-full lanes, gating); `tests/test_hint_norerun.py` pins the batch side.
+
+## The hint about another Python (`:old_python_hint`, `:syntax_age`, `:uv_env_other_python`, README REQ-018.53, REQ-021.15, REQ-004.13)
+
+**Touch the table of `tools/old_python.py`, the reuse of an environment, or a place that captures a run's stderr, must understand these.**
+- `:old_python_hint <stderr-file>` runs at `:hint_check_mod` (a failed EXE run; a hit skips the general advice) and at the top of
+  `:scan_runtime_missing_module` (every run). It prints once per bootstrap (`HP_OLDPY_SHOWN`); `HP_OLDPY_FOUND` follows the newest run and
+  makes `:success` repeat `~old_python_hint.txt`, so a provider cascade that then works ends without the hint.
+- **The advice is "change runtime.txt and run again", so an environment must not be reused with another minor version.** uv:
+  `:uv_env_other_python`, before the reuse check. conda: `_other_python` in `tools/env_state.py`, which reads the version from
+  `conda-meta`. Both delete `~environment.lock.txt`, or the dependency check would skip the install into the new environment.
+- `_NO_PACKAGE` in `tools/runtime_module_scan.py` keeps names out of the missing-package advice that only `old_python.py`
+  can explain; a name there without an entry in `old_python.py` would go silent (`tests/test_old_python.py`).
+- `HP_OLD_PYTHON` has 7 characters left under the 8191 limit: a new entry needs an old one shortened.
+- `pin()` stands in `tools/syntax_age.py` too, because each payload is one file; a test holds the two equal.
+- **The question about it (`:python_switch_target`, `:python_switch_gate`, `tools/python_switch.py`, README REQ-018.59 to .65).** The version
+  is read from the printed `pin()` line, so rewording that line needs the pattern in `python_switch.py` changed too (a test runs both).
+  `HP_PYSW_TO` is set with the hint, because `:last_chance_offer` leaves out its question about Miniconda when this one follows. The gate runs at the
+  very end, after `:write_fast_hash`, `:dep_merge_snapshot` and `:release_lock`: those record the run that ends, and the new start needs the lock.
+- **Answer A starts the file again without `call`, after `endlocal`, on one line at top level** (`:python_switch_again`). In a subroutine
+  `endlocal` would not drop the `HP_*` values of the run. What the new start must know is in `~python_switch.txt` (the versions used so
+  far), read and deleted after `:acquire_lock`; a variable set after `endlocal` would stay in the user's window for good.
+- **A package with no build for this Python (`:no_build_hint`, `tools/no_build.py`, README REQ-018.80 to .83).** Reads `~uv_install.txt`
+  (written by the uv install, also read by `:uv_pip_tar_retry`), so a change of that file's name or of uv's words `Failed to build` and
+  `only found wheels for` silences it (`tests/test_no_build.py` holds the texts of uv 0.11 and 0.14). It loads `~old_python.py` for `uses()` and
+  `pin()`, writes `~old_python_hint.txt` and sets `HP_OLDPY_FOUND`, so the question follows as for that hint. `HP_NO_BUILD` makes
+  `:scan_runtime_missing_module` return early, which leaves out the advice and the install offer: this scan adds no finding, one from an
+  earlier run stays. Not in the check run after an install (`HP_RTI_VERIFYING`), because `:rti_verify` reads the result of that scan.
+- **A failed EXE run is read twice**, by `:exe_smokerun_hints` (all output) and by `:scan_runtime_missing_module` (error output only).
+  `HP_OLDPY_THIS_RUN` keeps a hint of the first look, and with it the question, from being cleared by the second; the scan takes it back.
+- uv's exit code counts: 1 is "nothing fits", 2 is "could not find out", and then nothing is said. `LATER` in `tools/no_build.py` holds the modules
+  Python got after 3.13, because `HP_OLD_PYTHON` is full: add those of a new Python there.
+  `:no_build_cascade` runs the same check before the question about the next provider and clears `HP_CASCADE_CANDIDATE`.
+- `:syntax_age_early` runs `~syntax_age.py` before anything is installed; `:preflight_compile` runs it again for the verdicts
+  it passes on, and for every provider after a cascade.
 
 ## The `--hidden-import` repair loop asks before it starts the program again (`:hidden_import_consent`, Item 97)
 

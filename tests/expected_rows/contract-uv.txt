@@ -18,6 +18,7 @@
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
 # PR #623's self.srchint.* (4 rows): true with details problems [] in 52136225605 (head 113c6ab), a full green run
 # PR #615's self.reqfile.names, .nohelper and .utf16: pass true in 52148674326 (head 8085bd5); the next run is the second observation. self.reqfile.helperfails waits for its second green run
+# PR #622's self.start.* and self.need.* (13 rows): true with details problems [] in 52136224789 (head 6ee6a71) and 52173396856 (head 4420bab), both full green runs
 # REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
 # PR #608's self.scan.names.nohelper: true with details problems [] in 52110143339 (head 4beea80), a full green run; the first run of the head that lists it is the second observation
 diag.conda.available
@@ -42,6 +43,14 @@ reqspec.translate.gt
 reqspec.translate.gte
 reqspec.translate.lte
 reqspec.translate.neq
+self.advice.encoding
+self.advice.encoding.followed
+self.advice.notebook
+self.advice.path
+self.advice.path.followed
+self.advice.quiet
+self.advice.streamlit
+self.advice.streamlit.command
 self.bootstrap.state
 self.caveat.runline
 self.caveat.sentences
@@ -126,6 +135,10 @@ self.heuristics.pytest
 self.isolation.req010.pythonpath
 self.launch.cap.output
 self.launch.cap.silent
+self.need.browser
+self.need.browser.followed
+self.need.key
+self.need.key.followed
 self.nivisa.present.control
 self.nivisa.present.noinstall
 self.nivisa.present.subfolder
@@ -190,6 +203,10 @@ self.runtime.install.notoffered
 self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
+self.saveddata.fastpath
+self.saveddata.fixed
+self.saveddata.note
+self.saveddata.quiet
 self.scan.names
 self.scan.names.nohelper
 self.size.tripwire
@@ -197,6 +214,20 @@ self.srchint.followed
 self.srchint.main
 self.srchint.quiet
 self.srchint.scripts
+self.start.again
+self.start.django
+self.start.django.exe
+self.start.fastapi
+self.start.fastapi.command
+self.start.flask
+self.start.missing
+self.start.noexe
+self.start.tests
+self.stdnames.blame
+self.stdnames.helpers
+self.stdnames.old
+self.stdnames.own
+self.stdnames.practice
 self.stoppause.die
 self.stoppause.marker
 self.stoppause.nonint

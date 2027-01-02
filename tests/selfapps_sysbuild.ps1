@@ -130,13 +130,16 @@ $declinedN    = $txtN -match [regex]::Escape('[INFO] REQ-007: system-Python EXE 
 $namesNuitka  = $txtN -match [regex]::Escape('installs Nuitka into your system Python')
 $namesPyi     = $txtN -match [regex]::Escape('installs PyInstaller into your system Python')
 $noExeN       = -not (Test-Path -LiteralPath (Join-Path $runN.Dir 'dist'))
-$passN = $overrideSeen -and $declinedN -and $namesNuitka -and (-not $namesPyi) -and $noExeN
+# Item 152, REQ-007.20: the line after the decline names the tool the question named.
+$skipNuitkaN  = $txtN -match [regex]::Escape('system-Python EXE build not consented; skipping the Nuitka build of the standalone EXE.')
+$skipPyiN     = $txtN -match [regex]::Escape('skipping PyInstaller packaging')
+$passN = $overrideSeen -and $declinedN -and $namesNuitka -and (-not $namesPyi) -and $skipNuitkaN -and (-not $skipPyiN) -and $noExeN
 Write-NdjsonRow ([ordered]@{
     id      = 'self.sysbuild.nuitka_prompt'
-    req     = 'REQ-007.16'
+    req     = 'REQ-007.16, REQ-007.20'
     pass    = $passN
-    desc    = 'REQ-007: with PVW_BUILDER=nuitka the system-Python build consent prompt names Nuitka, not PyInstaller'
-    details = [ordered]@{ overrideSeen = $overrideSeen; declinedN = $declinedN; namesNuitka = $namesNuitka; namesPyi = $namesPyi; noExeN = $noExeN }
+    desc    = 'REQ-007: with PVW_BUILDER=nuitka the system-Python build consent prompt and the line after a decline name Nuitka, not PyInstaller'
+    details = [ordered]@{ overrideSeen = $overrideSeen; declinedN = $declinedN; namesNuitka = $namesNuitka; namesPyi = $namesPyi; skipNuitka = $skipNuitkaN; skipPyInstaller = $skipPyiN; noExeN = $noExeN }
 })
 
 # REQ-007.19: with the CI marker and no answer override the gate declines without reading. The run proves its own

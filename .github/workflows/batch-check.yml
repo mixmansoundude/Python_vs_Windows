@@ -897,6 +897,16 @@ jobs:
         run: |
           & tests\selfapps_runtime_modnotfound.ps1
 
+      # README REQ-004.13, REQ-018.53 to .57, REQ-021.15 and .16: a program that needs an older or a newer Python is told which one,
+      # the advice works on the second bootstrap, and a module that Python dropped comes from the package that has it.
+      - name: "Self-test: a program that needs another Python is told which (real, and conda in justme-test)"
+        if: ${{ !cancelled() && (matrix.mode == 'real' || matrix.mode == 'justme-test') }}
+        shell: pwsh
+        env:
+          OLDPY_SCENARIO: ${{ matrix.mode == 'real' && 'uv' || 'conda' }}
+        run: |
+          & tests\selfapps_old_python.ps1
+
       # derived requirement: CLAUDE.md Item 65 slice 2 (README REQ-018) -- the consented install of a
       # package a program asked for at run time. A yes installs, adds it to requirements.txt (or, for a
       # pyproject.toml / PEP 723 source, leaves that file alone and says so), rebuilds with
@@ -1695,6 +1705,22 @@ jobs:
         run: |
           & tests\selfapps_caveat_briefing.ps1
 
+      # README REQ-018.70 to .76 and REQ-002.40: a path of another computer, a CSV that Excel saved, a Streamlit app and a folder with
+      # only a notebook each get a message that says what to do. The script does what the message says and bootstraps again.
+      - name: "Self-test: advice for a program that could not run (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_run_advice.ps1
+
+      # README REQ-018.73, .74, .76 and .90 to .97: a web app, a Django site or a file of tests that a plain start does not start must not read as
+      # a success, and a missing key or browser is named. The script runs the commands the window shows, as printed.
+      - name: "Self-test: programs that need their own start command (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_start_advice.ps1
+
       # README REQ-007.22 to .24 and REQ-016.30 to .32: a file named like a module of Python (an old exercise called random.py) was
       # imported and run by pipreqs, PyInstaller and Nuitka in place of Python's own, and no EXE was built. Five default bootstraps:
       # such a file, the same with Python 3.10, a calendar.py the program means, a random.py it means, and an old exercise called re.py.
@@ -1822,8 +1848,8 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
-      # README REQ-005.17 to .22: two beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
-      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter). Four default
+      # README REQ-005.17 to .25: beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
+      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter); Item 149 added an ANSI file. Five default
       # bootstraps of programs that print the version of a pinned package. contract-uv only, gating from its first run.
       - name: "Self-test: a UTF-16 requirements.txt, and os or tkinter in it (contract-uv only)"
         if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
@@ -3284,6 +3310,17 @@ jobs:
             tests/~selftest_offers_*/~offers_ledger.jsonl
             tests/~selftest_offers_*/~setup.log
             tests/~selftest_offers_*/~bootstrap.status.json
+            tests/~selftest_oldpy_*/~oldpy*.log
+            tests/~selftest_oldpy_*/~setup.log
+            tests/~selftest_oldpy_*/~run.out.txt
+            tests/~selftest_oldpy_*/~run.err.txt
+            tests/~selftest_oldpy_*/runtime.txt
+            tests/~selftest_oldpy_*/requirements.txt
+            tests/~selftest_removed_module/~oldpy.log
+            tests/~selftest_removed_module/~setup.log
+            tests/~selftest_removed_module/~run.out.txt
+            tests/~selftest_removed_module/~run.err.txt
+            tests/~selftest_removed_module/requirements.txt
             tests/~selftest_hint_*/~hint_*.log
             tests/~selftest_hint_*/~hint_ledger.jsonl
             tests/~selftest_hint_*/~setup.log
@@ -3337,6 +3374,8 @@ jobs:
             tests/~selftest_tilde_root/~tilde_work/~tl_console2.log
             tests/~selftest_tilde_root/~tilde_work/~setup.log
             tests/~selftest_tilde_root/~tilde_work/~bootstrap.status.json
+            tests/~selftest_run_advice/~adv_*
+            tests/~selftest_start_advice/~adv_*
             tests/~selftest_caveat/~cv_*
             tests/~selftest_stdnames/~sn_*
             tests/~selftest_caveat/~setup.log
@@ -3391,6 +3430,28 @@ jobs:
             tests\~selftest_reqfile_utf16\~run.err.txt
             tests/~selftest_reqfile_utf16/~bootstrap.status.json
             tests\~selftest_reqfile_utf16\~bootstrap.status.json
+            tests/~selftest_reqfile_utf16/requirements.original.txt
+            tests\~selftest_reqfile_utf16\requirements.original.txt
+            tests/~selftest_reqfile_ansi/~req_file_console.log
+            tests\~selftest_reqfile_ansi\~req_file_console.log
+            tests/~selftest_reqfile_ansi/~req_file_launch.cmd
+            tests\~selftest_reqfile_ansi\~req_file_launch.cmd
+            tests/~selftest_reqfile_ansi/~setup.log
+            tests\~selftest_reqfile_ansi\~setup.log
+            tests/~selftest_reqfile_ansi/requirements.txt
+            tests\~selftest_reqfile_ansi\requirements.txt
+            tests/~selftest_reqfile_ansi/requirements.auto.txt
+            tests\~selftest_reqfile_ansi\requirements.auto.txt
+            tests/~selftest_reqfile_ansi/~requirements.autopep.txt
+            tests\~selftest_reqfile_ansi\~requirements.autopep.txt
+            tests/~selftest_reqfile_ansi/~run.out.txt
+            tests\~selftest_reqfile_ansi\~run.out.txt
+            tests/~selftest_reqfile_ansi/~run.err.txt
+            tests\~selftest_reqfile_ansi\~run.err.txt
+            tests/~selftest_reqfile_ansi/~bootstrap.status.json
+            tests\~selftest_reqfile_ansi\~bootstrap.status.json
+            tests/~selftest_reqfile_ansi/requirements.original.txt
+            tests\~selftest_reqfile_ansi\requirements.original.txt
             tests/~selftest_reqfile_names/~req_file_console.log
             tests\~selftest_reqfile_names\~req_file_console.log
             tests/~selftest_reqfile_names/~req_file_launch.cmd
@@ -3409,6 +3470,8 @@ jobs:
             tests\~selftest_reqfile_names\~run.err.txt
             tests/~selftest_reqfile_names/~bootstrap.status.json
             tests\~selftest_reqfile_names\~bootstrap.status.json
+            tests/~selftest_reqfile_names/requirements.original.txt
+            tests\~selftest_reqfile_names\requirements.original.txt
             tests/~selftest_reqfile_nohelper/~req_file_console.log
             tests\~selftest_reqfile_nohelper\~req_file_console.log
             tests/~selftest_reqfile_nohelper/~req_file_launch.cmd
@@ -3427,6 +3490,8 @@ jobs:
             tests\~selftest_reqfile_nohelper\~run.err.txt
             tests/~selftest_reqfile_nohelper/~bootstrap.status.json
             tests\~selftest_reqfile_nohelper\~bootstrap.status.json
+            tests/~selftest_reqfile_nohelper/requirements.original.txt
+            tests\~selftest_reqfile_nohelper\requirements.original.txt
             tests/~selftest_reqfile_helperfails/~req_file_console.log
             tests\~selftest_reqfile_helperfails\~req_file_console.log
             tests/~selftest_reqfile_helperfails/~req_file_launch.cmd
@@ -3445,6 +3510,8 @@ jobs:
             tests\~selftest_reqfile_helperfails\~run.err.txt
             tests/~selftest_reqfile_helperfails/~bootstrap.status.json
             tests\~selftest_reqfile_helperfails\~bootstrap.status.json
+            tests/~selftest_reqfile_helperfails/requirements.original.txt
+            tests\~selftest_reqfile_helperfails\requirements.original.txt
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
             tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
             tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd

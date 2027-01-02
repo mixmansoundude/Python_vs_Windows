@@ -209,6 +209,13 @@ class FindEntryPython37Nodes(unittest.TestCase):
         call = ast.Call(func=ast.Name(id="f", ctx=ast.Load()), args=[], keywords=[])
         self.assertTrue(module._is_substantive(ast.Expr(value=call)))
 
+    def test_a_number_bytes_or_constant_literal_of_an_old_node_shape_does_no_work(self):
+        # derived requirement: Python 3.7 parses 0, b"x", False and None as ast.Num, ast.Bytes and ast.NameConstant, not as
+        # ast.Constant, so a guard that holds only one of them counted as real work and a do-nothing file could be picked.
+        module = self._load()
+        for name in ("Num", "Bytes", "NameConstant"):
+            self.assertFalse(module._is_substantive(ast.Expr(value=self._old_node(name))), name)
+
     def test_an_unparseable_file_has_no_imports_with_the_constructor_of_3_7(self):
         module = self._load()
 
