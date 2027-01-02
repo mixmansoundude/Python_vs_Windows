@@ -8,7 +8,10 @@ gates, that only a yes records anything, that pending keys are discarded before 
 tests/selfapps_lastchance.ps1 judge the two lines the batch file prints. Each rule is run on the real files and on copies that
 break it, and the script's judge is run through a real pwsh on synthetic consoles.
 """
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,7 +28,7 @@ WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 STOPPED = "*** Your program stopped with an error under Miniconda, exit code %HP_LC_EXIT%. ***"
 QUESTION = "*** Did it work anyway? If yes, later setups start with Miniconda. [y/N] ***"
 ROUTE = ('if /i "%HP_ENV_MODE%"=="conda" if defined HP_CASCADE_TRIED_UV if not defined HP_CASCADE_APPROVED '
-         'if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda')
+         'if not defined HP_PYSW_TO if "%HP_BOOTSTRAP_STATE%"=="ok" goto :lc_conda')
 FLUSH = ('if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE '
          'powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected)'
          '{while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1')
@@ -210,6 +213,34 @@ def question_cases():
     ]
 
 
+@unittest.skipUnless(os.name == "nt" and shutil.which("cmd"), "runs the batch block through cmd.exe, Windows only")
+class OneQuestionAtTheEnd(unittest.TestCase):
+    """README REQ-018.49 and REQ-018.60: a failed run under Miniconda gets the question about another Python or this one."""
+
+    def run_block(self, switch_to):
+        lines = (REPO / "run_setup.bat").read_text(encoding="ascii").splitlines()
+        block = lines[lines.index(":last_chance_offer"):lines.index(":pipreqs_precheck")]
+        head = ["@echo off", "setlocal", 'set "LOG=~driver.log"', 'set "HP_NDJSON="', 'set "HP_ENV_MODE=conda"',
+                'set "HP_CASCADE_TRIED_UV=1"', 'set "HP_CASCADE_APPROVED="', 'set "HP_BOOTSTRAP_STATE=ok"',
+                'set "HP_FASTPATH_USED="', 'set "HP_RTI_OFFERED="', 'set "HP_LC_CKPT_RC="', 'set "HP_LC_EXIT=1"',
+                'set "HP_LC_SITE=exe"', 'set "HP_TEST_CONDAOK_ANSWER=N"', 'set "HP_PYSW_TO=%s"' % switch_to,
+                "call :last_chance_offer", "exit /b 0", ":log", "echo %~1", "exit /b 0"]
+        with tempfile.TemporaryDirectory() as d:
+            bat = Path(d) / "~driver.bat"
+            bat.write_bytes(("\r\n".join(head + block) + "\r\n").encode("ascii"))
+            done = subprocess.run(["cmd", "/c", "call", str(bat)], cwd=d, stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=60)
+        return done.stdout.decode("ascii", "replace")
+
+    def test_the_miniconda_question_alone(self):
+        self.assertIn(QUESTION, self.run_block(""))
+
+    def test_no_miniconda_question_when_another_python_is_offered(self):
+        out = self.run_block("python-3.9")
+        self.assertNotIn(QUESTION, out)
+        self.assertIn("Last chance: not offered", out)
+
+
 class RealFiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -253,6 +284,9 @@ class EachRuleCanFail(unittest.TestCase):
     def test_a_route_without_the_state_guard_is_reported(self):
         bad = synthetic_bat(route=ROUTE.replace('if "%HP_BOOTSTRAP_STATE%"=="ok" ', ""))
         self.assertTrue(route_problems(bad))
+
+    def test_a_route_that_also_asks_when_another_python_follows_is_reported(self):
+        self.assertTrue(route_problems(synthetic_bat(route=ROUTE.replace("if not defined HP_PYSW_TO ", ""))))
 
     def test_a_route_without_the_tried_uv_guard_is_reported(self):
         bad = synthetic_bat(route=ROUTE.replace("if defined HP_CASCADE_TRIED_UV ", ""))

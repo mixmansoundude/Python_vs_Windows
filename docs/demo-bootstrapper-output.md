@@ -291,6 +291,19 @@ Move run_setup.bat next to your scripts, or move your scripts up into this folde
 [INFO] REQ-002: found .py file(s) in an immediate subfolder; this script only scans its own folder.
 ```
 
+**A folder with a Jupyter notebook and no `.py` file** (source excerpt of `:check_notebook_hint`, README REQ-002.40). Before, the empty-folder
+lines above were all a person with a notebook got to see. These follow them now, and nothing else changes:
+
+```
+Hint: found a Jupyter notebook, a file ending in .ipynb. This script runs .py files, so save the notebook as one first:
+  In Jupyter: File, Save and Export Notebook As, Executable Script.
+  In VS Code: Export, at the top of the notebook, then Python Script.
+  With neither: open it at colab.research.google.com, which needs a Google account, then File, Download, Download .py.
+Put the .py file in this folder. Lines in it that start with ! or get_ipython work only in a notebook, so delete them:
+this script installs the packages itself. Then run it again.
+[INFO] REQ-002: found a *.ipynb file and no .py file; said how to save a notebook as a .py file.
+```
+
 ### Scenario 2: Pre-flight guards, lock acquisition, and entry detection on a clean run
 
 **What's tested:** no single dedicated test asserts the CLEAN (non-firing) pass of these checks --
@@ -987,6 +1000,20 @@ succeeds, so venv creation is skipped -- the gate just above `:uv_venv_ready`):
 [INFO] uv: reusing existing .uv_env
 [INFO] HP_ENV_MODE=uv
 [BOOT] REQ-009: Selected Python provider: UV.
+```
+
+**`runtime.txt` was changed since the environment was made** (source excerpt of `:uv_env_other_python`, README REQ-004.13; the
+second line is for a `.uv_env` that another program holds open). Until this rule the old environment was reused and the
+change had no effect:
+
+```
+[INFO] uv: runtime.txt asks for another Python than .uv_env has, so .uv_env is set up again.
+[INFO] uv: creating venv at .uv_env with Python 3.9...
+```
+
+```
+[WARN] uv: runtime.txt asks for another Python than .uv_env has, but a file in this folder is in use, so .uv_env stays as it is. Close the programs that use it and run this batch again.
+[INFO] uv: reusing existing .uv_env
 ```
 
 **conda-full lane** (`~env.state.json` is valid and the conda env's `python.exe` is present --
@@ -3033,6 +3060,87 @@ dependencies or with building the EXE. ***`.) `~bootstrap.status.json` correctly
 environment creation that ran BEFORE this check are left intact (nothing is torn down), so a fixed
 file on the next run reuses them.
 
+**Python 2 code** (README REQ-021.16, the lines `tools/syntax_age.py` prints for `print "hello"`). They follow the
+`Fix the syntax error shown above` line; the panel above them is unchanged. Before, the panel was all the user saw:
+
+```
+*** Fix the syntax error shown above, then run this batch again. ***
+*** HINT: this looks like Python 2 code, and run_setup.bat runs programs with Python 3. ***
+*** Look for a version of the program for Python 3. ***
+*** You can change a small program yourself: print "hello" is print("hello") in Python 3. ***
+```
+
+**Code for a newer Python than this run uses** (README REQ-021.15, for a `match` statement in a folder whose `runtime.txt`
+says `python-3.9`). It stands in place of the whole panel, which used to say that the program has a syntax error:
+
+```
+*** [ERROR] REQ-021: Your program needs Python 3.10 or newer, and this run uses Python 3.9. ***
+*** File: "app.py", line 2 has a match statement, which came with Python 3.10. ***
+*** That is not a mistake in your program. This Python is too old to read it. ***
+*** Put python-3.10 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+```
+
+It comes before any package is installed (README REQ-021.17), and the run then asks the question shown in Scenario 31 under
+"The question about another Python".
+
+Two lines that beginners paste get a hint after Python's own words (README REQ-021.18 and REQ-021.19,
+`tools/syntax_hint.py`), and the program is never changed for you. REAL CI CAPTURE, run `52178856663`,
+`real` lane (the date and time in front of the one log line are left out):
+
+```
+*** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
+*** The mistake is in your own program. It is not a problem with installing dependencies or with building the EXE. ***
+*** File: "scores.py" ***
+[ERROR] REQ-021: entry failed the syntax check: scores.py
+  File "scores.py", line 1
+    !pip install colorama
+    ^
+SyntaxError: invalid syntax
+
+*** HINT: line 1 is a command for a notebook or a command window, not Python code. ***
+*** It is not needed here: run_setup.bat installs the packages that your program imports. ***
+*** Delete line 1, or change it to this: ***
+# !pip install colorama
+*** Do the same with any other line like it. If a package is missing after that, write its name ***
+*** as it stands in that line into a file named requirements.txt, one name per line. ***
+
+*** Fix the syntax error shown above, then run this batch again. ***
+```
+
+```
+*** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
+*** The mistake is in your own program. It is not a problem with installing dependencies or with building the EXE. ***
+*** File: "scores.py" ***
+[ERROR] REQ-021: entry failed the syntax check: scores.py
+  File "scores.py", line 5
+    folder = "C:\Users\Public"
+             ^^^^^^^^^^^^^^^^^
+SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: truncated \UXXXXXXXX escape
+
+*** HINT: the text in quotes at line 5 has a \ in it, as Windows paths do. Python reads a \ ***
+*** there as the start of a special character, such as \n for a new line, and it cannot read this one. ***
+*** Put the letter r in front of the opening quote. Line 5 is then: ***
+folder = r"C:\Users\Public"
+*** Do the same with any other line like it. ***
+
+*** Fix the syntax error shown above, then run this batch again. ***
+```
+
+A `pip install` command that a `\` carries over more than one line is named as lines (from source, not a Windows capture):
+
+```
+*** HINT: lines 1 to 2 are a command for a notebook or a command window, not Python code. ***
+*** It is not needed here: run_setup.bat installs the packages that your program imports. ***
+*** Delete lines 1 to 2, or change them to this one line: ***
+# !pip install pandas matplotlib
+*** Do the same with any other line like it. If a package is missing after that, write its name ***
+*** as it stands in that line into a file named requirements.txt, one name per line. ***
+```
+
+A command that is indented, or that stands where an `if` or `def` needs an indented line, is shown as `pass  # ...`, so
+that the block is not left empty. A path line that is not plain ASCII, or that still fails with the `r`, is explained
+with an example instead.
+
 A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
 
 ```
@@ -3292,6 +3400,98 @@ taken from the captures above; `data.csv` is illustrative):
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
 ```
 
+**A missing module that is in a package with another name** (source excerpt; `telnetlib`, which Python 3.13 removed):
+
+```
+[HINT][HIDDEN_IMPORT] Hidden import likely missing: telnetlib
+[HINT][HIDDEN_IMPORT] If your program needs telnetlib, add the package standard-telnetlib, which provides it, to requirements.txt and run again. The bootstrapper installs it and rebuilds the EXE when requirements.txt changes.
+```
+
+**A program made for an older Python** (the lines `tools/old_python.py` prints for `from collections import Mapping`, README
+REQ-018.53). They stand in place of the `RUNTIME_MISMATCH` lines and are repeated at the end of the run. Before, the user saw
+only the `RUNTIME_MISMATCH` lines:
+
+```
+*** HINT: your program was made for an older Python. ***
+*** It uses collections.Mapping, which works only up to Python 3.9, and this run used Python 3.14. ***
+*** Put python-3.9 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+*** Or change your program: use collections.abc.Mapping instead of collections.Mapping. ***
+```
+
+**The question about another Python** (README REQ-018.59 to REQ-018.65). It follows the hint at the very end of the run, after
+the summary, and has no time limit. In its place, the question about Miniconda ("Your program stopped with an error") is left out, and the log says
+`[INFO] Last chance: not offered (other_python).` Before, the run ended after the hint and both steps were the user's:
+
+```
+*** Running it again without a change would give the same error. ***
+
+What it needs:
+  1. Another Python version in C:\Users\you\old_tool\runtime.txt:
+       now:  python-3.15.3  (setup wrote this line itself)
+       new:  python-3.9
+  2. Setup run again. It sets up Python 3.9 for your program, installs the packages again
+     and builds the EXE again, so it needs the internet.
+
+  [A] Do both steps for me, now.
+  [S] Do step 1 only. I'll run setup again myself.
+  [N] Do nothing. This is the default.
+  None of these changes your program's own files.
+
+  Your choice, A or S or N [N]:
+```
+
+After A the same window goes on with a new start, for the same file and arguments:
+
+```
+[INFO] Another Python: runtime.txt now says python-3.9, and setup starts again now.
+```
+
+After S, after N or a bare Enter, and in a run that takes no answers:
+
+```
+[INFO] Another Python: runtime.txt now says python-3.9. Run this batch again when you are ready.
+```
+
+```
+[INFO] Another Python: nothing was changed. The steps are listed above.
+```
+
+```
+[INFO] Another Python: automated run, no question asked; nothing was changed.
+```
+
+No question, because the answer could not help: setup already used that version since the user started it, or `runtime.txt`
+already asks for it and no provider could supply it. The third line is for a `runtime.txt` that is read-only:
+
+```
+[INFO] Another Python: setup already used that version since you started it, so it does not offer it again.
+```
+
+```
+[INFO] Another Python: runtime.txt already asks for that version, but this run could not use it. The warnings above say why.
+```
+
+```
+[WARN] Another Python: runtime.txt could not be written, so nothing was changed. The steps above are yours to do.
+```
+
+**A package with no ready-made build for this Python** (README REQ-018.80 to REQ-018.83, from source, not a Windows capture). The
+program imports pygame and the run used Python 3.15. The install line is as before; the question about Miniconda after it is left out:
+
+```
+*** Warning: Some requirements may have failed to install.
+[INFO] REQ-009: a package is not available ready-made for this Python version. Miniconda would use the same version, so it is not offered. The run below shows whether your program needs the package.
+```
+
+The program then stops at `import pygame`. In place of "add pygame to requirements.txt" and the offer to install it, which could not
+work, this stands under its error and once more at the end, followed by the question above with `python-3.13` as the new version:
+
+```
+*** HINT: setup could not install pygame: there is no ready-made pygame for Python 3.15. ***
+*** The newest Python that has one is Python 3.13. ***
+*** Put python-3.13 in the file runtime.txt in the folder of your program, as its only line, and run this batch again. ***
+```
+
 **A missing data file that the program opens from the current folder** (source excerpt):
 
 ```
@@ -3323,6 +3523,187 @@ the table does not list keeps the older wording, "add X, or the package that pro
 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A path of the computer the program was written on** (the lines `tools/run_advice.py` prints for the real-world program `csv_author_path`
+of PR #612, README REQ-018.70). They stand in place of the `--add-data` and `RUNTIME_MISMATCH` lines, before the questions about the run,
+and once more as the last lines in the window. Before, the advice was to put a copy of `c:\\PROJECT\\...` next to the EXE:
+
+```
+[HINT][DATA_FILE] Missing data file detected: c:\\PROJECT\\Drug_Recommendation_System\\drug_recommendation_system\\Drugs_Review_Datasets.csv
+
+*** HINT: your program uses a folder that is not on this computer: ***
+      c:\PROJECT\Drug_Recommendation_System\drug_recommendation_system
+*** The path is in line 12 of reading_csv.py. It is probably from the computer of the person who wrote the program. ***
+*** 1. Put your copy of Drugs_Review_Datasets.csv in the folder of your program. Skip this if the program makes it itself. ***
+*** 2. In line 12 of reading_csv.py, put just "Drugs_Review_Datasets.csv" in place of the whole path, then run this batch again. ***
+*** To start the .exe in the dist folder yourself, put a copy of Drugs_Review_Datasets.csv there too. ***
+```
+
+**A CSV that Excel saved, with accented names** (the same helper, the real-world program `csv_from_excel_ansi`, README REQ-018.72). Before, only
+the `RUNTIME_MISMATCH` lines followed `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9`:
+
+```
+*** HINT: guests.csv is not saved as UTF-8, the encoding your program reads it in. ***
+*** Excel saves a plain CSV that way, and so do some older Windows programs. The file is fine as it is. ***
+*** Python 3.14 and older read such a file on Windows by themselves. This run used Python 3.15, which does not. ***
+*** Change line 7 of make_name_tags.py, then run this batch again: ***
+      now:  open("guests.csv")
+      new:  open("guests.csv", encoding="cp1252")
+```
+
+**A Streamlit app** (the lines `tools/start_advice.py` prints, README REQ-018.75). The EXE of such an app stops with `No package metadata was
+found for streamlit`, and before, nothing said how to start the app:
+
+```
+*** HINT: this is a Streamlit app, a web page that only Streamlit can start. ***
+*** Neither the .exe nor a plain start with Python shows the page. To open it: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter: ***
+      ".uv_env\Scripts\python.exe" -m streamlit run "app.py"
+*** 3. If it asks for an email address, just press Enter. The page then opens in your browser. ***
+*** To stop the app, close that window. ***
+*** Keep the folder .uv_env, because the line uses it. ***
+```
+
+The briefing before it no longer says to double-click the EXE or to start the file with Python (README REQ-018.76). With an EXE, and when none
+could be built:
+
+```
+ RUNNING YOUR APP
+   A double-click on dist\proj.exe does not start this program.
+   The last lines in this window say how to start it.
+```
+
+```
+ RUNNING YOUR APP (without an .exe)
+   A plain start with Python does not start this program either.
+   The last lines in this window say how to start it.
+```
+
+**A FastAPI app** (the same helper, the tutorial program `fastapi_first_api` of PR #617, README REQ-018.90 and REQ-018.93). Such a file only
+makes the app; a web server has to run it. Before, the run ended with `SETUP COMPLETE` and `Your standalone application is ready`, and nothing was
+served. Now these lines follow the run status, the questions about a second start and an optimized EXE are left out, the briefing opens
+differently, and the same steps are the last lines of the window. A start of the reused EXE ends with them too (README REQ-018.94):
+
+```
+[STATUS] Run Status: SUCCESS (Exit Code: 0)
+
+*** HINT: this is a FastAPI app, a web page or service, and its web server is not running yet. ***
+*** The .exe and a plain start with Python only load it and end. To start it: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter: ***
+      ".uv_env\Scripts\python.exe" -m uvicorn "main:app"
+*** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000/docs ***
+*** To stop the app, close that window. ***
+*** Keep the folder .uv_env, because the line uses it. ***
+[INFO] The check run of the EXE ended without an error, but this program needs the steps above to start. The optional questions are left out.
+
+============================================================
+ SETUP COMPLETE -- BUT YOUR PROGRAM IS NOT STARTED YET
+============================================================
+ Setup has done its part, but this kind of program does not start
+ by itself, so setup has not seen it work.
+
+ RUNNING YOUR APP
+   A double-click on dist\proj.exe does not start this program.
+   The last lines in this window say how to start it.
+```
+
+A Flask app without `app.run()` gets the same with `-m flask --app "app.py:app" run` and `http://127.0.0.1:5000`. When the web server itself is
+not installed (`requirements.txt` says `fastapi` and no more):
+
+```
+*** HINT: this is a FastAPI app, a web page or service, and its web server is not running yet. ***
+*** For that it needs one more package, uvicorn: ***
+*** 1. Open requirements.txt in the folder of your program with Notepad and add a line with just this word: uvicorn ***
+*** 2. Save it and run this batch again. The last lines then say how to start it. ***
+```
+
+**A file of pytest tests** (the tutorial program `pytest_first_test`, README REQ-018.91), with the same briefing. The last two lines appear when another
+`.py` file is in the folder:
+
+```
+*** HINT: test_prices.py holds tests, and none of them has run yet. ***
+*** Only pytest runs them, not the .exe and not a plain start with Python. To run them: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter: ***
+      ".uv_env\Scripts\python.exe" -m pytest "test_prices.py"
+*** 3. The last line then says how many tests passed. ***
+*** To set up your program instead of its tests, type its name after run_setup.bat there, for example: ***
+      run_setup.bat "prices.py"
+*** Keep the folder .uv_env, because the line uses it. ***
+```
+
+When no EXE could be built for such a program, the briefing opens with:
+
+```
+============================================================
+ NO STANDALONE .EXE -- AND YOUR PROGRAM IS NOT STARTED YET
+============================================================
+ We could not package your app into a double-clickable .exe
+ (see the ERROR message above for why). This program does not need
+ one, and everything setup had to install for it is there.
+```
+
+**A Django site** (the tutorial program `django_first_site`, README REQ-018.92). Started with a double-click, `manage.py` lists its commands and ends, which
+read as a success. With `runserver` it stopped in the EXE with `RuntimeError: Script runserver does not exist.`; then the second line reads
+`It starts itself a second time, which an .exe cannot do. Python can:`:
+
+```
+*** HINT: this is a Django site, and its web server is not running yet. ***
+*** Started without a command, manage.py only lists what it can do. To open the site: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter: ***
+      ".uv_env\Scripts\python.exe" "manage.py" runserver
+*** 3. Leave that window open, and open this address in your browser: http://127.0.0.1:8000 ***
+*** If it reports unapplied migrations, press Ctrl+C, use the same line once with migrate in place of runserver, then start it again. ***
+*** To stop the site, close that window. ***
+*** The .exe can show the site only with --noreload, and it can lose what the site saves: ***
+      dist\proj.exe runserver --noreload
+*** Keep the folder .uv_env, because the line uses it. ***
+```
+
+**A key that is not on this computer** (the lines `tools/need_advice.py` prints, the tutorial program `openai_first_request`, README REQ-018.95). Before,
+only the package's own `Missing credentials` line and the `RUNTIME_MISMATCH` lines were shown. Setup never asks for the key:
+
+```
+*** HINT: your program needs a key that is not on this computer yet: OPENAI_API_KEY ***
+*** It looks for it in an environment variable, a value that Windows keeps under a name. ***
+*** The key comes from your own account at the service that the program uses. Setup never asks for it. ***
+*** 1. Open the Start menu, type cmd and press Enter. ***
+*** 2. Type this line with your own key in place of YOUR-KEY, and press Enter: ***
+      setx OPENAI_API_KEY "YOUR-KEY"
+*** 3. Close this window and start run_setup.bat again. Windows that were open before do not know the new value. ***
+*** Treat the key like a password: do not write it into the program or send it to anyone. ***
+```
+
+After `setx`, a window that was open before still lacks the value. A start from there says so instead of asking for the key again:
+
+```
+*** HINT: Windows already keeps a value for OPENAI_API_KEY, but this window was opened before that. ***
+*** Close this window and start run_setup.bat again. If it is the terminal of an editor such as VS Code, close the editor too. ***
+```
+
+For a program that calls `load_dotenv`, two lines follow step 2:
+
+```
+*** Your program also reads a file named .env. In place of step 2, this line in that file, next to your program, works too: ***
+      OPENAI_API_KEY=YOUR-KEY
+```
+
+**Playwright without its browser** (the same helper, the tutorial program `playwright_first_page`, README REQ-018.97). Before, the window showed
+Playwright's own box with `playwright install`, which is not a command there. Once the browser is installed, step 2 is left out:
+
+```
+*** HINT: Playwright needs a browser of its own, and it did not find one. ***
+*** The .exe looks for it inside itself, so start this program with Python instead: ***
+*** 1. Open the folder of your program in File Explorer, type cmd in the address bar and press Enter. ***
+*** 2. Paste this line into the window that opens, and press Enter. It downloads the browser, which you need once: ***
+      ".uv_env\Scripts\python.exe" -m playwright install chromium
+*** 3. When that is done, paste this line. It starts your program: ***
+      ".uv_env\Scripts\python.exe" "page_title.py"
+*** Keep the folder .uv_env, because the lines use it. ***
 ```
 
 **A file named like a module of Python** (REQ-007.22 to .24, REQ-016.30 to .32; source excerpt of `:std_names_check` and

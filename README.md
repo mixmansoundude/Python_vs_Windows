@@ -207,6 +207,8 @@ choice should never come out empty. A person who names a file should get that fi
   `python -m <package>` does.
 - **REQ-002.32** [major] The bootstrapper **shall** use the launcher file of REQ-002.31 as the one `.py` file of
   REQ-002.2.
+- **REQ-002.40** [minor] The bootstrapper **shall**, when the folder holds a Jupyter notebook (`.ipynb`) and no
+  `.py` file, and the message of REQ-002.41 is not given, say how to save the notebook as a `.py` file.
 - **REQ-002.33** [major] The bootstrapper **shall**, for the alphabetical default of REQ-002.12, skip a candidate
   file that another candidate file of the folder imports, unless skipping would leave no candidate.
 - **REQ-002.34** [minor] The bootstrapper **shall** log each file that REQ-002.33 skips.
@@ -401,6 +403,9 @@ name.
 - **REQ-004.11** [major] The bootstrapper **shall**, when the name holds nothing but `_` and `-` after the rules above,
   use `env` and log a `[WARN]` that says the name could not be derived.
 - **REQ-004.12** [minor] The bootstrapper **shall** log the name it derived as `[INFO] Environment name: <name>`.
+- **REQ-004.13** [major] The bootstrapper **shall**, when `runtime.txt` names another minor Python version than the uv or
+  conda environment of the folder has, set up that environment again with the version `runtime.txt` names, except for
+  a uv environment in the folder that `PVW_WORKSPACE` names.
 
 > **Notes (non-normative).**
 > - The version request is read by the embedded `~detect_python.py` (`tools/detect_python.py`): a bare
@@ -411,6 +416,10 @@ name.
 >   version table (REQ-009), and uv its newest managed CPython.
 > - The embedded, venv and system providers do not write `runtime.txt` (REQ-004.5 names uv and conda). A `runtime.txt`
 >   that an earlier run wrote for another provider is removed again when conda goes first (REQ-009, backlog Item 66).
+> - REQ-004.13 (`:uv_env_other_python`, `tools/env_state.py`): the hint of REQ-018.53 tells the user to change `runtime.txt`
+>   and run again, and until then an environment that existed was reused whatever `runtime.txt` said. A range in
+>   `pyproject.toml` is not compared, and a folder that `PVW_WORKSPACE` names is left alone. Rows `self.oldpy.followed`
+>   (uv) and `self.oldpy.followed.conda`.
 > - The name of REQ-004.7 to REQ-004.11 is the name passed to `conda create -n` and the name of
 >   `dist\<name>.exe`. The cut of REQ-004.10 matters most for a folder name heavy in `&`, since the word `and` is
 >   longer than the character it replaces.
@@ -943,6 +952,7 @@ The install strategy varies by the active REQ-009 provider. The steps below appl
   - Success (application runs), or
   - Hard failure (unresolvable within the current provider)
   - On hard failure: cascade to the next REQ-009 provider (uv exhausted -> conda, conda exhausted -> embedded Python, embedded Python exhausted -> venv, venv exhausted -> system Python) and re-attempt from the dependency installation phase, after explicit user consent (REQ-014 for the system tier).
+  - The question is left out in the case of REQ-018.83, because conda would use the same Python version.
   - A run that fails under uv can also reach the uv -> conda cascade after the run, through the last-chance offer of REQ-018.23, with the same consent rule.
 
 ---
@@ -1233,6 +1243,44 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.13** [minor] The bootstrapper **shall not** report a standard library module (such as `tkinter`) or
   a module that sits next to the script as missing, and **shall** skip the check of REQ-018.10 on the
   cached-EXE fast path.
+- **REQ-018.53** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names that Python no longer has, say which name that is and, unless REQ-018.56 applies, the newest
+  Python version that has it and what to put in `runtime.txt`.
+- **REQ-018.54** [minor] The bootstrapper **shall** repeat the message of REQ-018.53, REQ-018.55 or REQ-018.58 at the end of
+  the run.
+- **REQ-018.55** [major] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names that came with a later Python version, say which name that is, the version it came with and
+  what to put in `runtime.txt`.
+- **REQ-018.56** [major] The bootstrapper **shall**, when the program's own syntax needs a later Python version than the
+  newest one that has the name of REQ-018.53, name the change to the program and no Python version.
+- **REQ-018.57** [major] The bootstrapper **shall**, when it installs or names a package for a standard library module that
+  Python 3.12 or 3.13 removed, use the package that has that module.
+- **REQ-018.58** [minor] The bootstrapper **shall**, when the error output of a run shows that the program stopped on one
+  of a list of common names of Python 2, say that the program looks like it was written for Python 2.
+- **REQ-018.59** [major] The bootstrapper **shall**, before it asks the question of REQ-018.60, show the current content and
+  the new content of `runtime.txt`.
+- **REQ-018.60** [major] The bootstrapper **shall**, at the end of an interactive run whose message under REQ-018.53,
+  REQ-018.55, REQ-018.80 or REQ-021.15 names a Python version for `runtime.txt`, ask the user to choose "do both steps for me", "change
+  the file only" or "do nothing", with "do nothing" as the default.
+- **REQ-018.61** [major] The bootstrapper **shall**, when the user chooses "do both steps for me", write the named Python
+  version to `runtime.txt` and run the setup again in the same window with the same entry file and program arguments.
+- **REQ-018.62** [major] The bootstrapper **shall**, when the user chooses "change the file only", write the named Python
+  version to `runtime.txt` and end the run.
+- **REQ-018.63** [critical] The bootstrapper **shall** leave `runtime.txt` as it is when the user chooses "do nothing" and in
+  a non-interactive run.
+- **REQ-018.64** [major] The bootstrapper **shall not** ask the question of REQ-018.60 about a Python version that the setup
+  already used since the user started it.
+- **REQ-018.65** [minor] The bootstrapper **shall not** ask the question of REQ-018.60 when `PVW_TARGET_PY`,
+  `PVW_PYTHON_EXE` or `PVW_WORKSPACE` is set, or when `runtime.txt` already names the version.
+- **REQ-018.80** [major] The bootstrapper **shall**, when uv could not install the packages of `requirements.txt` because one of them has
+  no ready-made build for the Python in use, and the program then stops because a module is missing, name that package and the
+  newest older Python version for `runtime.txt` that has a build of it.
+- **REQ-018.81** [minor] The bootstrapper **shall not**, next to the message of REQ-018.80, advise the user to add the missing
+  module to `requirements.txt` or ask the question of REQ-018.14.
+- **REQ-018.82** [major] The bootstrapper **shall not** give the message of REQ-018.80 for a Python version that is too old for the
+  syntax or the standard library modules the program uses.
+- **REQ-018.83** [major] The bootstrapper **shall not** ask whether to try the next provider (REQ-005.10) when what uv could not install
+  is a package with no ready-made build for the Python in use but one for an older Python, and **shall** log that reason.
 - **REQ-018.14** [major] The bootstrapper **shall**, when REQ-018.10 finds a missing module, ask the user once
   per invocation whether to install the packages it lists, before it installs anything, edits a dependency
   file or rebuilds, and **shall** wait at most 30 seconds for the answer.
@@ -1268,8 +1316,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.26** [major] The bootstrapper **shall not** make the offer of REQ-018.23 when the program exited 0,
   when the bootstrapper force-stopped a silent verification run, when the cached EXE was reused, when the
   provider is not uv, when an earlier prompt already approved a provider cascade, when the offer of
-  REQ-018.14 already asked about the run, or when the accepted post-execution checkpoint ran the program through
-  the interpreter and it exited 0.
+  REQ-018.14 already asked about the run, when the accepted post-execution checkpoint ran the program through
+  the interpreter and it exited 0, or when the question of REQ-018.60 follows at the end of the run.
 - **REQ-018.27** [major] The bootstrapper **shall**, when the user chooses "try again with Miniconda", continue
   with the Miniconda provider through the provider cascade of REQ-009.
 - **REQ-018.28** [major] The bootstrapper **shall**, when the verification run of a fresh build under the
@@ -1339,8 +1387,9 @@ bootstrapper should therefore run the program once per invocation and should ask
   was asked, and **shall not** discard anything when its input is redirected.
 - **REQ-018.49** [major] The bootstrapper **shall**, when the verification run of a fresh build under the
   Miniconda provider, reached through a provider cascade from uv, ends with an exit code that is neither 0 nor -1
-  and no step of the Miniconda tier has failed, ask the user once, with no time limit, whether the program worked
-  anyway, with "no" as the default, and say in that question that a yes makes later setups start with Miniconda.
+  and no step of the Miniconda tier has failed and the question of REQ-018.60 does not follow at the end of the
+  run, ask the user once, with no time limit, whether the program worked anyway, with "no" as the default, and say
+  in that question that a yes makes later setups start with Miniconda.
 - **REQ-018.50** [major] The bootstrapper **shall**, after the question of REQ-018.49, record the build as confirmed
   by the user, and the Miniconda provider under REQ-009.9, only when the user answers yes to that question explicitly.
 - **REQ-018.51** [major] The bootstrapper **shall**, on a yes to the question of REQ-018.49, end the run with the
@@ -1349,6 +1398,36 @@ bootstrapper should therefore run the program once per invocation and should ask
 - **REQ-018.52** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-018.49 from
   the console, discard the keys pressed before the question was asked, and **shall not** discard anything when its
   input is redirected.
+- **REQ-018.70** [major] The bootstrapper **shall**, when a run of the program ends with an error about a full path that the
+  program's code holds and whose folder is not on this computer, name the file and the line that hold the path.
+- **REQ-018.71** [major] The bootstrapper **shall**, with the message of REQ-018.70, say how to change that line so that the
+  program finds its file on this computer.
+- **REQ-018.72** [major] The bootstrapper **shall**, when a run of the program ends because a text file is not UTF-8 and one
+  call in the program's code reads that file, show that call as it is and as it has to be.
+- **REQ-018.73** [minor] The bootstrapper **shall**, with a message of REQ-018.70, REQ-018.72, REQ-018.75, REQ-018.90 to REQ-018.92,
+  REQ-018.95 or REQ-018.97, leave out the general hint of REQ-007.9.
+- **REQ-018.74** [minor] The bootstrapper **shall** repeat a message that REQ-018.73 lists after the briefing of REQ-016.
+- **REQ-018.75** [major] The bootstrapper **shall**, when the entry file is a Streamlit app, show the command that starts it with
+  the prepared interpreter.
+- **REQ-018.76** [major] The bootstrapper **shall not**, in the briefing of a program that gets a message of REQ-018.75, REQ-018.90 to
+  REQ-018.92 or REQ-018.97, name the EXE or a plain start of the entry file as the way to run it.
+- **REQ-018.90** [major] The bootstrapper **shall**, when the entry file makes a FastAPI or Flask app, starts no web server and ends
+  without an error, show the command that starts the app's web server and the address of its page.
+- **REQ-018.91** [major] The bootstrapper **shall**, when the entry file is a file of pytest tests that a plain start does not run,
+  show the command that runs the tests.
+- **REQ-018.92** [major] The bootstrapper **shall**, when the entry file is the `manage.py` of a Django site and was started without a
+  command or stopped in the EXE because the web server could not restart itself, show the command that starts the web server.
+- **REQ-018.93** [critical] The bootstrapper **shall not**, when a run ends without an error and a message of REQ-018.90 to REQ-018.92
+  applies, say that the program is ready or that it ran.
+- **REQ-018.94** [minor] The bootstrapper **shall**, after a start of the reused EXE (REQ-007), show again the start command that the
+  run that built the EXE showed.
+- **REQ-018.95** [major] The bootstrapper **shall**, when a run of the program ends with an error about an environment variable that is
+  not set, name the variable and show the command that sets it, or, when Windows already keeps a value under that name for the user,
+  say that a window opened from now on knows it.
+- **REQ-018.96** [critical] The bootstrapper **shall not**, with the message of REQ-018.95, ask for the value of the variable.
+- **REQ-018.97** [major] The bootstrapper **shall**, when a run of the program ends because Playwright did not find its browser, show
+  the command that starts the program with the prepared interpreter and, unless that browser is on the computer, the command that
+  installs it.
 
 > **Notes (non-normative).**
 > - Rationale: the bootstrapper cannot know whether the program is safe to run twice, so the run that verifies
@@ -1398,6 +1477,35 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   error raised in a button handler, prints it and keeps running. The fast path skips the check because it
 >   runs before any interpreter is chosen. `pyproject.toml` and a PEP 723 header outrank
 >   `requirements.txt` for a conflict about one package (REQ-005.1), so the advice names the file the run reported as its source.
+> - REQ-018.53 to REQ-018.58 are a hint and nothing more: the environment is not changed and the program is not started again
+>   until the user edits `runtime.txt` or the program, or answers the question of REQ-018.60. The names are a short table of typical ones
+>   (`tools/old_python.py`: `collections.Mapping` up to 3.9, `inspect.getargspec` 3.10, `assertEquals` 3.11, `ast.Str` 3.13,
+>   `tomllib` from 3.11, `raw_input` and others), each run on CPython 3.8 to 3.15. The newest version that has them all is
+>   named, never one below 3.8, the oldest that uv has for Windows. A name the program itself defines, or one that it
+>   expects to be missing (`except ImportError`, also when it prints that error), does not count; the files of a package next to
+>   the program do. `[HINT][RUNTIME_MISMATCH]` and the advice to add a module
+>   are not shown next to it, since the cause is known. Not covered: a program that uses modern syntax only in the types of
+>   its functions (`list[int]`) and old names too can need a second round.
+> - REQ-018.59 to REQ-018.65 (asked for by the maintainer on 2026-12-27; `:python_switch_gate`, `tools/python_switch.py`): Python 2
+>   code and a program that no single Python can run get no question, because their messages name no version for `runtime.txt`.
+>   The question has no time limit. The old content of `runtime.txt` stays in `~setup.log`. A new start is a new run
+>   of the whole file, not a loop inside it, so it begins with nothing from the first one but `~python_switch.txt`, the list of
+>   versions already used, which it reads and deletes. A program that needs another change after the first can therefore be asked
+>   about once per version, and each time only after a yes. REQ-018.65: in each of these cases a new `runtime.txt` would not
+>   change the Python of the next run. Rows `self.oldpy.switch`, `.file`, `.declined`, `.once` and `.conda`.
+>   REQ-018.80 to REQ-018.83 (`:no_build_hint`, `:no_build_cascade`, `tools/no_build.py`; found by the tutorial program `pygame_ball`, PR #617): pygame 2.6.1
+>   has ready-made builds up to Python 3.13, so on a newer one uv tries to build it from source and stops. The package is read
+>   from uv's own message, and uv is then asked (`uv pip compile --only-binary <package>`, which installs nothing) for this Python
+>   and for each older one, so the pins of `requirements.txt` count and no list of packages has to be kept. For another package that comes only as
+>   source uv can run that package's build to read what it needs, as the install before it did. Nothing is said when the
+>   repair after the build installed another version. REQ-018.83: conda-forge had no pygame, kivy or open3d for Python 3.15 either
+>   (2026-12-27), and Miniconda would first be downloaded to find that out. Not covered: conda, venv and the embedded Python. Row `self.oldpy.no_build`.
+> - REQ-018.57: `imp` is in `zombie-imp`, `audioop` in `audioop-lts`, `cgi` in `legacy-cgi`, `distutils` in `setuptools`,
+>   and `aifc`, `asynchat`, `asyncore`, `chunk`, `imghdr`, `mailcap`, `nntplib`, `pipes`, `smtpd`, `sndhdr`, `sunau`, `telnetlib`, `uu` and
+>   `xdrlib` in `standard-<name>`; each was installed and imported on Python 3.14. The table stands in
+>   `tools/runtime_module_scan.py`, `tools/parse_warn.py` and `tools/autopep_merge.py`, and
+>   `tests/test_old_python.py` holds them equal. `binhex`, `lib2to3` and `dummy_threading` have no package, so REQ-018.53
+>   names the last Python that has them.
 > - REQ-018.14 to REQ-018.22 and REQ-018.37: the answer prompt waits 30 seconds, and a quiet run, a CI run and a bare Enter all
 >   mean no. A native DLL that a newly installed conda package needs is not bundled by the rebuild.
 > - REQ-018.18 and REQ-018.37: the added line lasts because the merge of the dependency lists (REQ-005.1) keeps a change to
@@ -1412,6 +1520,31 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   explicit yes lets the next run start with the remembered provider (REQ-009). The bootstrapper recognises a
 >   stopped silent run by a marker the smoke runner writes, not by exit code -1 alone, because a failed launch
 >   or a program that exits with -1 on its own also leaves -1.
+> - REQ-018.70 to REQ-018.76 (three of the beginner mistakes in PR #612) are advice only: no file of the user is changed and nothing is
+>   started. `tools/run_advice.py` reads the last error of a run (`~run.err.txt`) and the code of the entry file and of the files next
+>   to it that it imports, `tools/start_advice.py` the entry file. A path the user typed, one built from `__file__` and a plain file name
+>   are not in the code as a full path, so they keep the older hint. A folder that is there but lacks the file gets a word about the
+>   name and a hidden ending. For a file that is not UTF-8 the change is `encoding="cp1252"` (the code page of this Windows, or `utf-16`):
+>   Excel saves a plain CSV in that code page, and `open()` with no encoding reads UTF-8 since Python 3.15 (PEP 686). It is shown
+>   only when one call can be the one, and never for a workbook or another binary file. An older Python would read the file too,
+>   but not the CSV of a pandas program, so the program is what changes. A program that names `streamlit.web` or runs the
+>   command `streamlit` itself starts the app on its own and gets no message. An EXE of a Streamlit app is still built and does not
+>   work. The cached-EXE fast path has no interpreter, so nothing is said there. Tests: `self.advice.*`
+>   (`tests/selfapps_run_advice.ps1`, contract-uv lane), which follow the advice and bootstrap again, and `tests/test_run_advice.py`.
+> - REQ-018.90 to REQ-018.97 (the getting-started tutorials of PR #617) are advice only too. A FastAPI app, a Flask app without
+>   `app.run()` and a file of tests load and end with exit code 0, which used to read as a success. Now the briefing opens with
+>   `SETUP COMPLETE -- BUT YOUR PROGRAM IS NOT STARTED YET`, and the second start (REQ-018.8) and the optimized build are not offered.
+>   The state and the exit code of the bootstrapper stay `ok` and 0, because the environment and the EXE are fine. A program that names a
+>   web server (`uvicorn`, `waitress` and others) or calls `run` on its app starts itself and gets no message, and neither does a run
+>   that ended with another error. When `uvicorn` or `pytest` is not installed, the message says which line to add to `requirements.txt`.
+>   Django's `runserver` starts itself a second time, which an EXE cannot do; with `--noreload` the EXE serves the site, but a database
+>   next to `manage.py` is in the EXE's temporary folder and is gone afterwards, so Python is what the message puts first.
+> - REQ-018.95: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
+>   `os.environ["NAME"]`, or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in
+>   `tools/need_advice.py`. The command is `setx`, because a value set with it is there for every window opened later. The value itself
+>   is never looked at or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
+>   Tests: `self.start.*` and `self.need.*` (`tests/selfapps_start_advice.ps1`, contract-uv lane), which run the commands as printed, and
+>   `tests/test_start_advice.py`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
 >   (`tests/selfapps_launch_cap.ps1`, contract-uv lane) for REQ-018.6, where the EXE the runner started for a silent
 >   program is force-stopped about 30 seconds after it started, and a program that prints a prompt and waits is answered
@@ -1480,6 +1613,17 @@ program that is valid.
   answer is empty or not one of the choices and, without waiting, in a non-interactive run.
 - **REQ-021.14** [major] The bootstrapper **shall**, after REQ-021.8, end the run in the entry file's folder without
   installing the program's packages, building an EXE or starting the entry file there.
+- **REQ-021.15** [major] The bootstrapper **shall**, when Python stops at syntax that came with a later Python version than
+  the selected interpreter, report the version the program needs, and what to put in `runtime.txt`, in place of the
+  report under REQ-021.2.
+- **REQ-021.16** [minor] The report under REQ-021.2 **shall**, when Python stops at a `print`, `except`, `raise` or `exec`
+  statement in the form of Python 2, state that the program looks like Python 2 code.
+- **REQ-021.17** [major] The bootstrapper **shall** give the report under REQ-021.15 before it installs a package that the
+  program uses.
+- **REQ-021.18** [minor] The report under REQ-021.2 **shall**, when Python stops at a `pip install` command
+  in the entry file, name the line, the reason and the changed line.
+- **REQ-021.19** [minor] The report under REQ-021.2 **shall**, when Python stops at a `\` in quotes that it cannot
+  read as a special character, name the line, the reason and the letter `r` that goes in front of the opening quote.
 - **REQ-021.20** [minor] The bootstrapper **shall**, before it reads the answer to the question of REQ-021.9 from the
   console, discard the keys pressed before the question was asked, and **shall not** discard anything when its input is
   redirected.
@@ -1502,6 +1646,14 @@ program that is valid.
 > - REQ-021.6: the parser alone accepts some programs the compiler rejects, for example a `return`
 >   statement outside a function, so a check that only parsed would let a real syntax error through to the
 >   build.
+> - REQ-021.15 and REQ-021.16 (`tools/syntax_age.py`, run only after exit 1): the line Python stopped at is compared with a
+>   short table (match 3.10, `except*` 3.11, the type statement, type parameters and the same quotes inside an f-string
+>   3.12, t-strings 3.14; before 3.8 also `:=` and positional-only parameters). A comment or the text
+>   in quotes does not count. An interpreter is too old when `runtime.txt` holds an old pin or when the system Python is used.
+>   REQ-021.17: the check already runs right after the entry file is chosen, and the run ends there with state `error` and exit
+>   code 1, because packages set up for this Python would be set up again for the next one (row `self.oldpy.switch.file`).
+>   Only the first such line counts, so a program that uses more than one can need a second round. Rows `self.oldpy.too_old`
+>   and `self.oldpy.python2`.
 > - REQ-021.7: Python reads a `.py` file as UTF-8 unless its first line, or its second after a blank or comment
 >   first line, declares another encoding (PEP 263). Notepad's "ANSI" (cp1252 on a Western European machine) and "Unicode" (UTF-16) are neither, so
 >   such a file never runs, and Python names a byte (`'utf-8' codec can't decode byte 0xe9`), not the cause. The
@@ -1534,6 +1686,15 @@ program that is valid.
 > - REQ-021.20: the keys pressed while setup worked are discarded before the screen's first line is shown, so a key
 >   pressed once the question is on screen is the answer, as for the questions of REQ-018.42.
 > - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
+> - REQ-021.18 and REQ-021.19 (`tools/syntax_hint.py`, run only after exit 1): two lines that beginners paste. A
+>   `!pip install` line comes from a notebook or a chatbot answer; `"C:\Users\..."` holds `\U`, which opens a character
+>   code. Python's own words stay on top, the hint follows them, and the program is never edited. The changed path
+>   line is shown only when it is plain ASCII and a compile in memory shows that it removes the error; a text over
+>   several lines gets the advice alone. A path that ends in `\` before the closing quote is another error
+>   (`unterminated string literal`) that an `r` does not solve, so it gets no hint. A command that a `\` carries over
+>   several lines is shown as one line, a block that the paste left empty gets `pass`, and another drive path on the
+>   same line gets the `r` too, because Python reads `C:\temp\new` with a tab and a new line in it and says nothing.
+>   Found by the real-world programs `colab_pip_line` and `windows_path_escape` (PR #612).
 
 ---
 
@@ -2186,8 +2347,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2027-01-02;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 37 embedded `HP_*` payloads, 35 have a canonical `tools/`
-source file (28 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 45 embedded `HP_*` payloads, 43 have a canonical `tools/`
+source file (36 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely
