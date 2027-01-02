@@ -2907,8 +2907,10 @@ self.collect.unused
 
 ## selfapps-req-file NDJSON rows (selfapps_req_file.ps1, contract-uv lane only, GATING)
 
-README REQ-005.17 to .22, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
-52106223009). Four default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_names`, `_nohelper`, `_helperfails`).
+README REQ-005.17 to .25, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
+52106223009). Five default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_ansi`, `_names`, `_nohelper`,
+`_helperfails`). `self.reqfile.ansi` (Item 149): requirements.txt is cp1252 with accented comments, which uv refuses. A run that
+changes the file must also keep it as it was in `requirements.original.txt`; a run that does not must write no such file.
 `self.reqfile.utf16`: requirements.txt holds `six==1.16.0` in UTF-16, as Windows PowerShell writes `pip freeze > requirements.txt`,
 and the program also imports colorama, which the scan adds. `self.reqfile.names`: requirements.txt lists `os`, `tkinter` and
 `datetime` beside `six==1.16.0`. `self.reqfile.nohelper`: the check cannot be written (`HP_TEST_FORCE_EMIT_FAIL`), the window says so
@@ -2921,6 +2923,7 @@ broken rule, `details.requirements` is the final file. All skip with `skip=true`
 
 ```
 self.reqfile.utf16
+self.reqfile.ansi
 self.reqfile.names
 self.reqfile.nohelper
 self.reqfile.helperfails
