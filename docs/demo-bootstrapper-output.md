@@ -177,7 +177,7 @@ conflate:
     - [40a. `accept` -- a real optimized build succeeds and is swapped in](#40a-accept----a-real-optimized-build-succeeds-and-is-swapped-in)
     - [40b. `forcefail` -- accepted, but the build fails; original EXE is left untouched](#40b-forcefail----accepted-but-the-build-fails-original-exe-is-left-untouched)
     - [40c. `swapfail` -- verified build, but the final swap step fails; original EXE is left untouched](#40c-swapfail----verified-build-but-the-final-swap-step-fails-original-exe-is-left-untouched)
-    - [40d. `decline` -- default/CI path, prompt shown but nothing built](#40d-decline----defaultci-path-prompt-shown-but-nothing-built)
+    - [40d. `decline` -- the question is asked and the answer is no](#40d-decline----the-question-is-asked-and-the-answer-is-no)
     - [Reactive-only failure hint (both Tier A and requirement 9's real-build-failure paths)](#reactive-only-failure-hint-both-tier-a-and-requirement-9s-real-build-failure-paths)
 - [Part IX: CLI interactivity, argv passthrough & honest messaging](#part-ix-cli-interactivity-argv-passthrough--honest-messaging)
   - [Scenario 41: Interactive verification -- live-tee, activity-aware kill, and the quit-prompt hint](#scenario-41-interactive-verification----live-tee-activity-aware-kill-and-the-quit-prompt-hint)
@@ -186,6 +186,7 @@ conflate:
     - [43a. No-EXE path, interpreter also failed](#43a-no-exe-path-interpreter-also-failed)
     - [43b. Cached-EXE fast path, kept despite a non-zero exit](#43b-cached-exe-fast-path-kept-despite-a-non-zero-exit)
     - [43c. Argument hint after a failed check run (REQ-016.10 to REQ-016.13)](#43c-argument-hint-after-a-failed-check-run-req-01610-to-req-01613)
+    - [43d. An EXE that loses what the program saves (REQ-016.25 to REQ-016.29)](#43d-an-exe-that-loses-what-the-program-saves-req-01625-to-req-01629)
 - [Part X: Confirmed layered multi-mechanism recovery chain (real E2E evidence)](#part-x-confirmed-layered-multi-mechanism-recovery-chain-real-e2e-evidence)
   - [Scenario 44: Full walkthrough -- cascade, warnfix, hidden-import recovery, and native-DLL bundling, all in one real run](#scenario-44-full-walkthrough----cascade-warnfix-hidden-import-recovery-and-native-dll-bundling-all-in-one-real-run)
 - [Part XI: Questions after a failed run (last-chance offer and window question)](#part-xi-questions-after-a-failed-run-last-chance-offer-and-window-question)
@@ -504,6 +505,14 @@ isolate one mechanism from the other):
 *** [INFO] Consider adding requirements.txt or PEP 723 metadata for reliability
 [INFO] REQ-005.5: dependency source diff computed -- ~pipreqs.diff.txt
 [INFO] REQ-005.12: autopep723 discovery merge complete.
+```
+
+When a program imports a module under another name than its package has, and neither scan knows it (REQ-005.15 and .16), one
+line for each such module stands before the "dependency source diff" line, or after it for one that only autopep723 found.
+Captured from `self.scan.names`, run 52079880008, a program with `import docx`, without the date and time in front:
+
+```
+[INFO] Your program imports docx, which is in the package python-docx. To run it without this setup: pip install python-docx
 ```
 
 The "pipreqs (direct) command:" line is a DISPLAY-ONLY string (`HP_PIPREQS_CMD_LOG`, built for
@@ -2680,6 +2689,24 @@ unless it already ran in this run. The three outcomes, and the closing note, whi
 [INFO] The NI-VISA driver step ran because your program could not find a VISA implementation. Run run_setup.bat again to start your program with the driver.
 ```
 
+A program that asks PyVISA for its simulator (README REQ-008.24 to REQ-008.27), for example
+`pyvisa.ResourceManager("bench.yaml@sim")`, names the package `pyvisa-sim` only in that text. Before, the scan for imports missed it
+and the check run of the EXE failed, so the program worked only after a yes to a question that counts no answer in 30 seconds as no:
+
+```
+ValueError: Wrapper not found: No package named pyvisa_sim
+[WARN] Your program needed the module pyvisa_sim while it was running, and that module is not installed.
+```
+
+Now the package is installed with the others, and the first EXE holds it. The first two lines appear in the run that adds the package,
+the third one whenever the EXE is built (`tests/selfapps_visa_sim.ps1`, uv lane):
+
+```
+[INFO] Your program asks for the PyVISA simulator (@sim), so setup adds pyvisa-sim to requirements.txt and installs it.
+[INFO] To run your program with a Python of your own, install it there first: python -m pip install pyvisa pyvisa-sim
+[INFO] The PyVISA simulator goes into the standalone EXE with these PyInstaller options: --hidden-import=pyvisa_sim --collect-data=pyvisa_sim
+```
+
 ---
 
 ### Scenario 25: pandas/openpyxl heuristic dependency augmentation (REQ-005.8)
@@ -3295,6 +3322,72 @@ the table does not list keeps the older wording, "add X, or the package that pro
 [HINT][NAME_CLASH] Your file qrcode.py has the same name as the module qrcode that it imports, so Python loads your file instead of the module. Rename qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.
 [HINT][RUNTIME_MISMATCH] A standalone EXE and the Python interpreter often behave differently, so this failure does not by itself mean a problem with the bootstrapper or with your program.
 [HINT][RUNTIME_MISMATCH] Common causes are a data file or module that the EXE does not contain, or a dependency problem in the environment.
+```
+
+**A file named like a module of Python** (REQ-007.22 to .24, REQ-016.30 to .32; source excerpt of `:std_names_check` and
+`:pfb_std_names` for a practice folder with `dice_game.py`, which does `import random`, and an older exercise called `random.py`).
+Before, pipreqs, PyInstaller and Nuitka each imported and ran the exercise, no EXE was built, and the run ended with a cut-off
+error. Now setup says early on what it does about the file:
+
+```
+[INFO] REQ-007: random.py has the same name as a module that comes with Python. Setup starts its own tools with the option -P, so that they do not load your file.
+```
+
+If that check itself cannot finish, setup says so and builds as it did before:
+
+```
+[WARN] REQ-007: setup could not check whether a file here has the same name as a module that comes with Python. It goes on without that check.
+```
+
+With the check done, the EXE is built and works. Running the program with Python still fails, so the briefing says what to rename, under the command
+that runs the program with Python:
+
+```
+ NOTE: rename random.py, for example to my_random.py.
+   A file with the same name as a module that comes with Python hides that module.
+   Your program needs the module, but Python looks in this folder first and finds
+   your file, so the program stops with an error when you run it with Python.
+   The .exe has the right module: setup built it with Python's option -P, which
+   keeps the build tool from picking up your file.
+```
+
+When Nuitka built the EXE, which takes the file of the folder either way, the last two lines are:
+
+```
+   The .exe can have your file in it too. Run this bootstrapper again after the
+   rename for a new .exe.
+```
+
+A program that uses the file as its own (`calendar.py` with a function that the program calls) gets no note, and the EXE holds that
+file. When such a file stops the build, the no-EXE briefing says so:
+
+```
+ NOTE: random.py may be the reason there is no .exe.
+   It has the same name as a module that comes with Python, and the tool that builds
+   the .exe can load your file by mistake. Rename the file, for example with my_ in
+   front, change the import lines that name it, and run this bootstrapper again.
+```
+
+**A Flask app** (source excerpt, before the build starts; REQ-007.25 to REQ-007.27). A one-file EXE holds only code, so
+without this the server started and the browser showed "Internal Server Error" for every page (`jinja2.exceptions.TemplateNotFound`):
+
+```
+[INFO] Your Flask app shows pages from these folders, so setup puts a copy of them in the EXE: static templates
+[INFO] After you change a file in them, run run_setup.bat again. It builds a new EXE with the change.
+[INFO] To build the EXE yourself, add this to the PyInstaller command: --add-data static;static --add-data templates;templates
+```
+
+After a change in one of them, the next run says why it builds again:
+
+```
+[INFO] Fast path: not reusing dist\my_site.exe because your .py or requirements files changed since it was built, or no build record was found; it will be rebuilt.
+[INFO] Fast path: a changed file in the page folders of your Flask app counts as such a change too.
+```
+
+A folder with a name like `my pages` stays out, and the console says so:
+
+```
+[WARN] A folder with pages of your Flask app has a space or a special character in its name, so it is not in the EXE. Rename it with plain letters, change the name in your code, and run run_setup.bat again.
 ```
 
 A separate, optional machine-readable form exists too (`HINT_JSON=1`, an undocumented-in-README super-user flag that
@@ -4722,6 +4815,7 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  NOTE: your program stopped on an IndexError of sys.argv, so it may need launch arguments, such as a file name.
  To pass them, start this bootstrapper with them after your script:
    Usage: run_setup.bat "app.py" [arguments for your program]
+ If all it needs is a file, the EXE may already work: drop the file onto dist\argv.exe.
  Your program printed:
        filepath = sys.argv[1]
    IndexError: list index out of range
@@ -4738,8 +4832,82 @@ two blocks are the replay of `tests/test_args_hint.py` on the real lines, not ye
  The rest of its error output is in ~run.err.txt.
 ```
 
+When an EXE was built, the usage note and the `sys.argv` note have one more line between the `Usage:` line and `Your program
+printed:` (REQ-016.22, newer than the first capture above). Source excerpt, with `args` as the EXE's name:
+
+```
+ If all it needs is a file, the EXE may already work: drop the file onto dist\args.exe.
+```
+
+Dropping a file onto an EXE in Explorer starts it with that file as its only argument.
+
+A program can also check for its file itself and print its usage line with `print()`, so to standard output, as the
+`json_to_csv_drop` real-world program does (a downloaded `convert.py` that turns JSON into Excel). The hint then reads
+`~run.out.txt` (REQ-016.21), but only when no pattern above matched and the program did not stop on a traceback. This block
+is the replay of `tests/test_args_hint.py` with that program's line and names, not a Windows capture:
+
+```
+ NOTE: your program printed a usage message, so it may need launch arguments.
+ To pass them, start this bootstrapper with them after your script:
+   Usage: run_setup.bat "convert.py" [arguments for your program]
+ If all it needs is a file, the EXE may already work: drop the file onto dist\json_to_csv_drop.exe.
+ Your program printed:
+   Usage: convert <input_file.json>
+ The rest of its output is in ~run.out.txt.
+```
+
 The program's lines are printed from the file as they are, so a line with `&`, `|`, `<`, `>` or `%` in it shows as text. The
 setup log gets `[INFO] REQ-016: argument hint printed after the failed check run (args).`, or `(input)`, `(argv)`, `(xlrd)`.
+
+#### 43d. An EXE that loses what the program saves (REQ-016.25 to REQ-016.29)
+
+**What's tested:** `self.saveddata.*` (`tests/selfapps_exe_saved_data.ps1`, contract-uv lane) and `tests/test_exe_saved_data.py`.
+
+**Source:** source excerpt of `:pfb_saved_data_note`, filled in for a folder `C:\proj` that holds only `expense_tracker.py`. The
+program is the expense tracker of the real-world programs: it keeps its data in `Path(__file__).parent / "expenses.json"`.
+
+The person opens `dist\proj.exe`, adds an expense, reads that it was saved and closes the window. The next day the list is empty.
+A one-file EXE unpacks itself into a temporary folder, `__file__` points there, and the folder is deleted when the program ends.
+
+Before, the briefing was the one of a full success and nothing pointed at it:
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\proj.exe
+
+ RUNNING YOUR APP
+   Double-click dist\proj.exe to run it.
+```
+
+Now it says so between the two:
+
+```
+============================================================
+ SETUP COMPLETE
+============================================================
+ Your standalone application is ready:
+   dist\proj.exe
+
+ NOTE: the .exe does not keep what your program saves.
+   Line 25 of expense_tracker.py saves a file in the program's folder (from __file__, line 12 of expense_tracker.py).
+   In the .exe that is a temporary folder, and it is deleted each time the program
+   closes, so the file is gone the next time you open the .exe. To keep it, do one of these:
+     - Run your program with Python instead of the .exe:
+         "C:\proj\.uv_env\Scripts\python.exe" "expense_tracker.py"
+     - Or change the program: put os.path.abspath(sys.argv[0]) in place of __file__ and
+       import os, sys at the top, then run this bootstrapper again for a new .exe.
+       The .exe then saves the file in the folder it is in.
+
+ RUNNING YOUR APP
+   Double-click dist\proj.exe to run it.
+```
+
+The same note is shown on every later start of `run_setup.bat` that reuses the EXE (Scenario 6), before the program starts and asks
+for anything. A program that only reads files next to itself, one that saves to the folder it is started in, and one that already
+looks for `sys.frozen` or `sys._MEIPASS` get no note. The program is read, not started, and not changed.
 
 ---
 
@@ -5282,9 +5450,11 @@ have to guess that `W` stores something.
 
 ### Scenario 46: A `__main__.py` further down, and an entry file that belongs to a package
 
-**What's tested:** `self.empty_repo.deep_main_hint` and `self.empty_repo.deep_main_hint_neg`
-(`tests/selftest.ps1`), `self.preflight.package` and its `.launcher`, `.starter`, `.above` and `.keep` rows
-(`tests/selfapps_preflight.ps1`), and `tests/test_package_gate.py`.
+**What's tested:** `self.empty_repo.deep_main_hint`, `.deep_main_hint_neg`, `.deep_main_hint_pkg`,
+`.deep_main_hint_pkg_nested`, `.deep_main_hint_pkg_scripts`, `.deep_main_hint_pkg_here`, `.deep_main_hint_pkg_two`
+and `.deep_main_hint_pkg_badname` (`tests/selftest.ps1`), `self.preflight.package` and its `.launcher`, `.starter`,
+`.above` and `.keep` rows (`tests/selfapps_preflight.ps1`), `tests/test_package_gate.py`, and the `PackageHint`
+classes in `tests/test_preflight_check.py`.
 
 **Source:** source excerpts of `:check_deep_main_hint` and `:package_gate`, with the text `tools/package_gate.py`
 prints and the tests above pin. Not yet replaced by a real CI capture; swap in the capture once the rows have run
@@ -5295,18 +5465,58 @@ at `packages\markitdown\src\markitdown\__main__.py`. With `run_setup.bat` at the
 top-level `.py` files, so the run still ends gracefully with `no_python_files` and exit code 0, and now
 names the shallowest `__main__.py` up to five folders down. It skips `.git`, `dist`, `build`, folders that
 start with `~` or `.`, `venv`, `env`, `node_modules`, `__pycache__` and any folder holding `pyvenv.cfg` or
-`conda-meta`:
+`conda-meta`.
+
+That folder holds `__init__.py`, so it is a Python package, and Python can only start a package from the folder
+above it (its own imports fail from inside). The hint names that folder (REQ-002.35):
 
 ```
 No Python files detected; skipping environment bootstrap.
 [INFO] No Python files detected; skipping environment bootstrap.
-Hint: found a file named __main__.py further down, at: packages\markitdown\src\markitdown\__main__.py
-A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+Hint: found a Python package that can be run, at:
+  packages\markitdown\src\markitdown\__main__.py
+Copy run_setup.bat into this folder, then run it there:
+  packages\markitdown\src
+That is the folder ABOVE markitdown, not inside it.
 [INFO] REQ-002: found a __main__.py up to five folders down and named it in the hint.
 ```
 
+A run there makes `run_markitdown.py` and starts it (the third case below). That answer is given only where it
+works: no `.py` file of its own in that folder, and this package the one folder in it that holds `__init__.py` and
+`__main__.py`, directly below it. Otherwise the hint says setup cannot start the package by itself
+(REQ-002.36), for example a `proj` folder that has its own `setup.py` next to the package `pkg`:
+
+```
+Hint: found a Python package that can be run, at:
+  proj\pkg\__main__.py
+Setup can't start this package by itself. Its README or website says how to start it.
+To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:
+  proj
+Then run there: run_setup.bat followed by that file's name.
+```
+
+and a package directly below this folder whose name setup's launcher does not take (`my-tool`: with a hyphen it is
+not a Python identifier):
+
+```
+Hint: found a Python package that can be run, at:
+  my-tool\__main__.py
+Setup can't start this package by itself. Its README or website says how to start it.
+To run it with setup, save a .py file that starts it in this folder, then run:
+  run_setup.bat followed by that file's name
+```
+
+A `__main__.py` in a folder with no `__init__.py` is not a package and keeps the plain hint:
+
+```
+Hint: found a file named __main__.py further down, at: src\tool\__main__.py
+A __main__.py file usually starts a program. Copy run_setup.bat into that file's folder, then run it again.
+```
+
 When an immediate subfolder holds `.py` files too, the one-folder hint (`Hint: found .py file(s) in a
-subfolder, ...`) prints first and this one follows it.
+subfolder, ...`) prints first and this one follows it. A subfolder that is itself a runnable package (it holds
+both `__init__.py` and `__main__.py`) is not named by that first hint: moving `run_setup.bat` next to those
+scripts could not start them.
 
 **46a, second case: the command is named only in `pyproject.toml` (REQ-002.29).** A pyjokes checkout has no
 `.py` file at the top and no `__main__.py` anywhere: its code is the `pyjokes` package, with dot imports, and

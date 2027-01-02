@@ -53,10 +53,10 @@ class TheMessagesExist(unittest.TestCase):
 STEPS = (
     ("conda environment", "this may take several minutes...", r'call "%CONDA_BAT%" create '),
     ("dependency install", "Installing dependencies -- this may take a few minutes...",
-     r'"%HP_PY%" -m pip install -r requirements\.txt|"%HP_UV_EXE%" pip install .*-r requirements\.txt|'
+     r'"%HP_PY%" %HP_STD_SAFE% -m pip install -r requirements\.txt|"%HP_UV_EXE%" pip install .*-r requirements\.txt|'
      r'call "%CONDA_BAT%" install .*%%P|call :conda_bulk_install'),
     ("EXE build", "Building standalone executable -- this may take a minute or two...",
-     r'"%HP_PY%" -m PyInstaller |"%HP_UV_EXE%" pip install .*\bpyinstaller\b|"%HP_PY%" -m pip install .*\bpyinstaller\b'),
+     r'"%HP_PY%" %HP_STD_PYI% -m PyInstaller |"%HP_UV_EXE%" pip install .*\bpyinstaller\b|"%HP_PY%" %HP_STD_SAFE% -m pip install .*\bpyinstaller\b'),
 )
 
 

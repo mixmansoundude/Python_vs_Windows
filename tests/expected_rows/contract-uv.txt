@@ -8,6 +8,7 @@
 # Item 134's seven self.uvrecipe.* rows (PR #553, merged as df45038): true in the contract-uv lane of 50367569283 and 50370126170, both full runs on main df45038 (no other lane writes them)
 # Item 124's self.launch.cap.silent and self.launch.cap.output (lane 2, PR #544, merged as 7fd69ad): true in 46158547337 (head 177763b) and 46185139152 (head 0126e52), both full green runs of that PR, each with a gate report of 0 missing in both stages
 # Item 131's self.collect.unused (lane 2, PR #556): true with details problems [] in 48856904898 (head 2598b9f), a full green run with a gate report of 0 missing in both stages; the first run of the head that lists it is the second observation (a listed id the run lacks turns the gate red with the id named)
+# The three self.flask.pages rows (REQ-007.25 to .28): true with details problems [] in the one-job run 52130456650 (contract-uv environment, fix commit), and false on main in the same run; the first full run of this branch is the second observation
 # REQ-005.9's self.warnfix.pypi_name (PR #573): true with details problems [] and asked [opencv-python] in 50579418987 (head cdde66b), a full green run with the aggregate check green; the first run of the head that lists it is the second observation
 # PR #574's self.postflight.argshint: written with pass true in 50609759097; the first run of this PR's head with it listed is the second
 # Item 136's eight self.realworld.* rows (PR #566, the four known issues included): true in the contract-uv lane of 50561578518 (head 4025e67), with no pass:false row in that lane; the first run of the head that lists them is the second observation
@@ -17,6 +18,8 @@
 # Item 141's self.uv.venvfail.conda (PR #601): pass true in run 51901640616 (head 381b274); the next run is the second observation
 # PR #623's self.srchint.* (4 rows): true with details problems [] in 52136225605 (head 113c6ab), a full green run
 # PR #615's self.reqfile.names, .nohelper and .utf16: pass true in 52148674326 (head 8085bd5); the next run is the second observation. self.reqfile.helperfails waits for its second green run
+# REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
+# PR #608's self.scan.names.nohelper: true with details problems [] in 52110143339 (head 4beea80), a full green run; the first run of the head that lists it is the second observation
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -115,6 +118,9 @@ self.envname.longtrim
 self.exe.build
 self.exe.run
 self.fastpath
+self.flask.pages
+self.flask.pages.edit
+self.flask.pages.reuse
 self.harness.started
 self.heuristics.pytest
 self.isolation.req010.pythonpath
@@ -168,6 +174,7 @@ self.realworld.turtle_star
 self.realworld.web_scraper_bs4
 self.realworld.xml_to_json
 self.repair.cap
+self.reqfile.helperfails
 self.reqfile.names
 self.reqfile.nohelper
 self.reqfile.utf16
@@ -183,6 +190,8 @@ self.runtime.install.notoffered
 self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
+self.scan.names
+self.scan.names.nohelper
 self.size.tripwire
 self.srchint.followed
 self.srchint.main

@@ -690,7 +690,8 @@ no `:nuitka_cache_arg` anywhere in the batch) and also pins `tests/selfapps_nuit
 to the same text, so the safety build stays the production build. `tests/selfapps_nuitka_launchcache.ps1` pins its
 own `$prodFlags` the same way, so a change to the shared flag text is made in `run_setup.bat` and in both scripts
 together. The test pins the whole command line (`-o "<name>" "%HP_ENTRY%" >> "%LOG%" 2>&1` after the flags), so an
-option added after `--output-dir=dist` is caught too.
+option added after `--output-dir=dist` is caught too. The one exception is `%HP_WEB_NUITKA%`, the page folders of a Flask app
+(README REQ-007.25), which is empty for every other program.
 
 ---
 
@@ -1277,6 +1278,12 @@ the same run still genuinely reflects the current source. Both the read (`:try_f
 change to file enumeration/hashing logic stays in sync automatically; only a change to the CALL
 SITES themselves risks drift.
 
+**The page folders of a Flask app have a record of their own, `~web_folders.txt`** (`:web_folder_flags`, `tools/web_folders.py`, README
+REQ-007.25 to .28), written before the build, not at the end of the run. A server runs until the person ends it, and a page is
+often edited meanwhile: the end-of-run hash would vouch for the edited page while the EXE holds the old one. So check mode compares
+the record's file hashes with the files of today, and the record itself is part of the hashed set. The `--add-data` options join
+`HP_PYI_COLLECT`, which every PyInstaller line already carries; the two Nuitka lines read `HP_WEB_NUITKA`. A new build line needs one of them.
+
 ### `~dependency_source.txt`: the dependency-source record (Item 76)
 
 `:success` writes `dependency_source=<DEP_SOURCE>` to `~dependency_source.txt` (tilde: it is
@@ -1321,6 +1328,13 @@ Written after install via `pip freeze` (uv: `uv pip freeze --python "%HP_PY%"`; 
 Warnfix's per-module repair loop uses `uv pip install --python "%HP_PY%" %%M` under
 `HP_ENV_MODE=uv`, `conda install -y -n "%ENVNAME%"` under conda -- `selfapps_warnfix.ps1` needs no
 guard, the bootstrapper handles the split internally.
+
+### Import names in the two scans (REQ-005.15)
+
+`:scan_package_names` corrects `requirements.auto.txt` before it is copied to `requirements.txt` and `~requirements.autopep.txt`
+before the merge. Both calls are needed: with only the first, the merge would add the wrong `docx` back beside `python-docx`.
+`tools/scan_package_names.py` reads the table `_PIP` out of the emitted `~runtime_module_scan.py`, so an entry added there
+changes what the first install asks for, and renaming `_PIP` breaks it (`tests/test_scan_package_names.py` uses the real table).
 
 ### autopep723 discovery merge (REQ-005.12, Tier 1)
 
@@ -1605,6 +1619,13 @@ Windows before Python 3.15) and aborts the whole scan at the first file it canno
   name, not omitted. The copy therefore also keeps empty folders. The helper's `SKIP` set equals pipreqs'
   built-in ignore list and the `--ignore` list is passed in from `HP_PIPREQS_IGNORE`, so the helper and the
   direct invocation prune the same folders; change one list, change the other.
+- **A Python environment is known by what it holds, not by its name**: `site-packages` is on every scan's list
+  (pipreqs, its robocopy copy, `autopep_merge.py`, `detect_visa.py`, `fast_check.ps1`), and `is_env()` in
+  `pipreqs_precheck.py` (`pyvenv.cfg` or `conda-meta`, the two checks `:dmh_visit` makes in batch) makes the helper
+  return 10, so that pipreqs scans the copy without the environment. `site-packages` alone is not enough: pipreqs reads
+  the `.py` files elsewhere (pywin32 in `Scripts`, the standard library of a conda one) and takes every folder name for a
+  module (`Include\site\python3.15\pygame` dropped a real `import pygame`). The folder that holds `run_setup.bat` is never
+  taken for an environment as a whole (`python -m venv .`). Row: `self.pipreqs.output.named_env`.
 - **The folders the bootstrapper makes inside the program folder are on that list** (`~embed_python` and
   `~embed_python_swap`; `~uv_bin` holds no `.py`). pipreqs counts every folder and `.py` name it walks as a
   local module and reports the imports of every `.py` it walks, so reading a tool folder that holds Python code
@@ -1705,6 +1726,12 @@ question never asked (`self.nivisa.subfolder.declined` runs with a stale `Y` inh
 pins the single clear before the scanner). The `accepted` scenario runs last in `tests/selfapps_pyvisa_subfolder.ps1`
 because it may really install NI-VISA on the runner, after which every later scenario would see `[VISA] present`.
 A top-folder match (`1`) never prompts and installs exactly as before. Regression: `tests/test_detect_visa.py` and `tests/selfapps_pyvisa_subfolder.ps1`.
+
+**The same helper finds PyVISA's simulator (README REQ-008.24 to REQ-008.27).** `:visa_sim_add` (right after `:dep_check_done`) runs
+`~visa_sim.py --sim-add requirements.txt` (the same payload under another name) and clears `HP_DEP_SKIP` when a package was added, because the dependency check has already
+compared the list without it. `:visa_sim_flags` (the end of `:compute_collect_flags`) appends the `--sim-flags` output to `HP_PYI_COLLECT`,
+which every PyInstaller command line of the file carries, rebuilds too. A system Python build goes there directly. Neither touches `NEED_VISA`. `HP_DETECT_VISA` has 74
+characters left under the 8191 limit.
 
 **What the scan reads and what it does not take for an import is two rows (Item 124, README REQ-008.5 and REQ-008.6).**
 `tests/test_detect_visa.py` runs the scanner on files; nothing showed that the bootstrapper runs it, or reads its answer, on a folder with
@@ -1938,6 +1965,16 @@ line and runs the line's text through `pwsh` against a stand-in that prints its 
 without, and the first version of the line as the control that drops them). The two lines share one
 stop text AND one argument clause: a change to either is a change to both lines and both unit tests.
 
+### The `__main__.py` hint mirrors the REQ-002.31 launcher test (Item 150, REQ-002.35 to .37)
+
+**Touch `:package_main_launcher`, `:pml_candidate` or `:count_python`, must understand `:check_deep_main_hint`.** For a
+package the hint names the folder above the top package and says to copy `run_setup.bat` there only where the launcher
+would be written there: no `.py` file of its own (the `:count_python` rule, `~` names left out) and `:pml_candidate`
+over that folder's subfolders finding exactly this package, one level down. A change to what the launcher accepts
+changes what the hint promises, and the other way round. The hint runs `:pml_candidate` after a `pushd`, then clears
+`HP_PML_*` in `:dmh_clear`. It does not read that folder's `pyproject.toml`: a command declared there (REQ-002.29) comes
+before the REQ-002.31 launcher when setup runs.
+
 ### First-argument check (Item 67): runs before the fast path, hands `:determine_entry` a normalized name
 
 **Touch the pre-flight order, the fast path, or either `:determine_entry` call site, must understand
@@ -2041,6 +2078,19 @@ name, or `:visa_subfolder_gate`, must understand these.**
   `REQ-008.12, REQ-008.14` at both call sites and `tests/test_visa_signals.py` fails when the control stops naming the 30 second wait (Item 124).
 - `tests/selfapps_pyvisa_subfolder.ps1` still runs the real bootstraps of the same gate and stays the proof that the main flow calls it; the
   new script proves the gate alone.
+
+## The note about saved files (`:pfb_saved_data`, REQ-016.25 to .29) is written once and shown twice
+
+**Touch `:pfb_saved_data`, `:pfb_saved_data_note`, `~exe_saved_data.txt`, the fast path's launch or `tools/exe_saved_data.py`, must understand the others.**
+The briefing writes `~exe_saved_data.txt` and `:try_fast_exe` only types it, because the cached EXE starts before an interpreter is
+chosen: `HP_PY` is empty there, so the finder cannot run and the command line in the note could not be printed. The file cannot go
+stale on that path, since a changed `.py` rebuilds the EXE and the briefing of that run rewrites or deletes it. A run without
+`HP_FRESH_BUILD_OK` must not delete it: after a typing error that is undone, the EXE in `dist` is the cached one again. The lines of the note go
+to a file, so the demo doc ratchet does not see them; `tests/test_exe_saved_data.py` holds them to demo doc Scenario 43d instead.
+The finder is static on purpose: the check run gets no keyboard, so a menu program never reaches its save, and the temporary folder
+is gone when the run ends. Its payload line has about 190 characters left (some 140 bytes of source), so a larger rule needs an old one shortened.
+
+---
 
 ## Two more blocks are cut out and run against stubs: the conda eviction and the NI-VISA install (Item 122)
 
@@ -2653,3 +2703,25 @@ features share one effect, "conda goes first and uv is not even acquired", and a
   `fastpath` gate on `real`; `forced`, `remember`, `forced_stop`, `remember_after_error` are uv-lane, non-gating because they download Miniconda,
   one into a fresh `PUBLIC`), `self.lastchance.window_*` (what is remembered after the window question), and
   `tests/test_provider_memory.py` (order and shape of the pieces).
+
+---
+
+## A file named like a module of Python: the option belongs to setup's tools, never to the program (`:std_names_check`, REQ-007.22)
+
+**Touch a `"%HP_PY%" ... -m pip|pipreqs|PyInstaller|nuitka` line, `:std_names_check`, `:pfb_std_names` or `tools/std_names.py`, must understand the others.**
+- A new `-m` line needs `%HP_STD_SAFE%`, or `%HP_STD_BUILD%` when the tool puts files into the EXE (`tests/test_std_names.py` holds every line to it).
+- `PYTHONSAFEPATH=1` for the whole run was tried first (PR 612) and is wrong twice: a program with its own `calendar.py` got an EXE with
+  Python's `calendar`, and every program started after it with the interpreter would lose its own other files. Python before 3.11 also
+  ignores it, where `-I` works.
+- PyInstaller looks in its own `sys.path` before the program's folder, so with the option a name of the standard library is always
+  Python's. That is why `HP_STD_BUILD` stays empty when the finder says `OWN`, and why the finder says `HIDE` only when the
+  program could not have worked with the user's file.
+- PyInstaller runs its hooks in a second Python and hands it the program's folder in `PYTHONPATH` (`PyInstaller/isolated/_parent.py`),
+  which no option of the first one stops. Of 48 module names tried on Linux with a file that ends Python, 31 stopped the build before,
+  12 still did with `-P` alone (`re`, `enum`, `collections`, `types` and the like), none does with `HP_STD_PYI`, which replaces
+  `_subprocess_env`. That is a private name of PyInstaller: when it goes, the code changes nothing and those 12 stop the build again.
+- Setup's helpers (`~*.py`) lie in the program's folder and get a plain `-I`. Four of them count the program's own files as present
+  through `sys.path[0]` (`~runtime_module_scan.py`, `~parse_warn.py`, `~collect_submodules.py`, `~hidden_import_scan.py`) and get
+  `%HP_STD_LOOK%`: code that imports the modules they use, then adds the folder, then runs the helper. A helper that imports a further
+  module of Python at its top needs that name in `HP_STD_LOOK` too. What a user's `re.py` printed had become a PyInstaller option.
+- Nuitka takes the folder's file for an import of the program, option or not, so the briefing does not vouch for an EXE it built.

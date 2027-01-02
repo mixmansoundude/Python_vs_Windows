@@ -20,6 +20,10 @@
 #          guarantee this), so relative paths captured via Resolve-Path -Relative match
 #          between the write and a later check.
 #
+# ~web_folders.txt (tools/web_folders.py, only for a Flask app) lists the page folders inside the EXE and the hash of
+# each of their files as it was before the build. It is part of the source set, and check mode compares it with the
+# files of today, so a changed, added or deleted page makes the EXE stale even when it was edited while the EXE ran.
+#
 # Uses [System.Security.Cryptography.SHA256] directly, not Get-FileHash -- see
 # docs/agent-lessons-learned.md's "Prefer raw .NET types over Utility-module cmdlets" entry:
 # Microsoft.PowerShell.Utility is not guaranteed to auto-load in the for/f-backtick and
@@ -38,9 +42,12 @@ $mode = $args[1]
 if (-not $mode) { $mode = 'check' }
 
 $hashFile = '~fast_check.hash.txt'
-$infraPattern = '(?i)(^|[/\\])(\.git|\.github|dist|\.venv|\.uv_env|__pycache__|\.conda)([/\\]|$)'
-$py = @(Get-ChildItem -Recurse -File -Filter '*.py' | Where-Object { $_.FullName -notmatch $infraPattern -and $_.Name -notlike '~*.py' })
-$depNames = @('requirements.txt', 'pyproject.toml', 'runtime.txt')
+$infraPattern = '(?i)(^|[/\\])(\.git|\.github|dist|\.venv|\.uv_env|__pycache__|\.conda|site-packages)([/\\]|$)'
+# Only the part below the program folder counts: a program that lies below a folder called site-packages is still the program.
+$rootLength = (Get-Item -LiteralPath '.' -Force).FullName.Length
+$py = @(Get-ChildItem -Recurse -File -Filter '*.py' | Where-Object { $_.FullName.Substring($rootLength) -notmatch $infraPattern -and $_.Name -notlike '~*.py' })
+$webFile = '~web_folders.txt'
+$depNames = @('requirements.txt', 'pyproject.toml', 'runtime.txt', $webFile)
 $deps = @($depNames | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { Get-Item -LiteralPath $_ })
 $sources = @($py) + @($deps)
 
@@ -70,4 +77,19 @@ if (-not (Test-Path -LiteralPath $hashFile)) { exit 1 }
 if (-not $exe) { exit 1 }
 if (-not (Test-Path -LiteralPath $exe)) { exit 1 }
 $stored = [System.IO.File]::ReadAllText($hashFile).Trim()
-if ($stored -eq $digest) { 'fresh' }
+if ($stored -ne $digest) { exit 0 }
+if (Test-Path -LiteralPath $webFile -PathType Leaf) {
+  $web = [System.IO.File]::ReadAllLines((Get-Item -LiteralPath $webFile -Force).FullName)
+  $root = (Get-Location).ProviderPath.TrimEnd('\', '/').Length + 1
+  $now = foreach ($line in $web) {
+    if ($line -notmatch '^[DN]\|') { continue }   # N: missing or empty at the build, so any file in it now is a change
+    if (-not (Test-Path -LiteralPath $line.Substring(2) -PathType Container)) { if ($line.StartsWith('N|')) { continue } else { exit 0 } }
+    foreach ($f in @(Get-ChildItem -LiteralPath $line.Substring(2) -Recurse -File -Force)) {
+      $hashBytes = $sha.ComputeHash([System.IO.File]::ReadAllBytes($f.FullName))
+      'F|' + $f.FullName.Substring($root) + '|' + (-join ($hashBytes | ForEach-Object { $_.ToString('x2') }))
+    }
+  }
+  $was = @($web | Where-Object { $_.StartsWith('F|') } | Sort-Object)
+  if ([string]::Join("`n", $was) -ne [string]::Join("`n", @($now | Sort-Object))) { exit 0 }
+}
+'fresh'

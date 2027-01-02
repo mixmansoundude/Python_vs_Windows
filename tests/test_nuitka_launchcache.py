@@ -23,7 +23,7 @@ def script_flags(script_text):
 
 
 def nuitka_command_lines(batch_text):
-    return [ln for ln in batch_text.splitlines() if re.match(r'^\s*"%HP_PY%" -m nuitka ', ln)]
+    return [ln for ln in batch_text.splitlines() if re.match(r'^\s*"%HP_PY%" (?:%HP_STD_BUILD% )?-m nuitka ', ln)]
 
 
 def flag_problems(flags, lines):

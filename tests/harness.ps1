@@ -559,7 +559,7 @@ $hiddenRecoverMatch = [regex]::Match($AllText, '(?ms)^:hidden_import_recover\r?\
 $hiLogSizeAdvance  = $hiddenRecoverMatch.Success -and (
   $hiddenRecoverMatch.Groups['body'].Value -match (
     [regex]::Escape('for %%Z in ("%LOG%") do set "HP_LOG_SIZE_BEFORE=%%~zZ"') +
-    '\s*\r?\n\s*"%HP_PY%" -m PyInstaller'
+    '\s*\r?\n\s*"%HP_PY%" %HP_STD_PYI% -m PyInstaller'
   )
 )
 $dllSecondCallGated = $AllText -match [regex]::Escape('if not "%HP_EXE_EXIT%"=="-1" if defined HP_HIDDEN_REPAIRED call :dll_bundle_recover')
