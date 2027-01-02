@@ -199,8 +199,8 @@ def briefing_problems(batch):
         found.append("the caveat variant's log section no longer is the WARN line of the log contract followed by exit /b 0")
 
     calls = sorted(set(re.findall(r"(?i)\bcall\s+(:[A-Za-z_][A-Za-z0-9_]*)", "\n".join(body))))
-    if calls != [":log", ":pfb_args_hint", ":pfb_dll_hint", ":pfb_gui_hint", ":pfb_package_help"]:
-        found.append("the block calls %r; the simulation in tests/test_caveat_briefing.py knows :log and the four hint subroutines" % (calls,))
+    if calls != [":log", ":pfb_args_hint", ":pfb_dll_hint", ":pfb_gui_hint", ":pfb_package_help", ":pfb_saved_data", ":pfb_std_names"]:
+        found.append("the block calls %r; the simulation in tests/test_caveat_briefing.py knows :log and the six hint subroutines" % (calls,))
     return found
 
 
@@ -335,7 +335,8 @@ def simulate(batch, defined, envname="_selftest_caveat", hp_py=r"C:\Work\_selfte
              hp_entry=r"C:\Work\_selftest_caveat\app.py"):
     """What :print_postflight_briefing prints and logs when exactly the named variables are defined. It follows the labels, the
     `if [not] defined X (goto|call|echo)` lines, `goto`, `call :log`, `exit /b` and `echo`; the hint subroutines are not entered
-    (:pfb_args_hint, called with no condition, is replayed by tests/test_args_hint.py)."""
+    (:pfb_args_hint, :pfb_saved_data and :pfb_std_names, called with no condition, have tests/test_args_hint.py,
+    tests/test_exe_saved_data.py and tests/test_std_names.py)."""
     block = cut_block(batch, BRIEF_START, BRIEF_END)
     live = [ln.rstrip("\r") for ln in block if ln.strip() and not is_bat_comment(ln)]
     index = {ln.strip(): i for i, ln in enumerate(live) if ln.startswith(":")}

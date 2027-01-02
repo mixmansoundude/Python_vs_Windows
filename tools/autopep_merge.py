@@ -30,7 +30,7 @@ PACKAGE.update((m, "standard-" + m) for m in (
 NO_PACKAGE = frozenset(("binhex dummy_threading formatter lib2to3 msilib parser symbol BaseHTTPServer ConfigParser Cookie "
                         "HTMLParser Queue SimpleHTTPServer SocketServer StringIO Tkinter cPickle cStringIO cookielib "
                         "httplib tkFileDialog tkMessageBox ttk urllib2 urlparse xmlrpclib").split())
-IGNORE_DIRS = frozenset((".git", ".github", ".venv", "venv", "env", ".uv_env", "build", "dist", "__pycache__", "tests"))
+IGNORE_DIRS = frozenset((".git", ".github", ".venv", "venv", "env", ".uv_env", "build", "dist", "__pycache__", "tests", "site-packages"))
 
 
 def normalize(name):

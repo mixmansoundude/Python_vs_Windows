@@ -318,6 +318,12 @@ self.empty_repo.subfolder_hint_pct,
 self.empty_repo.deep_main_hint, self.empty_repo.deep_main_hint_neg (selftest.ps1; REQ-002, change 6: with no .py at
 the top level, a __main__.py up to five folders down is named, skipping dist, build, venv, env, node_modules, __pycache__,
 ~ and dot folders and any folder holding pyvenv.cfg or conda-meta; the _neg row pins the depth limit and the skips),
+self.empty_repo.deep_main_hint_pkg, self.empty_repo.deep_main_hint_pkg_nested, self.empty_repo.deep_main_hint_pkg_scripts,
+self.empty_repo.deep_main_hint_pkg_here, self.empty_repo.deep_main_hint_pkg_two, self.empty_repo.deep_main_hint_pkg_badname
+(selftest.ps1; REQ-002.35 to .37, Item 150: a __main__.py in a package -- the hint names the folder above the top package
+and never a folder inside a package, and says when setup cannot start the package by itself; _two is two runnable
+packages in one folder and _badname a runnable package beside one whose name the launcher does not take; `details` holds
+the hint lines the console showed, `consoleBlock` and `setupLogBlock` count the expected lines),
 self.harness.started,
 self.stub.fastpath, self.stub.rebuild, self.stub.state_skip,
 self.stub.conda_retry, self.stub.conda_create_retry, self.stub.conda_perpkg, self.stub.pip_warn,
@@ -1856,8 +1862,14 @@ written). pipreqs counts every folder and `.py` name it walks as a module of the
 added the imports of pip's own code and dropped a real import. Expected red on the commit that adds it (the
 ignore list did not name the folder) and green once it does.
 
+Bootstrap 5 (clean UTF-8 folder) holds two Python environments under names on no list: `tutorial-env` (a `pyvenv.cfg`,
+a package named `colorama` in `site-packages`, and `Scripts\win_tool.py`, which imports `yaml` as pywin32's scripts
+import their own) and `envs` (a `conda-meta` folder and `Lib\json_tool.py`, which imports `six`): `named_env`
+(`requirements.auto.txt` lists `colorama`, and neither it nor `requirements.txt` lists `PyYAML` or `six`). Red on the
+commit that adds it, green with the fix after it.
+
 ```
-self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder
+self.pipreqs.output.readonly_replaced, self.pipreqs.output.temp_isolated, self.pipreqs.output.locked_named, self.pipreqs.output.locked_crash, self.pipreqs.output.embed_folder, self.pipreqs.output.named_env
 ```
 
 ## selfapps-entryarg NDJSON rows (selfapps_entryarg.ps1, real lane only, GATING)
@@ -2548,11 +2560,34 @@ self.need.browser
 self.need.browser.followed
 ```
 
+## selfapps-std-names NDJSON rows (selfapps_std_names.ps1, contract-uv lane only)
+
+README REQ-007.22 to .24 and REQ-016.30 to .32: a `.py` file of the program's folder that has the name of a module that comes with
+Python. Five default bootstraps under `tests\~selftest_stdnames`, with the dependency scan on. `practice`: `app.py` needs Python's
+`random` and an old exercise called `random.py` prints `PRACTICE_RAN`. The EXE must work, `PRACTICE_RAN` must be nowhere in the
+console or the setup log, and the briefing must ask for the rename; the command of the briefing then fails with `random.py` there
+(the premise) and works once it is renamed. `old` is the same folder with `python-3.10` in `runtime.txt`, which has no option `-P`.
+`own`: the program calls a function of its own `calendar.py`, so the EXE must hold that file and no rename is asked for. This row
+passed before the change too and guards against leaving the folder out for everybody. `blame`: the program calls a function of its
+own `random.py`, the build tool cannot start, and the no-EXE briefing must name the file. `helpers`: a practice file called
+`re.py`, which setup's own helpers imported, so that its output was taken for a Python version and uv could not make the environment;
+now it must not run, uv must not fall back and the EXE must work (PyInstaller's second Python loaded the file too). `details.problems` lists what is wrong.
+Evidence: `~sn_<case>_*.log`. `tests/test_std_names.py` runs the finder, `tools/std_names.py`, on many more shapes of program. All
+five rows skip with `skip=true` off Windows.
+
+```
+self.stdnames.practice
+self.stdnames.old
+self.stdnames.own
+self.stdnames.blame
+self.stdnames.helpers
+```
+
 ## selfapps-args-hint NDJSON rows (selfapps_args_hint.ps1, contract-uv lane only)
 
-README REQ-016.10 to REQ-016.19: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
+README REQ-016.10 to REQ-016.19, REQ-016.21 and .22: the argument hint after a failed check run. `:pfb_args_hint` reads the saved `~run.err.txt` (the
 pattern of CLAUDE.md Item 97 follow-up (a)) and, in the caveat briefing and the no-EXE briefing, first shows
-`Usage: run_setup.bat "<entry>" [arguments for your program]` (not for the xlrd note, REQ-016.18), then quotes at most two of the program's own lines. Six default
+`Usage: run_setup.bat "<entry>" [arguments for your program]` (not for the xlrd note, REQ-016.18), then quotes at most two of the program's own lines. Seven default
 bootstraps (`HP_SKIP_PIPREQS`, `HP_SKIP_AUTOPEP_DISCOVERY` and `HP_SKIP_NIVISA` set), each in its own folder under
 `tests\~selftest_argshint`: argparse with a required argument and none given (the usage message NOTE, the reminder before the
 program's lines, its `usage:` line and its `error: the following arguments are required: infile` line), input() with closed
@@ -2561,15 +2596,36 @@ at all, REQ-016.13), and the argparse program with `HP_TEST_FORCE_PYINSTALLER_FA
 exists and the hint must stand in the no-EXE briefing (REQ-016.11), a program that reads `sys.argv[1]` with nothing passed
 (REQ-016.14: the sys.argv NOTE, the reminder, its `sys.argv[1]` line and the `IndexError` line) and a program that opens an
 `.xlsx` with xlrd 2 from its `requirements.txt` (REQ-016.15 to .19: the xlrd NOTE naming `xlrd==1.2.0` in `requirements.txt`, openpyxl and pandas, the defusedxml caveat, the `XLRDError`
-line, no reminder). Every case needs its briefing heading on the console, the hint
+line, no reminder), and `printed`, a program that checks `sys.argv` itself and prints its usage line to standard output (REQ-016.21: the
+usage message NOTE read from `~run.out.txt`). The two argparse-style notes and the sys.argv note also say that a file can be dropped onto the EXE when there
+is one (REQ-016.22), and for `printed` the finished EXE is started with a file and must write its output. Every case needs its briefing heading on the console, the hint
 cases need the setup log line `[INFO] REQ-016: argument hint printed after the failed check run (<kind>).`, and every program
-writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all six cases
+writes a line to `~ah_starts.txt` first, which must hold exactly one start (REQ-016.12). The row passes only when all seven cases
 have no problem; `details.cases` holds each case's start count, problems and, when red, a console excerpt.
 `tests/test_args_hint.py` replays the real lines of `:pfb_args_hint` on the stderr of the same programs. The row skips with
 `skip=true` off Windows.
 
 ```
 self.postflight.argshint
+```
+
+## selfapps-exe-saved-data NDJSON rows (selfapps_exe_saved_data.ps1, contract-uv lane only)
+
+README REQ-016.25 to REQ-016.29: a program that saves a file next to `__file__` loses it when its one-file EXE closes, and the
+briefing says so. Three default bootstraps under `tests\~selftest_saveddata` of standard library programs. `loses` counts its own
+starts in `visits.json` next to `__file__`: the premise (the EXE says `VISIT 1` at every start, `visits.json` is nowhere) is part of
+the row, then the note must stand in the briefing, name the line that saves and the line of `__file__`, name the change, and show the
+interpreter command, which the row runs as printed twice (`VISIT 1`, `VISIT 2`). `.fastpath` is a later bootstrap of that folder, after
+one that stopped at a typing error which was then undone: the note comes before the line that says the cached EXE is reused. `.fixed` is the program after the change the note names: `VISIT 2` at the
+second start, `visits.json` in `dist`, no note. `.quiet` only reads next to `__file__` and saves to the working folder: no note.
+`details.problems` lists what is wrong. Evidence: `~sd_<case>_*.log`. `tests/test_exe_saved_data.py` runs the finder,
+`tools/exe_saved_data.py`, on many more shapes of program. All four rows skip with `skip=true` off Windows.
+
+```
+self.saveddata.note
+self.saveddata.fastpath
+self.saveddata.fixed
+self.saveddata.quiet
 ```
 
 ## selfapps-visa-signals NDJSON rows (selfapps_visa_signals.ps1, contract-uv lane only, GATING)
@@ -2736,6 +2792,22 @@ artifact.
 self.nivisa.present.noinstall, self.nivisa.present.subfolder, self.nivisa.present.control
 ```
 
+## selfapps-visa-sim NDJSON rows (selfapps_visa_sim.ps1, uv lane, GATING)
+
+README REQ-008.24 to REQ-008.27. Four real bootstraps of small programs that use, or do not use, PyVISA's simulator, each with
+`HP_SKIP_NIVISA=1` and nobody to answer a question. `details.problems` lists what was missing on the console, in `~run.out.txt` or in
+`requirements.txt`. `self.visasim.undeclared` names the simulator only by the text `"@sim"`, `self.visasim.declared` has it in
+`requirements.txt` and brings its own instrument file, `self.visasim.not_asked` has `@sim` in a comment and a docstring only, and
+`self.visasim.switched` bootstraps that folder again after the code was changed to ask for the simulator. Expected red on the commit
+that adds them, except `self.visasim.not_asked`, the control. Skips with `skip=true, reason=non-windows-host` off Windows.
+
+```
+self.visasim.undeclared
+self.visasim.declared
+self.visasim.not_asked
+self.visasim.switched
+```
+
 ## selfapps-pyvisa-subfolder NDJSON rows (selfapps_pyvisa_subfolder.ps1, real and conda-full lanes, GATING)
 
 CLAUDE.md Item 78 slice 2 (README REQ-008). An `import visa` that sits only below a subfolder (an archived
@@ -2788,6 +2860,24 @@ begins like the package), which a judge must report with the file named. Evidenc
 self.nivisa.subfolder.declined, self.nivisa.subfolder.accepted, self.nivisa.topfolder.noprompt, self.nivisa.subfolder.timeout
 self.nivisa.pyvisa.installed
 self.nivisa.scan.skips, self.nivisa.scan.lookalike
+```
+
+## selfapps-flask-pages NDJSON rows (selfapps_flask_pages.ps1, contract-uv lane only, GATING)
+
+README REQ-007.25 to REQ-007.29 and REQ-007.32, found by PR 617: a Flask app in a one-file EXE started its server and answered every page with error
+500. Three default bootstraps in `tests/~selftest_flaskpages` of an app with `templates`, `static`, a package whose Blueprint has a
+`template_folder` of its own and a folder `private` that no page uses. While each EXE runs, the script fetches the home page, the
+style sheet and the page of the package from it, then ends it through an address of the app that exits with 0.
+`self.flask.pages`: all three come with status 200 from the process in `dist`, the three console notes are there, and the listing of
+the EXE holds no file of `private`. `.edit`: `home.html` was changed while the first EXE was still running; the second run builds
+again and shows the new text; it is started with the full path of `app.py`, as a dragged file is. `.reuse`: the third run starts the cached EXE. `details.problems` names each broken rule. Evidence:
+`~fp_*` files. `tests/test_web_folders.py` runs the judge on synthetic runs, and the finder and the reuse check on more shapes of
+app. All rows skip with `skip=true` off Windows. No row reads the pages of an EXE built by Nuitka.
+
+```
+self.flask.pages
+self.flask.pages.edit
+self.flask.pages.reuse
 ```
 
 ## selfapps-unused-pkg NDJSON rows (selfapps_unused_pkg.ps1, contract-uv lane only, GATING)
@@ -2847,6 +2937,24 @@ artifact. Skips with `skip=true` off Windows. The judge (`Get-WarnfixPypiProblem
 
 ```
 self.warnfix.pypi_name
+```
+
+## selfapps-scan-names NDJSON rows (selfapps_scan_names.ps1, contract-uv lane only, GATING)
+
+README REQ-005.15 and .16, found by the real-world program `mail_merge_letters` (PR #604, run 52018457605): `import docx`
+installed PyPI's `docx`, an old Python 2 package, and not `python-docx`. `self.scan.names` is one default bootstrap in
+`tests/~selftest_scan_names` of a program that imports docx (listed by pipreqs and autopep723) and pptx (listed by autopep723
+only; PyPI has no `pptx`, so that line failed the whole install). It passes only when `requirements.txt` lists `python-docx`
+and `python-pptx` and neither import name, the first install succeeded, the warnfix repair installed nothing, the window names
+both packages and their pip commands, the EXE's verification run exited 0 with `SCAN_NAMES_OK`, and the bootstrap ended with
+state `ok` and exit code 0. `details.problems` names each broken rule, `details.requirements` is the final list. Skips with
+`skip=true` off Windows. The judge (`Get-ScanNamesProblems`) is run on synthetic runs by `tests/test_scan_names_row.py`. `self.scan.names.nohelper` runs the same program twice more, each time with
+one of the two helper payloads made unwritable (`HP_TEST_FORCE_EMIT_FAIL`): both scans stay as written, the window names no
+package, and the bootstrap still ends with state `ok` and exit code 0 (judge `Get-NoHelperProblems`).
+
+```
+self.scan.names
+self.scan.names.nohelper
 ```
 
 ## Runtime missing-module row (run_setup.bat, written only when HP_NDJSON is defined)

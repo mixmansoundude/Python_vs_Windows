@@ -332,9 +332,17 @@ class Batch(unittest.TestCase):
         self.assertLess(last.index(keep), last.index('call :run_advice '))
 
     def test_the_briefings_do_not_send_a_streamlit_app_to_the_exe(self):
-        for start, end in ((':pfb_runapp', ':pfb_dll_hint'), (':noexe_runapp', ':print_fastpath_ambiguous_note')):
+        for start, end, lead in ((':pfb_runapp', ':pfb_dll_hint', 'call :pfb_saved_data\n'),
+                                 (':noexe_runapp', ':print_fastpath_ambiguous_note', '')):
             with self.subTest(start):
-                self.assertTrue(self.block(start, end).startswith('echo.\nif defined HP_ADVICE_APP goto '))
+                self.assertTrue(self.block(start, end).startswith(lead + 'echo.\nif defined HP_ADVICE_APP goto '))
+        # The note about saved data advises the EXE or plain Python, so a web app does not get it (README REQ-016.25, REQ-018.76).
+        # A stale note of an earlier build is still removed first, or a cached EXE would show it.
+        saved = self.block(':pfb_saved_data', ':pfb_saved_data_note')
+        quit_at = saved.index('\nif defined HP_ADVICE_APP exit /b 0\n')
+        self.assertGreater(quit_at, saved.index('del "~exe_saved_data.txt"'))
+        self.assertLess(quit_at, saved.index('call :emit_from_base64 "~exe_saved_data.py"'))
+        self.assertLess(quit_at, saved.index('type "~exe_saved_data.txt"'))
 
     def test_the_notebook_hint(self):
         empty = self.text.split('No Python files detected; skipping environment bootstrap."\n', 1)[1]

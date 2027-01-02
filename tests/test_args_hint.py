@@ -12,6 +12,9 @@ of REQ-016.7 and the no-EXE caveat of REQ-027):
 
 It is a message only: it starts nothing, asks nothing, and prints nothing when the file has neither pattern.
 
+REQ-016.21 and .22 (the json_to_csv_drop program of PR #604): a program that prints its usage line to standard output and stops gets
+the same hint, read from ~run.out.txt, and when an EXE exists the two argument notes say that a file can be dropped onto it.
+
 These rules read run_setup.bat, tests/selfapps_args_hint.ps1, batch-check.yml, docs/agent-ndjson.md and README.md as text, and
 replay the real lines of :pfb_args_hint on the stderr of real Python programs (argparse and input() run here with the
 interpreter that runs this test) and on synthetic texts. A pattern that stops matching, a reminder that moves below the quoted
@@ -39,10 +42,12 @@ ROW_ID = "self.postflight.argshint"
 SHALL = "REQ-016.10"
 # CodeRabbit on PR #574: one subject and one predicate per shall, so the hint is four shalls and the row names all four.
 SHALLS = ("REQ-016.10", "REQ-016.11", "REQ-016.12", "REQ-016.13", "REQ-016.14", "REQ-016.15", "REQ-016.16",
-          "REQ-016.17", "REQ-016.18", "REQ-016.19")
+          "REQ-016.17", "REQ-016.18", "REQ-016.19", "REQ-016.21", "REQ-016.22")
 ROW_TAG = ", ".join(SHALLS)
 ERR_FILE = "~run.err.txt"
+OUT_FILE = "~run.out.txt"
 REMINDER = '   Usage: run_setup.bat "app.py" [arguments for your program]'
+DROP_LINE = " If all it needs is a file, the EXE may already work: drop the file onto dist\\app.exe."
 MAX_QUOTED = 2
 STEP_IF = "if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}"
 UPLOAD = "tests/~selftest_argshint/~ah_*"
@@ -106,14 +111,19 @@ def findstr(flags, pattern, text):
     return out
 
 
-FINDSTR = r'findstr\s+((?:/[a-zA-Z]\s+)*)/c:"([^"]*)"\s+"~run\.err\.txt"'
+FINDSTR = r'findstr\s+((?:/[a-zA-Z]\s+)*)/c:"([^"]*)"\s+"(~run\.(?:err|out)\.txt|%HP_AH_F%)"'
 
 
-def simulate(batch, err_text, entry="app.py", body=None):
-    """What :pfb_args_hint prints and logs when ~run.err.txt holds err_text (None: the file does not exist)."""
+def simulate(batch, err_text, entry="app.py", body=None, out_text="", exe=True):
+    """What :pfb_args_hint prints and logs when ~run.err.txt holds err_text (None: the file does not exist) and ~run.out.txt
+    holds out_text; exe says whether dist\\app.exe exists."""
     body = sub_body(batch) if body is None else body
     assert body is not None, "run_setup.bat has no single %s label" % LABEL
-    env, errorlevel, printed, logged = {"HP_ENTRY": entry}, 0, [], []
+    env, errorlevel, printed, logged = {"HP_ENTRY": entry, "ENVNAME": "app"}, 0, [], []
+
+    def saved(name):
+        return {ERR_FILE: err_text, OUT_FILE: out_text}[env["HP_AH_F"] if name == "%HP_AH_F%" else name] or ""
+
     for raw in body:
         ln = raw.strip()
         skip = False
@@ -131,12 +141,19 @@ def simulate(batch, err_text, entry="app.py", body=None):
                     break
                 ln = m.group(3)
                 continue
-            m = re.match(r"(?i)if\s+not\s+errorlevel\s+1\s+(.*)$", ln)
+            m = re.match(r'(?i)if\s+not\s+exist\s+"dist\\%ENVNAME%\.exe"\s+(.*)$', ln)
             if m:
-                if errorlevel >= 1:
+                if exe:
                     skip = True
                     break
                 ln = m.group(1)
+                continue
+            m = re.match(r"(?i)if\s+(not\s+)?errorlevel\s+1\s+(.*)$", ln)
+            if m:
+                if (errorlevel >= 1) == bool(m.group(1)):
+                    skip = True
+                    break
+                ln = m.group(2)
                 continue
             m = re.match(r'(?i)if\s+"%([A-Za-z_]+)%"=="([^"]*)"\s+(.*)$', ln)
             if m:
@@ -159,13 +176,13 @@ def simulate(batch, err_text, entry="app.py", body=None):
             continue
         m = re.match(r"(?i)" + FINDSTR + r"\s+>nul\s+2>&1$", ln)
         if m:
-            errorlevel = 0 if findstr(m.group(1), m.group(2), err_text or "") else 1
+            errorlevel = 0 if findstr(m.group(1), m.group(2), saved(m.group(3))) else 1
             continue
         m = re.match(r'(?i)for\s+/f\s+"usebackq delims="\s+%%L\s+in\s+\(`' + FINDSTR +
-                     r'`\)\s+do\s+if\s+not\s+defined\s+(\S+)\s+\(set\s+"\3=1"&\s*echo\s(.*)%%L\)$', ln)
+                     r'`\)\s+do\s+if\s+not\s+defined\s+(\S+)\s+\(set\s+"\4=1"&\s*echo\s(.*)%%L\)$', ln)
         if m:
-            flag_var, prefix = m.group(3), m.group(4)
-            for row in findstr(m.group(1), m.group(2), err_text or ""):
+            flag_var, prefix = m.group(4), m.group(5)
+            for row in findstr(m.group(1), m.group(2), saved(m.group(3))):
                 if row == "" or row.startswith(";"):
                     continue  # for /f drops empty lines and lines that start with its eol character
                 if flag_var not in env:
@@ -222,6 +239,10 @@ XLRD_TEXT = ("Traceback (most recent call last):\n  File \"read_excel_file.py\",
              "[PYI-9380:ERROR] Failed to execute script 'read_excel_file' due to unhandled exception!\n")
 # Kinds whose hint shows the reminder of how to pass launch arguments; the xlrd hint is about the file, not the arguments.
 REMINDER_KINDS = ("args", "input", "argv")
+# Kinds whose hint says that a file can be dropped onto the EXE (REQ-016.22), when there is one.
+DROP_KINDS = ("args", "argv")
+# REQ-016.21 (json_to_csv_drop, PR #604): what a script prints to standard output when it checks len(sys.argv) itself.
+PRINTED_USAGE = "import sys\nif len(sys.argv) < 2:\n    print('Usage: convert <input_file.json>')\n    sys.exit(1)\n"
 
 
 def quoted(printed):
@@ -231,12 +252,13 @@ def quoted(printed):
     except StopIteration:
         return None
     rest = printed[a + 1:]
-    end = next((i for i, ln in enumerate(rest) if ERR_FILE in ln and "rest of its error output" in ln), len(rest))
+    end = next((i for i, ln in enumerate(rest) if ln.startswith(" The rest of its ")), len(rest))
     return rest[:end]
 
 
-def hint_problems(printed, logged, want_kind, want_quoted):
-    """What is wrong with one replayed hint. want_kind None means nothing may be printed or logged."""
+def hint_problems(printed, logged, want_kind, want_quoted, rest=ERR_FILE, exe=True):
+    """What is wrong with one replayed hint. want_kind None means nothing may be printed or logged; rest is the file the hint
+    must name for the rest of the output, exe says whether the replay had an EXE."""
     out = []
     if want_kind is None:
         if printed or logged:
@@ -252,6 +274,11 @@ def hint_problems(printed, logged, want_kind, want_quoted):
         out.append("the hint does not show the reminder %r" % REMINDER)
     if want_kind not in REMINDER_KINDS and any("Usage: run_setup.bat" in ln for ln in printed):
         out.append("the %s hint shows the launch-argument reminder, which does not apply to it" % want_kind)
+    want_drop = exe and want_kind in DROP_KINDS
+    if want_drop and DROP_LINE not in printed:
+        out.append("the hint does not say that a file can be dropped onto the EXE: %r" % DROP_LINE)
+    if not want_drop and any("drop the file onto" in ln for ln in printed):
+        out.append("the hint names the EXE as a place to drop a file, which does not apply here")
     q = quoted(printed)
     if q is None:
         out.append("the hint does not introduce the program's lines with 'Your program printed:'")
@@ -262,8 +289,8 @@ def hint_problems(printed, logged, want_kind, want_quoted):
             out.append("the quoted lines are %r, expected %r" % (q, ["   " + w for w in want_quoted]))
         if len(q) > MAX_QUOTED:
             out.append("the hint quotes %d program lines; at most %d" % (len(q), MAX_QUOTED))
-    if not any(ERR_FILE in ln for ln in printed[-1:]):
-        out.append("the hint does not end by naming %s for the rest" % ERR_FILE)
+    if not any(rest in ln for ln in printed[-1:]):
+        out.append("the hint does not end by naming %s for the rest" % rest)
     if len(logged) != 1 or ("(%s)" % want_kind) not in logged[0]:
         out.append("the setup log does not get exactly one line naming the kind (%s): %r" % (want_kind, logged))
     return out
@@ -370,6 +397,45 @@ class Replay(unittest.TestCase):
         printed = self.check(err, "args", ["usage: a.py FILE", "a.py: error: the following arguments are required: FILE"])
         self.assertNotIn("xlrd", "\n".join(printed))
 
+    def check_out(self, out_text, err_text, kind, want, rest=OUT_FILE, exe=True):
+        printed, logged = simulate(self.batch, err_text, out_text=out_text, exe=exe)
+        self.assertEqual(hint_problems(printed, logged, kind, want, rest, exe), [], "\n".join(printed))
+        return printed
+
+    def test_a_usage_line_on_standard_output_gets_the_usage_note(self):
+        # REQ-016.21: the program checks sys.argv itself, prints its usage line and exits 1; its error output is empty.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "app.py"
+            path.write_text(PRINTED_USAGE, encoding="utf-8")
+            r = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60, cwd=d)
+        self.assertEqual((r.returncode, r.stderr), (1, ""))
+        printed = self.check_out(r.stdout, r.stderr, "args", ["Usage: convert <input_file.json>"])
+        self.assertEqual(printed[-1], " The rest of its output is in ~run.out.txt.")
+
+    def test_an_error_line_on_standard_output_is_quoted_with_the_usage_line(self):
+        self.check_out("Error: no file given\nusage: app.py FILE\n", "", "args", ["usage: app.py FILE", "Error: no file given"])
+
+    def test_a_usage_line_on_standard_output_does_not_explain_a_traceback(self):
+        # A program that greets with its usage line and then crashes stopped on the crash, not on a missing argument.
+        self.check_out("Usage: type a number and press Enter\n", real_stderr(VALUE_ERROR), None, [])
+
+    def test_error_output_without_a_traceback_leaves_the_usage_line_in_charge(self):
+        self.check_out("Usage: app.py FILE\n", "UserWarning: old setting\n", "args", ["Usage: app.py FILE"])
+
+    def test_a_pattern_in_the_error_output_wins_over_standard_output(self):
+        self.check_out("Usage: from stdout\n", "usage: from stderr\n", "args", ["usage: from stderr"], rest=ERR_FILE)
+        self.check_out("Usage: from stdout\n", "    f = sys.argv[1]\nIndexError: list index out of range\n", "argv",
+                       ["    f = sys.argv[1]", "IndexError: list index out of range"], rest=ERR_FILE)
+
+    def test_standard_output_without_a_usage_line_prints_nothing(self):
+        self.check_out("see usage: in the README\n", "", None, [])
+
+    def test_no_exe_means_no_word_about_dropping_a_file(self):
+        # REQ-016.22 speaks of the EXE that was built; the no-EXE briefing has none.
+        self.check_out("Usage: app.py FILE\n", "", "args", ["Usage: app.py FILE"], exe=False)
+        self.check_out("", "    f = sys.argv[1]\nIndexError: list index out of range\n", "argv",
+                       ["    f = sys.argv[1]", "IndexError: list index out of range"], rest=ERR_FILE, exe=False)
+
     def test_the_readme_states_the_first_match_order(self):
         # CodeRabbit on PR #585: a usage line wins over the sys.argv pair, and both win over the xlrd line.
         readme = README.read_text(encoding="utf-8")
@@ -391,14 +457,15 @@ class Shape(unittest.TestCase):
         self.assertIsNotNone(self.body, "run_setup.bat has no single %s label" % LABEL)
 
     def test_it_starts_and_asks_nothing(self):
-        code = [re.split(r"(?i)\becho\b", ln)[0] for ln in self.body]  # the words a line prints are not commands
+        # The words a line prints are not commands, and asking whether the EXE exists does not start it.
+        code = [re.split(r"(?i)\becho\b", ln)[0].replace('if not exist "dist\\%ENVNAME%.exe"', "") for ln in self.body]
         for pat in FORBIDDEN:
             hits = [ln for ln in code if re.search(pat, ln)]
             self.assertEqual(hits, [], "the hint may only read the saved file and print: %s" % pat)
 
-    def test_it_reads_only_the_saved_error_file(self):
+    def test_it_reads_only_the_two_saved_output_files(self):
         files = set(re.findall(r'"(~[^"]+)"', "\n".join(self.body)))
-        self.assertEqual(files, {ERR_FILE}, files)
+        self.assertEqual(files, {ERR_FILE, OUT_FILE}, files)
 
     def test_it_returns_before_printing_when_no_pattern_matched(self):
         first_echo = next(i for i, ln in enumerate(self.body) if re.match(r"(?i)\s*(if\s.*\s)?echo", ln))
@@ -465,6 +532,11 @@ class RulesCanFail(unittest.TestCase):
         with self.assertRaises(AssertionError):
             simulate(bad, self.err)
 
+    def test_a_hint_that_reads_past_a_traceback_is_red(self):
+        bad = self.mutate('/c:"Traceback (most recent call last):" "~run.err.txt"', '/c:"No such line" "~run.err.txt"')
+        printed, logged = simulate(bad, real_stderr(VALUE_ERROR), out_text="Usage: x\n")
+        self.assertTrue(hint_problems(printed, logged, None, []))
+
     def test_a_dropped_caller_is_red(self):
         bad = self.batch.replace(CALL + "\n", "", 1)
         self.assertNotEqual(bad.count(CALL), 2)
@@ -487,10 +559,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
         self.assertTrue(text.startswith("# ASCII only"))
         text.encode("ascii")
 
-    def test_the_script_runs_the_six_programs(self):
+    def test_the_script_runs_the_seven_programs(self):
         text = SCRIPT.read_text(encoding="utf-8")
         for needle in ("argparse", "input(", "sys.exit(3)", "SETUP COMPLETE -- WITH A CAVEAT", "< nul", "sys.argv[1]",
-                       "xlrd.open_workbook", "Excel xlsx file", "xlrd"):
+                       "xlrd.open_workbook", "Excel xlsx file", "xlrd", "Usage: convert <input_file.json>"):
             self.assertIn(needle, text)
 
     def test_a_no_exe_case_reaches_the_no_exe_briefing(self):
@@ -499,6 +571,12 @@ class ScriptWorkflowRegistry(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\s*noexe\s*=")
         for needle in ("HP_TEST_FORCE_PYINSTALLER_FAIL", "HP_TEST_FORCE_NUITKA_FAIL",
                        "NO STANDALONE .EXE -- AND WE CAN'T CONFIRM YOUR CODE RAN CLEANLY"):
+            self.assertIn(needle, text)
+
+    def test_the_printed_case_drops_a_file_on_the_exe(self):
+        # REQ-016.22: the advice is tried, not only printed: the EXE is started with a file and must write its result.
+        text = SCRIPT.read_text(encoding="utf-8")
+        for needle in ("orders.json", "orders.txt", "drop the file onto dist"):
             self.assertIn(needle, text)
 
     def test_every_case_counts_the_starts_of_its_program(self):
@@ -520,9 +598,10 @@ class ScriptWorkflowRegistry(unittest.TestCase):
     def test_the_row_is_registered(self):
         self.assertIn("\n" + ROW_ID + "\n", REGISTRY.read_text(encoding="utf-8"))
 
-    def test_the_readme_has_the_ten_shalls(self):
+    def test_the_readme_has_the_twelve_shalls(self):
         readme = README.read_text(encoding="utf-8")
-        verbs = ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall", "shall not", "shall")
+        verbs = ("shall", "shall", "shall not", "shall not", "shall", "shall", "shall", "shall", "shall not", "shall",
+                 "shall", "shall")
         self.assertEqual(len(SHALLS), len(verbs))  # zip would skip a shall without a verb
         for sid, verb in zip(SHALLS, verbs):
             self.assertRegex(readme, r"(?m)^- \*\*" + re.escape(sid) + r"\*\* \[minor\] The bootstrapper \*\*" + verb + r"\*\*[ ,]")
