@@ -80,21 +80,3 @@ Each question names what it blocks and the default the pull request uses meanwhi
    trouble later in the run; (B) print the note in the console's own code page and keep the name, which needs a
    test on a non-UTF-8 console; (C) keep the rename but describe the folder by its position instead of its name.
    Default: A. Blocks nothing.
-
-## From Item 149 and PR 615 (`requirements.txt` put right before it is read, 2027-01-02)
-
-1. **Should setup edit your `requirements.txt`, or work from a copy?** Setup rewrites the file in place when it was
-   saved as UTF-16 or ANSI, or names a part of Python such as `os`. Options: (A) edit in place and keep the untouched
-   file once as `requirements.original.txt`, and say so, as built; (B) leave your file alone and have setup work from a
-   copy. B is a restructure: about 20 places in `run_setup.bat` name the file, a package added later would have to be
-   appended to your original anyway, and your own `pip install -r requirements.txt` would stay broken for a file that
-   names `os`. Default: A. Blocks nothing.
-
-## From the review of the beginner-mistake messages (2027-01-01, PR #626)
-
-1. **Should an Excel CSV file that is not UTF-8 get an offer to run on Python 3.14?** When a program stops because a
-   text file is not UTF-8 (a plain CSV saved by Excel), setup shows the line to change, with the file's encoding such
-   as cp1252 (README REQ-018.72). Python 3.14 and older read such a file on Windows by themselves, so setup could
-   also offer the A/S/N switch that changes `runtime.txt`. Options: (A) name the line to change, as built: the change
-   works on any Python, and an older Python does not help a pandas program; (B) also offer the switch, which keeps the
-   whole folder on an older Python. Default: A. Blocks nothing.

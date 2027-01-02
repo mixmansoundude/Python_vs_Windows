@@ -6818,6 +6818,36 @@ Sat 12/19/2026 23:04:20.82 [INFO] Capturing environment snapshot...
 Sat 12/19/2026 23:04:21.94 [INFO] Environment snapshot written: ~environment.lock.txt
 ```
 
+uv and pip install `requirements.txt` as one unit, so one line that cannot be installed leaves every line out.
+When that install fails, setup tries the lines one at a time, each with the lines that already installed, and names
+every line it leaves out (README REQ-005.26 to .29, `self.reqfallback.*`, `contract-uv` lane). The index and
+constraint lines of the file, such as `--index-url` and `-c`, go into every try. In this file, line 3 names a
+package that does not exist:
+
+**One bad line, the others installed** (`~req_one_by_one.py`, `[Extrapolated Branch]`):
+
+```
+*** Warning: Some requirements may have failed to install.
+[WARN] uv pip install -r requirements.txt failed; some packages may be missing.
+[WARN] UV_FALLBACK reason=dep_install_failed
+[INFO] Installing requirements.txt failed, so setup tries its lines one at a time.
+[WARN] Not installed: line 3 of requirements.txt: pvw-no-such-package-xq7==1.0
+[WARN] The other lines of requirements.txt were installed. Fix or remove the lines left out and run setup again.
+```
+
+No environment snapshot is written after that, so the next setup installs the whole list again. The other things
+setup can say there:
+
+**Other results of the one-at-a-time install** (`[Extrapolated Branch]`):
+
+```
+[INFO] Every line of requirements.txt installed one at a time.
+[WARN] None of the lines of requirements.txt could be installed one at a time.
+[WARN] The package server could not be reached, so setup stopped trying the lines of requirements.txt.
+[INFO] requirements.txt uses --hash checks, so setup does not try its lines one at a time.
+[INFO] Offline mode: setup does not try the lines of requirements.txt one at a time.
+```
+
 A network problem on conda's side is retried once (README REQ-005.2 and REQ-022). Here the test makes the first
 attempt fail, and the second one succeeds:
 

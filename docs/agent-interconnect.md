@@ -1441,6 +1441,13 @@ for a conflict). The old behavior was winner takes all (`copy /y` of the highest
   modules gets a `#`. The untouched file is saved once as `requirements.original.txt` (no `~`, because the briefing calls `~`
   files safe to delete) before the change; if that copy cannot be written the file is not changed. A step that reads or adds to
   `requirements.txt` therefore belongs after this call. The rows `self.reqfile.*` and the demo doc hold its wording.
+- **After a failed install of the whole file, its lines are tried one at a time** (`:req_one_by_one`, `tools/req_one_by_one.py`,
+  `HP_REQ_ONE_BY_ONE`; README REQ-005.26 to .29, Item 153). The four uv and pip install blocks call it after their warning. Exit 0
+  clears `HP_DM_INSTALL_FAILED` and `HP_UV_DEP_FAIL` as after a good install. Exit 2 sets `HP_REQ_PARTIAL`, which deletes
+  `~environment.lock.txt` instead of writing it: the dependency check and the env-state fast path both read that file, so a
+  snapshot there would leave the missing package out of every later run. A new install block needs the call, and a new record
+  of "this environment is complete" needs the same test. The helper writes `~req_try.txt`, never `~uv_install.txt`, which
+  `:no_build_hint` still reads.
 - **Two lines for one package in one list are joined first** (Item 138, `:dm_join_lines`, `tools/dep_join.py`, `HP_DEP_JOIN`;
   README REQ-005.1.19 and .20). It runs whenever at least one list exists, before the snapshots are read, so the records, the
   merge, the single-list copy and the header write-back all see one line per package. It must stay ahead of them: the merge's
