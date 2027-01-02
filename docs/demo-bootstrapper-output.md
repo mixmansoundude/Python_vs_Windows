@@ -299,8 +299,8 @@ Hint: found a Jupyter notebook, a file ending in .ipynb. This script runs .py fi
   In Jupyter: File, Save and Export Notebook As, Executable Script.
   In VS Code: Export, at the top of the notebook, then Python Script.
   With neither: open it at colab.research.google.com, which needs a Google account, then File, Download, Download .py.
-Put the .py file in this folder. Lines in it that start with ! or get_ipython work only in a notebook, so delete them:
-this script installs the packages itself. Then run it again.
+Put the .py file in this folder. Lines in it that start with ! or get_ipython work only in a notebook. Delete the install ones, such as !pip install:
+this script installs the packages itself. Other such lines need plain Python in their place. Then run it again.
 [INFO] REQ-002: found a *.ipynb file and no .py file; said how to save a notebook as a .py file.
 ```
 
@@ -3111,8 +3111,8 @@ It comes before any package is installed (README REQ-021.17), and the run then a
 "The question about another Python".
 
 Two lines that beginners paste get a hint after Python's own words (README REQ-021.18 and REQ-021.19,
-`tools/syntax_hint.py`), and the program is never changed for you. REAL CI CAPTURE, run `52178856663`,
-`real` lane (the date and time in front of the one log line are left out):
+`tools/syntax_hint.py`), and the program is never changed for you. REAL CI CAPTURE, run `52178856663`, job `161351239436`,
+`real` lane, `tests/selfapps_preflight.ps1` (the date and time in front of the one log line are left out):
 
 ```
 *** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***

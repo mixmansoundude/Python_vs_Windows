@@ -1,11 +1,11 @@
-"""HP_OLD_PYTHON: names the Python a program needs when its run shows it had the wrong one. README REQ-018.53 to .56.
+"""The Python a program needs (README REQ-018.53 to .56).
 old_python.py <entry> <provider> <stderr>. Exit 2: printed, 0: nothing, 3: undecided."""
 import ast
 import os
 import re
 import sys
 
-ME = sys.version_info[1]  # Indents of 2 save room.
+ME = sys.version_info[1]
 # Name, last 3.x that has it, what to use now. .b is an attribute.
 OLD = """fractions.gcd 8 math.gcd|base64.encodestring 8 base64.encodebytes|base64.decodestring 8 base64.decodebytes
 .isAlive 8 is_alive|.getchildren 8 list(element)|dummy_threading 8 threading
@@ -51,15 +51,17 @@ def imports(n):
 
 
 def uses(entry):
-  # Names in the program and its modules, the oldest 3.x for it, imports it may miss.
-  keys, tried, floor, todo = set(), set(), 8, [entry]
+  # Names used, oldest 3.x, imports that may miss.
+  keys, tried, late, floor, todo = set(), set(), set(), 8, [entry]
   for path in todo:
     src = read(path)
     tree = ast.parse(src)
     for n in ast.walk(tree):
       tried.update(imports(n))
+      if isinstance(n, ast.ExceptHandler):
+        late.update(*map(imports, n.body))
       if isinstance(n, ast.JoinedStr) and NESTED.search(ast.get_source_segment(src.decode('utf-8', 'replace'), n)):
-        floor = 12
+        floor = max(floor, 12)
     while floor < ME:
       try:
         ast.parse(src, feature_version=(3, floor))
@@ -82,7 +84,7 @@ def uses(entry):
         for part in k[0] != '.' and k.replace('None.', '').split('.') or ():
           near = os.path.join(near, part)
           todo += [x for x in (near + '.py', near + '/__init__.py') if x not in todo and os.path.isfile(x)]
-  return keys, max([floor] + [NEW.get(k, 0) for k in keys]), tried - keys
+  return keys, max([floor] + [NEW.get(k, 0) for k in keys]), tried - keys - late
 
 
 def hint(entry, mode, err):

@@ -2061,6 +2061,7 @@ heading or log line breaks the rows by design.
   before the questions, `:run_advice_show` always, after the briefing.
 - At `:exe_smokerun_hints` a hit skips the general hint and the `--add-data` line, but the line `Missing data file detected` stays: tests read it.
 - After a failed run `:run_advice_last` keeps what is there: the repair loop and the second run have their own output files, not `~run.err.txt`.
+  It keeps it too after a yes to "Did it work?" (`HP_LC_WORKED_EXIT`), which clears the two failed-run flags.
 - The three helpers write UTF-16 with its mark, because `type` shows that right in every console and turns it into the console's code page for
   the log. The saved error output is ASCII with `?` for other letters, so `low()` in `run_advice.py` compares paths with `?` for those.
 - `findstr` looks for a few words before a helper is written, so a run with nothing to say costs nothing. A new kind of program or error needs its
@@ -2075,7 +2076,7 @@ heading or log line breaks the rows by design.
   has an interpreter deletes it first, so it cannot outlive a change of the program.
 - The line number is read from the file as it is now. The traceback of an EXE counts lines of the file before setup wrote its PEP 723
   header, and quotes the wrong line after it, so it is not used.
-- `HP_RUN_ADVICE` has 15 characters left under the 8191 limit, `HP_START_ADVICE` 25, `HP_NEED_ADVICE` 18. The helpers print the lines, so the demo doc ratchet does not see
+- `HP_RUN_ADVICE` has 47 characters left under the 8191 limit, `HP_START_ADVICE` 1, `HP_NEED_ADVICE` 230. The helpers print the lines, so the demo doc ratchet does not see
   them; `tests/test_run_advice.py` looks for the first line of each in demo doc Scenario 31.
 
 ---
@@ -2566,11 +2567,13 @@ which is filled from text that a run already printed:
   `:scan_runtime_missing_module` (every run). It prints once per bootstrap (`HP_OLDPY_SHOWN`); `HP_OLDPY_FOUND` follows the newest run and
   makes `:success` repeat `~old_python_hint.txt`, so a provider cascade that then works ends without the hint.
 - **The advice is "change runtime.txt and run again", so an environment must not be reused with another minor version.** uv:
-  `:uv_env_other_python`, before the reuse check. conda: `_other_python` in `tools/env_state.py`, which reads the version from
+  `:uv_env_other_python`, before the reuse check. When `.uv_env` cannot be replaced because a program holds a file in it, the run
+  goes on with it and sets `HP_UVENV_KEPT`, and `:write_fast_hash` then records nothing (uv only), or the next run would reuse
+  that EXE and never try again. conda: `_other_python` in `tools/env_state.py`, which reads the version from
   `conda-meta`. Both delete `~environment.lock.txt`, or the dependency check would skip the install into the new environment.
 - `_NO_PACKAGE` in `tools/runtime_module_scan.py` keeps names out of the missing-package advice that only `old_python.py`
   can explain; a name there without an entry in `old_python.py` would go silent (`tests/test_old_python.py`).
-- `HP_OLD_PYTHON` has 7 characters left under the 8191 limit: a new entry needs an old one shortened.
+- `HP_OLD_PYTHON` has 15 characters left under the 8191 limit: a new entry needs an old one shortened.
 - `pin()` stands in `tools/syntax_age.py` too, because each payload is one file; a test holds the two equal.
 - **The question about it (`:python_switch_target`, `:python_switch_gate`, `tools/python_switch.py`, README REQ-018.59 to .65).** The version
   is read from the printed `pin()` line, so rewording that line needs the pattern in `python_switch.py` changed too (a test runs both).

@@ -418,8 +418,10 @@ name.
 >   that an earlier run wrote for another provider is removed again when conda goes first (REQ-009, backlog Item 66).
 > - REQ-004.13 (`:uv_env_other_python`, `tools/env_state.py`): the hint of REQ-018.53 tells the user to change `runtime.txt`
 >   and run again, and until then an environment that existed was reused whatever `runtime.txt` said. A range in
->   `pyproject.toml` is not compared, and a folder that `PVW_WORKSPACE` names is left alone. Rows `self.oldpy.followed`
->   (uv) and `self.oldpy.followed.conda`.
+>   `pyproject.toml` is not compared, and a folder that `PVW_WORKSPACE` names is left alone. A `.uv_env` that cannot be
+>   replaced because a program holds a file in it stays for that run, with a warning; the run records nothing about its EXE,
+>   so the next one tries again. Rows `self.oldpy.followed` (uv), `self.oldpy.followed.locked` and
+>   `self.oldpy.followed.conda`.
 > - The name of REQ-004.7 to REQ-004.11 is the name passed to `conda create -n` and the name of
 >   `dist\<name>.exe`. The cut of REQ-004.10 matters most for a folder name heavy in `&`, since the word `and` is
 >   longer than the character it replaces.
@@ -1532,7 +1534,8 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   Excel saves a plain CSV in that code page, and `open()` with no encoding reads UTF-8 since Python 3.15 (PEP 686). It is shown
 >   only when one call can be the one, and never for a workbook or another binary file. An older Python would read the file too,
 >   but not the CSV of a pandas program, so the program is what changes. A program that names `streamlit.web` or runs the
->   command `streamlit` itself starts the app on its own and gets no message. An EXE of a Streamlit app is still built and does not
+>   command `streamlit` itself starts the app on its own and gets no message, and neither does a run that stopped on a file, whose
+>   advice comes first. The command passes the program's arguments on, after `--`. An EXE of a Streamlit app is still built and does not
 >   work. The cached-EXE fast path has no interpreter, so nothing is said there. Tests: `self.advice.*`
 >   (`tests/selfapps_run_advice.ps1`, contract-uv lane), which follow the advice and bootstrap again, and `tests/test_run_advice.py`.
 > - REQ-018.90 to REQ-018.97 (the getting-started tutorials of PR #617) are advice only too. A FastAPI app, a Flask app without
@@ -1543,10 +1546,12 @@ bootstrapper should therefore run the program once per invocation and should ask
 >   that ended with another error. When `uvicorn` or `pytest` is not installed, the message says which line to add to `requirements.txt`.
 >   Django's `runserver` starts itself a second time, which an EXE cannot do; with `--noreload` the EXE serves the site, but a database
 >   next to `manage.py` is in the EXE's temporary folder and is gone afterwards, so Python is what the message puts first.
-> - REQ-018.95: the name comes from the error (a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), from the program's own
->   `os.environ["NAME"]`, or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in
->   `tools/need_advice.py`. The command is `setx`, because a value set with it is there for every window opened later. The value itself
->   is never looked at or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
+> - REQ-018.95: the name comes from a `KeyError` that `os.environ` itself raised; from an error that speaks of an environment
+>   variable and says which one is not set or missing, or else holds a word that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`;
+>   or, for the packages `anthropic` and `google-genai`, whose errors name none, from a small table in `tools/need_advice.py`. A
+>   `KeyError` of the program's own dictionary gets no message, even when the program reads the same name from `os.environ`
+>   elsewhere. The command is `setx`, because a value set with it is there for every window opened later. The value itself is never
+>   looked at or printed. REQ-018.97: an EXE looks for Playwright's browser inside itself, so it cannot find an installed one.
 >   Tests: `self.start.*` and `self.need.*` (`tests/selfapps_start_advice.ps1`, contract-uv lane), which run the commands as printed, and
 >   `tests/test_start_advice.py`.
 > - Rows that run the real bootstrapper and read the console: `self.launch.cap.silent` and `.output`
