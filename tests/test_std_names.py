@@ -205,10 +205,11 @@ class Batch(unittest.TestCase):
 
     def test_the_program_itself_never_gets_the_option(self):
         # with -P a program does not find its own other files
+        # ~req_one_by_one.py --pip hands the options on to this Python's pip and runs nothing of the program
         for line in self.text.split('\n'):
             if 'HP_STD_SAFE%' in line or 'HP_STD_BUILD%' in line or 'HP_STD_LOOK%' in line or 'HP_STD_PYI%' in line:
                 if re.match(r'\s*"%HP_PY%"', line):
-                    self.assertRegex(line, r' (-m (pip|pipreqs\.pipreqs|PyInstaller|nuitka) |%HP_STD_LOOK% "?~)')
+                    self.assertRegex(line, r' (-m (pip|pipreqs\.pipreqs|PyInstaller|nuitka) |%HP_STD_LOOK% "?~|"~req_one_by_one\.py" --pip )')
                 else:
                     self.assertRegex(line, r'^\s*(if|set|echo|for %%[NF] in .* do (call :log|set))\b')
 

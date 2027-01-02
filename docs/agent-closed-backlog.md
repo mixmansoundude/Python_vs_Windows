@@ -8938,3 +8938,11 @@ The same change closes three points CodeRabbit left on PR 601, red first in the 
 sdist row gets a pip cache of its own and requires the built wheel (pip would otherwise reuse one that another scenario
 built), `find_entry.py` counts no Python 3.7 `Num`, `Bytes` or `NameConstant` literal as work, and
 `self.pvw.workspace.invalid` removes the private `PUBLIC` folder with the Miniconda it installed.
+
+### Item 153 (filed 2027-01-02, PR #637; one bad line in `requirements.txt` left every line uninstalled)
+
+uv and pip install a requirements file as one unit. Only the Miniconda provider had a per-package fallback. The maintainer
+approved a fallback for the others: after the install of the whole file fails, try the lines one at a time, each with the
+lines already installed and the index and constraint lines, and name each line left out. It is not tried for a file with
+`--hash` or an offline run, and stops when the package server cannot be reached. README REQ-005.26 to .29, rows
+`self.reqfallback.uv`, `.pip` and `.hashes`.

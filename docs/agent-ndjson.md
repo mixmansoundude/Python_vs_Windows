@@ -2932,6 +2932,24 @@ self.reqfile.nohelper
 self.reqfile.helperfails
 ```
 
+## selfapps-req-fallback NDJSON rows (selfapps_req_fallback.ps1, contract-uv lane only, GATING)
+
+README REQ-005.26 to .29, Item 153. Three default bootstraps, each in a folder of its own (`tests/~selftest_reqfallback_uv`,
+`_pip`, `_hashes`). The `uv` and `pip` folders hold `-c limits.txt` (six pinned to 1.16.0), `six`, a package that does not
+exist and `colorama`. `self.reqfallback.uv` runs under uv; `self.reqfallback.pip` reaches the venv provider's pip through the
+test settings that fail uv, conda and the embedded Python, with a `PUBLIC` of its own. Each passes only when the window says
+the lines are tried one at a time and names line 3, the EXE's verification run exited 0 with six 1.16.0, the warnfix repair
+installed nothing and the run ended normally; the uv row also requires that no `~environment.lock.txt` was written.
+`self.reqfallback.hashes` gives a `--hash` that matches nothing and passes only when the window says the lines are not tried.
+`details.problems` names each broken rule. All skip with `skip=true` off Windows. The judge (`Get-ReqFallbackProblems`) is run
+on synthetic runs by `tests/test_req_fallback_row.py`.
+
+```
+self.reqfallback.uv
+self.reqfallback.pip
+self.reqfallback.hashes
+```
+
 ## selfapps-warnfix-pypi-name NDJSON row (selfapps_warnfix_pypi_name.ps1, contract-uv lane only, GATING)
 
 README REQ-005.9, found by the real-world program `ascii_art_opencv` (Item 136, run 50218579852): under uv the warnfix repair

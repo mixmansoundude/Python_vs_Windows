@@ -780,6 +780,15 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
 - **REQ-005.25** [major] The bootstrapper **shall**, before it changes `requirements.txt` as REQ-005.17, REQ-005.19 or
   REQ-005.23 describe, save the file as it was as `requirements.original.txt` and say so on the console, and **shall not**
   overwrite a `requirements.original.txt` that exists.
+- **REQ-005.26** [major] The bootstrapper **shall**, when its install of `requirements.txt` with uv or pip fails, install the
+  lines of the file one at a time, each together with the lines already installed and with the index and constraint lines of
+  the file.
+- **REQ-005.27** [minor] The bootstrapper **shall**, when a line does not install as REQ-005.26 describes, show that line and
+  its line number on the console.
+- **REQ-005.28** [minor] The bootstrapper **shall not** install the lines one at a time when the file uses `--hash` or the run
+  is offline, **shall** stop doing so when the package server cannot be reached, and **shall** say which on the console.
+- **REQ-005.29** [major] The bootstrapper **shall**, when a line is left out as REQ-005.26 describes, not record the
+  environment as complete, so that a later setup that installs dependencies installs the whole list.
 
   > **Note (non-normative).** `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16. uv and pip read that, but the
   > dependency scan (REQ-005.12) added its finds as plain bytes, after which uv refused the file and its pins were lost. A file
@@ -2346,8 +2355,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2027-01-02;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 45 embedded `HP_*` payloads, 43 have a canonical `tools/`
-source file (36 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 46 embedded `HP_*` payloads, 44 have a canonical `tools/`
+source file (37 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely
