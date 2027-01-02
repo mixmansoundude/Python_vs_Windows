@@ -134,6 +134,11 @@ def check(results, baseline_dir, stage="pre"):
     observed = read_run(results, stage, failed)
     report = {"stage": stage, "has_failures": False, "lanes": {},
               "unexpected_lanes": sorted(set(observed) - set(baseline) - {"gate"})}
+    # derived requirement: a failed row counts in a lane that has no list too.
+    report["unlisted_lane_failures"] = {lane: sorted(failed[lane]) for lane in report["unexpected_lanes"]
+                                        if failed and failed.get(lane)}
+    if report["unlisted_lane_failures"]:
+        report["has_failures"] = True
     for lane in sorted(baseline):
         want = baseline[lane]
         entry = {"expected": len(want), "observed": None, "missing": [], "unlisted": 0, "waived": False,
@@ -158,13 +163,17 @@ def check(results, baseline_dir, stage="pre"):
     return report
 
 
+def print_failed(tag, lane, ids):
+    for rid in ids[:SHOW]:
+        print("%s: FAILED ROW lane=%s id=%s" % (tag, lane, rid))
+    if len(ids) > SHOW:
+        print("%s: ... and %d more failed in lane %s" % (tag, len(ids) - SHOW, lane))
+
+
 def print_report(report):
     tag = STAGES[report.get("stage", "pre")]["prefix"]
     for lane, e in report["lanes"].items():
-        for rid in e.get("failed", [])[:SHOW]:
-            print("%s: FAILED ROW lane=%s id=%s" % (tag, lane, rid))
-        if len(e.get("failed", [])) > SHOW:
-            print("%s: ... and %d more failed in lane %s" % (tag, len(e["failed"]) - SHOW, lane))
+        print_failed(tag, lane, e.get("failed", []))
         if e["no_results"]:
             print("%s: lane %s: NO %s artifact (%d rows expected)"
                   % (tag, lane, STAGES[report.get("stage", "pre")]["short"], e["expected"]))
@@ -178,6 +187,8 @@ def print_report(report):
                 print("%s: MISSING lane=%s id=%s" % (tag, lane, rid))
             if len(e["missing"]) > SHOW:
                 print("%s: ... and %d more missing in lane %s" % (tag, len(e["missing"]) - SHOW, lane))
+    for lane, ids in report.get("unlisted_lane_failures", {}).items():
+        print_failed(tag, lane, ids)
     if report["unexpected_lanes"]:
         print("%s: artifacts for lanes with no baseline file: %s" % (tag, ", ".join(report["unexpected_lanes"])))
     print("%s: %s" % (tag, "FAILED" if report["has_failures"] else "every listed row was written"))

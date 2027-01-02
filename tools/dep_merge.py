@@ -1,4 +1,4 @@
-# Item 89, README REQ-005.1. Exit 0 done, 1 nothing to do, 3 error.
+# REQ-005.1. Exit 0 done, 1 no-op, 3 error.
 import os
 import re
 import sys
@@ -39,7 +39,7 @@ def parse(lines):
         if rest and ";" not in rest and "@" not in rest:
             rest = ",".join(sorted(rest.split(",")))
         got.setdefault(key, {})[s] = key + rest
-    for key, lines_of in got.items():  # Item 138: keep every line
+    for key, lines_of in got.items():  # keep every line
         got[key] = ("\n".join(lines_of), "|".join(sorted(lines_of.values())))
     return (got, extra) if got or extra else (None, [])
 
@@ -82,7 +82,7 @@ def merge(cur, base):
 
 
 def layout(old, out, extras):
-    # comments stay, new lines go last
+    # new lines go last
     want, rest, res, at = {k: t.split("\n") for k, t in out.items()}, list(extras), [], {}
     for raw in old or []:
         body = re.sub(r"\s+#.*$", "", raw.strip())
@@ -99,9 +99,12 @@ def layout(old, out, extras):
                 left.remove(line)
                 at[k] = len(res)
                 res.append(raw if line == body else line + tail)
-            elif k in at:  # no line left, not removed
+            elif k in at:
                 res[at[k]] += tail
-    return res + [t for left in want.values() for t in left] + rest
+    new = [t for left in want.values() for t in left] + rest
+    if new and res and res[-1].endswith("\\"):
+        res[-1] += " "
+    return res + new
 
 
 def main():
