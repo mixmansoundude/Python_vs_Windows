@@ -8109,6 +8109,8 @@ if not defined HP_PYSW_TO exit /b 0
 if exist "~python_switch.py" del "~python_switch.py" >nul 2>&1
 call :emit_from_base64 "~python_switch.py" HP_PYTHON_SWITCH
 if errorlevel 1 exit /b 0
+rem as README REQ-018.42: discard keys pressed while setup worked; reads nothing when the input is redirected
+if not defined HP_CI_LANE if not defined HP_NONINTERACTIVE powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 "%HP_PY%" -I "~python_switch.py" show %HP_PYSW_TO% "%LOG%"
 if errorlevel 1 goto :ps_cleanup
 echo.
@@ -8120,8 +8122,6 @@ echo.
 if defined HP_TEST_PYSWITCH_ANSWER goto :ps_override
 if defined HP_CI_LANE goto :ps_auto
 if defined HP_NONINTERACTIVE goto :ps_auto
-rem as README REQ-018.42: discard keys pressed while setup worked; reads nothing when the input is redirected
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{if(-not [Console]::IsInputRedirected){while([Console]::KeyAvailable){[void][Console]::ReadKey($true)}}}catch{}" >nul 2>&1
 set /p "HP_PYSW_RAW=  Your choice, A or S or N [N]: "
 goto :ps_resolve
 :ps_override

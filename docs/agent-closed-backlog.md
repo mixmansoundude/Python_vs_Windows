@@ -8930,6 +8930,10 @@ The package-folder question of Item 151 (PR 605) had the same shape and got the 
 REQ-021.20, row `self.typedkeys.package`). Red first: run 53221293427 (head 72056a6), where that row failed because a
 key typed once the screen showed was thrown away, and the two drain-position unit tests failed.
 
+The question about another Python (PRs 606, 609 and 620, `:python_switch_gate`) came to main in batch 9 with its
+line directly before the read, and got the same move (README REQ-018.66, row `self.typedkeys.pyswitch`). Red first:
+run 53315844827 (head d70c82e).
+
 ### Item 148 (filed 2026-12-26; a failed write of `~provider.state.json` was reported as remembered)
 
 Filed as a guess from reading the code, and reproduced on Windows by run 53148936078 (`self.provider.writefail`, real

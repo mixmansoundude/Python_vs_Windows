@@ -3100,16 +3100,16 @@ the normal uv run, nothing about memory or the switch in any output, and a plain
 and the value is never echoed or turned into a file); `self.provider.miniconda_gone` (the file names conda but
 `PUBLIC` points where no Miniconda is: cleared with a visible line, normal order); `self.provider.unreadable` (a
 file the bootstrapper cannot read is ignored with a visible warning and kept); `self.provider.fastpath` (a valid
-cached EXE is reused before provider selection, so `PVW_PROVIDER=conda` changes nothing for that run). Uv lane
+cached EXE is reused before provider selection, so `PVW_PROVIDER=conda` changes nothing for that run);
+`self.provider.writefail` (Item 148: the block that writes the file, cut out of `run_setup.bat`: a folder that can be
+written, with and without an earlier errorlevel of 1, a read-only file and a folder of that name; no success line for a
+failed write and no warning for a good one). Uv lane
 (non-gating because they download Miniconda and solve a conda environment, which can fail for transient reasons):
 `self.provider.forced` (switch with Miniconda not yet installed in a fresh `PUBLIC`, an existing `.uv_env` and an
 exact pin the bootstrapper itself wrote earlier: Miniconda acquired, uv venv not reused, the stale pin ignored,
 nothing written); `self.provider.remember` (run 1 reaches conda through the cascade and writes the file, run 2 after
 editing `requirements.txt` and the program starts at conda, says so and how to reset, skips uv, keeps the file);
 `self.provider.forced_stop` (a Python version conda cannot give: stops at conda with a hint, no other provider);
-`self.provider.writefail` (Item 148: the block that writes the file, cut out of `run_setup.bat`: a folder that can be
-written, with and without an earlier errorlevel of 1, a read-only file and a folder of that name; no success line for a
-failed write and no warning for a good one);
 `self.provider.remember_after_error` (README REQ-009.9 and REQ-009.26: both builds fail under uv through the hooks
 `HP_TEST_FORCE_PYINSTALLER_FAIL=uv` and `HP_TEST_FORCE_NUITKA_FAIL=uv`, which end at the cascade, the run is in state
 error, the last-chance answer C reaches conda and the build passes there: the file is written, the console says the run

@@ -2203,7 +2203,9 @@ automated run starts no extra process, and it reads nothing when standard input 
 line if it reads with `set /p`, and in both cases an entry in `tests/test_typed_keys.py` and a scenario in
 `tests/selfapps_typed_keys.ps1`, which types into a hidden console with `WriteConsoleInputW`. The package-folder
 question (`:package_gate`, README REQ-021.20) follows setup work and not a run, and has the same line, entry and
-scenario.
+scenario. So does the question about another Python (`:python_switch_gate`, README REQ-018.66, row
+`self.typedkeys.pyswitch`): it is asked at the very end, and its line stands before `~python_switch.py show`, the
+first line of its screen.
 
 **The reason leads the question's second line (field feedback 2026-12-03, README REQ-018.8).** A person reads the line right above
 the prompt first, and the reason used to come at the end of the sentence (`You can run your program again now via the interpreter
