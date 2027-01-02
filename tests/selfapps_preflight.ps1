@@ -471,7 +471,8 @@ $abD = [ordered]@{
     notBuiltHere   = -not (Test-Path -LiteralPath (Join-Path $abDir 'dist'))
     filesUnchanged = (Get-PkgFilesText $abDir $abFiles) -ceq $abBefore
 }
-$abPass = ($abExit -eq 0) -and (Test-Has $abD.starterText 'runpy.run_module("tool.cli"') -and $abD.copyIdentical -and ($abD.stateAbove -eq 'ok') -and
+$abPass = ($abExit -eq 0) -and (Test-Has $abD.starterText 'runpy.run_module("tool.cli"') -and
+    (Test-Has $abD.starterText 'as _pvw_main  # never called; puts the package in the EXE') -and $abD.copyIdentical -and ($abD.stateAbove -eq 'ok') -and
     ($abD.stateHere -eq 'error') -and $abD.argumentsKept -and ($abExe.Count -eq 1) -and $abD.exeRunsAlone -and $abD.helpNote -and $abD.notBuiltHere -and $abD.filesUnchanged
 Write-NdjsonRow ([ordered]@{
     id      = 'self.preflight.package.above'

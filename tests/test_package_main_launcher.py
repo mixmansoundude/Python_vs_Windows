@@ -104,6 +104,10 @@ class PackageMainInBatch(unittest.TestCase):
     def test_the_launcher_runs_the_package_and_lets_pyinstaller_see_it(self):
         self.assertIn('echo runpy.run_module("%HP_PML_PKG%", run_name="__main__", alter_sys=True)', self.text)
         self.assertIn("echo     import %HP_PML_PKG%.__main__", self.text)
+        # The comment on the line nothing calls is the one the package screen shows in its starter.
+        note = "  # never called; puts the package in the EXE"
+        self.assertIn("echo def _pvw_bundle():" + note + " >> ", self.text)
+        self.assertIn("as _pvw_main" + note, (REPO / "tools" / "preflight_check.py").read_text(encoding="ascii"))
 
 
 if __name__ == "__main__":

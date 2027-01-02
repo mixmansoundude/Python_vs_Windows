@@ -337,7 +337,8 @@ class PackageFacts(Fixture):
         return ran.stdout
 
     def assert_runpy(self, facts, target):
-        self.assertEqual(facts["lines"], ["import runpy", "def _pvw_bundle(): import %s as _pvw_main" % target,
+        self.assertEqual(facts["lines"], ["import runpy", "def _pvw_bundle(): import %s as _pvw_main"
+                                          "  # never called; puts the package in the EXE" % target,
                                           'runpy.run_module("%s", run_name="__main__", alter_sys=True)' % target])
 
     def test_markitdown_shape_gives_the_two_line_starter(self):

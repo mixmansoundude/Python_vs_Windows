@@ -191,6 +191,21 @@ class Screen(unittest.TestCase):
         starter.write_text(shown.replace("(): ", "():\n    ") + "    " + run, encoding="ascii")
         self.assertEqual(self.gate("show", pkg).returncode, 5)
 
+    def test_a_starter_that_differs_only_in_comments_is_the_same_file(self):
+        pkg = self.package("tool")
+        (pkg / "__main__.py").write_text("from .__about__ import __version__\nprint('OK')\n", encoding="ascii")
+        starter = self.above / "run_tool.py"
+        bundle = "def _pvw_bundle(): import tool.__main__ as _pvw_main"
+        run = 'runpy.run_module("tool.__main__", run_name="__main__", alter_sys=True)\n'
+        # As shown now, and with other comments or none of them.
+        for text in ("import runpy\n" + bundle + "  # never called; puts the package in the EXE\n" + run,
+                     "# mine\nimport runpy\n\n" + bundle + "\n" + run + "# end\n"):
+            starter.write_text(text, encoding="ascii")
+            self.assertIn("It is there already.", self.gate("show", pkg).stdout, text)
+        # A changed line is another file, whatever its comment says.
+        starter.write_text("import runpy\n" + bundle + "\n" + run.replace("True", "False  # True"), encoding="ascii")
+        self.assertEqual(self.gate("show", pkg).returncode, 5)
+
     def test_a_folder_with_the_name_of_a_file_is_a_different_file(self):
         self.copy.mkdir()
         self.assertEqual(self.gate("show").returncode, 4)
@@ -206,6 +221,23 @@ class Screen(unittest.TestCase):
 
     def test_the_screen_says_that_setup_writes_requirements_txt(self):
         self.assertIn("writes or updates requirements.txt", " ".join(self.gate("show").stdout.split()))
+
+    def test_a_name_with_accented_letters_gets_its_own_reason(self):
+        # Python imports such a name, so the screen must not say it cannot.
+        pkg = self.package("caf" + chr(0xE9))
+        self.assertEqual(self.gate("show", pkg).returncode, 5)
+        log = (pkg / "~setup.log").read_text(encoding="ascii")
+        self.assertIn('  1. Rename the folder "caf\\xe9" to "caf_".\n'
+                      "     Accented letters can break later steps like the EXE build.\n", log)
+        self.assertNotIn("A name that Python can import", log)
+
+    def test_another_unfit_name_keeps_the_reason_about_python(self):
+        for name in ("my-app", "my-caf" + chr(0xE9)):
+            pkg = self.package(name)
+            self.assertEqual(self.gate("show", pkg).returncode, 5)
+            log = (pkg / "~setup.log").read_text(encoding="ascii")
+            self.assertIn("A name that Python can import\n", log, name)
+            self.assertNotIn("Accented letters", log, name)
 
     def test_a_name_outside_ascii_reaches_the_log_as_ascii(self):
         other = self.above / "caf\u00e9.py"
