@@ -59,6 +59,23 @@ PROGRAMS = {
     "image_to_pdf_argv": {"convert_image_to_pdf.py", "requirements.txt", "photo.jpg"},
     "excel_read_xlrd": {"read_excel_file.py", "sample.xlsx"},
     "excel_write_xlwt": {"write_excel_file.py"},
+    # fourth batch (Item 136 follow-up, 2026-12-26): drag-and-drop converters, chat-style scripts, simulated instruments
+    "json_to_csv_drop": {"convert.py", "requirements.txt", "orders.json"},
+    "pdf_to_text_prompt": {"converter1.py", "samplePdf1.pdf"},
+    "sort_files_alphabetically": {"main.py", "apple.txt", "zoo.txt"},
+    "heic_to_jpg_drop": {"heic_to_jpg.py", "IMG_0412.HEIC"},
+    "pdf_tables_to_excel_drop": {"pdf_tables_to_excel.py", "price_list.pdf"},
+    "mail_merge_letters": {"mail_merge.py", "customers.xlsx"},
+    "expense_tracker_json": {"expense_tracker.py"},
+    "chat_paste_fences": {"bill_splitter.py.pasted"},
+    "daq970a_scan_sim": {"daq970a_scan.py", "daq970a_sim.yaml", "requirements.txt"},
+    "relay_34980a_sim": {"relay_test.py", "34980a_sim.yaml"},
+}
+# Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
+DROP_PROGRAMS = {
+    "json_to_csv_drop": ("orders.json", "orders.xlsx"),
+    "heic_to_jpg_drop": ("IMG_0412.HEIC", "IMG_0412.jpg"),
+    "pdf_tables_to_excel_drop": ("price_list.pdf", "price_list_tables.xlsx"),
 }
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
@@ -77,7 +94,14 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # review of the name-clash hint (PR 581): the from-import form of the same beginner mistake
                 "qrcode_shadow_from",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
-                "image_to_pdf_argv", "excel_read_xlrd"}
+                "image_to_pdf_argv", "excel_read_xlrd",
+                # fourth batch, first run 52018457605 (contract-uv lane, 2026-12-26)
+                "json_to_csv_drop", "pdf_to_text_prompt", "sort_files_alphabetically", "mail_merge_letters",
+                "expense_tracker_json", "chat_paste_fences"}
+# Programs whose person answers yes to the repair and install questions a failed check run leads to.
+SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
+# The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
+KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -94,6 +118,15 @@ KNOWN_FAILURE_SAMPLES = {
                           "qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.",
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
+    # fourth batch, contract-uv lane of run 52018457605
+    "json_to_csv_drop": "Usage: convert <input_file.json>",
+    "pdf_to_text_prompt": "PyPDF2.errors.DeprecationError: PdfFileReader is deprecated and was removed in PyPDF2 "
+                          "3.0.0. Use PdfReader instead.",
+    "sort_files_alphabetically": "The batch file cannot be found.",
+    "mail_merge_letters": "ModuleNotFoundError: No module named 'exceptions'. Site initialization is disabled",
+    "expense_tracker_json": "Choose 1-3: What did you buy? How much was it? $Saved to "
+                            "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000014a82\\expenses.json",
+    "chat_paste_fences": "Sat 12/26/2026 23:23:15.54 [ERROR] REQ-021: entry failed the syntax check: bill_splitter.py",
 }
 
 
@@ -309,6 +342,66 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("$exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }", text)
         self.assertIn("($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk", text)
 
+    def test_drop_programs_get_their_file_and_must_write_their_output(self):
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-DropFile" in call, name in DROP_PROGRAMS, name)
+            if name in DROP_PROGRAMS:
+                dropped, written = DROP_PROGRAMS[name]
+                self.assertIn("-DropFile '%s'" % dropped, call)
+                self.assertIn("-DropExpectFile '%s'" % written, call)
+                self.assertIn(dropped, PROGRAMS[name])
+                # the output is not shipped: a file that is already there would prove nothing
+                self.assertFalse((FIXTURES / name / written).exists(), name)
+
+    def test_drop_start_runs_the_exe_like_explorer_and_counts_in_the_verdict(self):
+        text = self._script()
+        # the full path of the dropped file, quoted, is the only argument
+        self.assertIn("-FilePath $exe.FullName -ArgumentList ('\"' + $dropped + '\"')", text)
+        self.assertIn("$dropDir = Join-Path $Work 'my files'", text)
+        self.assertIn("$Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) "
+                      "-and $Details.dropFileOk", text)
+        # -NeedsFile excuses only the check run that had no file, never the start with one
+        self.assertIn("if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }", text)
+        for name in PROGRAMS:
+            if "-NeedsFile" in self._call(name):
+                self.assertIn(name, DROP_PROGRAMS)
+                # and the console has to say why the check run stopped
+                self.assertIn("-ExpectConsole ", self._call(name))
+
+    def test_drop_start_output_joins_the_uploaded_console_log_after_it_was_read(self):
+        # CodeRabbit on PR 604: the ~drop_*.txt files are not uploaded, so their text goes into the log that is,
+        # and only after $boot was read, or a drop start could satisfy a check of the bootstrapper's own console
+        text = self._script()
+        added = text.index("Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log')")
+        self.assertGreater(added, text.index("$boot = Read-Text (Join-Path $work '~realworld_boot.log')"))
+        for name in ("~drop_out.txt", "~drop_err.txt"):
+            self.assertIn("(Read-Text (Join-Path $work '%s'))" % name, text[added:])
+
+    def test_the_bootstrapper_must_survive_every_program(self):
+        text = self._script()
+        self.assertIn("$d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.batKept -and \$d\.consoleOk -and")
+
+    def test_say_yes_answers_both_questions_and_still_asks_for_a_working_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            self.assertEqual("-SayYes" in self._call(name), name in SAY_YES, name)
+        # the answers come after the lines that clear every test override, or they would be cleared again
+        answers = text.index("""if ($SayYes) { $lines += @('set "HP_TEST_REPAIR_ANSWER=Y"', 'set "HP_TEST_RTM_ANSWER=Y"') }""")
+        self.assertGreater(answers, text.index("""foreach ($k in $clearVars) { $lines += ('set "' + $k + '="') }"""))
+        self.assertLess(answers, text.index("$lines += ('call run_setup.bat >"))
+        self.assertIn("if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }", text)
+        batch = (ROOT / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+        for needle in ("if defined HP_TEST_REPAIR_ANSWER goto", "if defined HP_TEST_RTM_ANSWER goto",
+                       "EXE verified after hidden-import recovery", "Runtime install: verified."):
+            self.assertIn(needle, batch)
+
+    def test_pasted_chat_code_keeps_its_fence_lines(self):
+        lines = (FIXTURES / "chat_paste_fences" / "bill_splitter.py.pasted").read_text(encoding="ascii").splitlines()
+        self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
+        self.assertIn("'bill_splitter.py.pasted' = 'bill_splitter.py'", self._call("chat_paste_fences"))
+
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
         self.assertTrue(text.endswith("exit 0"), text[-80:])
@@ -345,7 +438,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             call = self._call(name)
             fix = self._ps_string(call, "fix")
             self.assertTrue(fix and len(fix) > 20, (name, fix))
-            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout"), name)
+            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout", "missing"), name)
             match = self._ps_string(call, "match")
             self.assertTrue(match, name)
             self.assertRegex(KNOWN_FAILURE_SAMPLES[name], match, name)
@@ -364,6 +457,24 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("$d.knownIssueFixed = $fullPass", text)
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
+
+    def test_a_known_issue_excuses_only_the_checks_it_names(self):
+        # CodeRabbit on PR 604: a recorded failure must not hide a second one. `fails` lists the checks that failed in the
+        # recorded run, and the row needs exactly those to fail: json_to_csv_drop still has to convert the dropped file,
+        # and sort_files_alphabetically still has to move apple.txt
+        text = self._script()
+        for check in KNOWN_FAILED_CHECKS:
+            self.assertRegex(text, r"(?m)^        %s\s+= " % check, check)
+        self.assertIn("$d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '", text)
+        self.assertIn("$d.knownIssueFailsOk = ($d.failedChecks -eq $d.knownIssueFails)", text)
+        self.assertIn("$pass = $pass -and $d.knownIssueFailsOk", text)
+        for name in KNOWN_ISSUES:
+            fails = (self._ps_string(self._call(name), "fails") or "").split()
+            self.assertTrue(fails, name)
+            # in the order of the script's list, so the two strings can be compared as they are
+            self.assertEqual(fails, [c for c in KNOWN_FAILED_CHECKS if c in fails], name)
+        self.assertNotIn("dropOk", self._ps_string(self._call("json_to_csv_drop"), "fails"))
+        self.assertNotIn("fileOk", self._ps_string(self._call("sort_files_alphabetically"), "fails"))
 
     def test_a_known_hang_has_a_short_run_limit(self):
         # A known issue recorded as a timeout would otherwise hold the lane for the full 15 minutes on every run.
