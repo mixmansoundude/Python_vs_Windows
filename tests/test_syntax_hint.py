@@ -208,6 +208,16 @@ class PastedPath(Hint):
         got, _ = self.follow('n = 1\ncopy("C:\\Users\\a", r"C:\\temp\\new", "C:\\\\ok", "re:\\d+", "a\\nb")\n', 2)
         self.assertEqual(got, 'copy(r"C:\\Users\\a", r"C:\\temp\\new", "C:\\\\ok", "re:\\d+", "a\\nb")')
 
+    def test_drive_path_with_a_one_letter_folder_gets_the_r_too(self):
+        # "C:\a\test" runs, but with a bell and a tab in it. A text such as "A:\n\n" is no path and keeps its line breaks.
+        for old, new in (('f("C:\\a\\data.csv", "C:\\Users\\me")', 'f(r"C:\\a\\data.csv", r"C:\\Users\\me")'),
+                         ('copy("C:\\Users\\a", "C:\\a\\test", "A:\\n", "A:\\n\\n", "Q:\\t\\t")',
+                          'copy(r"C:\\Users\\a", r"C:\\a\\test", "A:\\n", "A:\\n\\n", "Q:\\t\\t")')):
+            with self.subTest(old):
+                got, fixed = self.follow("n = 1\n" + old + "\n", 2)
+                self.assertEqual(got, new)
+                self.assertTrue(compiles(fixed))
+
     def test_two_lines_in_a_row_are_met_one_after_the_other(self):
         text = 'a = "C:\\Users\\a"\nb = "C:\\Users\\b"\n'
         _, once = self.follow(text, 1)
