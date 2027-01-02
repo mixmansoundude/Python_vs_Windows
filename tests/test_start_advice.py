@@ -227,6 +227,27 @@ class Need(Base):
             '*** 3. Close this window and start run_setup.bat again. Windows that were open before do not know the new value. ***',
             '*** Treat the key like a password: do not write it into the program or send it to anyone. ***'])
 
+    def test_a_key_error_of_a_dict_is_not_an_environment_variable(self):
+        # The program sets COLOR for another program and then misses the same word in a dict of its own.
+        error = TRACE % '  File "app.py", line 3, in <module>\nKeyError: \'COLOR\''
+        files = {'app.py': 'import os\nos.environ["COLOR"] = "red"\nrow = {}\nprint(row["COLOR"])\n'}
+        self.assertEqual(self.need(error, files), (0, ''))
+
+    def test_a_variable_that_the_message_says_is_missing(self):
+        # REQ-018.95: the variable is named whatever its last word is, when the message says that it is the missing one.
+        for message in ('RuntimeError: Environment variable DATABASE_URL is not set',
+                        'ValueError: Missing environment variable: DATABASE_URL',
+                        'RuntimeError: The DATABASE_URL environment variable is not set.'):
+            with self.subTest(message):
+                code, out = self.need(TRACE % message)
+                self.assertEqual(code, 2, out)
+                self.assertIn('      setx DATABASE_URL "YOUR-VALUE"\n', out)
+
+    def test_a_variable_that_a_message_only_mentions(self):
+        message = ('django.core.exceptions.ImproperlyConfigured: Requested setting DEBUG, but settings are not configured. You must '
+                   'either define the environment variable DJANGO_SETTINGS_MODULE or call settings.configure() before accessing settings.')
+        self.assertEqual(self.need(TRACE % message), (0, ''))
+
     def test_packages_that_do_not_name_the_variable(self):
         for error, name in ((ANTHROPIC, 'ANTHROPIC_API_KEY'), (GEMINI, 'GEMINI_API_KEY')):
             with self.subTest(name):
@@ -377,7 +398,7 @@ class Batch(unittest.TestCase):
     def test_findstr_lets_every_known_error_through(self):
         words = re.search(r'^findstr /i /l (/c:"KeyError.*?) "%~1"', self.block(':run_advice', ':run_advice_once'), re.M).group(1)
         words = [w.lower() for w in re.findall(r'/c:"([^"]*)"', words)]
-        for error in (OPENAI, ANTHROPIC, GEMINI, PLAYWRIGHT, "KeyError: 'X'"):
+        for error in (OPENAI, ANTHROPIC, GEMINI, PLAYWRIGHT, "KeyError: 'X'", 'ValueError: please set the environment_variable MY_API_KEY'):
             self.assertTrue(any(w in error.lower() for w in words), error)
 
     def test_findstr_lets_every_kind_of_program_through(self):

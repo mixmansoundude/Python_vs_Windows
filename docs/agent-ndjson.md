@@ -2136,6 +2136,7 @@ self.oldpy.newer
 self.oldpy.python2_name
 self.removed.module
 self.oldpy.followed.conda
+self.oldpy.followed.locked
 self.oldpy.switch
 self.oldpy.switch.file
 self.oldpy.switch.declined
