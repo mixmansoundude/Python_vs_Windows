@@ -5315,8 +5315,10 @@ Now it says so between the two:
 ```
 
 The same note is shown on every later start of `run_setup.bat` that reuses the EXE (Scenario 6), before the program starts and asks
-for anything. A program that only reads files next to itself, one that saves to the folder it is started in, and one that already
-looks for `sys.frozen` or `sys._MEIPASS` get no note. The program is read, not started, and not changed.
+for anything. A run that builds no EXE, for example after the system-Python build is declined, shows the note of the last EXE
+again and does not read the changed code. A program that only reads files next to itself, one that saves to the folder it is
+started in, and one that already looks for `sys.frozen` or `sys._MEIPASS` get no note. The program is read, not started, and not
+changed.
 
 ---
 
