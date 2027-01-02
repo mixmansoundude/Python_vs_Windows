@@ -8,6 +8,7 @@
 ASCII only.
 """
 import base64
+import importlib.util
 import os
 import re
 import subprocess
@@ -15,8 +16,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from judge_support import PWSH, case, registry_ids, run_cases, step_block
+from test_fast_check import make_unreadable
 
 REPO = Path(__file__).resolve().parent.parent
 HELPER = REPO / "tools" / "web_folders.py"
@@ -71,6 +74,16 @@ class Helper(Folder):
                      "from flask import *\nfrom flask import Flask\napp = Flask(__name__, static_url_path='')\n"):
             with self.subTest(text=text):
                 self.assertEqual(self.scan({"app.py": text, **self.PAGES}), ["D|static", "D|templates"])
+
+    def test_a_star_import_gives_flask_and_blueprint(self):
+        # CodeRabbit, PR 628: "from flask import *" recorded no folder, so the EXE answered every page with error 500.
+        files = {
+            "app.py": "from flask import *\nimport shop\napp = Flask(__name__)\n",
+            "shop/__init__.py": "from flask import *\nbp = Blueprint('shop', __name__, template_folder='shop_pages')\n",
+            "shop/shop_pages/s.html": "s",
+            "templates/a.html": "a",
+        }
+        self.assertEqual(self.scan(files), ["D|shop/shop_pages", "D|templates"])
 
     def test_a_folder_the_program_names(self):
         app = "import os\nfrom flask import Flask\napp = Flask(__name__, template_folder='web/html', static_folder=None)\n"
@@ -128,6 +141,34 @@ class Helper(Folder):
         self.assertEqual(self.scan({}), ["D|templates"])
         self.assertIn("F|templates/a.html|unreadable", self.lines)
 
+    def test_a_page_whose_read_fails_is_noted_on_every_system(self):
+        # CodeRabbit, PR 628: the test above needs a file its user cannot read, so Windows and root skip it. Here the read fails
+        # by hand.
+        self.write({"app.py": FLASK, "templates/a.html": "a"})
+        spec = importlib.util.spec_from_file_location("web_folders_under_test", HELPER)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        real_open = open
+
+        def locked(path, *args, **kwargs):
+            if str(path).endswith("a.html"):
+                raise OSError("held by another program")
+            return real_open(path, *args, **kwargs)
+
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        with mock.patch.object(helper, "open", locked, create=True):
+            lines = [ln.replace(os.sep, "/") for ln in helper.record_lines("app.py")]
+        self.assertEqual(lines, ["N|static", "D|templates", "F|templates/a.html|unreadable"])
+
+    def test_a_folder_name_with_a_line_break_writes_no_second_line(self):
+        # PR 628 review: the name went into the record as it is, and run_setup.bat reads the record line by line.
+        for brk in ("\\n", "\\r"):
+            with self.subTest(brk=brk):
+                app = ("from flask import Flask\napp = Flask(__name__, template_folder='x%sD|static', static_folder=None)\n"
+                       % brk)
+                self.assertEqual(self.scan({"app.py": app, "static/s.css": "s"}), [])
+
     def test_a_name_that_is_not_safe_on_a_command_line_is_reported_not_used(self):
         app = "from flask import Flask\napp = Flask(__name__, template_folder='my pages')\n"
         self.assertEqual(self.scan({"app.py": app, "my pages/a.html": "a", "static/s.css": "s"}), ["S|my pages", "D|static"])
@@ -179,6 +220,16 @@ class Reuse(Folder):
                 self.write({name: "new"})
                 self.assertFalse(self.fresh())
                 (self.root / name).unlink()
+
+    def test_a_page_that_cannot_be_read_is_not_fresh(self):
+        # CodeRabbit, PR 628: a failed read kept the hash of the page before it, so a twin of that page still counted.
+        self.scan({"app.py": FLASK, "templates/a.html": "same", "templates/b.html": "same", "dist/a.exe": "x"})
+        self.fresh("write")
+        self.assertTrue(self.fresh())
+        make_unreadable(self, self.root / "templates" / "b.html")
+        proc = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(REPO / "tools" / "fast_check.ps1"), "dist/a.exe",
+                               "check"], cwd=str(self.root), capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(proc.stdout.strip(), "fresh", proc.stderr)  # stderr may hold PowerShell's own error text
 
     def test_a_page_changed_while_the_program_ran_is_stale(self):
         self.scan({"app.py": FLASK, "templates/a.html": "a", "dist/a.exe": "x"})

@@ -124,7 +124,9 @@ class PipRunsIsolatedAndChecksItsCode(unittest.TestCase):
     def test_pip_is_isolated(self):
         self.assertIn('"%HP_PY%" %HP_STD_SAFE% -m pip --isolated install -r requirements.txt >> "%LOG%" 2>&1', self.body)
         run = "\n".join(l for l in self.body.splitlines() if not re.search(r"(?i)\becho\b", l))
-        self.assertNotIn('"%HP_PY%" -m pip install', run)  # the echo lines show the command; they do not run it
+        # CodeRabbit, PR 628: the old assertion let options stand between the interpreter and -m. The echo lines show the
+        # command; they do not run it.
+        self.assertEqual([l for l in run.splitlines() if " -m pip " in l and "--isolated" not in l], [])
 
     def test_only_code_zero_clears_the_failure(self):
         lines = [l.strip() for l in self.body.splitlines()]

@@ -299,6 +299,16 @@ class SimulatorAdded(unittest.TestCase):
     def test_spelling_line_ends_and_a_missing_last_line_end(self):
         self.assertEqual(self._add(ASKS, "numpy\r\nPyVISA>=1.13")[1], b"numpy\r\nPyVISA>=1.13\r\npyvisa-sim\r\n")
 
+    def test_a_last_line_that_ends_in_a_backslash_keeps_the_package_apart(self):
+        # pip joins such a line with the one below it, even after a comment, so the added name was part of that comment
+        # and the simulator was never installed (CodeRabbit, PR 628).
+        for reqs in ("pyvisa # instrument API\\", "pyvisa # x\\\n", "pyvisa # x\\\r\n"):
+            with self.subTest(reqs=reqs):
+                out, data = self._add(ASKS, reqs)
+                self.assertEqual(out, "pyvisa-sim")
+                lines = data.decode("utf-8").splitlines()
+                self.assertFalse(lines[lines.index("pyvisa-sim") - 1].endswith("\\"), lines)
+
     def test_folders_that_hold_no_program_code_are_skipped(self):
         for name in ("venv/Lib/site-packages/pyvisa/x.py", "lab_env/Lib/site-packages/pyvisa/x.py", "tests/test_app.py",
                      "build/x.py", ".uv_env/x.py", "~embed_python/x.py", "~old.py", "notes.txt"):
@@ -347,6 +357,25 @@ class SimulatorBundled(unittest.TestCase):
         self.assertEqual(self._flags("import pyvisa\npyvisa.ResourceManager()\n"), "")
 
     @unittest.skipIf(importlib.util.find_spec("pyvisa_sim"), "this machine has pyvisa_sim")
+    def test_the_users_own_packages_count_when_asked_for(self):
+        # Setup runs the helper with -I, which hides what `pip install --user` put there. A build with the system Python
+        # runs without -I and takes that package along, so the helper has to see it too (CodeRabbit, PR 628).
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as app:
+            env = dict(os.environ, PYTHONUSERBASE=home, PYTHONPATH="")
+            ask = [sys.executable, "-I", "-c", "import site; print(site.getusersitepackages())"]
+            user_site = Path(subprocess.run(ask, env=env, capture_output=True, text=True, check=True).stdout.strip())
+            self.assertTrue(str(user_site).startswith(home), user_site)
+            user_site.mkdir(parents=True)
+            (user_site / "pyvisa_sim.py").write_text("", encoding="ascii")
+            (Path(app) / "app.py").write_text(ASKS, encoding="ascii")
+            (Path(app) / "~visa_sim.py").write_bytes(SOURCE.read_bytes())
+            for extra, want in ((["--user-site"], self.FLAGS), ([], "")):
+                with self.subTest(extra=extra):
+                    proc = subprocess.run([sys.executable, "-I", "~visa_sim.py", "--sim-flags"] + extra, cwd=app, env=env,
+                                          capture_output=True, text=True)
+                    self.assertEqual((proc.returncode, proc.stdout.strip()), (0, want), proc.stderr)
+
+    @unittest.skipIf(importlib.util.find_spec("pyvisa_sim"), "this machine has pyvisa_sim")
     def test_asked_but_not_installed(self):
         self.assertEqual(self._flags(ASKS, installed=False), "")
 
@@ -373,6 +402,13 @@ class SimulatorWiring(unittest.TestCase):
         self.assertIn('\nif "%HP_ENV_MODE%"=="system" goto :visa_sim_flags\n', self._sub("compute_collect_flags"))
         scan = self._sub("visa_sim_scan")
         self.assertIn('if "%NEED_VISA%"=="0" exit /b 0', scan, "that run may have no requirements.txt, so the import counts too")
+
+    def test_a_system_python_build_looks_at_the_users_own_packages_too(self):
+        flags = self._sub("visa_sim_flags")
+        clear = flags.index('set "HP_VISA_SIM_USER="\n')
+        user = flags.index('if /I "%HP_ENV_MODE%"=="system" set "HP_VISA_SIM_USER=--user-site"\n')
+        scan = flags.index('call :visa_sim_scan --sim-flags %HP_VISA_SIM_USER%\n')
+        self.assertTrue(clear < user < scan, (clear, user, scan))
 
     def test_the_options_join_the_ones_every_pyinstaller_build_gets(self):
         self.assertIn('set "HP_PYI_COLLECT=%HP_PYI_COLLECT% %HP_VISA_SIM%"', self._sub("visa_sim_flags"))

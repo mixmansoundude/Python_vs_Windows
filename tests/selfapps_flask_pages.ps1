@@ -8,6 +8,8 @@
 # One folder, three default bootstraps. The program is written below: app.py with a templates and a static folder and
 # app.run(debug=True), a package shop with a Blueprint whose template_folder has a name of its own, and a folder "private"
 # that no page uses. Its address /stop ends it with exit code 0, so a run ends by itself, as Ctrl+C would end it.
+# derived requirement: both import Flask with "from flask import *", as many programs do; that form once recorded no page
+# folder, so the EXE answered every page with error 500 (CodeRabbit, PR 628).
 #   self.flask.pages        first run: the home page, the style sheet and the shop page come from the EXE with status 200, the
 #                           console names the folders and says what to do after a change and how to build by hand, and the
 #                           EXE's own listing holds nothing of "private"
@@ -99,13 +101,13 @@ Copy-Item -LiteralPath $batchPath -Destination $work -Force
 $files = [ordered]@{
     'requirements.txt' = @('flask')
     'app.py' = @(
-        'import os', '', 'from flask import Flask, render_template', '', 'from shop import shop_pages', '',
+        'import os', '', 'from flask import *', '', 'from shop import shop_pages', '',
         'app = Flask(__name__)', 'app.register_blueprint(shop_pages, url_prefix="/shop")', '', '',
         '@app.route("/")', 'def home():', '    return render_template("home.html")', '', '',
         '@app.route("/stop")', 'def stop():', '    os._exit(0)', '', '',
         'if __name__ == "__main__":', '    app.run(debug=True, port=5061)')
     'shop\__init__.py' = @(
-        'from flask import Blueprint, render_template', '',
+        'from flask import *', '',
         'shop_pages = Blueprint("shop", __name__, template_folder="pages")', '', '',
         '@shop_pages.route("/")', 'def shop():', '    return render_template("shop.html")')
     'templates\home.html' = @('<link rel="stylesheet" href="{{ url_for(''static'', filename=''style.css'') }}">', '<h1>HOME_ONE</h1>')

@@ -79,6 +79,16 @@ class Rename(unittest.TestCase):
         if sys.version_info < (3, 13):  # 3.13 dropped cgi
             self.assertEqual(self.run_tool("cgi\n"), ("cgi\n", []))
 
+    def test_a_module_inside_an_environment_of_any_name_does_not_count(self):
+        # CodeRabbit, PR 628: an environment holds installed packages, not the program's modules, whatever its folder is called.
+        for local in (("tutorial-env/pyvenv.cfg", "tutorial-env/Include/git.py"), ("git/pyvenv.cfg",),
+                      ("git/conda-meta/history",)):
+            with self.subTest(local=local):
+                self.assertEqual(self.run_tool("git\n", local=local), ("gitpython\n", ["git gitpython"]))
+        for local in (("git/__init__.py",), ("git/helpers.py",)):  # the program's own folder, with or without __init__.py
+            with self.subTest(local=local):
+                self.assertEqual(self.run_tool("git\n", local=local), ("git\n", []))
+
     def test_a_missing_scan_or_table_changes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             for args in (["none.txt", str(TABLE), "r.txt"], [str(TOOL), "none.py", "r.txt"], []):

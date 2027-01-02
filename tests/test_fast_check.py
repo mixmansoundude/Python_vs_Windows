@@ -34,6 +34,26 @@ def _run_check(cwd, exe="dist/myapp.exe", mode="check"):
     return result.returncode, result.stdout.strip(), result.stderr
 
 
+def make_unreadable(case, path):
+    """The file is still listed and reading it fails, for any user on any system: on Windows this process holds it, elsewhere
+    it becomes a link to nothing."""
+    if os.name == "nt":
+        import msvcrt
+        handle = open(path, "r+b")
+        size = os.path.getsize(path)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, size)
+
+        def release():
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, size)
+            handle.close()
+
+        case.addCleanup(release)
+    else:
+        path.unlink()
+        path.symlink_to(path.parent / "no-such-file")
+
+
 @unittest.skipUnless(PWSH, "pwsh not available")
 class FreshnessBehavior(unittest.TestCase):
     def setUp(self):
@@ -158,6 +178,24 @@ class FreshnessBehavior(unittest.TestCase):
         _run_check(self.root, mode="write")
         rc, out, err = _run_check(self.root)
         self.assertEqual(out, "fresh", err)
+
+    def test_a_file_that_cannot_be_read_is_not_fresh(self):
+        # CodeRabbit, PR 628: a failed read kept the bytes of the file before it, so a twin of that file still counted.
+        (self.root / "a_twin.py").write_text("print('same')\n")
+        (self.root / "b_twin.py").write_text("print('same')\n")
+        _run_check(self.root, mode="write")
+        self.assertEqual(_run_check(self.root)[1], "fresh")
+        make_unreadable(self, self.root / "b_twin.py")
+        rc, out, err = _run_check(self.root)
+        self.assertNotEqual(out, "fresh", err)
+
+    def test_a_write_that_cannot_read_a_file_keeps_no_hash_and_fails(self):
+        # run_setup.bat warns on a nonzero code that the next run will build the EXE again; with no hash file it does.
+        _run_check(self.root, mode="write")
+        make_unreadable(self, self.root / "entry.py")
+        rc, out, err = _run_check(self.root, mode="write")
+        self.assertNotEqual(rc, 0, err)
+        self.assertFalse((self.root / "~fast_check.hash.txt").exists())
 
     def test_missing_exe_is_not_fresh(self):
         _run_check(self.root, mode="write")
