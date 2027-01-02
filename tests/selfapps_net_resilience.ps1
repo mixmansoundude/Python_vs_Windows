@@ -719,6 +719,7 @@ function Invoke-SwapScenario {
         ('set "HP_EMBED_DIR=' + $embedDir + '"'),
         ('set "HP_EMBED_SWAP_DIR=' + $swapDir + '"'),
         'set "HP_EMBED_SWAP_MINOR=3.12"',
+        'set "HP_EMBED_SWAP_TAG=swapped"',
         'call :swap_body',
         'exit /b 0',
         ':swap_body'

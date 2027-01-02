@@ -33,7 +33,7 @@ function Write-NdjsonRow {
 # What a run must show. Takes plain values, so tests/test_embed_sdist.py can run it on made-up runs.
 function Get-EmbedSdistProblems {
     param([string]$Console, [string]$SetupLog, [string]$Installed, [string]$RunOut, [string]$State, [int]$ExitCode,
-          [string]$PublicWant, [string]$PublicSeen)
+          [string]$PublicWant, [string]$PublicSeen, [int]$BuiltWheels)
     $found = New-Object System.Collections.Generic.List[string]
     if (-not $Console.Contains('[BOOT] REQ-009: Selected Python provider: Embedded Python (python.org).')) {
         $found.Add('premise: the embedded Python was not the provider')
@@ -51,6 +51,7 @@ function Get-EmbedSdistProblems {
         $found.Add('pipreqs could not be installed')
     }
     if ($Installed -notmatch '(?m)^docopt==0\.6\.2[ \t\r]*$') { $found.Add('docopt==0.6.2 is not installed') }
+    if ($BuiltWheels -lt 1) { $found.Add('docopt==0.6.2 was not built from its source archive in this run') }
     if ($RunOut -notmatch '(?m)^EMBED_SDIST_OK 0\.6\.2[ \t\r]*$') { $found.Add('the program did not run with docopt') }
     if ($State -eq 'error') { $found.Add('the status file says state error') }
     if ($ExitCode -ne 0) { $found.Add('the bootstrapper ended with exit code ' + $ExitCode) }
@@ -86,6 +87,9 @@ if (-not (Test-Path -LiteralPath $batchPath)) {
 
 $work = Join-Path $here '~selftest_embed_sdist'
 $pub = Join-Path ([System.IO.Path]::GetTempPath()) ('pvw_public_embsd_' + ([guid]::NewGuid().ToString('N').Substring(0, 8)))
+# derived requirement: pip keeps the wheel it builds from a source archive and installs it from its cache the next time, and another
+# scenario of this job builds docopt too, so this run gets a cache of its own and the row needs the built wheel in it.
+$pipCache = Join-Path ([System.IO.Path]::GetTempPath()) ('pvw_pipcache_embsd_' + ([guid]::NewGuid().ToString('N').Substring(0, 8)))
 $problems = @()
 $details = [ordered]@{ public = $pub }
 
@@ -119,6 +123,8 @@ try {
     $launch.Add('set "HP_TEST_FORCE_EMBED_REAL=1"')
     $launch.Add('set "PUBLIC=' + $pub + '"')
     $launch.Add('set PUBLIC> ~embsd_public.txt')
+    $launch.Add('set "PIP_CACHE_DIR=' + $pipCache + '"')
+    $launch.Add('set "PIP_NO_CACHE_DIR="')
     $launch.Add('call run_setup.bat > ~embsd_bootstrap.log 2>&1 < nul')
     $launch.Add('exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $work '~embsd_launch.cmd') -Value $launch -Encoding Ascii
@@ -140,13 +146,15 @@ try {
     if ($m.Success) { $publicSeen = $m.Groups[1].Value }
     $installed = Read-Text (Join-Path $work '~dependency_installed.txt')
     $runOut = Read-Text (Join-Path $work '~run.out.txt')
+    $builtWheels = @(Get-ChildItem -LiteralPath (Join-Path $pipCache 'wheels') -Recurse -Filter 'docopt-0.6.2-*.whl' -ErrorAction SilentlyContinue).Count
     $state = ''
     try { $state = [string](Get-Content -LiteralPath (Join-Path $work '~bootstrap.status.json') -Raw -ErrorAction Stop | ConvertFrom-Json).state } catch { $state = 'no status file' }
 
     $problems = @(Get-EmbedSdistProblems -Console $console -SetupLog $setupText -Installed $installed -RunOut $runOut `
-        -State $state -ExitCode $exitCode -PublicWant $pub -PublicSeen $publicSeen)
+        -State $state -ExitCode $exitCode -PublicWant $pub -PublicSeen $publicSeen -BuiltWheels $builtWheels)
     if ($timedOut) { $problems += 'the bootstrapper did not end within 20 minutes' }
     $details['publicSeen'] = $publicSeen
+    $details['builtWheels'] = $builtWheels
     $details['state'] = $state
     $details['exitCode'] = $exitCode
     $details['installed'] = @($installed -split "`r?`n" | Where-Object { $_ } | Select-Object -First 10)
@@ -161,6 +169,7 @@ try {
 $details['problems'] = $problems
 Write-NdjsonRow ([ordered]@{ id='self.embed.sdist.build'; req='REQ-009'; pass=($problems.Count -eq 0); desc=$rowDesc; details=$details })
 if (Test-Path -LiteralPath $pub) { & cmd.exe /c rd /s /q $pub 2>&1 | Out-Null }
+if (Test-Path -LiteralPath $pipCache) { & cmd.exe /c rd /s /q $pipCache 2>&1 | Out-Null }
 
 if ($problems.Count -gt 0) {
     Write-Host ('embedded Python package build: ' + ($problems -join '; '))

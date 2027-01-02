@@ -426,4 +426,6 @@ if ($env:HP_FORCE_CONDA_ONLY -eq '1') {
             completedGracefully   = $wsInvalidCompletedGracefully
         }
     })
+    # derived requirement: this run installed Miniconda into a PUBLIC folder of its own, which would otherwise stay on the runner.
+    Remove-Item -LiteralPath $wsInvalidPublic -Recurse -Force -ErrorAction SilentlyContinue
 }
