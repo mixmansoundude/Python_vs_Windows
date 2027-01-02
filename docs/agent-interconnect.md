@@ -62,6 +62,11 @@ cannot (Item 83). Coupled by exact strings: `Your Python program has a syntax er
 in `tests/harness.ps1`, `BatchCallSite` in `tests/test_preflight_check.py`). The call to `:define_helper_payloads`
 (see the first section) already precedes this subroutine.
 
+**Exit 1 also runs `:syntax_hint`** (`tools/syntax_hint.py`, `HP_SYNTAX_HINT`, README REQ-021.18 and .19): it prints the
+hint for a pasted `pip install` line or a `"C:\Users"` string between Python's message and `Fix the syntax error shown
+above`, or nothing. It is a helper of its own because `preflight_check.py` has about 100 characters left before the
+8191 limit. `selfapps_preflight.ps1` reads the changed line back from the console as the only hint line with no `***`.
+
 **A second caller of the same helper: `:verify_find_entry_helper`** (checks the bootstrapper's own
 `~find_entry.py` before entry selection) emits `~preflight_check.py` itself and runs it on the helper. It used to
 run `py_compile` too, so an unwritable `__pycache__` failed it and the run stopped with `Could not determine entry

@@ -3032,6 +3032,64 @@ dependencies or with building the EXE. ***`.) `~bootstrap.status.json` correctly
 environment creation that ran BEFORE this check are left intact (nothing is torn down), so a fixed
 file on the next run reuses them.
 
+Two lines that beginners paste get a hint after Python's own words (README REQ-021.18 and REQ-021.19,
+`tools/syntax_hint.py`), and the program is never changed for you. REAL CI CAPTURE, run `52178856663`,
+`real` lane (the date and time in front of the one log line are left out):
+
+```
+*** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
+*** The mistake is in your own program. It is not a problem with installing dependencies or with building the EXE. ***
+*** File: "scores.py" ***
+[ERROR] REQ-021: entry failed the syntax check: scores.py
+  File "scores.py", line 1
+    !pip install colorama
+    ^
+SyntaxError: invalid syntax
+
+*** HINT: line 1 is a command for a notebook or a command window, not Python code. ***
+*** It is not needed here: run_setup.bat installs the packages that your program imports. ***
+*** Delete line 1, or change it to this: ***
+# !pip install colorama
+*** Do the same with any other line like it. If a package is missing after that, write its name ***
+*** as it stands in that line into a file named requirements.txt, one name per line. ***
+
+*** Fix the syntax error shown above, then run this batch again. ***
+```
+
+```
+*** [ERROR] REQ-021: Your Python program has a syntax error and cannot run. ***
+*** The mistake is in your own program. It is not a problem with installing dependencies or with building the EXE. ***
+*** File: "scores.py" ***
+[ERROR] REQ-021: entry failed the syntax check: scores.py
+  File "scores.py", line 5
+    folder = "C:\Users\Public"
+             ^^^^^^^^^^^^^^^^^
+SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: truncated \UXXXXXXXX escape
+
+*** HINT: the text in quotes at line 5 has a \ in it, as Windows paths do. Python reads a \ ***
+*** there as the start of a special character, such as \n for a new line, and it cannot read this one. ***
+*** Put the letter r in front of the opening quote. Line 5 is then: ***
+folder = r"C:\Users\Public"
+*** Do the same with any other line like it. ***
+
+*** Fix the syntax error shown above, then run this batch again. ***
+```
+
+A `pip install` command that a `\` carries over more than one line is named as lines (from source, not a Windows capture):
+
+```
+*** HINT: lines 1 to 2 are a command for a notebook or a command window, not Python code. ***
+*** It is not needed here: run_setup.bat installs the packages that your program imports. ***
+*** Delete lines 1 to 2, or change them to this one line: ***
+# !pip install pandas matplotlib
+*** Do the same with any other line like it. If a package is missing after that, write its name ***
+*** as it stands in that line into a file named requirements.txt, one name per line. ***
+```
+
+A command that is indented, or that stands where an `if` or `def` needs an indented line, is shown as `pass  # ...`, so
+that the block is not left empty. A path line that is not plain ASCII, or that still fails with the `r`, is explained
+with an example instead.
+
 A file saved by Notepad as ANSI or Unicode is reported differently (README REQ-021.7, from source, not a Windows capture):
 
 ```

@@ -1478,6 +1478,10 @@ program that is valid.
   answer is empty or not one of the choices and, without waiting, in a non-interactive run.
 - **REQ-021.14** [major] The bootstrapper **shall**, after REQ-021.8, end the run in the entry file's folder without
   installing the program's packages, building an EXE or starting the entry file there.
+- **REQ-021.18** [minor] The report under REQ-021.2 **shall**, when Python stops at a `pip install` command
+  in the entry file, name the line, the reason and the changed line.
+- **REQ-021.19** [minor] The report under REQ-021.2 **shall**, when Python stops at a `\` in quotes that it cannot
+  read as a special character, name the line, the reason and the letter `r` that goes in front of the opening quote.
 
 > **Notes (non-normative).**
 > - Rationale: a syntax error makes the program unrunnable under the interpreter and under PyInstaller, so
@@ -1527,6 +1531,15 @@ program that is valid.
 >   was set up there. After the choice of all steps the exit code is the one of the new run, whose log and status file are
 >   in the folder above.
 > - `HP_TEST_PACKAGE_ANSWER` (A, S or N) answers the question in a test run.
+> - REQ-021.18 and REQ-021.19 (`tools/syntax_hint.py`, run only after exit 1): two lines that beginners paste. A
+>   `!pip install` line comes from a notebook or a chatbot answer; `"C:\Users\..."` holds `\U`, which opens a character
+>   code. Python's own words stay on top, the hint follows them, and the program is never edited. The changed path
+>   line is shown only when it is plain ASCII and a compile in memory shows that it removes the error; a text over
+>   several lines gets the advice alone. A path that ends in `\` before the closing quote is another error
+>   (`unterminated string literal`) that an `r` does not solve, so it gets no hint. A command that a `\` carries over
+>   several lines is shown as one line, a block that the paste left empty gets `pass`, and another drive path on the
+>   same line gets the `r` too, because Python reads `C:\temp\new` with a tab and a new line in it and says nothing.
+>   Found by the real-world programs `colab_pip_line` and `windows_path_escape` (PR #612).
 
 ---
 
@@ -2179,8 +2192,8 @@ Update the corresponding `set "HP_*"=...` line under `:define_helper_payloads` w
 
 **Payload inventory and PayloadSync coverage** (counted from `run_setup.bat` on 2027-01-02;
 `tests/test_payload_inventory.py` recounts it on every run and fails when this paragraph and the file disagree,
-because the count had drifted twice by hand). Of the 37 embedded `HP_*` payloads, 35 have a canonical `tools/`
-source file (28 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
+because the count had drifted twice by hand). Of the 38 embedded `HP_*` payloads, 36 have a canonical `tools/`
+source file (29 Python, 7 PowerShell) *and* a unit test in the matching `tests/test_*.py` file that asserts the
 embedded base64 is byte-for-byte in sync with that source. `HP_PREP_REQUIREMENTS` is a deliberate partial case: its canonical source is a byte-for-byte decode of the
 currently embedded payload with NO header comment added, since this payload's CMD 8191-char line budget is the
 tightest in the whole file -- even a minimal "canonical source" pointer would cost more margin than is safely
