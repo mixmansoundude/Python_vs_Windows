@@ -1,4 +1,4 @@
-"""Unit test of tests/selfapps_req_file.ps1 (README REQ-005.17 to .22): a UTF-16 requirements.txt, and os or tkinter in it.
+"""Unit test of tests/selfapps_req_file.ps1 (README REQ-005.17 to .25): a UTF-16 or ANSI requirements.txt, and os or tkinter in it.
 
 What really happens is checked on Windows by that script (rows self.reqfile.*, contract-uv lane).
 This file keeps the parts a reader on any machine can check: the literal row ids and tags, the registry entry, the gating
@@ -16,23 +16,27 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "tests" / "selfapps_req_file.ps1"
 WORKFLOW = REPO / ".github" / "workflows" / "batch-check.yml"
 NDJSON_DOC = REPO / "docs" / "agent-ndjson.md"
-ROWS = [("self.reqfile.utf16", "REQ-005.17, REQ-005.18"), ("self.reqfile.names", "REQ-005.19, REQ-005.20"),
+ROWS = [("self.reqfile.utf16", "REQ-005.17, REQ-005.18"), ("self.reqfile.ansi", "REQ-005.23, REQ-005.24, REQ-005.25"),
+        ("self.reqfile.names", "REQ-005.19, REQ-005.20"),
         ("self.reqfile.nohelper", "REQ-005.22"), ("self.reqfile.helperfails", "REQ-005.22")]
 JUDGE = "Get-ReqFileProblems"
 EVIDENCE = ("~req_file_console.log", "~req_file_launch.cmd", "~setup.log", "requirements.txt", "requirements.auto.txt",
-            "~requirements.autopep.txt", "~run.out.txt", "~run.err.txt", "~bootstrap.status.json")
+            "~requirements.autopep.txt", "~run.out.txt", "~run.err.txt", "~bootstrap.status.json", "requirements.original.txt")
 
 GOOD = dict(
     Requirements="six==1.16.0\r\n# os\r\ncolorama\n", Lines="six==1.16.0|# os|colorama",
     Console="[INFO] name parts of Python itself, not packages: os (line 2)\r\n[INFO] Setup put a # in front of them\r\n",
     Told="os (line 2)|Setup put a # in front of them",
     SetupText="[INFO] EXE smokerun: exited 0 (ok)\r\n", RunOut="REQ_FILE_OK six 1.16.0 True\r\n",
-    StatusState="ok", ExitCode=0, TimedOut=False)
+    StatusState="ok", ExitCode=0, TimedOut=False, Backup="as-was", WantBackup="as-was")
 
 CASES = {
     # name: (changed arguments, words of the one problem expected)
     "timed_out": (dict(TimedOut=True), "did not finish"),
-    "garbled": (dict(Requirements="\u00ff\u00fe\r\n" + GOOD["Requirements"]), "is not plain text"),
+    "garbled": (dict(Requirements="\ufffd\ufffd\r\n" + GOOD["Requirements"]), "is not UTF-8 text"),
+    "no_backup": (dict(Backup="missing"), "is missing, expected as-was"),
+    "backup_changed": (dict(Backup="changed"), "is changed, expected as-was"),
+    "backup_not_wanted": (dict(WantBackup="missing"), "is as-was, expected missing"),
     "line_lost": (dict(Requirements="six==1.16.0\r\n# os\r\n"), "does not hold the line: colorama"),
     "line_changed": (dict(Requirements="six==1.16.0\r\nos\r\ncolorama\n"), "does not hold the line: # os"),
     "not_told": (dict(Console=GOOD["Console"].replace("(line 2)", "")), "does not say: os (line 2)"),
@@ -62,7 +66,7 @@ class ScriptAndWorkflow(unittest.TestCase):
         self.assertIsNotNone(block, "no step runs tests\\selfapps_req_file.ps1")
         self.assertIn("matrix.mode == 'contract-uv'", block)
         self.assertNotIn("continue-on-error", block)
-        for folder in ("utf16", "names", "nohelper", "helperfails"):
+        for folder in ("utf16", "ansi", "names", "nohelper", "helperfails"):
             for name in EVIDENCE:
                 self.assertIn("            tests/~selftest_reqfile_%s/%s\n" % (folder, name), wf)
                 self.assertIn("            tests\\~selftest_reqfile_%s\\%s\n" % (folder, name), wf)

@@ -258,6 +258,12 @@ class KeptComments(unittest.TestCase):
         self.assertEqual(c.run(), 0)
         self.assertEqual(c.merged, ["six>=1.16.0  # in C:\\ ", "certifi"])
 
+    def test_an_added_package_is_not_read_into_a_last_comment_that_ends_in_a_backslash(self):
+        # CodeRabbit on PR #600: pip joins the added line to that comment and installs without it
+        c = self.case(req="certifi  # in C:\\\n", pep723=lines("six"))
+        self.assertEqual(c.run(), 0)
+        self.assertEqual(c.merged, ["certifi  # in C:\\ ", "six"])
+
     def test_the_next_run_over_a_commented_file_changes_nothing(self):
         c = self.case(req=self.COMMENTED, pep723=lines("pyvisa>=1.13", "matplotlib>=3.9"))
         c.run()

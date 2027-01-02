@@ -1848,8 +1848,8 @@ jobs:
         run: |
           & tests\selfapps_picker_wait.ps1
 
-      # README REQ-005.17 to .22: two beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
-      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter). Four default
+      # README REQ-005.17 to .25: beginner mistakes in requirements.txt, found by the real-world programs of PR 612: a file
+      # that Windows PowerShell saved as UTF-16, and lines that name modules of Python itself (os, tkinter); Item 149 added an ANSI file. Five default
       # bootstraps of programs that print the version of a pinned package. contract-uv only, gating from its first run.
       - name: "Self-test: a UTF-16 requirements.txt, and os or tkinter in it (contract-uv only)"
         if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
@@ -3430,6 +3430,28 @@ jobs:
             tests\~selftest_reqfile_utf16\~run.err.txt
             tests/~selftest_reqfile_utf16/~bootstrap.status.json
             tests\~selftest_reqfile_utf16\~bootstrap.status.json
+            tests/~selftest_reqfile_utf16/requirements.original.txt
+            tests\~selftest_reqfile_utf16\requirements.original.txt
+            tests/~selftest_reqfile_ansi/~req_file_console.log
+            tests\~selftest_reqfile_ansi\~req_file_console.log
+            tests/~selftest_reqfile_ansi/~req_file_launch.cmd
+            tests\~selftest_reqfile_ansi\~req_file_launch.cmd
+            tests/~selftest_reqfile_ansi/~setup.log
+            tests\~selftest_reqfile_ansi\~setup.log
+            tests/~selftest_reqfile_ansi/requirements.txt
+            tests\~selftest_reqfile_ansi\requirements.txt
+            tests/~selftest_reqfile_ansi/requirements.auto.txt
+            tests\~selftest_reqfile_ansi\requirements.auto.txt
+            tests/~selftest_reqfile_ansi/~requirements.autopep.txt
+            tests\~selftest_reqfile_ansi\~requirements.autopep.txt
+            tests/~selftest_reqfile_ansi/~run.out.txt
+            tests\~selftest_reqfile_ansi\~run.out.txt
+            tests/~selftest_reqfile_ansi/~run.err.txt
+            tests\~selftest_reqfile_ansi\~run.err.txt
+            tests/~selftest_reqfile_ansi/~bootstrap.status.json
+            tests\~selftest_reqfile_ansi\~bootstrap.status.json
+            tests/~selftest_reqfile_ansi/requirements.original.txt
+            tests\~selftest_reqfile_ansi\requirements.original.txt
             tests/~selftest_reqfile_names/~req_file_console.log
             tests\~selftest_reqfile_names\~req_file_console.log
             tests/~selftest_reqfile_names/~req_file_launch.cmd
@@ -3448,6 +3470,8 @@ jobs:
             tests\~selftest_reqfile_names\~run.err.txt
             tests/~selftest_reqfile_names/~bootstrap.status.json
             tests\~selftest_reqfile_names\~bootstrap.status.json
+            tests/~selftest_reqfile_names/requirements.original.txt
+            tests\~selftest_reqfile_names\requirements.original.txt
             tests/~selftest_reqfile_nohelper/~req_file_console.log
             tests\~selftest_reqfile_nohelper\~req_file_console.log
             tests/~selftest_reqfile_nohelper/~req_file_launch.cmd
@@ -3466,6 +3490,8 @@ jobs:
             tests\~selftest_reqfile_nohelper\~run.err.txt
             tests/~selftest_reqfile_nohelper/~bootstrap.status.json
             tests\~selftest_reqfile_nohelper\~bootstrap.status.json
+            tests/~selftest_reqfile_nohelper/requirements.original.txt
+            tests\~selftest_reqfile_nohelper\requirements.original.txt
             tests/~selftest_reqfile_helperfails/~req_file_console.log
             tests\~selftest_reqfile_helperfails\~req_file_console.log
             tests/~selftest_reqfile_helperfails/~req_file_launch.cmd
@@ -3484,6 +3510,8 @@ jobs:
             tests\~selftest_reqfile_helperfails\~run.err.txt
             tests/~selftest_reqfile_helperfails/~bootstrap.status.json
             tests\~selftest_reqfile_helperfails\~bootstrap.status.json
+            tests/~selftest_reqfile_helperfails/requirements.original.txt
+            tests\~selftest_reqfile_helperfails\requirements.original.txt
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log
             tests\~selftest_warnfix_pypi\~warnfix_pypi_console.log
             tests/~selftest_warnfix_pypi/~warnfix_pypi_launch.cmd

@@ -1350,7 +1350,8 @@ self.entry.py37.unparseable
 
 ## selfapps-embed-sdist NDJSON rows (selfapps_embed_sdist.ps1, real lane only, gating, Item 146)
 
-One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel.
+One real bootstrap that reaches the embedded Python and installs `docopt==0.6.2`, which has no wheel. The run has a pip
+cache of its own, and the row also needs the wheel docopt built in it, so a wheel left by another scenario cannot pass it.
 
 ```
 self.embed.sdist.build
@@ -1619,6 +1620,8 @@ folder.`: the first run of these rows (PR #507, run `40074772192`) showed all of
 minor and no WARN, because a chain with neither uv nor Miniconda reaches the embed tier before `~detect_python.py` has run, so
 the tier saw no request; it now runs that helper under its own fresh interpreter. Skips on non-Windows and under
 `HP_FORCE_CONDA_ONLY=1`.
+
+`floor` also requires (Item 152) that the swap line says `swapped to Python`, never `swapped to requested Python`.
 
 `isolated` (Item 120, a `python-3.99` request like `ceiling`, run with a decoy Miniconda): every run of the script gets its own
 `PUBLIC` (`<work>_public`, set inside `Invoke-Bootstrap`, so the product never sees the runner's real
@@ -2907,8 +2910,10 @@ self.collect.unused
 
 ## selfapps-req-file NDJSON rows (selfapps_req_file.ps1, contract-uv lane only, GATING)
 
-README REQ-005.17 to .22, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
-52106223009). Four default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_names`, `_nohelper`, `_helperfails`).
+README REQ-005.17 to .25, found by the real-world programs `watermark_utf16_reqs` and `sales_report_stdlib_reqs` (PR #612, run
+52106223009). Five default bootstraps, each in a folder of its own (`tests/~selftest_reqfile_utf16`, `_ansi`, `_names`, `_nohelper`,
+`_helperfails`). `self.reqfile.ansi` (Item 149): requirements.txt is cp1252 with accented comments, which uv refuses. A run that
+changes the file must also keep it as it was in `requirements.original.txt`; a run that does not must write no such file.
 `self.reqfile.utf16`: requirements.txt holds `six==1.16.0` in UTF-16, as Windows PowerShell writes `pip freeze > requirements.txt`,
 and the program also imports colorama, which the scan adds. `self.reqfile.names`: requirements.txt lists `os`, `tkinter` and
 `datetime` beside `six==1.16.0`. `self.reqfile.nohelper`: the check cannot be written (`HP_TEST_FORCE_EMIT_FAIL`), the window says so
@@ -2921,6 +2926,7 @@ broken rule, `details.requirements` is the final file. All skip with `skip=true`
 
 ```
 self.reqfile.utf16
+self.reqfile.ansi
 self.reqfile.names
 self.reqfile.nohelper
 self.reqfile.helperfails

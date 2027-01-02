@@ -232,7 +232,7 @@ function Get-EmbedFacts {
     param([string]$Name, [string]$RuntimeTxt, [string]$Pyproject = '', [switch]$Polluted)
     $f = [ordered]@{
         timedOut = $false; exitCode = -1; statusState = ''; providerLine = $false; appLine = ''; interpreterMinor = ''
-        embedDirExists = $false; swapDirLeft = $false; nested = $false; dlls = @(); swappedLog = $false; warnLine = ''
+        embedDirExists = $false; swapDirLeft = $false; nested = $false; dlls = @(); swappedLog = $false; swappedOtherLog = $false; warnLine = ''
         swapFailedLog = $false; requestLog = $false; error = $null; work = ''
         publicSeen = ''; publicIsolated = $false; polluted = [bool]$Polluted; decoyPublic = ''; decoyCalls = 0; decoyFirstCall = ''
     }
@@ -256,6 +256,8 @@ function Get-EmbedFacts {
         $combined = $r.boot + "`n" + $r.setup
         $f.providerLine = [bool]($combined -match [regex]::Escape('Selected Python provider: Embedded Python (python.org).'))
         $f.swappedLog = [bool]($combined -match 'embed fallback: swapped to requested Python')
+        # Item 152: a swap to the floor is not the requested version, so its line must not say it is.
+        $f.swappedOtherLog = [bool]($combined -match 'embed fallback: swapped to Python \d')
         $f.swapFailedLog = [bool]($combined -match 'embed version swap failed')
         $f.requestLog = [bool]($combined -match [regex]::Escape('[INFO] embed fallback: a Python version request was found in this folder.'))
         $mWarn = [regex]::Match($combined, '(?m)\[WARN\] REQ-009: requested Python not in embed table; using (\d+\.\d+) instead\.')
@@ -315,11 +317,11 @@ $d['latestMinor'] = $latestMinor
 $d['floorMinor'] = $floorMinor
 $d['dllExpected'] = $wantDll
 $passFloor = $tableOk -and (-not $d.timedOut) -and ($d.exitCode -eq 0) -and ($d.statusState -eq 'embed_env' -or $d.statusState -eq 'ok') -and $d.providerLine -and $d.requestLog -and (-not $d.swapFailedLog) -and
-    ($d.warnLine -eq $floorMinor) -and ($d.appLine -eq $floorMinor) -and ($d.interpreterMinor -eq $floorMinor) -and $d.embedDirExists -and (-not $d.swapDirLeft) -and (-not $d.nested) -and
+    ($d.warnLine -eq $floorMinor) -and (-not $d.swappedLog) -and $d.swappedOtherLog -and ($d.appLine -eq $floorMinor) -and ($d.interpreterMinor -eq $floorMinor) -and $d.embedDirExists -and (-not $d.swapDirLeft) -and (-not $d.nested) -and
     ($d.dlls -contains $wantDll) -and ($d.dlls.Count -eq 1) -and $d.publicIsolated
 Write-NdjsonRow ([ordered]@{
     id = 'self.embed.version.floor'; req = 'REQ-009'; pass = [bool]$passFloor
-    desc = 'README REQ-009 Tier 5: a request below the oldest minor the embed table holds warns that it is not in the table and runs under the floor minor'
+    desc = 'README REQ-009 Tier 5: a request below the oldest minor the embed table holds warns that it is not in the table, runs under the floor minor and does not call that the requested version'
     details = $d
 })
 
