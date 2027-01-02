@@ -2121,10 +2121,14 @@ name, or `:visa_subfolder_gate`, must understand these.**
 The briefing writes `~exe_saved_data.txt` and `:try_fast_exe` only types it, because the cached EXE starts before an interpreter is
 chosen: `HP_PY` is empty there, so the finder cannot run and the command line in the note could not be printed. The file cannot go
 stale on that path, since a changed `.py` rebuilds the EXE and the briefing of that run rewrites or deletes it. A run without
-`HP_FRESH_BUILD_OK` must not delete it: after a typing error that is undone, the EXE in `dist` is the cached one again. The lines of the note go
+`HP_FRESH_BUILD_OK` must neither delete nor rewrite it: after a typing error that is undone, the EXE in `dist` is the cached one
+again, and after a declined system-Python build the briefing speaks of the old EXE, which the changed code did not build. Such a
+run goes straight to `:pfb_saved_data_show`. The lines of the note go
 to a file, so the demo doc ratchet does not see them; `tests/test_exe_saved_data.py` holds them to demo doc Scenario 43d instead.
 The finder is static on purpose: the check run gets no keyboard, so a menu program never reaches its save, and the temporary folder
-is gone when the run ends. Its payload line has about 190 characters left (some 140 bytes of source), so a larger rule needs an old one shortened.
+is gone when the run ends. A plain assignment (a direct statement of the module or of a function) hides the earlier values of its
+name from the code below it, so that a name given a new path is not judged by the old one; one inside an `if` or a loop only adds a
+value. Its payload line has about 50 characters left (some 35 bytes of source), so a larger rule needs an old one shortened.
 
 ---
 

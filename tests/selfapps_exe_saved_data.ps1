@@ -4,14 +4,16 @@
 # A program that saves a file next to its own .py through __file__ (an expense tracker, a to-do list) reads as a full success:
 # the check run exits 0 and the briefing says the EXE is ready. In a one-file EXE, though, __file__ is in a temporary folder that
 # is deleted when the program ends, so everything the person saved is gone the next time the EXE is opened, without an error.
-# Three default bootstraps of small standard library programs, each in its own folder:
+# Bootstraps of small standard library programs, each program in its own folder:
 #
 #   loses   counts its own starts in visits.json next to __file__. The premise is shown first: the EXE says VISIT 1 at every
 #           start and visits.json is nowhere. The briefing must say so, name the line that saves, show the command that runs the
 #           program with Python (run here as printed, twice: VISIT 1, then VISIT 2) and name the change to the program
 #           (row self.saveddata.note). Then a typing error goes into app.py, a bootstrap stops at it, and the error is undone.
 #           The next bootstrap reuses the cached EXE and must show the note before it starts the program
-#           (row self.saveddata.fastpath)
+#           (row self.saveddata.fastpath). Last, the code is changed so that it saves from another line, and a bootstrap that
+#           builds no EXE (the system Python, the build declined) must show the note of the first EXE and not read the new
+#           code (row self.saveddata.nobuild)
 #   fixed   the same program after the change the note names. The EXE says VISIT 1 in the check run and VISIT 2 when it is
 #           started again, visits.json is in dist, and there is no note (row self.saveddata.fixed)
 #   quiet   reads a file next to __file__ if there is one and saves to the folder it is started in: no note
@@ -23,7 +25,7 @@
 # requirement-trace tests scan text, not PowerShell).
 #
 # Lane: contract-uv only (the lane with the most wall-clock headroom).
-# Emits: self.saveddata.note, self.saveddata.fastpath, self.saveddata.fixed, self.saveddata.quiet
+# Emits: self.saveddata.note, self.saveddata.fastpath, self.saveddata.nobuild, self.saveddata.fixed, self.saveddata.quiet
 param()
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
@@ -46,6 +48,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
     $skip = [ordered]@{ skip = $true; reason = 'non-windows-host' }
     Write-NdjsonRow ([ordered]@{ id = 'self.saveddata.note'; req = 'REQ-016.25, REQ-016.26, REQ-016.27'; pass = $true; desc = 'Note about saved files the EXE does not keep (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.saveddata.fastpath'; req = 'REQ-016.29'; pass = $true; desc = 'The note before a cached EXE is started (skipped on non-Windows)'; details = $skip })
+    Write-NdjsonRow ([ordered]@{ id = 'self.saveddata.nobuild'; req = 'REQ-016.25'; pass = $true; desc = 'A run that builds no EXE keeps the note of the last one (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.saveddata.fixed'; req = 'REQ-016.27'; pass = $true; desc = 'The change the note names keeps the file (skipped on non-Windows)'; details = $skip })
     Write-NdjsonRow ([ordered]@{ id = 'self.saveddata.quiet'; req = 'REQ-016.28'; pass = $true; desc = 'No note for a program that only reads there (skipped on non-Windows)'; details = $skip })
     exit 0
@@ -85,13 +88,15 @@ function Read-Text {
 }
 
 # One default bootstrap of app.py in $Dir with closed standard input; the console text goes to $LogName. Returns the text, or
-# throws when the run does not end in time. The settings that could skip or answer for the run are cleared in the wrapper.
+# throws when the run does not end in time. The settings that could skip or answer for the run are cleared in the wrapper;
+# $Extra holds the lines of a scenario that sets some.
 function Invoke-Bootstrap {
-    param([string]$Dir, [string]$LogName)
+    param([string]$Dir, [string]$LogName, [string[]]$Extra = @())
     $lines = @('@echo off', 'set "HP_SKIP_PIPREQS=1"', 'set "HP_SKIP_AUTOPEP_DISCOVERY=1"', 'set "HP_SKIP_NIVISA=1"')
     foreach ($k in @('HP_SKIP_ENTRY_SMOKE', 'HP_SKIP_EXE_SMOKERUN', 'HP_TEST_FORCE_EMIT_FAIL', 'HP_TEST_CHECKPOINT_ANSWER',
                      'HP_TEST_LASTCHANCE_ANSWER', 'HP_PVW_KNOWN_IDEMPOTENT', 'PVW_BUILDER', 'PVW_PROVIDER')) { $lines += ('set "' + $k + '="') }
     if (-not [Environment]::GetEnvironmentVariable('HP_CI_LANE')) { $lines += 'set "HP_CI_LANE=test"' }
+    $lines += $Extra
     $lines += @("call run_setup.bat app.py > $LogName 2>&1 < nul", 'exit /b %ERRORLEVEL%')
     Set-Content -LiteralPath (Join-Path $Dir '~sd_launch.cmd') -Value $lines -Encoding ASCII
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'call ~sd_launch.cmd') -WorkingDirectory $Dir -NoNewWindow -PassThru
@@ -125,7 +130,7 @@ function New-Case {
 
 $root = Join-Path $here '~selftest_saveddata'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-$all = @{ note = @(); fastpath = @(); fixed = @(); quiet = @() }
+$all = @{ note = @(); fastpath = @(); nobuild = @(); fixed = @(); quiet = @() }
 $seen = [ordered]@{}
 
 # --- loses: the note, both ways out of it, and the second bootstrap
@@ -166,6 +171,20 @@ try {
     elseif ($at -lt 0 -or $at -gt $start) { $all.fastpath += 'the note is not shown before the cached EXE is started' }
 } catch { $all.note += [string]$_.Exception.Message; $all.fastpath += 'not reached' }
 
+# --- loses again: a changed program whose build the person declines leaves the first EXE in dist, and its note
+try {
+    # One line more at the top: the line that saves is now 8, and the EXE in dist still saves from its line 7.
+    [System.IO.File]::WriteAllText((Join-Path $dir 'app.py'), "# changed`n" + $loses, $utf8)
+    $console = Invoke-Bootstrap $dir '~sd_console_nobuild.log' -Extra @(
+        'set "HP_OFFLINE_MODE=1"', 'set "HP_TEST_FORCE_UV_FAIL=1"', 'set "HP_TEST_FORCE_CONDA_FAIL=1"',
+        'set "HP_TEST_FORCE_VENV_FAIL=1"', 'set "HP_TEST_SYSCON_ANSWER=Y"', 'set "HP_TEST_SYSBUILD_ANSWER=N"')
+    if ($console -notmatch [regex]::Escape('system-Python EXE build consent: declined.')) { $all.nobuild += 'premise: the run did not decline the system-Python build' }
+    $at = $console.IndexOf($noteHead)
+    if ($console.IndexOf('RUNNING YOUR APP') -lt 0) { $all.nobuild += 'premise: the run showed no briefing' }
+    elseif ($at -lt 0) { $all.nobuild += 'the note of the EXE in dist is not shown' }
+    elseif ($console -notmatch 'Line 7 of app\.py saves a file' -or $console -match 'Line 8 of app\.py') { $all.nobuild += 'the note was written again from the code that was not built' }
+} catch { $all.nobuild += [string]$_.Exception.Message }
+
 # --- fixed: the change the note names
 $dir = New-Case 'fixed' $fixed
 try {
@@ -187,12 +206,12 @@ try {
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
 foreach ($case in @('loses', 'fixed', 'quiet')) {
-    foreach ($f in @('~sd_console.log', '~sd_console_typo.log', '~sd_console2.log', '~setup.log')) {
+    foreach ($f in @('~sd_console.log', '~sd_console_typo.log', '~sd_console2.log', '~sd_console_nobuild.log', '~setup.log')) {
         $src = Join-Path (Join-Path $root $case) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~sd_' + $case + '_' + $f.TrimStart('~'))) -Force }
     }
 }
-foreach ($k in @('note', 'fastpath', 'fixed', 'quiet')) {
+foreach ($k in @('note', 'fastpath', 'nobuild', 'fixed', 'quiet')) {
     Write-Host ('=== saved data, {0}: {1} problem(s) ===' -f $k, $all[$k].Count)
     foreach ($p in $all[$k]) { Write-Host ('problem: ' + $p) }
 }
@@ -209,6 +228,11 @@ Write-NdjsonRow ([ordered]@{
     details = [ordered]@{ problems = @($all.fastpath) }
 })
 Write-NdjsonRow ([ordered]@{
+    id = 'self.saveddata.nobuild'; req = 'REQ-016.25'; pass = ($all.nobuild.Count -eq 0)
+    desc = 'A run that builds no EXE shows the note of the last one and does not write it from the changed code'
+    details = [ordered]@{ problems = @($all.nobuild) }
+})
+Write-NdjsonRow ([ordered]@{
     id = 'self.saveddata.fixed'; req = 'REQ-016.27'; pass = ($all.fixed.Count -eq 0)
     desc = 'After the change the note names, the EXE keeps the file next to itself and there is no note'
     details = [ordered]@{ problems = @($all.fixed); again = [string]$seen.fixedAgain }
@@ -218,5 +242,5 @@ Write-NdjsonRow ([ordered]@{
     desc = 'A program that only reads next to __file__ and saves to the working folder gets no note'
     details = [ordered]@{ problems = @($all.quiet) }
 })
-if (($all.note.Count + $all.fastpath.Count + $all.fixed.Count + $all.quiet.Count) -gt 0) { exit 1 }
+if (($all.note.Count + $all.fastpath.Count + $all.nobuild.Count + $all.fixed.Count + $all.quiet.Count) -gt 0) { exit 1 }
 exit 0

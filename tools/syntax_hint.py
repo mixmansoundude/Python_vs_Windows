@@ -16,8 +16,9 @@ ESCAPE = r'unicodeescape|invalid \\x escape'
 TRIPLE = r'"""(?:\\.|[^\\])*?"""|' + r"'''(?:\\.|[^\\])*?'''"
 SINGLE = r'"(?:\\.|[^"\\])*"|' + r"'(?:\\.|[^'\\])*'"
 TEXT = r'#.*|(?<!\w)([a-z]{0,2})(' + TRIPLE + '|' + SINGLE + ')'
-# A string that starts like C:\name.
-DRIVE = r'''["']{1,3}[A-Za-z]:\\[^\\"']{2}'''
+# A string that starts like C:\name, or like C:\a\ with a folder of one letter. n, r and t are left out there: text such as
+# "A:\n\n" ends lines with them.
+DRIVE = r'''["']{1,3}[A-Za-z]:\\(?:[^\\"']{2}|[^\\"'nrt]\\)'''
 
 
 def error(code):

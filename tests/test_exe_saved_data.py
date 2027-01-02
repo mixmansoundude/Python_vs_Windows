@@ -190,6 +190,33 @@ LOST = {
         Player.frozen = True
         Path(__file__).with_name("state.txt").write_text("frozen")
         ''', 5, 5),
+    'an import under another name': ('''\
+        from pathlib import Path as P
+        P(__file__).with_name("state.txt").write_text("x")
+        ''', 2, 2),
+    'a module under another name': ('''\
+        import os, sqlite3 as db
+        db.connect(os.path.join(os.path.dirname(__file__), "app.db"))
+        ''', 2, 2),
+    'sqlite with the name of its argument': ('''\
+        import sqlite3
+        from pathlib import Path
+        sqlite3.connect(database=Path(__file__).parent / "state.db").close()
+        ''', 3, 3),
+    'set again only in a branch': ('''\
+        from pathlib import Path
+        p = Path(__file__).with_name("a.txt")
+        if len("x") > 1:
+            p = Path("out.txt")
+        p.write_text("x")
+        ''', 5, 2),
+    'a name joined onto itself over two lines': ('''\
+        import os
+        p = os.path.dirname(__file__)
+        p = os.path.join(
+            p, "x.txt")
+        open(p, "w").write("x")
+        ''', 5, 2),
 }
 
 KEPT = {
@@ -302,6 +329,34 @@ KEPT = {
         except AttributeError:
             base = os.path.dirname(__file__)
         open(os.path.join(base, "data.txt"), "w").write("x")
+        ''',
+    'set again before it saves': '''\
+        from pathlib import Path
+        p = Path(__file__).parent / "input.txt"
+        text = p.read_text() if p.exists() else "default"
+        p = Path("output.txt")
+        p.write_text(text)
+        ''',
+    'set again in a function': '''\
+        from pathlib import Path
+        def main():
+            path = Path(__file__).parent / "names.txt"
+            names = path.read_text() if path.exists() else ""
+            path = "out.txt"
+            open(path, "w").write(names)
+        main()
+        ''',
+    'chdir only after it saves': '''\
+        import os
+        open("out.txt", "w").write("x")
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+        ''',
+    'chdir only after it saves, in a function': '''\
+        import os
+        def save():
+            open("out.txt", "w").write("x")
+            os.chdir(os.path.dirname(__file__))
+        save()
         ''',
 }
 
@@ -418,6 +473,16 @@ class Batch(unittest.TestCase):
         deletes = re.findall(r'^.*\bdel "~exe_saved_data\.txt".*$', self.text, re.M)
         self.assertEqual(len(deletes), 1)
         self.assertTrue(deletes[0].startswith('if defined HP_FRESH_BUILD_OK '), deletes[0])
+
+    def test_a_run_that_built_no_exe_does_not_write_the_note_again(self):
+        # The last EXE is still in dist, and the changed code may save somewhere else than the code it was built from.
+        block = self.block(':pfb_saved_data', ':pfb_saved_data_note')
+        skip = '\nif not defined HP_FRESH_BUILD_OK goto :pfb_saved_data_show\n'
+        self.assertIn(skip, block)
+        self.assertLess(block.index(skip), block.index('call :emit_from_base64 "~exe_saved_data.py"'))
+        shown = block.split('\n:pfb_saved_data_show\n', 1)[1]
+        self.assertIn('type "~exe_saved_data.txt"', shown)
+        self.assertNotIn('call :pfb_saved_data_note', shown)
 
     def test_the_demo_doc_shows_the_note(self):
         # The note is written to a file, so tests/test_demo_doc_ratchet.py does not ask for it.

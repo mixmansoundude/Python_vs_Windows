@@ -2625,14 +2625,15 @@ briefing says so. Three default bootstraps under `tests\~selftest_saveddata` of 
 starts in `visits.json` next to `__file__`: the premise (the EXE says `VISIT 1` at every start, `visits.json` is nowhere) is part of
 the row, then the note must stand in the briefing, name the line that saves and the line of `__file__`, name the change, and show the
 interpreter command, which the row runs as printed twice (`VISIT 1`, `VISIT 2`). `.fastpath` is a later bootstrap of that folder, after
-one that stopped at a typing error which was then undone: the note comes before the line that says the cached EXE is reused. `.fixed` is the program after the change the note names: `VISIT 2` at the
+one that stopped at a typing error which was then undone: the note comes before the line that says the cached EXE is reused. `.nobuild` then changes the code so it saves from another line and declines the system-Python build: the briefing shows the note of the EXE in `dist`, not one of the changed code. `.fixed` is the program after the change the note names: `VISIT 2` at the
 second start, `visits.json` in `dist`, no note. `.quiet` only reads next to `__file__` and saves to the working folder: no note.
 `details.problems` lists what is wrong. Evidence: `~sd_<case>_*.log`. `tests/test_exe_saved_data.py` runs the finder,
-`tools/exe_saved_data.py`, on many more shapes of program. All four rows skip with `skip=true` off Windows.
+`tools/exe_saved_data.py`, on many more shapes of program. All five rows skip with `skip=true` off Windows.
 
 ```
 self.saveddata.note
 self.saveddata.fastpath
+self.saveddata.nobuild
 self.saveddata.fixed
 self.saveddata.quiet
 ```
