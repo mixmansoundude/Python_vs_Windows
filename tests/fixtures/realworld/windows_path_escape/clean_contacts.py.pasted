@@ -1,0 +1,18 @@
+import csv
+
+# the file I exported from Outlook
+input_file = "C:\Users\Maria\Desktop\contacts.csv"
+output_file = "C:\Users\Maria\Desktop\contacts_clean.csv"
+
+seen = set()
+with open(input_file, newline="") as f, open(output_file, "w", newline="") as out:
+    reader = csv.reader(f)
+    writer = csv.writer(out)
+    writer.writerow(next(reader))
+    for row in reader:
+        email = row[1].strip().lower()
+        if email and email not in seen:
+            seen.add(email)
+            writer.writerow([row[0].strip(), email])
+
+print("Done, kept", len(seen), "contacts")

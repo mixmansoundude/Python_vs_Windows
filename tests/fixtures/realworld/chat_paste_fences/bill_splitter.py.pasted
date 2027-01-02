@@ -1,0 +1,17 @@
+```python
+# Split a restaurant bill between friends
+
+def split_bill(total, tip_percent, people):
+    """Return how much each person pays, tip included."""
+    total_with_tip = total * (1 + tip_percent / 100)
+    return round(total_with_tip / people, 2)
+
+
+bill = 86.40
+tip = 18
+friends = 4
+
+each = split_bill(bill, tip, friends)
+print(f"Bill: ${bill:.2f}, tip: {tip}%, people: {friends}")
+print(f"Each person pays ${each:.2f}")
+```

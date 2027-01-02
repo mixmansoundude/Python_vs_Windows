@@ -1,0 +1,6 @@
+pandas>=2.0
+xlsxwriter
+os
+datetime
+pathlib
+tkinter
