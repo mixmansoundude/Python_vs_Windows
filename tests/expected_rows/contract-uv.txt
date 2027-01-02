@@ -190,6 +190,10 @@ self.runtime.install.notoffered
 self.runtime.install.once
 self.runtime.install.rebuildfailed
 self.runtime.install.stillmissing
+self.saveddata.fastpath
+self.saveddata.fixed
+self.saveddata.note
+self.saveddata.quiet
 self.scan.names
 self.scan.names.nohelper
 self.size.tripwire
@@ -197,6 +201,11 @@ self.srchint.followed
 self.srchint.main
 self.srchint.quiet
 self.srchint.scripts
+self.stdnames.blame
+self.stdnames.helpers
+self.stdnames.old
+self.stdnames.own
+self.stdnames.practice
 self.stoppause.die
 self.stoppause.marker
 self.stoppause.nonint
