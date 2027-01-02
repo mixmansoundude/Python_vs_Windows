@@ -1857,6 +1857,14 @@ jobs:
         run: |
           & tests\selfapps_req_file.ps1
 
+      # README REQ-005.26 to .29: one line of requirements.txt that cannot be installed no longer leaves every line uninstalled.
+      # Three default bootstraps (uv, the venv provider's pip, and a file with --hash). contract-uv only, gating from its first run.
+      - name: "Self-test: one bad line in requirements.txt (contract-uv only)"
+        if: ${{ !cancelled() && matrix.mode == 'contract-uv' }}
+        shell: pwsh
+        run: |
+          & tests\selfapps_req_fallback.ps1
+
       # README REQ-005.9: the warnfix repair installs a missing module under the name of the index the provider installs from.
       # Found by the real-world program ascii_art_opencv (Item 136): under uv the repair asked PyPI for "opencv", the conda-forge
       # name, and cv2 was never installed. One default bootstrap of a program that imports cv2, with the old pin
@@ -3510,6 +3518,52 @@ jobs:
             tests\~selftest_reqfile_helperfails\~run.err.txt
             tests/~selftest_reqfile_helperfails/~bootstrap.status.json
             tests\~selftest_reqfile_helperfails\~bootstrap.status.json
+            tests/~selftest_reqfallback_uv/~req_fallback_console.log
+            tests\~selftest_reqfallback_uv\~req_fallback_console.log
+            tests/~selftest_reqfallback_uv/~req_fallback_launch.cmd
+            tests\~selftest_reqfallback_uv\~req_fallback_launch.cmd
+            tests/~selftest_reqfallback_uv/~setup.log
+            tests\~selftest_reqfallback_uv\~setup.log
+            tests/~selftest_reqfallback_uv/requirements.txt
+            tests\~selftest_reqfallback_uv\requirements.txt
+            tests/~selftest_reqfallback_uv/limits.txt
+            tests\~selftest_reqfallback_uv\limits.txt
+            tests/~selftest_reqfallback_uv/~run.out.txt
+            tests\~selftest_reqfallback_uv\~run.out.txt
+            tests/~selftest_reqfallback_uv/~run.err.txt
+            tests\~selftest_reqfallback_uv\~run.err.txt
+            tests/~selftest_reqfallback_uv/~bootstrap.status.json
+            tests\~selftest_reqfallback_uv\~bootstrap.status.json
+            tests/~selftest_reqfallback_pip/~req_fallback_console.log
+            tests\~selftest_reqfallback_pip\~req_fallback_console.log
+            tests/~selftest_reqfallback_pip/~req_fallback_launch.cmd
+            tests\~selftest_reqfallback_pip\~req_fallback_launch.cmd
+            tests/~selftest_reqfallback_pip/~setup.log
+            tests\~selftest_reqfallback_pip\~setup.log
+            tests/~selftest_reqfallback_pip/requirements.txt
+            tests\~selftest_reqfallback_pip\requirements.txt
+            tests/~selftest_reqfallback_pip/limits.txt
+            tests\~selftest_reqfallback_pip\limits.txt
+            tests/~selftest_reqfallback_pip/~run.out.txt
+            tests\~selftest_reqfallback_pip\~run.out.txt
+            tests/~selftest_reqfallback_pip/~run.err.txt
+            tests\~selftest_reqfallback_pip\~run.err.txt
+            tests/~selftest_reqfallback_pip/~bootstrap.status.json
+            tests\~selftest_reqfallback_pip\~bootstrap.status.json
+            tests/~selftest_reqfallback_hashes/~req_fallback_console.log
+            tests\~selftest_reqfallback_hashes\~req_fallback_console.log
+            tests/~selftest_reqfallback_hashes/~req_fallback_launch.cmd
+            tests\~selftest_reqfallback_hashes\~req_fallback_launch.cmd
+            tests/~selftest_reqfallback_hashes/~setup.log
+            tests\~selftest_reqfallback_hashes\~setup.log
+            tests/~selftest_reqfallback_hashes/requirements.txt
+            tests\~selftest_reqfallback_hashes\requirements.txt
+            tests/~selftest_reqfallback_hashes/~run.out.txt
+            tests\~selftest_reqfallback_hashes\~run.out.txt
+            tests/~selftest_reqfallback_hashes/~run.err.txt
+            tests\~selftest_reqfallback_hashes\~run.err.txt
+            tests/~selftest_reqfallback_hashes/~bootstrap.status.json
+            tests\~selftest_reqfallback_hashes\~bootstrap.status.json
             tests/~selftest_reqfile_helperfails/requirements.original.txt
             tests\~selftest_reqfile_helperfails\requirements.original.txt
             tests/~selftest_warnfix_pypi/~warnfix_pypi_console.log

@@ -780,6 +780,15 @@ Defines how dependencies are discovered, selected, installed, augmented, and rep
 - **REQ-005.25** [major] The bootstrapper **shall**, before it changes `requirements.txt` as REQ-005.17, REQ-005.19 or
   REQ-005.23 describe, save the file as it was as `requirements.original.txt` and say so on the console, and **shall not**
   overwrite a `requirements.original.txt` that exists.
+- **REQ-005.26** [major] The bootstrapper **shall**, when its install of `requirements.txt` with uv or pip fails, install the
+  lines of the file one at a time, each together with the lines already installed and with the index and constraint lines of
+  the file.
+- **REQ-005.27** [minor] The bootstrapper **shall**, when a line does not install as REQ-005.26 describes, show that line and
+  its line number on the console.
+- **REQ-005.28** [minor] The bootstrapper **shall not** install the lines one at a time when the file uses `--hash` or the run
+  is offline, **shall** stop doing so when the package server cannot be reached, and **shall** say which on the console.
+- **REQ-005.29** [major] The bootstrapper **shall**, when a line is left out as REQ-005.26 describes, not record the
+  environment as complete, so that a later setup that installs dependencies installs the whole list.
 
   > **Note (non-normative).** `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16. uv and pip read that, but the
   > dependency scan (REQ-005.12) added its finds as plain bytes, after which uv refused the file and its pins were lost. A file
