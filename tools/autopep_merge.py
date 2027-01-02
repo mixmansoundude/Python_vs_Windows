@@ -13,12 +13,23 @@ This is the canonical source for the HP_AUTOPEP_MERGE base64 payload embedded in
 After editing, re-encode and paste it into the `set "HP_AUTOPEP_MERGE=..."` line;
 tests/test_autopep_merge.py asserts the embedded payload matches this file.
 """
+import importlib.util
 import os
 import re
 import sys
 
 DEP_LINE_RE = re.compile(r'^#\s*"([^"]+)",?\s*$')
 NAME_RE = re.compile(r'^\s*([A-Za-z0-9_.-]+)')
+# Standard library modules that Python 3.12 or 3.13 dropped, and the package for each (tried on 3.14; PyPI's "chunk" is
+# something else). Same table as runtime_module_scan.py.
+PACKAGE = {"audioop": "audioop-lts", "cgi": "legacy-cgi", "cgitb": "legacy-cgi", "distutils": "setuptools",
+           "imp": "zombie-imp"}
+PACKAGE.update((m, "standard-" + m) for m in (
+    "aifc asynchat asyncore chunk imghdr mailcap nntplib pipes smtpd sndhdr sunau telnetlib uu xdrlib").split())
+# Removed or Python 2 standard library modules with no package: one such line fails the whole install.
+NO_PACKAGE = frozenset(("binhex dummy_threading formatter lib2to3 msilib parser symbol BaseHTTPServer ConfigParser Cookie "
+                        "HTMLParser Queue SimpleHTTPServer SocketServer StringIO Tkinter cPickle cStringIO cookielib "
+                        "httplib tkFileDialog tkMessageBox ttk urllib2 urlparse xmlrpclib").split())
 IGNORE_DIRS = frozenset((".git", ".github", ".venv", "venv", "env", ".uv_env", "build", "dist", "__pycache__", "tests", "site-packages"))
 
 
@@ -98,6 +109,7 @@ def main():
     seen = set()
     additions = []
     skipped = []
+    no_package = []
     for dep in autopep_deps:
         key = dep.lower()
         if key in current or key in seen:
@@ -108,10 +120,19 @@ def main():
             skipped.append(dep)
             continue
         seen.add(key)
-        additions.append(dep)
+        if (dep in PACKAGE or dep in NO_PACKAGE) and importlib.util.find_spec(dep) is not None:
+            continue  # uvx runs autopep723 on a newer Python than this one, which has the module
+        if dep in NO_PACKAGE:
+            no_package.append(dep)
+            continue
+        dep = PACKAGE.get(dep, dep)
+        if dep not in current and dep not in additions:
+            additions.append(dep)
 
     if skipped:
         sys.stdout.write("skipped local: " + ",".join(skipped) + "\n")
+    if no_package:
+        sys.stdout.write("left out, no package has it: " + ",".join(no_package) + "\n")
     if not additions:
         sys.stdout.write("no-op: all autopep723 dependencies already present or local\n")
         return 0

@@ -62,6 +62,10 @@ UNTRACED_SHALLS: Dict[str, str] = {
     "REQ-005.21": "unit: tests/test_req_file_check.py::Utf16 runs the tool on three such files "
                   "(test_a_file_that_is_not_utf16_after_its_mark_is_left_alone); the batch shows its lines the way it shows "
                   "those of REQ-005.18, which self.reqfile.utf16 reads.",
+    "REQ-018.56": "unit: tests/test_old_python.py::OlderPython pins the advice for a program with newer syntax next to an old "
+                  "name; the behavior rows show the advice that names a version.",
+    "REQ-018.82": "unit: tests/test_no_build.py::Hint pins that no Python older than the program's own code is named; the row "
+                  "self.oldpy.no_build has no program with newer syntax.",
 }
 
 
