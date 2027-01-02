@@ -47,7 +47,7 @@ def _is_substantive(stmt):
     """A statement that does real work (not pass / docstring / bare ...)."""
     if isinstance(stmt, ast.Pass):
         return False
-    if isinstance(stmt, ast.Expr) and type(stmt.value).__name__ in ("Constant", "Str", "Ellipsis"):
+    if isinstance(stmt, ast.Expr) and type(stmt.value).__name__ in ("Constant", "Str", "Ellipsis", "Num", "Bytes", "NameConstant"):
         return False
     return True
 

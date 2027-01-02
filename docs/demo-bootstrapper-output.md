@@ -1285,6 +1285,12 @@ The question line itself reads (source excerpt, `[Extrapolated Branch]`):
 Build the standalone EXE now? [Y/N]
 ```
 
+After a no, the next line names the tool it skips (source excerpt, `[Extrapolated Branch]`):
+
+```
+[INFO] REQ-007: system-Python EXE build not consented; skipping the Nuitka build of the standalone EXE. The environment and dependencies are installed; run the app directly via the prepared Python.
+```
+
 ---
 
 ### Scenario 9: `PVW_CONDA_EXE` and its interaction with the conda self-heal flow
@@ -2434,6 +2440,28 @@ in Windows PowerShell saves the file as UTF-16. Setup saves it again as UTF-8, b
 [INFO] requirements.txt was saved as UTF-16, as Windows PowerShell does for: pip freeze > requirements.txt
 [INFO] Setup saved it again as UTF-8, with the same lines, because its later steps cannot read UTF-16.
 [INFO] To write it that way yourself: pip freeze | Out-File -Encoding ascii requirements.txt
+```
+
+**A `requirements.txt` saved as Windows ANSI** (README REQ-005.23 and .24; CI row `self.reqfile.ansi`). An editor that
+saves in the Windows code page, with one letter outside plain English, writes a file the installer refuses:
+
+```
+[INFO] requirements.txt was saved in the Windows (ANSI) encoding, which the installer cannot read.
+[INFO] Setup saved it again as UTF-8, with the same lines.
+```
+
+**Your file as it was is kept** (README REQ-005.25). Before setup changes `requirements.txt` in one of the ways in this
+section, it saves a copy once, and never overwrites an earlier copy:
+
+```
+[INFO] Your file as it was is kept as requirements.original.txt.
+```
+
+A file that is neither UTF-8 nor text in the Windows encoding stays as it is:
+
+```
+[WARN] requirements.txt cannot be read: it is not text in UTF-8 or in the Windows encoding.
+[WARN] Open it in Notepad, check the lines, and save it with File, Save As, Encoding: UTF-8.
 ```
 
 When the file starts like UTF-16 and the rest is something else, it stays as it is:
@@ -6984,6 +7012,7 @@ local virtual environment:
 [WARN] embed fallback: checksum verification or extraction failed.
 [WARN] embed fallback: swap move failed; interpreter may be missing.
 [WARN] embed fallback: interpreter missing after version-check stage.
+[INFO] embed fallback: swapped to Python 3.10.
 [WARN] REQ-009: requested Python not in embed table; using 3.10 instead.
 [INFO] REQ-013: Offline mode: skipping get-pip.py download.
 [INFO] Trying fallback get-pip.py URL: https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py...
