@@ -9,9 +9,10 @@
 #              in and a second bootstrap has to read the names right (rows self.advice.encoding and .encoding.followed)
 #   streamlit  a Streamlit app. The window has to end with the command that starts it and must not send the person to the EXE; the
 #              command is run as printed, with a free port, and has to serve the page (rows self.advice.streamlit and .streamlit.command)
-#   pgzero     a Pygame Zero game with a picture, written for the command pgzrun, on Python 3.13 (pygame has no newer build), saved
-#              in the Windows code page with a first line that says so. The two lines are put where the advice says and a second bootstrap has to end as a full success: requirements.txt lists pgzero,
-#              not pgzrun, it is installed before the build, and the EXE loads the picture (rows self.advice.pgzero and self.advice.pgzero.followed)
+#   pgzero     a Pygame Zero game with a picture, written for the command pgzrun, on Python 3.13 (pygame has no newer build). The two
+#              lines are put where the advice says and a second bootstrap has to end as a full success: requirements.txt lists pgzero,
+#              not pgzrun, it is installed before the build, and the EXE loads the picture. The same is done with a copy saved in the
+#              Windows code page with a first line that says so (rows self.advice.pgzero and self.advice.pgzero.followed)
 #   notebook   a folder that holds a notebook and no .py file: how to save it as one (row self.advice.notebook)
 #   quiet      a plain missing file name: the older advice about the file, none of the new one (row self.advice.quiet)
 #
@@ -87,15 +88,12 @@ st.title("Monthly Budget")
 st.write("Total:", 1200 + 430)
 '@ -replace "`r", ''
 # It ends by itself after some frames, so that the verification run of the EXE has an exit code. The spaces before the brackets
-# are for the first look with findstr, which has to find a game written like that too. The file is saved in the Windows code page and
-# says so in its first line, as an editor on Windows may do it: a line put above that one would stop the file from being read.
+# are for the first look with findstr, which has to find a game written like that too.
 $game = @'
-# coding: cp1252
 import sys
 
 WIDTH = 200
 HEIGHT = 100
-PLAYER = "JosE"
 apple = Actor("apple")
 frames = 0
 
@@ -111,7 +109,10 @@ def update ():
     if frames == 30:
         print("GAME", apple.width, apple.height)
         sys.exit()
-'@ -replace "`r", '' -replace 'JosE', "Jos$([char]0xE9)"
+'@ -replace "`r", ''
+# An editor on Windows may save the game in the Windows code page and say so in its first line: a line put above that one would
+# stop the file from being read.
+$gameCp1252 = "# coding: cp1252`nPLAYER = `"Jos$([char]0xE9)`"`n" + $game
 $apple = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAkElEQVR42u2Xuw3AIAxE8U1Dlf3nSMU2SR8RwI5/UnCLuHcYBEcpu/5exJ1w1nqNxo/WyMTADCw1QtpgrhFYwlc0YAlf0YI1fKYJD/hIG9H3ALxW/8bI0wGP1fdYuc7ANrANhBrgBgmtJzrXFnh04cnIdwgtu9DThkay/ZINoRWvpcEUmhlfopH/X2D9MwqvGy+ARDJoi/xeAAAAAElFTkSuQmCC'
 $notebook = '{"cells": [{"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["print(1)"]}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}'
 
@@ -283,37 +284,48 @@ try {
     }
 } catch { [void]$all.streamlit.Add([string]$_.Exception.Message); [void]$all.command.Add('not reached') }
 
-# --- pgzero
-$dir = New-Case 'pgzero' @{ 'game.py' = $game; 'runtime.txt' = "python-3.13`n" }
-try {
-    [System.IO.File]::WriteAllText((Join-Path $dir 'game.py'), $game, $ansi)
-    New-Item -ItemType Directory -Force -Path (Join-Path $dir 'images') | Out-Null
-    [System.IO.File]::WriteAllBytes((Join-Path $dir 'images\apple.png'), [Convert]::FromBase64String($apple))
-    $console = Invoke-Bootstrap $dir '~adv_console.log'
-    if ((Read-Text (Join-Path $dir '~run.err.txt')) -notmatch "name 'Actor' is not defined") { [void]$all.pgzero.Add('premise: the program did not stop on Actor') }
-    $seen.pgzero = @(Get-Advice $console 'this is a Pygame Zero game' $all.pgzero)
-    $text = $seen.pgzero -join "`n"
-    if ($text -notmatch '(at the very top|right below line (?<after>\d+)[^*]*): \*\*\*\n +(?<top>.+)\n\*\*\* .*at the very end: \*\*\*\n +(?<end>.+)\n') {
-        [void]$all.pgzero.Add('the advice does not show the two lines')
-        [void]$all.pgzeroFollowed.Add('not reached')
-    } else {
-        # The lines go where the advice says, and the file stays in its code page, as it does when an editor saves it.
+# --- pgzero, saved as UTF-8 and saved in the Windows code page. autopep723, which adds a package that a later change imports to
+# requirements.txt, reads UTF-8 only, so that file is checked for the UTF-8 game alone.
+foreach ($v in @(
+        @{ name = 'pgzero'; text = $game; enc = $utf8; after = 0; listed = $true },
+        @{ name = 'pgzero_cp1252'; text = $gameCp1252; enc = $ansi; after = 1; listed = $false })) {
+    $bad = New-Object System.Collections.ArrayList
+    $badFollowed = New-Object System.Collections.ArrayList
+    $dir = New-Case $v.name @{ 'game.py' = $v.text; 'runtime.txt' = "python-3.13`n" }
+    try {
         $file = Join-Path $dir 'game.py'
-        $lines = [System.Collections.ArrayList]@([System.IO.File]::ReadAllText($file, $ansi) -split "`n")
-        $after = 0
-        if ($Matches['after']) { $after = [int]$Matches['after'] }
-        $lines.Insert($after, $Matches['top'])
-        [void]$lines.Add($Matches['end'])
-        [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), $ansi)
-        $console = Invoke-Bootstrap $dir '~adv_console2.log'
-        if ($console -notmatch 'SETUP COMPLETE *\r?\n') { [void]$all.pgzeroFollowed.Add('the second run did not end as a full success') }
-        if ((Read-Text (Join-Path $dir '~run.out.txt')) -notmatch 'GAME [1-9]\d* [1-9]') { [void]$all.pgzeroFollowed.Add('the EXE did not run the game with its picture') }
-        $reqs = Read-Text (Join-Path $dir 'requirements.txt')
-        if ($reqs -notmatch '(?m)^pgzero' -or $reqs -match 'pgzrun') { [void]$all.pgzeroFollowed.Add('requirements.txt does not list pgzero alone: ' + $reqs) }
-        if ($console -notmatch 'delete the folder dist and run this batch again') { [void]$all.pgzeroFollowed.Add('nothing says that the EXE holds a copy of the pictures') }
-        if ($console.Contains($hintHead)) { [void]$all.pgzeroFollowed.Add('the second run still shows advice') }
-    }
-} catch { [void]$all.pgzero.Add([string]$_.Exception.Message); [void]$all.pgzeroFollowed.Add('not reached') }
+        [System.IO.File]::WriteAllText($file, $v.text, $v.enc)
+        New-Item -ItemType Directory -Force -Path (Join-Path $dir 'images') | Out-Null
+        [System.IO.File]::WriteAllBytes((Join-Path $dir 'images\apple.png'), [Convert]::FromBase64String($apple))
+        $console = Invoke-Bootstrap $dir '~adv_console.log'
+        if ((Read-Text (Join-Path $dir '~run.err.txt')) -notmatch "name 'Actor' is not defined") { [void]$bad.Add('premise: the program did not stop on Actor') }
+        $shown = @(Get-Advice $console 'this is a Pygame Zero game' $bad)
+        $seen.pgzero += $shown
+        $text = $shown -join "`n"
+        if ($text -notmatch '(at the very top|right below line (?<after>\d+)[^*]*): \*\*\*\n +(?<top>.+)\n\*\*\* .*at the very end: \*\*\*\n +(?<end>.+)\n') {
+            [void]$bad.Add('the advice does not show the two lines')
+            [void]$badFollowed.Add('not reached')
+        } else {
+            # The lines go where the advice says, and the file stays in its code page, as it does when an editor saves it.
+            $lines = [System.Collections.ArrayList]@([System.IO.File]::ReadAllText($file, $v.enc) -split "`n")
+            $after = 0
+            if ($Matches['after']) { $after = [int]$Matches['after'] }
+            if ($after -ne $v.after) { [void]$bad.Add('the import is placed after line ' + $after + ', not after line ' + $v.after) }
+            $lines.Insert($after, $Matches['top'])
+            [void]$lines.Add($Matches['end'])
+            [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), $v.enc)
+            $console = Invoke-Bootstrap $dir '~adv_console2.log'
+            if ($console -notmatch 'SETUP COMPLETE *\r?\n') { [void]$badFollowed.Add('the second run did not end as a full success') }
+            if ((Read-Text (Join-Path $dir '~run.out.txt')) -notmatch 'GAME [1-9]\d* [1-9]') { [void]$badFollowed.Add('the EXE did not run the game with its picture') }
+            $reqs = Read-Text (Join-Path $dir 'requirements.txt')
+            if ($v.listed -and ($reqs -notmatch '(?m)^pgzero' -or $reqs -match 'pgzrun')) { [void]$badFollowed.Add('requirements.txt does not list pgzero alone: ' + $reqs) }
+            if ($console -notmatch 'delete the folder dist and run this batch again') { [void]$badFollowed.Add('nothing says that the EXE holds a copy of the pictures') }
+            if ($console.Contains($hintHead)) { [void]$badFollowed.Add('the second run still shows advice') }
+        }
+    } catch { [void]$bad.Add([string]$_.Exception.Message); [void]$badFollowed.Add('not reached') }
+    foreach ($m in $bad) { [void]$all.pgzero.Add($v.name + ': ' + $m) }
+    foreach ($m in $badFollowed) { [void]$all.pgzeroFollowed.Add($v.name + ': ' + $m) }
+}
 
 # --- notebook: the name holds a character that cmd would act on, so it must not be printed
 $dir = New-Case 'notebook' @{ 'R&D report.ipynb' = $notebook }
@@ -337,7 +349,7 @@ try {
 } catch { [void]$all.quiet.Add([string]$_.Exception.Message) }
 
 # The console logs go up one folder under one name pattern, so the upload step needs one line for all of them.
-foreach ($case in @('path', 'encoding', 'streamlit', 'pgzero', 'notebook', 'quiet')) {
+foreach ($case in @('path', 'encoding', 'streamlit', 'pgzero', 'pgzero_cp1252', 'notebook', 'quiet')) {
     foreach ($f in @('~adv_console.log', '~adv_console2.log', '~adv_line.txt', '~setup.log', '~run.err.txt')) {
         $src = Join-Path (Join-Path $root $case) $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root ('~adv_' + $case + '_' + $f.TrimStart('~'))) -Force }
