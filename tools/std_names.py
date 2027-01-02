@@ -1,9 +1,9 @@
 """HP_STD_NAMES <entry>: the .py files here that have the name of a module of Python (README REQ-007.22, REQ-016.30).
 
-Runs with -I, so it loads no file of the folder. Reads code, runs none. Prints:
+Runs with -I: loads no file of the folder and runs none. Prints:
   SAFE  the option that leaves the folder out
   ALL   every such file
-  HIDE  files that hide what the program needs: it takes names of Python's module, and the file has none
+  HIDE  files that hide names the program takes from Python's module
   OWN   the others it imports
 """
 import sys
@@ -83,6 +83,7 @@ def uses(tree):
             if "*" in got:  # any name of the file can come from there
                 got = [x.id for x in ast.walk(tree) if isinstance(x, ast.Name)]
             out.setdefault(top, set()).update(got, [x + "()" for x in got if x in called])
+            out[top].update(a.name + "()" for a in n.names if a.asname in called)
     for n in ast.walk(tree):
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias:
             out[alias[n.value.id]].update([n.attr, n.attr + "()" * (n in calls)])

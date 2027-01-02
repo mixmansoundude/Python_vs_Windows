@@ -1281,7 +1281,9 @@ to unset it -- those repair bundling issues, not source content, so the initial 
 the same run still genuinely reflects the current source. Both the read (`:try_fast_exe`) and write
 (`:write_fast_hash`) call sites share one script (`tools/fast_check.ps1`, mode-dispatched), so a
 change to file enumeration/hashing logic stays in sync automatically; only a change to the CALL
-SITES themselves risks drift.
+SITES themselves risks drift. A file that cannot be read stops both modes with exit 1, and write mode removes the
+old hash, so the next run builds again: a failed `ReadAllBytes` does not stop a script, and the bytes of the file
+before it would otherwise be hashed in its place.
 
 **The page folders of a Flask app have a record of their own, `~web_folders.txt`** (`:web_folder_flags`, `tools/web_folders.py`, README
 REQ-007.25 to .28), written before the build, not at the end of the run. A server runs until the person ends it, and a page is
@@ -1737,8 +1739,9 @@ A top-folder match (`1`) never prompts and installs exactly as before. Regressio
 **The same helper finds PyVISA's simulator (README REQ-008.24 to REQ-008.27).** `:visa_sim_add` (right after `:dep_check_done`) runs
 `~visa_sim.py --sim-add requirements.txt` (the same payload under another name) and clears `HP_DEP_SKIP` when a package was added, because the dependency check has already
 compared the list without it. `:visa_sim_flags` (the end of `:compute_collect_flags`) appends the `--sim-flags` output to `HP_PYI_COLLECT`,
-which every PyInstaller command line of the file carries, rebuilds too. A system Python build goes there directly. Neither touches `NEED_VISA`. `HP_DETECT_VISA` has 74
-characters left under the 8191 limit.
+which every PyInstaller command line of the file carries, rebuilds too. A system Python build goes there directly. Neither touches `NEED_VISA`.
+The helper runs with `-I`, which hides the packages of `pip install --user`, so for the system Python `:visa_sim_flags` adds `--user-site` and the
+helper looks there too. `--sim-add` writes an empty line first when the list ends in a backslash, because pip would join `pyvisa-sim` to that line.
 
 **What the scan reads and what it does not take for an import is two rows (Item 124, README REQ-008.5 and REQ-008.6).**
 `tests/test_detect_visa.py` runs the scanner on files; nothing showed that the bootstrapper runs it, or reads its answer, on a folder with

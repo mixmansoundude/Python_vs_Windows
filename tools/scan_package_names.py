@@ -31,16 +31,22 @@ def _norm(line):
     return re.sub(r"[-_.]+", "-", m.group(1)).lower()
 
 
+def _is_env(path):  # a virtual or conda environment under any name, as in pipreqs_precheck.py
+    return os.path.isfile(os.path.join(path, "pyvenv.cfg")) or os.path.isdir(os.path.join(path, "conda-meta"))
+
+
 def _is_own_or_stdlib(name):
-    for _, dirs, files in os.walk("."):
-        dirs[:] = [d for d in dirs if d not in NOT_OWN and d[0] not in "~."]
+    for top, dirs, files in os.walk("."):
+        dirs[:] = [d for d in dirs if d not in NOT_OWN and d[0] not in "~." and not _is_env(os.path.join(top, d))]
         if name.lower() in [d.lower() for d in dirs] or name.lower() + ".py" in [f.lower() for f in files]:
             return True
     try:
         spec = importlib.util.find_spec(name)
     except (ImportError, ValueError):
         return True
-    return spec is not None and not re.search("(site|dist)-packages", spec.origin or "")
+    if spec is None or spec.origin in (None, "namespace"):  # a folder without __init__.py that the walk left out
+        return False
+    return not re.search("(site|dist)-packages", spec.origin)
 
 
 def rename(lines, table):

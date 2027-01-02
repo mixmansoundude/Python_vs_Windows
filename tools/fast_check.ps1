@@ -56,12 +56,18 @@ if (-not $sources) {
 }
 
 $sha = [System.Security.Cryptography.SHA256]::Create()
+# A file that cannot be read makes the EXE not fresh and leaves no hash. A failed read does not stop the script, and the
+# bytes of the file before it would stand for this one.
+function Get-Hex($path) {
+  try { $bytes = [System.IO.File]::ReadAllBytes($path) } catch {
+    if ($mode -eq 'write') { Remove-Item -LiteralPath $hashFile -Force -ErrorAction SilentlyContinue }
+    exit 1
+  }
+  -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
+}
 $lines = foreach ($f in ($sources | Sort-Object -Property FullName)) {
   $relPath = Resolve-Path -LiteralPath $f.FullName -Relative
-  $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
-  $hashBytes = $sha.ComputeHash($bytes)
-  $hex = -join ($hashBytes | ForEach-Object { $_.ToString('x2') })
-  "$relPath|$hex"
+  "$relPath|$(Get-Hex $f.FullName)"
 }
 $combined = [string]::Join("`n", $lines)
 $combinedBytes = [System.Text.Encoding]::UTF8.GetBytes($combined)
@@ -85,8 +91,7 @@ if (Test-Path -LiteralPath $webFile -PathType Leaf) {
     if ($line -notmatch '^[DN]\|') { continue }   # N: missing or empty at the build, so any file in it now is a change
     if (-not (Test-Path -LiteralPath $line.Substring(2) -PathType Container)) { if ($line.StartsWith('N|')) { continue } else { exit 0 } }
     foreach ($f in @(Get-ChildItem -LiteralPath $line.Substring(2) -Recurse -File -Force)) {
-      $hashBytes = $sha.ComputeHash([System.IO.File]::ReadAllBytes($f.FullName))
-      'F|' + $f.FullName.Substring($root) + '|' + (-join ($hashBytes | ForEach-Object { $_.ToString('x2') }))
+      'F|' + $f.FullName.Substring($root) + '|' + (Get-Hex $f.FullName)
     }
   }
   $was = @($web | Where-Object { $_.StartsWith('F|') } | Sort-Object)

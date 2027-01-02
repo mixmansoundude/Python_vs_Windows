@@ -77,6 +77,21 @@ class Finder(Base):
                 self.assertEqual(self.run_tool({'app.py': app, file: text}), {'ALL': file[:-3], 'SAFE': OPTION, 'HIDE': file[:-3]})
                 (self.dir / file).unlink()
 
+    def test_a_call_under_another_name_is_still_a_call(self):
+        # CodeRabbit, PR 628: choice = input() in the user's random.py hides random.choice, also when it is called as pick().
+        files = {'app.py': 'from random import choice as pick\nprint(pick([1, 2]))\n', 'random.py': 'choice = input()\n'}
+        self.assertEqual(self.run_tool(files), {'ALL': 'random', 'SAFE': OPTION, 'HIDE': 'random'})
+
+    def test_another_name_that_is_not_called_as_the_import_is_no_call(self):
+        # CodeRabbit, PR 631: the user's random.py holds choice = [0]; "pick" is used, but nothing calls Python's choice.
+        cases = {'a method of it': 'from random import choice as pick\npick.append(1)\n',
+                 'a parameter of the same name': 'from random import choice as pick\ndef run(pick):\n    pick()\nrun(print)\n',
+                 'a function of the same name': 'from random import choice as pick\ndef pick():\n    return 1\npick()\n'}
+        for name, app in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_tool({'app.py': app, 'random.py': 'choice = [0]\n'}),
+                                 {'ALL': 'random', 'SAFE': OPTION, 'OWN': 'random'})
+
     def test_the_program_means_its_own_file(self):
         for name, (app, file, text) in ITS_OWN.items():
             with self.subTest(name):
