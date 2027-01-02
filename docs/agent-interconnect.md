@@ -94,7 +94,8 @@ folder is written before it. The options note of REQ-016.20 (`:pfb_package_help`
 next to it and an `import` of that folder in the entry file (read with `ast` by `%HP_PY% -I`, so a folder that only holds
 data shows nothing), so it also shows for the starter files of REQ-002.29 and REQ-002.31. A new starter shape has to name the
 package in an `import` statement, or the note goes silent for it. `package_facts` counts only a WRITE of `__package__`
-(an assignment, `global`, `setattr`, a dict or keyword key), never a read such as `globals().get`.
+(an assignment, `global`, `setattr`, `update`, a dict or keyword key, an attribute reached through `__name__`), never
+a read such as `globals().get`, a parameter of that name or another object's attribute.
 
 ---
 

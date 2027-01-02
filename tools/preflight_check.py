@@ -1,9 +1,9 @@
-"""preflight_check (HP_PREFLIGHT_CHECK) -- REQ-021 static syntax check of the entry file.
+"""HP_PREFLIGHT_CHECK: the REQ-021 syntax check of the entry file.
 
 [--package] <entry.py>. Exit 0: valid. 1: syntax error on stderr. 2: (--package) belongs to a
 package, facts as JSON for package_gate.py (REQ-021.8). 3: cannot decide, the caller goes on
 (REQ-021.4). 4: not UTF-8 and no coding line, report on stderr (REQ-021.7).
-compile() in memory: no .pyc, no user code runs. No 3.10+ syntax. Payload source.
+compile() in memory: no .pyc, no user code runs. No 3.10+ syntax.
 """
 import os
 import re
@@ -24,7 +24,7 @@ def package_facts(path):
     import keyword
 
     def ident(name):
-        # ASCII name, not a keyword.
+        # Not a keyword.
         fixed = re.sub(r'[^A-Za-z0-9_]', '_', name)
         if not fixed or fixed[0].isdigit() or keyword.iskeyword(fixed):
             fixed = 'pkg_' + fixed
@@ -35,7 +35,7 @@ def package_facts(path):
     tree = ast.parse(data)
     # Dot imports not under if, try or def.
     hit = [n for n in tree.body if isinstance(n, ast.ImportFrom) and n.level]
-    # Only a write of __package__ counts, not a read (PEP 366).
+    # Only a write counts (PEP 366).
     P = '__package__'
     own = [tree]
     for x in own:
@@ -45,9 +45,10 @@ def package_facts(path):
         store = isinstance(getattr(x, 'ctx', 0), ast.Store)
         seen = [x.slice] if store and hasattr(x, 'slice') else getattr(x, 'keys', [])
         f = getattr(x, 'func', 0)
-        if getattr(f, 'attr', getattr(f, 'id', '')).strip('_') in ('setattr', 'setitem'):
+        if getattr(f, 'attr', getattr(f, 'id', '')).strip('_') in ('setattr', 'setitem', 'update'):
             seen = x.args
-        return (P in (getattr(x, 'arg', 0), *(getattr(x, 'names', 0) or [])) or store and getattr(x, 'attr', 0) == P
+        return (isinstance(x, ast.keyword) and x.arg == P or P in getattr(x, 'names', [])
+                or store and getattr(x, 'attr', 0) == P and '__name__' in ast.dump(x.value)
                 or any(repr(P) in ast.dump(y) for y in seen if y))
 
     if not hit or any(getattr(x, 'id', 0) == P and isinstance(x.ctx, ast.Store) for x in own) or any(

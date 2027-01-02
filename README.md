@@ -1667,8 +1667,8 @@ program that is valid.
 >   bootstrapper starts it. markitdown's `__main__.py` is one. The syntax is valid, so REQ-021.4 used to let the run
 >   install every package first and then fail. A dot import inside `try:`, an `if` block or a function does not count,
 >   and neither does a file that sets its own `__package__` (PEP 366), because such a file may start. A name of that kind
->   inside a class or a function is not the file's own. Reading the name, as `globals().get("__package__")` does,
->   sets nothing, so such a file is still reported.
+>   inside a class or a function is not the file's own, and neither is a parameter or an attribute of another
+>   object. Reading the name, as `globals().get("__package__")` does, sets nothing, so such a file is still reported.
 > - REQ-016.20: a file such as `run_report.py` can stand next to a folder `report` that only holds data, which is why
 >   the note also asks for the import. The interpreter reads the imports of the entry file and runs none of it.
 > - REQ-021.12: the files above are compared again after the answer, because the question can stay open for a long time,
