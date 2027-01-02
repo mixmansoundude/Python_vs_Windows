@@ -8939,3 +8939,13 @@ ERRORLEVEL alone, so a read-only file and a folder of that name both got the suc
 after a write that worked, so the warning was printed for a file that had been written. Fix: `|| goto :pm_write_failed`
 on the write line, which sees that line's own result. Two writes of `runtime.txt` use the same `if errorlevel 1` shape and
 were not changed here.
+
+### Item 150 (filed 2026-12-26, PR #603; the `__main__.py` hint sent a user to run setup from inside a package)
+
+`:check_deep_main_hint` named the `__main__.py` file's own folder as the place to copy `run_setup.bat`. For a
+package (a folder with `__init__.py`) that cannot work: its own imports need the folder above the top package.
+Fix (README REQ-002.35 to REQ-002.37): the hint climbs past every folder that holds `__init__.py`, names the
+first folder above, and says to copy `run_setup.bat` there only where REQ-002.31 would write a launcher;
+otherwise it says setup cannot start the package by itself. The one-folder hint leaves out a runnable package.
+Rows `self.empty_repo.deep_main_hint_pkg`, `_pkg_nested`, `_pkg_scripts`, `_pkg_here`, `_pkg_two`, `_pkg_badname`
+(`tests/selftest.ps1`).

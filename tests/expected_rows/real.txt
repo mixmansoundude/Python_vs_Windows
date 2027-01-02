@@ -77,6 +77,7 @@ self.depcheck.install
 self.depcheck.skip
 self.depmerge.later.add
 self.depmerge.later.baseline
+self.depmerge.later.comments
 self.depmerge.later.delete
 self.depmerge.later.delete_last
 self.depmerge.later.header_add
@@ -259,6 +260,7 @@ self.pipreqs.encoding.never_no_imports
 self.pipreqs.output.embed_folder
 self.pipreqs.output.locked_crash
 self.pipreqs.output.locked_named
+self.pipreqs.output.named_env
 self.pipreqs.output.readonly_replaced
 self.pipreqs.output.temp_isolated
 self.preflight.attribution

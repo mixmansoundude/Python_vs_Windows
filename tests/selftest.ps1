@@ -363,6 +363,190 @@ if (-not $deepNegPass) {
 }
 $summary.Add('deep __main__.py hint negative coverage: PASS')
 
+# REQ-002.35/.36 (Item 150): a __main__.py whose folder holds __init__.py belongs to a package. Its own folder is the one
+# place setup cannot run from, so the hint names the folder above the top package, and never a folder inside a package.
+# It says to copy run_setup.bat there only when REQ-002.31 would make the launcher in that folder; otherwise it says that
+# setup cannot start the package by itself. The first folder name holds '&' on purpose: the paths must print as text.
+function Get-DeepHintCase {
+  param(
+    [string]$Dir,
+    [string]$LogName,
+    [string[]]$Files,
+    [string[]]$Block,
+    [string[]]$Forbidden
+  )
+  $code = Invoke-Setup -WorkDir $Dir -LogName $LogName -Prepare {
+    foreach ($rel in $Files) {
+      $full = Join-Path $Dir $rel
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full) | Out-Null
+      Set-Content -LiteralPath $full -Value 'print("decoy")' -Encoding ASCII
+    }
+  }
+  $statusPath = Join-Path $Dir '~bootstrap.status.json'
+  $status = if (Test-Path $statusPath) { Get-Content -LiteralPath $statusPath -Encoding ASCII -Raw | ConvertFrom-Json } else { $null }
+  $logPath = Join-Path $Dir $LogName
+  $log = if (Test-Path $logPath) { Get-Content -LiteralPath $logPath -Raw } else { '' }
+  $setupPath = Join-Path $Dir '~setup.log'
+  $setup = if (Test-Path $setupPath) { Get-Content -LiteralPath $setupPath -Raw } else { '' }
+  $pattern = '(?m)^' + (($Block | ForEach-Object { [regex]::Escape($_) }) -join '\r?\n') + '\r?$'
+  $consoleCount = [regex]::Matches($log, $pattern).Count
+  $logCount = [regex]::Matches($setup, $pattern).Count
+  $shownForbidden = @($Forbidden | Where-Object { $log.Contains($_) })
+  $logLine = $setup.Contains('[INFO] REQ-002: found a __main__.py up to five folders down')
+  $pass = ($code -eq 0) -and ($null -ne $status) -and ($status.state -eq 'no_python_files') -and ($status.exitCode -eq 0) -and
+    ($status.pyFiles -eq 0) -and ($consoleCount -eq 1) -and ($logCount -eq 1) -and ($shownForbidden.Count -eq 0) -and $logLine
+  $shown = @($log -split '\r?\n' | Where-Object { $_ -match 'Hint:|run_setup\.bat|package|folder' })
+  return @{
+    pass    = $pass
+    details = [ordered]@{
+      exitCode       = $code
+      state          = $(if ($status) { $status.state } else { $null })
+      pyFiles        = $(if ($status) { $status.pyFiles } else { $null })
+      consoleBlock   = $consoleCount
+      setupLogBlock  = $logCount
+      forbiddenShown = $shownForbidden
+      infoLogged     = $logLine
+      hintLines      = $shown
+    }
+  }
+}
+$deepOwnFolderAdvice = 'Copy run_setup.bat into that file''s folder'
+$deepCopyHere = 'Copy run_setup.bat into this folder, then run it there:'
+$deepNextToScripts = 'Move run_setup.bat next to your scripts'
+$deepManual = 'Setup can''t start this package by itself. Its README or website says how to start it.'
+$deepFound = 'Hint: found a Python package that can be run, at:'
+
+# A package one folder below a folder with no .py file: setup can run there and makes the launcher itself.
+$pkgCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg') -LogName '~deep_pkg_bootstrap.log' -Files @(
+  'packages\AT&T kit\src\kitpkg\__init__.py',
+  'packages\AT&T kit\src\kitpkg\__main__.py'
+) -Block @(
+  $deepFound,
+  '  packages\AT&T kit\src\kitpkg\__main__.py',
+  $deepCopyHere,
+  '  packages\AT&T kit\src',
+  'That is the folder ABOVE kitpkg, not inside it.'
+) -Forbidden @($deepOwnFolderAdvice)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg'
+  req = 'REQ-002.35'
+  pass = $pkgCase.pass
+  desc = 'Item 150: a __main__.py in a package -- the hint names the folder above the package, never the package folder'
+  details = $pkgCase.details
+})
+if ($pkgCase.pass) { $summary.Add('deep __main__.py hint, package: PASS') } else { $summary.Add('deep __main__.py hint, package: FAIL') }
+
+# A package inside a package: the folder to name is above the outer one, and setup makes no launcher there.
+$nestCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg_nested') -LogName '~deep_pkg_nested_bootstrap.log' -Files @(
+  'packages\AT&T kit\src\outerpkg\__init__.py',
+  'packages\AT&T kit\src\outerpkg\kitpkg\__init__.py',
+  'packages\AT&T kit\src\outerpkg\kitpkg\__main__.py'
+) -Block @(
+  $deepFound,
+  '  packages\AT&T kit\src\outerpkg\kitpkg\__main__.py',
+  $deepManual,
+  'To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:',
+  '  packages\AT&T kit\src',
+  'Then run there: run_setup.bat followed by that file''s name.'
+) -Forbidden @($deepOwnFolderAdvice, $deepCopyHere)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg_nested'
+  req = 'REQ-002.35, REQ-002.36, REQ-002.37'
+  pass = $nestCase.pass
+  desc = 'Item 150: a package inside a package -- the folder above the outer one is named, and setup says it cannot start it itself'
+  details = $nestCase.details
+})
+if ($nestCase.pass) { $summary.Add('deep __main__.py hint, nested package: PASS') } else { $summary.Add('deep __main__.py hint, nested package: FAIL') }
+
+# The folder above the package holds a .py file (setup.py), so REQ-002.31 would not make a launcher there.
+$scriptsCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg_scripts') -LogName '~deep_pkg_scripts_bootstrap.log' -Files @(
+  'proj\setup.py',
+  'proj\pkg\__init__.py',
+  'proj\pkg\__main__.py'
+) -Block @(
+  $deepFound,
+  '  proj\pkg\__main__.py',
+  $deepManual,
+  'To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:',
+  '  proj',
+  'Then run there: run_setup.bat followed by that file''s name.'
+) -Forbidden @($deepOwnFolderAdvice, $deepCopyHere)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg_scripts'
+  req = 'REQ-002.36, REQ-002.37'
+  pass = $scriptsCase.pass
+  desc = 'Item 150: .py files above the package -- setup says it cannot start the package by itself'
+  details = $scriptsCase.details
+})
+if ($scriptsCase.pass) { $summary.Add('deep __main__.py hint, package below .py files: PASS') } else { $summary.Add('deep __main__.py hint, package below .py files: FAIL') }
+
+# The package sits right in this folder and its name is not a Python identifier, so there is no folder to move to and no
+# launcher: neither hint may say to move run_setup.bat into the package.
+$hereCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg_here') -LogName '~deep_pkg_here_bootstrap.log' -Files @(
+  'my-tool\__init__.py',
+  'my-tool\__main__.py'
+) -Block @(
+  $deepFound,
+  '  my-tool\__main__.py',
+  $deepManual,
+  'To run it with setup, save a .py file that starts it in this folder, then run:',
+  '  run_setup.bat followed by that file''s name'
+) -Forbidden @($deepOwnFolderAdvice, $deepCopyHere, $deepNextToScripts)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg_here'
+  req = 'REQ-002.36, REQ-002.37'
+  pass = $hereCase.pass
+  desc = 'Item 150: a package right in this folder that setup cannot start -- no hint sends run_setup.bat into the package'
+  details = $hereCase.details
+})
+if ($hereCase.pass) { $summary.Add('deep __main__.py hint, package in this folder: PASS') } else { $summary.Add('deep __main__.py hint, package in this folder: FAIL') }
+
+# Two runnable packages below one folder: setup cannot tell which is the program and makes no launcher there.
+$twoCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg_two') -LogName '~deep_pkg_two_bootstrap.log' -Files @(
+  'proj\apkg\__init__.py',
+  'proj\apkg\__main__.py',
+  'proj\bpkg\__init__.py',
+  'proj\bpkg\__main__.py'
+) -Block @(
+  $deepFound,
+  '  proj\apkg\__main__.py',
+  $deepManual,
+  'To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:',
+  '  proj',
+  'Then run there: run_setup.bat followed by that file''s name.'
+) -Forbidden @($deepOwnFolderAdvice, $deepCopyHere)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg_two'
+  req = 'REQ-002.36, REQ-002.37'
+  pass = $twoCase.pass
+  desc = 'Item 150: two runnable packages in one folder -- setup says it cannot start the package by itself'
+  details = $twoCase.details
+})
+if ($twoCase.pass) { $summary.Add('deep __main__.py hint, two packages: PASS') } else { $summary.Add('deep __main__.py hint, two packages: FAIL') }
+
+# A second runnable package whose name the launcher does not take leaves the first one not unique either.
+$badNameCase = Get-DeepHintCase -Dir (Join-Path $TestsDir '~selftest_deep_hint_pkg_badname') -LogName '~deep_pkg_badname_bootstrap.log' -Files @(
+  'proj\apkg\__init__.py',
+  'proj\apkg\__main__.py',
+  'proj\z-bad\__init__.py',
+  'proj\z-bad\__main__.py'
+) -Block @(
+  $deepFound,
+  '  proj\apkg\__main__.py',
+  $deepManual,
+  'To run it with setup, save a .py file that starts it, and a copy of run_setup.bat, in:',
+  '  proj',
+  'Then run there: run_setup.bat followed by that file''s name.'
+) -Forbidden @($deepOwnFolderAdvice, $deepCopyHere)
+Write-NdjsonRow ([ordered]@{
+  id = 'self.empty_repo.deep_main_hint_pkg_badname'
+  req = 'REQ-002.36, REQ-002.37'
+  pass = $badNameCase.pass
+  desc = 'Item 150: a runnable package beside one the launcher does not take -- setup says it cannot start it by itself'
+  details = $badNameCase.details
+})
+if ($badNameCase.pass) { $summary.Add('deep __main__.py hint, package beside an unusable name: PASS') } else { $summary.Add('deep __main__.py hint, package beside an unusable name: FAIL') }
+
 if (Test-Path $stubDir) { Remove-Item -Recurse -Force $stubDir }
 New-Item -ItemType Directory -Force -Path $stubDir | Out-Null
 Copy-Item -Path $BatchPath -Destination $stubDir -Force
