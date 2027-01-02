@@ -306,6 +306,43 @@ class OptionsNote(unittest.TestCase):
         self.assertIn('if not exist "%HP_PH_NAME:~4,-3%\\" exit /b 0', body)
         self.assertIn("run_setup.bat \"%HP_PH_NAME%\" --help", body)
 
+    def check_script(self):
+        body = block(":pfb_package_help", ":print_no_exe_briefing")
+        lines = [x for x in body.split("\n") if x.startswith('"%HP_PY%" -I -c "')]
+        self.assertEqual(len(lines), 1, "the note must ask the interpreter whether the entry file imports the folder")
+        m = re.fullmatch(r'"%HP_PY%" -I -c "([^"%!^]*)" "%HP_ENTRY%" "%HP_PH_NAME:~4,-3%" >nul 2>&1 \|\| exit /b 0', lines[0])
+        self.assertIsNotNone(m, lines[0])
+        # It runs after the name and folder tests, and before anything is printed.
+        self.assertLess(body.index('if not exist "%HP_PH_NAME:~4,-3%\\" exit /b 0'), body.index(lines[0]))
+        self.assertLess(body.index(lines[0]), body.index("\necho."))
+        return m.group(1)
+
+    def imports(self, text, name="mypkg"):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(tmp) / ("run_%s.py" % name)
+            entry.write_text(text, encoding="utf-8")
+            ran = subprocess.run([sys.executable, "-I", "-c", self.check_script(), str(entry), name],
+                                 capture_output=True, text=True, cwd=tmp)
+            return ran.returncode == 0
+
+    def test_every_starter_shape_counts(self):
+        # The starters of REQ-021.8, REQ-002.29 and REQ-002.31, and a file a person would write.
+        for text in ("from mypkg.__main__ import main\nmain()\n",
+                     "from mypkg import run as _pvw_entry\n_pvw_entry()\n",
+                     "import runpy\ndef _pvw_bundle(): import mypkg.__main__ as _pvw_main\n"
+                     'runpy.run_module("mypkg", run_name="__main__", alter_sys=True)\n',
+                     "# made\nimport runpy\n\n\ndef _pvw_bundle():\n    import mypkg.__main__ as _pvw_main\n",
+                     "import os, mypkg\nmypkg.go()\n",
+                     "\ufefffrom mypkg.cli import main\n"):
+            self.assertTrue(self.imports(text), text)
+
+    def test_a_folder_the_file_does_not_import_does_not_count(self):
+        # run_report.py beside a folder report that only holds data is not a package (PR #605 review).
+        for text in ("print('report')\n", "# import mypkg\n", "s = 'from mypkg import x'\n",
+                     "import mypkgs\n", "from mypkgs import x\n", "from . import mypkg\n",
+                     "from .mypkg import x\n", "from other import mypkg\n", "import other.mypkg\n"):
+            self.assertFalse(self.imports(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
