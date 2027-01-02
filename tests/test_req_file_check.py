@@ -4,12 +4,15 @@ real-world programs watermark_utf16_reqs and sales_report_stdlib_reqs (PR 612). 
 tests/selfapps_req_file.ps1. ASCII only.
 """
 import base64
+import importlib.util
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 TOOL = REPO / "tools" / "req_file_check.py"
@@ -68,6 +71,11 @@ class Utf16(unittest.TestCase):
         text = "six\r\n./\u6570"
         self.assertEqual(run_tool(b"\xff\xfe" + text.encode("utf-16-le"))[0], text.encode("utf-8"))
 
+    def test_letters_whose_bytes_hold_a_line_end_are_not_taken_for_added_lines(self):
+        """U+4E0A U+0A38 are the four bytes "\\nN8\\n", and no line ending follows them (CodeRabbit on PR 615)."""
+        text = "six==1.16.0\r\n# note \u4e0a\u0a38"
+        self.assertEqual(run_tool(b"\xff\xfe" + text.encode("utf-16-le"))[0], text.encode("utf-8"))
+
     def test_a_file_that_is_not_utf16_after_its_mark_is_left_alone(self):
         for data in (b"\xff\xfes\0i\0x\0\xe9", b"\xff\xfe\0\0s\0\0\0", b"\xff\xfe\x00\xd8x\0"):
             with self.subTest(data):
@@ -121,6 +129,26 @@ class KeptFile(unittest.TestCase):
 
 
 class OwnModules(unittest.TestCase):
+    def test_before_python_310_the_modules_in_the_dlls_folder_count_too(self):
+        """On Windows select, unicodedata and winsound are .pyd files in DLLs, not files in Lib."""
+        spec = importlib.util.spec_from_file_location("req_file_check", str(TOOL))
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "DLLs").mkdir()
+            for name in ("select.pyd", "unicodedata.pyd", "libffi-7.dll"):
+                (Path(d) / "DLLs" / name).write_bytes(b"")
+            old = SimpleNamespace(builtin_module_names=("sys",), base_prefix=d)  # no stdlib_module_names
+            with mock.patch.object(tool, "sys", old):
+                own = tool.own_modules()
+        self.assertTrue({"sys", "os", "select", "unicodedata"} <= own, sorted({"sys", "os", "select", "unicodedata"} - own))
+
+    def test_a_package_spelled_with_a_dot_is_not_taken_for_a_module_of_python(self):
+        """PyPI reads importlib.metadata as importlib-metadata, a real backport."""
+        for line in (b"importlib.metadata==6.7.0", b"importlib.resources", b"Typing.Extensions>=4", b"email.validator"):
+            with self.subTest(line):
+                self.assertEqual(run_tool(line + b"\n"), (line + b"\n", "", 0))
+
     def test_only_the_lines_that_name_python_s_own_modules_get_a_hash(self):
         after, said, code = run_tool(b"pandas>=2.0\r\nxlsxwriter\r\nos\r\n  tkinter  # the window\r\npathlib==1.0.1\r\nos.path\r\nSys")
         self.assertEqual(after, b"pandas>=2.0\r\nxlsxwriter\r\n# os\r\n#   tkinter  # the window\r\n# pathlib==1.0.1\r\n"

@@ -457,6 +457,23 @@ class ToolChecksThePostHarnessFile(Tmp):
         self.assertEqual(rc, 1, out)
         self.assertIn("expected-post-rows: FAILED ROW lane=newlane id=x.one", out)
 
+    def test_a_failed_row_without_an_id_fails_too(self):
+        write_baseline(self.baseline, {"real": ["batch.a"]})
+        write_lane(self.results, "real", ["batch.a"], stage="post", extra_lines=[json.dumps({"pass": False})])
+        rc, out = self.check_post()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("expected-post-rows: FAILED ROW lane=real id=(no id)", out)
+
+    def test_only_the_first_forty_failed_rows_of_a_lane_are_named(self):
+        bad = ["x.%02d" % i for i in range(cer.SHOW + 2)]
+        write_baseline(self.baseline, {"real": ["batch.a"]})
+        write_lane(self.results, "real", ["batch.a"], stage="post",
+                   extra_lines=[json.dumps({"id": rid, "pass": False}) for rid in bad])
+        rc, out = self.check_post()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(out.count("expected-post-rows: FAILED ROW lane=real"), 40)
+        self.assertIn("expected-post-rows: ... and 2 more failed in lane real", out)
+
     def test_a_failed_pre_harness_row_is_left_to_the_lane_verdict(self):
         write_baseline(self.baseline, {"real": ["a.one"]})
         write_lane(self.results, "real", ["a.one"], extra_lines=[json.dumps({"id": "a.two", "pass": False})])
