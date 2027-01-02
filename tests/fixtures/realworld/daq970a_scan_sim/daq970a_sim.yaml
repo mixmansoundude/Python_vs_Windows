@@ -1,0 +1,26 @@
+# A pretend DAQ970A for PyVISA-sim: it answers the commands daq970a_scan.py sends.
+spec: "1.0"
+
+devices:
+  daq970a:
+    eom:
+      TCPIP INSTR:
+        q: "\n"
+        r: "\n"
+    error: ERROR
+    dialogues:
+      - q: "*IDN?"
+        r: "Keysight Technologies,DAQ970A,MY00000000,A.03.01-01.00-01.00-00.02-01-00"
+      - q: "*CLS"
+      - q: "*RST"
+      - q: "CONF:VOLT:DC AUTO,(@101,102,103)"
+      - q: "CONF:TEMP:TC K,(@104,105)"
+      - q: "ROUT:SCAN (@101,102,103,104,105)"
+      - q: "READ?"
+        r: "+3.30012000E+00,+5.00231000E+00,+1.19987000E+01,+2.31500000E+01,+2.29800000E+01"
+      - q: "SYST:ERR?"
+        r: "+0,\"No error\""
+
+resources:
+  TCPIP0::192.168.1.50::inst0::INSTR:
+    device: daq970a

@@ -1,0 +1,44 @@
+# A pretend 34980A with a 34938A actuator card in slot 3, for PyVISA-sim.
+spec: "1.0"
+
+devices:
+  switch:
+    eom:
+      GPIB INSTR:
+        q: "\n"
+        r: "\n"
+    error: ERROR
+    dialogues:
+      - q: "*IDN?"
+        r: "AGILENT TECHNOLOGIES,34980A,MY00000000,2.51-2.43-2.07-0.05"
+      - q: "*RST"
+      - q: "SYST:CTYP? 3"
+        r: "AGILENT TECHNOLOGIES,34938A,MY00000001,1.00"
+      - q: "ROUT:CLOS (@3001)"
+      - q: "ROUT:CLOS? (@3001)"
+        r: "1"
+      - q: "ROUT:OPEN (@3001)"
+      - q: "ROUT:OPEN? (@3001)"
+        r: "1"
+      - q: "ROUT:CLOS (@3002)"
+      - q: "ROUT:CLOS? (@3002)"
+        r: "1"
+      - q: "ROUT:OPEN (@3002)"
+      - q: "ROUT:OPEN? (@3002)"
+        r: "1"
+      - q: "ROUT:CLOS (@3003)"
+      - q: "ROUT:CLOS? (@3003)"
+        r: "1"
+      - q: "ROUT:OPEN (@3003)"
+      - q: "ROUT:OPEN? (@3003)"
+        r: "1"
+      - q: "ROUT:CLOS (@3004)"
+      - q: "ROUT:CLOS? (@3004)"
+        r: "1"
+      - q: "ROUT:OPEN (@3004)"
+      - q: "ROUT:OPEN? (@3004)"
+        r: "1"
+
+resources:
+  GPIB0::9::INSTR:
+    device: switch

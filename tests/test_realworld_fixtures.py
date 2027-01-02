@@ -59,11 +59,68 @@ PROGRAMS = {
     "image_to_pdf_argv": {"convert_image_to_pdf.py", "requirements.txt", "photo.jpg"},
     "excel_read_xlrd": {"read_excel_file.py", "sample.xlsx"},
     "excel_write_xlwt": {"write_excel_file.py"},
+    # fourth batch (Item 136 follow-up, 2026-12-26): drag-and-drop converters, chat-style scripts, simulated instruments
+    "json_to_csv_drop": {"convert.py", "requirements.txt", "orders.json"},
+    "pdf_to_text_prompt": {"converter1.py", "samplePdf1.pdf"},
+    "sort_files_alphabetically": {"main.py", "apple.txt", "zoo.txt"},
+    "heic_to_jpg_drop": {"heic_to_jpg.py", "IMG_0412.HEIC"},
+    "pdf_tables_to_excel_drop": {"pdf_tables_to_excel.py", "price_list.pdf"},
+    "mail_merge_letters": {"mail_merge.py", "customers.xlsx"},
+    "expense_tracker_json": {"expense_tracker.py"},
+    "chat_paste_fences": {"bill_splitter.py.pasted"},
+    "daq970a_scan_sim": {"daq970a_scan.py", "daq970a_sim.yaml", "requirements.txt"},
+    "relay_34980a_sim": {"relay_test.py", "34980a_sim.yaml"},
+    # fifth batch (Item 136 follow-up, 2026-12-27): classic beginner mistakes and file-in, file-out scripts
+    "csv_to_json_prompt": {"convert.py", "requirements.txt", "contacts.csv"},
+    "json_to_yaml_args": {"json2yaml.py", "requirements.txt", "example.json"},
+    "merge_excel_prompt": {"Combine excel files into 1.py", "branches/north.xlsx", "branches/south.xlsx"},
+    "image_compressor_dialog": {"Image_Compressor.py"},
+    "watermark_utf16_reqs": {"app.py", "watermark.py", "requirements.txt", "fonts/PUT_FONTS_HERE.txt"},
+    "csv_author_path": {"reading_csv.py"},
+    "notebook_only": {"Bank Application .ipynb"},
+    "sales_report_stdlib_reqs": {"sales_report.py", "sales.csv", "requirements.txt"},
+    "csv_from_excel_ansi": {"make_name_tags.py", "guests.csv"},
+    "practice_folder_random": {"dice_game.py", "random.py"},
+    "colab_pip_line": {"student_scores.py.pasted", "scores.csv"},
+    "windows_path_escape": {"clean_contacts.py.pasted"},
+    "streamlit_dashboard": {"app.py", "requirements.txt"},
+    # sixth batch (Item 136 follow-up, 2026-12-27): the steps of widely used getting-started tutorials
+    "argparse_square": {"power.py"},
+    "plot_rainfall_window": {"plot_rainfall.py", "rainfall.csv"},
+    "contacts_pyqt": {"contacts.py", "contacts/__init__.py", "contacts/main.py", "contacts/database.py",
+                      "contacts/window.py", "requirements.txt"},
+    "discord_bot_dotenv": {"bot.py", "dotenv.txt"},
+    "pygame_ball": {"bouncing_ball.py", "ball.png"},
+    "pgzero_catch": {"catch.py", "images/apple.png", "images/basket.png"},
+    "flask_guestbook": {"app.py", "templates/guestbook.html", "static/style.css", "requirements.txt"},
+    "fastapi_first_api": {"main.py", "requirements.txt"},
+    "django_first_site": {"manage.py", "mysite/__init__.py", "mysite/settings.py", "mysite/urls.py"},
+    "openai_first_request": {"story.py"},
+    "playwright_first_page": {"page_title.py"},
+    "pytest_first_test": {"test_prices.py"},
+    "venv_tutorial_env": {"web_check.py"},
+    "src_layout_greeter": {"pyproject.toml", "src/greeter/__init__.py", "src/greeter/__main__.py",
+                           "src/greeter/cli.py"},
+}
+# Programs a person uses by dropping a file on the finished EXE: folder -> (the dropped file, the file the EXE writes).
+DROP_PROGRAMS = {
+    "json_to_csv_drop": ("orders.json", "orders.xlsx"),
+    "heic_to_jpg_drop": ("IMG_0412.HEIC", "IMG_0412.jpg"),
+    "pdf_tables_to_excel_drop": ("price_list.pdf", "price_list_tables.xlsx"),
 }
 # A program with a window and no console output: the verification run is force-stopped after about 30 seconds
 # (README REQ-018.6) and the bootstrapper logs "Run Status: TIMED OUT", the documented outcome for such a
 # program. These rows ask for that line and an empty stderr instead of "EXE smokerun: exited 0 (ok)".
-QUIET_GUI = {"turtle_star"}
+QUIET_GUI = {"turtle_star", "image_compressor_dialog", "watermark_utf16_reqs", "plot_rainfall_window",
+             "contacts_pyqt", "pygame_ball"}
+# Programs started with launch arguments, as the usage note of the bootstrapper says: folder -> what follows run_setup.bat.
+RUN_ARGS = {"json_to_yaml_args": "json2yaml.py example.json example.yaml",
+            "argparse_square": "power.py 4 --power 3 -v",
+            "django_first_site": "manage.py runserver"}
+# Web servers: folder -> the page the finished EXE has to answer during its check run.
+PAGE_PROGRAMS = {"flask_guestbook": "http://127.0.0.1:5000/", "django_first_site": "http://127.0.0.1:8000/"}
+# Programs that get a virtual environment made in their folder before the run: folder -> its name.
+MADE_VENVS = {"venv_tutorial_env": "tutorial-env"}
 CP1252_FILE = "notepad_ansi/moyenne.py.cp1252"
 
 # Item 136, agreed 2026-12-18: a program the bootstrapper cannot handle yet runs as a known issue, so the PR that
@@ -77,7 +134,23 @@ KNOWN_ISSUES = {"notepad_ansi",
                 # review of the name-clash hint (PR 581): the from-import form of the same beginner mistake
                 "qrcode_shadow_from",
                 # third batch, first run 50915210202 (contract-uv lane, 2026-12-22)
-                "image_to_pdf_argv", "excel_read_xlrd"}
+                "image_to_pdf_argv", "excel_read_xlrd",
+                # fourth batch, first run 52018457605 (contract-uv lane, 2026-12-26)
+                "json_to_csv_drop", "pdf_to_text_prompt", "sort_files_alphabetically", "mail_merge_letters",
+                "expense_tracker_json", "chat_paste_fences",
+                # fifth batch, first run 52106223009 (these programs alone, one job, 2026-12-27)
+                "watermark_utf16_reqs", "csv_author_path", "notebook_only", "sales_report_stdlib_reqs",
+                "csv_from_excel_ansi", "practice_folder_random", "colab_pip_line", "windows_path_escape",
+                "streamlit_dashboard",
+                # sixth batch, first run 52118413946 (these programs alone, one job, 2026-12-27)
+                "pygame_ball", "pgzero_catch", "flask_guestbook", "fastapi_first_api", "django_first_site",
+                "openai_first_request", "playwright_first_page", "pytest_first_test", "venv_tutorial_env",
+                "src_layout_greeter"}
+# Programs whose person answers yes to the repair and install questions a failed check run leads to.
+SAY_YES = {"daq970a_scan_sim", "relay_34980a_sim"}
+# The checks a known issue can name as failing (`fails`), in the order tests/selfapps_realworld_programs.ps1 lists them.
+KNOWN_FAILED_CHECKS = ("exitCode", "exeFiles", "exeOk", "entryOk", "outputOk", "fileOk", "batKept", "consoleOk", "dropOk",
+                       "reqsOk", "pageOk")
 # One line each run logged for the recorded failure (contract-uv lane of runs 50218579852 and 50244282933); the
 # program's match pattern has to find it.
 KNOWN_FAILURE_SAMPLES = {
@@ -94,6 +167,42 @@ KNOWN_FAILURE_SAMPLES = {
                           "qrcode.py, for example to my_qrcode.py, and run run_setup.bat again.",
     "image_to_pdf_argv": "IndexError: list index out of range",
     "excel_read_xlrd": "xlrd.biffh.XLRDError: Excel xlsx file; not supported",
+    # fourth batch, contract-uv lane of run 52018457605
+    "json_to_csv_drop": "Usage: convert <input_file.json>",
+    "pdf_to_text_prompt": "PyPDF2.errors.DeprecationError: PdfFileReader is deprecated and was removed in PyPDF2 "
+                          "3.0.0. Use PdfReader instead.",
+    "sort_files_alphabetically": "The batch file cannot be found.",
+    "mail_merge_letters": "ModuleNotFoundError: No module named 'exceptions'. Site initialization is disabled",
+    "expense_tracker_json": "Choose 1-3: What did you buy? How much was it? $Saved to "
+                            "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\_MEI000014a82\\expenses.json",
+    "chat_paste_fences": "Sat 12/26/2026 23:23:15.54 [ERROR] REQ-021: entry failed the syntax check: bill_splitter.py",
+    # fifth batch, run 52106223009 (the garbled character of uv's message is left out here)
+    "watermark_utf16_reqs": "error: Unexpected '?', expected '-c', '-e', '-r' or the start of a requirement: "
+                            "requirements.txt:8:1",
+    "csv_author_path": "Sun 12/27/2026 12:13:15.32 [HINT][DATA_FILE] Missing data file detected: c:\\\\PROJECT\\\\"
+                       "Drug_Recommendation_System\\\\drug_recommendation_system\\\\Drugs_Review_Datasets.csv",
+    "notebook_only": "Sun 12/27/2026 12:13:20.66 [INFO] No Python files detected; skipping environment bootstrap.",
+    "sales_report_stdlib_reqs": "ModuleNotFoundError: No module named 'xlsxwriter'. Site initialization is disabled",
+    "csv_from_excel_ansi": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 31: invalid "
+                           "continuation byte",
+    "practice_folder_random": "AttributeError: module 'random' has no attribute 'randint' (consider renaming",
+    "colab_pip_line": "Sun 12/27/2026 12:15:05.69 [ERROR] REQ-021: entry failed the syntax check: student_scores.py",
+    "windows_path_escape": "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: "
+                           "truncated \\UXXXXXXXX escape",
+    "streamlit_dashboard": "importlib.metadata.PackageNotFoundError: No package metadata was found for streamlit.",
+    # sixth batch, run 52118413946
+    "pygame_ball": "ModuleNotFoundError: No module named 'pygame'. Site initialization is disabled",
+    "pgzero_catch": "NameError: name 'Actor' is not defined",
+    "flask_guestbook": "jinja2.exceptions.TemplateNotFound: guestbook.html",
+    "fastapi_first_api": "Sun 12/27/2026 14:29:44.03 [INFO] EXE smokerun: exited 0 (ok)",
+    "django_first_site": "RuntimeError: Script runserver does not exist.",
+    "openai_first_request": "openai.OpenAIError: Missing credentials. Please pass an `api_key`, `workloa"
+                            "d_identity`, `admin_api_key`, or set the `OPENAI_API_KEY`",
+    "playwright_first_page": "     playwright install",
+    "pytest_first_test": "Sun 12/27/2026 14:32:31.16 [INFO] EXE smokerun: exited 0 (ok)",
+    "venv_tutorial_env": "error: Failed to build `jnius==1.1.0`",
+    "src_layout_greeter": "Sun 12/27/2026 14:33:11.64 [INFO] No Python files detected; skipping enviro"
+                            "nment bootstrap.",
 }
 
 
@@ -309,6 +418,184 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         self.assertIn("$exeOk = if ($QuietGui) { $d.quietStopOk } else { $d.entrySmokeExit0 }", text)
         self.assertIn("($d.exeFiles.Count -ge 1) -and $exeOk -and $d.entryOk", text)
 
+    def test_drop_programs_get_their_file_and_must_write_their_output(self):
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-DropFile" in call, name in DROP_PROGRAMS, name)
+            if name in DROP_PROGRAMS:
+                dropped, written = DROP_PROGRAMS[name]
+                self.assertIn("-DropFile '%s'" % dropped, call)
+                self.assertIn("-DropExpectFile '%s'" % written, call)
+                self.assertIn(dropped, PROGRAMS[name])
+                # the output is not shipped: a file that is already there would prove nothing
+                self.assertFalse((FIXTURES / name / written).exists(), name)
+
+    def test_drop_start_runs_the_exe_like_explorer_and_counts_in_the_verdict(self):
+        text = self._script()
+        # the full path of the dropped file, quoted, is the only argument
+        self.assertIn("-FilePath $exe.FullName -ArgumentList ('\"' + $dropped + '\"')", text)
+        self.assertIn("$dropDir = Join-Path $Work 'my files'", text)
+        self.assertIn("$Details.dropOk = (-not $Details.dropTimedOut) -and ($Details.dropExitCode -eq 0) "
+                      "-and $Details.dropFileOk", text)
+        # -NeedsFile excuses only the check run that had no file, never the start with one
+        self.assertIn("if ($DropFile -ne '') { $exeOk = $d.dropOk -and ($NeedsFile -or $d.entrySmokeExit0) }", text)
+        for name in PROGRAMS:
+            if "-NeedsFile" in self._call(name):
+                self.assertIn(name, DROP_PROGRAMS)
+                # and the console has to say why the check run stopped
+                self.assertIn("-ExpectConsole ", self._call(name))
+
+    def test_drop_start_output_joins_the_uploaded_console_log_after_it_was_read(self):
+        # CodeRabbit on PR 604: the ~drop_*.txt files are not uploaded, so their text goes into the log that is,
+        # and only after $boot was read, or a drop start could satisfy a check of the bootstrapper's own console
+        text = self._script()
+        added = text.index("Add-Content -LiteralPath (Join-Path $work '~realworld_boot.log')")
+        self.assertGreater(added, text.index("$boot = Read-Text (Join-Path $work '~realworld_boot.log')"))
+        for name in ("~drop_out.txt", "~drop_err.txt"):
+            self.assertIn("(Read-Text (Join-Path $work '%s'))" % name, text[added:])
+
+    def test_the_bootstrapper_must_survive_every_program(self):
+        text = self._script()
+        self.assertIn("$d.batKept = Test-Path -LiteralPath (Join-Path $work 'run_setup.bat')", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.batKept -and \$d\.consoleOk -and")
+
+    def test_say_yes_answers_both_questions_and_still_asks_for_a_working_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            self.assertEqual("-SayYes" in self._call(name), name in SAY_YES, name)
+        # the answers come after the lines that clear every test override, or they would be cleared again
+        answers = text.index("""if ($SayYes) { $lines += @('set "HP_TEST_REPAIR_ANSWER=Y"', 'set "HP_TEST_RTM_ANSWER=Y"') }""")
+        self.assertGreater(answers, text.index("""foreach ($k in $clearVars) { $lines += ('set "' + $k + '="') }"""))
+        self.assertLess(answers, text.index("$lines += (('call run_setup.bat '"))
+        self.assertIn("if ($SayYes) { $exeOk = $d.entrySmokeExit0 -or $d.repairVerified }", text)
+        batch = (ROOT / "run_setup.bat").read_text(encoding="utf-8", errors="replace")
+        for needle in ("if defined HP_TEST_REPAIR_ANSWER goto", "if defined HP_TEST_RTM_ANSWER goto",
+                       "EXE verified after hidden-import recovery", "Runtime install: verified."):
+            self.assertIn(needle, batch)
+
+    def test_pasted_chat_code_keeps_its_fence_lines(self):
+        lines = (FIXTURES / "chat_paste_fences" / "bill_splitter.py.pasted").read_text(encoding="ascii").splitlines()
+        self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
+        self.assertIn("'bill_splitter.py.pasted' = 'bill_splitter.py'", self._call("chat_paste_fences"))
+
+    def test_beginner_mistakes_are_still_in_the_files(self):
+        # each of these files is here for one mistake; a tidy-up or a line-ending rewrite must not repair it
+        reqs = (FIXTURES / "watermark_utf16_reqs" / "requirements.txt").read_bytes()
+        self.assertTrue(reqs.startswith(b"\xff\xfe"))
+        self.assertIn("customtkinter==", reqs.decode("utf-16"))
+        for name, wrong in (("csv_to_json_prompt", {"csv", "json"}), ("sales_report_stdlib_reqs", {"os", "tkinter"})):
+            lines = (FIXTURES / name / "requirements.txt").read_text(encoding="ascii").split()
+            self.assertLessEqual(wrong, set(lines), name)
+        self.assertRegex((FIXTURES / "json_to_yaml_args" / "requirements.txt").read_text(encoding="ascii"),
+                         r"(?m)^python=3\.7\.6=")
+        guests = (FIXTURES / "csv_from_excel_ansi" / "guests.csv").read_bytes()
+        self.assertIn("Jos\u00e9", guests.decode("cp1252"))
+        with self.assertRaises(UnicodeDecodeError):
+            guests.decode("utf-8")
+        for name, file in (("colab_pip_line", "student_scores.py"), ("windows_path_escape", "clean_contacts.py")):
+            code = (FIXTURES / name / (file + ".pasted")).read_text(encoding="ascii")
+            with self.assertRaises(SyntaxError):
+                compile(code, file, "exec")
+            self.assertIn("'%s.pasted' = '%s'" % (file, file), self._call(name))
+        self.assertEqual([p.name for p in (FIXTURES / "notebook_only").rglob("*.py")], [])
+        # the files git must keep byte for byte
+        attributes = (FIXTURES / ".gitattributes").read_text(encoding="ascii")
+        for path in ("csv_from_excel_ansi/*.csv", "watermark_utf16_reqs/requirements.txt"):
+            self.assertIn(path + " -text", attributes)
+
+    def test_a_requirements_file_must_stay_readable(self):
+        # the first run of watermark_utf16_reqs ended well although setup had appended ASCII lines to its UTF-16 file
+        text = self._script()
+        self.assertIn(r"$d.reqsOk = ([System.IO.File]::ReadAllText($reqs) -notmatch '[^\t\r\n\x20-\x7E]')", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \$d\.reqsOk -and")
+        for path in FIXTURES.glob("*/requirements.txt"):
+            data = path.read_bytes()
+            shipped = data.decode("utf-16" if data[:2] == b"\xff\xfe" else "ascii")
+            self.assertNotRegex(shipped, r"[^\t\r\n\x20-\x7E]", path)
+
+    def test_launch_arguments_follow_the_batch_file(self):
+        text = self._script()
+        self.assertIn("(('call run_setup.bat ' + $RunArgs).TrimEnd() + ' > ~realworld_boot.log 2>&1 < ' + $stdin)", text)
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-RunArgs" in call, name in RUN_ARGS, name)
+            if name in RUN_ARGS:
+                self.assertIn("-RunArgs '%s'" % RUN_ARGS[name], call)
+                self.assertIn(RUN_ARGS[name].split()[0], PROGRAMS[name])
+
+    def test_a_web_server_has_to_serve_its_page_from_the_finished_exe(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-PageUrl" in call, name in PAGE_PROGRAMS, name)
+            if name in PAGE_PROGRAMS:
+                self.assertIn("-PageUrl '%s'" % PAGE_PROGRAMS[name], call)
+                self.assertIn("-PageExpect ", call)
+        self.assertIn("$Details.pageOk = ($resp.StatusCode -eq 200) -and ([string]$resp.Content -match $PageExpect)", text)
+        # the visit happens during the check run, before the wait for its end, and the answer has to come from the EXE
+        self.assertLess(text.index("if ($PageUrl -ne '') { Invoke-PageVisit "),
+                        text.index("if (-not $p.WaitForExit($leftMs))"))
+        self.assertIn("$dist = (Join-Path $Work 'dist') + '\\*'", text)
+        self.assertIn("($_.ProcessId -in $ids) -and ($_.ExecutablePath -like $dist)", text)
+        # only the EXE marker is swapped; the page counts in the verdict and is a check of its own
+        self.assertIn("if ($PageUrl -ne '') { $exeOk = $d.pageFromExe -and $d.pagePortFree }", text)
+        self.assertRegex(text, r"\$fullPass = [^\n]*-and \(\$PageUrl -eq '' -or \$d\.pageOk\) -and")
+
+    def test_the_port_of_a_server_is_free_before_and_after_and_the_visit_counts_as_run_time(self):
+        # CodeRabbit on PR 617: another program on the port could answer in the place of the EXE, a server that was not
+        # stopped would hold the port for the next run, and the visit came on top of -TimeoutSec
+        text = self._script()
+        before = text.index("if (($PageUrl -ne '') -and (Test-PortBusy ([uri]$PageUrl).Port)) { throw ")
+        self.assertLess(before, text.index("$p = Start-Process -FilePath 'cmd.exe'"))
+        self.assertLess(text.index("foreach ($lp in $left) { Stop-Process"),
+                        text.index("$Details.pagePortFree = -not (Test-PortBusy $port)"))
+        self.assertIn("$leftMs = [Math]::Max(1000, $TimeoutSec * 1000 - [int]$sw.ElapsedMilliseconds)", text)
+        self.assertIn("if (-not $p.WaitForExit($leftMs))", text)
+
+    def test_no_program_gets_a_key_of_the_person_who_runs_the_tests(self):
+        # CodeRabbit on PR 617: .env does not replace a BOT_TOKEN that is already set, so the bot would go online
+        text = self._script()
+        cleared = text[text.index("$clearVars = @("):text.index("$clearVars += @(")]
+        for name in ("BOT_TOKEN", "OPENAI_API_KEY", "OPENAI_ADMIN_KEY"):
+            self.assertIn("'%s'" % name, cleared)
+
+    def test_the_made_venv_is_real_and_its_packages_must_stay_out_of_the_list(self):
+        text = self._script()
+        for name in PROGRAMS:
+            call = self._call(name)
+            self.assertEqual("-MakeVenv" in call, name in MADE_VENVS, name)
+            if name in MADE_VENVS:
+                self.assertIn("-MakeVenv '%s'" % MADE_VENVS[name], call)
+                self.assertIn("-ReqsOnly '^(requests|certifi)$'", call)
+                # made by the scenario, never stored
+                self.assertFalse((FIXTURES / name / MADE_VENVS[name]).exists(), name)
+        self.assertIn("& python -m venv (Join-Path $work $MakeVenv)", text)
+        self.assertIn("$d.reqsOk = $d.reqsOk -and ($listed.Count -gt 0) -and ($d.reqsExtra -eq '')", text)
+
+    def test_tutorial_programs_still_do_what_their_tutorial_does(self):
+        # each of these files is here for one step; a tidy-up must not take it away
+        tutorials = list(PROGRAMS)[list(PROGRAMS).index("argparse_square"):]
+        code = {name: "\n".join(p.read_text(encoding="ascii") for p in sorted((FIXTURES / name).glob("*.py")))
+                for name in tutorials}
+        self.assertNotIn("import", code["pgzero_catch"])
+        self.assertNotIn("run(", code["fastapi_first_api"])
+        self.assertIn("app.run(debug=True)", code["flask_guestbook"])
+        self.assertNotIn("main()", code["pytest_first_test"])
+        self.assertIn("playwright", code["playwright_first_page"])
+        self.assertNotIn("api_key", code["openai_first_request"])
+        self.assertIn("PyQt5==5.15.2", (FIXTURES / "contacts_pyqt" / "requirements.txt").read_text(encoding="ascii"))
+        self.assertEqual([p.name for p in (FIXTURES / "src_layout_greeter").glob("*.py")], [])
+        # the bot stays offline: the token it reads is the placeholder it looks for
+        self.assertEqual((FIXTURES / "discord_bot_dotenv" / "dotenv.txt").read_text(encoding="ascii").strip(),
+                         "BOT_TOKEN=paste-your-token-here")
+        self.assertIn('token == "paste-your-token-here"', code["discord_bot_dotenv"])
+        self.assertIn("'dotenv.txt' = '.env'", self._call("discord_bot_dotenv"))
+        # no tutorial text or code is copied: SOURCES.md links each one instead
+        rows = _sources_rows((FIXTURES / "SOURCES.md").read_text(encoding="ascii"))
+        for name in tutorials:
+            self.assertEqual(rows[name][0], "written in style", name)
+            self.assertIn("https://", rows[name][1], name)
+
     def test_script_sets_its_own_exit_code(self):
         text = self._script().rstrip()
         self.assertTrue(text.endswith("exit 0"), text[-80:])
@@ -345,7 +632,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             call = self._call(name)
             fix = self._ps_string(call, "fix")
             self.assertTrue(fix and len(fix) > 20, (name, fix))
-            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout"), name)
+            self.assertIn(self._ps_string(call, "state"), ("ok", "error", "no_python_files", "timeout", "missing"), name)
             match = self._ps_string(call, "match")
             self.assertTrue(match, name)
             self.assertRegex(KNOWN_FAILURE_SAMPLES[name], match, name)
@@ -365,6 +652,24 @@ class ScenarioReadsTheFolder(unittest.TestCase):
         # the recorded text is looked for in the logs and in the program's own stderr
         self.assertRegex(text, r"\$d\.knownIssueSeen = \[bool\]\(\(\$combined \+ \"`n\" \+ \$runErr\) -match ")
 
+    def test_a_known_issue_excuses_only_the_checks_it_names(self):
+        # CodeRabbit on PR 604: a recorded failure must not hide a second one. `fails` lists the checks that failed in the
+        # recorded run, and the row needs exactly those to fail: json_to_csv_drop still has to convert the dropped file,
+        # and sort_files_alphabetically still has to move apple.txt
+        text = self._script()
+        for check in KNOWN_FAILED_CHECKS:
+            self.assertRegex(text, r"(?m)^        %s\s+= " % check, check)
+        self.assertIn("$d.failedChecks = @($checks.Keys | Where-Object { -not $checks[$_] }) -join ' '", text)
+        self.assertIn("$d.knownIssueFailsOk = ($d.failedChecks -eq $d.knownIssueFails)", text)
+        self.assertIn("$pass = $pass -and $d.knownIssueFailsOk", text)
+        for name in KNOWN_ISSUES:
+            fails = (self._ps_string(self._call(name), "fails") or "").split()
+            self.assertTrue(fails, name)
+            # in the order of the script's list, so the two strings can be compared as they are
+            self.assertEqual(fails, [c for c in KNOWN_FAILED_CHECKS if c in fails], name)
+        self.assertNotIn("dropOk", self._ps_string(self._call("json_to_csv_drop"), "fails"))
+        self.assertNotIn("fileOk", self._ps_string(self._call("sort_files_alphabetically"), "fails"))
+
     def test_a_known_hang_has_a_short_run_limit(self):
         # A known issue recorded as a timeout would otherwise hold the lane for the full 15 minutes on every run.
         for name in KNOWN_ISSUES:
@@ -372,7 +677,7 @@ class ScenarioReadsTheFolder(unittest.TestCase):
             if self._ps_string(call, "state") == "timeout":
                 m = re.search(r"-TimeoutSec (\d+)", call)
                 self.assertTrue(m and int(m.group(1)) <= 300, name)
-        self.assertIn("$p.WaitForExit($TimeoutSec * 1000)", self._script())
+        self.assertIn("$p.WaitForExit($leftMs)", self._script())
 
     def test_a_known_hang_needs_the_left_over_stop_marker(self):
         # CodeRabbit on PR 576: the warning printed before the EXE starts is in every run, so a timeout known issue
