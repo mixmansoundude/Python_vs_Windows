@@ -24,6 +24,7 @@
 # PR #622's self.start.* and self.need.* (13 rows): true with details problems [] in 52136224789 (head 6ee6a71) and 52173396856 (head 4420bab), both full green runs
 # REQ-005.15 and .16's self.scan.names (PR #608): true with details problems [] in 52079880008 (head 77ca1de), a full green run; the first run of the head that lists it is the second observation
 # PR #608's self.scan.names.nohelper: true with details problems [] in 52110143339 (head 4beea80), a full green run; the first run of the head that lists it is the second observation
+# PR #627's self.reqfile.ansi: pass true in 53251762722 (head fdd8be7) and in batch 10's run 53287397770
 diag.conda.available
 diag.conda.available.gate
 reqspec.conda.channelpin
@@ -227,6 +228,7 @@ self.realworld.web_scraper_bs4
 self.realworld.windows_path_escape
 self.realworld.xml_to_json
 self.repair.cap
+self.reqfile.ansi
 self.reqfile.helperfails
 self.reqfile.names
 self.reqfile.nohelper
