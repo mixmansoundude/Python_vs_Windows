@@ -344,6 +344,32 @@ class PygameZeroGame(Base):
         lines = text.split('\n')
         compile('\n'.join(lines[:3] + ['import pgzrun'] + lines[3:] + ['pgzrun.go()']), 'app.py', 'exec')
 
+    def follow(self, code):
+        """Puts the two lines where the advice says, byte for byte as an editor would, and returns the new file."""
+        status, out = self.run_on(code)
+        self.assertEqual(status, 2)
+        placed = re.search(r'\*\*\* Put this line (at the very top|right below line (\d+)[^*]*): \*\*\*\n      import pgzrun\n', out)
+        self.assertIsNotNone(placed, out)
+        lines = code.split(b'\n')
+        lines.insert(int(placed.group(2) or 0), b'import pgzrun')
+        return b'\n'.join(lines) + b'pgzrun.go()\n'
+
+    def test_the_import_goes_below_the_line_that_names_the_encoding(self):
+        # Python reads that line only as line 1, or as line 2 below a comment. A line put above it turns it into a plain comment.
+        rest = 'hero = Actor("hero")\nname = "Jos\u00e9"\n\ndef draw():\n    hero.draw()\n'
+        for label, head in (
+                ('first line', '# coding: cp1252\n'),
+                ('below a first line for the shell', '#!/usr/bin/env python\n# -*- coding: latin-1 -*-\n'),
+                ('above an import from future', '# coding: cp1252\nfrom __future__ import annotations\n')):
+            with self.subTest(label):
+                compile(self.follow((head + rest).encode('cp1252')), 'app.py', 'exec')
+
+    def test_a_comment_that_python_does_not_read_as_the_encoding(self):
+        for label, code in (('below a line of code', 'x = 1\n# coding: cp1252\n' + self.GAME),
+                            ('a word in a comment', '# my first coding project\n' + self.GAME)):
+            with self.subTest(label):
+                self.assertRegex(self.run_on(code)[1], r'very top: \*\*\*\n      import pgzrun\n')
+
     def build(self, files):
         self.write(files)
         code, out = self.tool(PGZERO, 'app.py', '--build')

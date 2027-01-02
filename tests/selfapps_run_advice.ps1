@@ -9,8 +9,8 @@
 #              in and a second bootstrap has to read the names right (rows self.advice.encoding and .encoding.followed)
 #   streamlit  a Streamlit app. The window has to end with the command that starts it and must not send the person to the EXE; the
 #              command is run as printed, with a free port, and has to serve the page (rows self.advice.streamlit and .streamlit.command)
-#   pgzero     a Pygame Zero game with a picture, written for the command pgzrun, on Python 3.13 (pygame has no newer build). The two
-#              lines are put where the advice says and a second bootstrap has to end as a full success: requirements.txt lists pgzero,
+#   pgzero     a Pygame Zero game with a picture, written for the command pgzrun, on Python 3.13 (pygame has no newer build), saved
+#              in the Windows code page with a first line that says so. The two lines are put where the advice says and a second bootstrap has to end as a full success: requirements.txt lists pgzero,
 #              not pgzrun, it is installed before the build, and the EXE loads the picture (rows self.advice.pgzero and self.advice.pgzero.followed)
 #   notebook   a folder that holds a notebook and no .py file: how to save it as one (row self.advice.notebook)
 #   quiet      a plain missing file name: the older advice about the file, none of the new one (row self.advice.quiet)
@@ -87,12 +87,15 @@ st.title("Monthly Budget")
 st.write("Total:", 1200 + 430)
 '@ -replace "`r", ''
 # It ends by itself after some frames, so that the verification run of the EXE has an exit code. The spaces before the brackets
-# are for the first look with findstr, which has to find a game written like that too.
+# are for the first look with findstr, which has to find a game written like that too. The file is saved in the Windows code page and
+# says so in its first line, as an editor on Windows may do it: a line put above that one would stop the file from being read.
 $game = @'
+# coding: cp1252
 import sys
 
 WIDTH = 200
 HEIGHT = 100
+PLAYER = "JosE"
 apple = Actor("apple")
 frames = 0
 
@@ -108,7 +111,7 @@ def update ():
     if frames == 30:
         print("GAME", apple.width, apple.height)
         sys.exit()
-'@ -replace "`r", ''
+'@ -replace "`r", '' -replace 'JosE', "Jos$([char]0xE9)"
 $apple = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAkElEQVR42u2Xuw3AIAxE8U1Dlf3nSMU2SR8RwI5/UnCLuHcYBEcpu/5exJ1w1nqNxo/WyMTADCw1QtpgrhFYwlc0YAlf0YI1fKYJD/hIG9H3ALxW/8bI0wGP1fdYuc7ANrANhBrgBgmtJzrXFnh04cnIdwgtu9DThkay/ZINoRWvpcEUmhlfopH/X2D9MwqvGy+ARDJoi/xeAAAAAElFTkSuQmCC'
 $notebook = '{"cells": [{"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["print(1)"]}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}'
 
@@ -283,18 +286,25 @@ try {
 # --- pgzero
 $dir = New-Case 'pgzero' @{ 'game.py' = $game; 'runtime.txt' = "python-3.13`n" }
 try {
+    [System.IO.File]::WriteAllText((Join-Path $dir 'game.py'), $game, $ansi)
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'images') | Out-Null
     [System.IO.File]::WriteAllBytes((Join-Path $dir 'images\apple.png'), [Convert]::FromBase64String($apple))
     $console = Invoke-Bootstrap $dir '~adv_console.log'
     if ((Read-Text (Join-Path $dir '~run.err.txt')) -notmatch "name 'Actor' is not defined") { [void]$all.pgzero.Add('premise: the program did not stop on Actor') }
     $seen.pgzero = @(Get-Advice $console 'this is a Pygame Zero game' $all.pgzero)
     $text = $seen.pgzero -join "`n"
-    if ($text -notmatch 'at the very top: \*\*\*\n +(.+)\n\*\*\* .*at the very end: \*\*\*\n +(.+)\n') {
+    if ($text -notmatch '(at the very top|right below line (?<after>\d+)[^*]*): \*\*\*\n +(?<top>.+)\n\*\*\* .*at the very end: \*\*\*\n +(?<end>.+)\n') {
         [void]$all.pgzero.Add('the advice does not show the two lines')
         [void]$all.pgzeroFollowed.Add('not reached')
     } else {
+        # The lines go where the advice says, and the file stays in its code page, as it does when an editor saves it.
         $file = Join-Path $dir 'game.py'
-        [System.IO.File]::WriteAllText($file, ($Matches[1] + "`n" + [System.IO.File]::ReadAllText($file) + "`n" + $Matches[2] + "`n"), $utf8)
+        $lines = [System.Collections.ArrayList]@([System.IO.File]::ReadAllText($file, $ansi) -split "`n")
+        $after = 0
+        if ($Matches['after']) { $after = [int]$Matches['after'] }
+        $lines.Insert($after, $Matches['top'])
+        [void]$lines.Add($Matches['end'])
+        [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), $ansi)
         $console = Invoke-Bootstrap $dir '~adv_console2.log'
         if ($console -notmatch 'SETUP COMPLETE *\r?\n') { [void]$all.pgzeroFollowed.Add('the second run did not end as a full success') }
         if ((Read-Text (Join-Path $dir '~run.out.txt')) -notmatch 'GAME [1-9]\d* [1-9]') { [void]$all.pgzeroFollowed.Add('the EXE did not run the game with its picture') }
